@@ -37,6 +37,18 @@ V.init({ ctx: () => ctx, sid: () => activeStudentId, go: v => go(v), render: () 
 
 // one-click demo (the QR in the deck): ?demo=student | parent | teacher | admin opens that demo account at once
 const DEMO_LINKS = { student: 'u-noa', parent: 'u-avi', teacher: 'u-rina', admin: 'u-admin' };
+// Developer mode (this browser only): open the site with ?dev=1 to turn it on, ?dev=0 to turn it off.
+// It shows the technical parts – the Gemini key, the model, the "fast answer" tag – and the switch for the Tools.
+const DEV_KEY = 'aluma-dev';
+const devOn = () => { try { return localStorage.getItem(DEV_KEY) === 'on'; } catch { return false; } };
+function setDev(on) { try { on ? localStorage.setItem(DEV_KEY, 'on') : localStorage.removeItem(DEV_KEY); } catch { /* ignore */ } document.body.classList.toggle('dev', on); }
+function devFromLink() {
+  try {
+    const url = new URL(location.href), d = url.searchParams.get('dev'); if (d === null) return;
+    setDev(d === '1' || d === 'on');
+    url.searchParams.delete('dev'); history.replaceState(null, '', url.pathname + url.search + url.hash);
+  } catch { /* ignore */ }
+}
 function demoFromLink() {
   try {
     const url = new URL(location.href), k = url.searchParams.get('demo'); if (!k) return;
@@ -46,6 +58,7 @@ function demoFromLink() {
   } catch { /* ignore */ }
 }
 function boot() {
+  devFromLink(); document.body.classList.toggle('dev', devOn());
   demoFromLink();
   const s = getSession();
   if (!s && G.hasSavedSession()) return resumeLive();
@@ -732,7 +745,7 @@ function renderSettings() {
     </div>
     <div id="svcmsg"></div></section>`;
   }
-  html += `<section class="panel"><h2>מנוע ה-AI</h2>
+  html += devOn() ? `<section class="panel"><h2>מנוע ה-AI</h2>
     ${AI.viaServer() ? `<p class="hint"><b>Gemini דרך השרת של אלומה</b> – לא צריך מפתח. המפתח שמור בשרת ולא מגיע לדפדפן.${ctx.live ? ' השיחות והזיכרונות שלך נשמרים בשרת ומסונכרנים בין מכשירים.' : ''}</p><p class="hint">בודקים עם מפתח משלכם? אפשר להדביק אותו כאן, והוא יחליף את השרת בדפדפן הזה בלבד.</p>` : ''}
     <p class="hint">${AI.enabled() ? `התשובות נוצרות ב-<b>Gemini</b>${AI.currentModel() ? ` (${esc(AI.currentModel())})` : ''}. ההרשאות עדיין נבדקות בכלים – Gemini רואה רק את מה שמותר לך.` : 'כרגע עונה מנוע מקומי פשוט. אפשר לחבר Gemini עם מפתח API.'}</p>
     <form class="formrow" id="aiform"><label for="gkey">מפתח Gemini API</label><input type="password" id="gkey" autocomplete="off" placeholder="${AI.getKey() ? '•••••••• (שמור בדפדפן הזה)' : 'AIza…'}" style="flex:1;min-width:200px">
@@ -740,7 +753,13 @@ function renderSettings() {
     <h3>למידה משותפת של המנוע המהיר</h3>
     <p class="hint">כשה-Gemini עונה על שאלה פשוטה, המנוע המהיר לומד ממנה מילים – ומשתף רק <b>מילים בודדות ואת הנושא</b> (למשל "חיבור" → מטלות) עם כל המשתמשים. לא נשלחים משפטים, שמות או מידע אישי, מילה משותפת רק אחרי ש-3 משתמשים שונים לימדו אותה, ומילים רגישות לא נשלחות אף פעם. ${sharedSize() ? `כרגע המנוע מכיר ${sharedSize()} מילים מהלמידה המשותפת.` : ''}</p>
     <label class="pick inline"><input type="checkbox" id="sharelearn" ${(db().settings[ctx.userId] || {}).shareLearning === false ? '' : 'checked'}> <span><b>לתרום ללמידה המשותפת</b><small>אפשר לכבות בכל רגע. גם כשכבוי – המנוע ממשיך להשתמש במה שאחרים לימדו.</small></span></label>
-    <p class="hint">המפתח נשמר <b>רק בדפדפן הזה</b> ולא נכנס לקוד האתר. שימו לב: בשכבה החינמית של Gemini, Google עשויה להשתמש בתוכן לשיפור המוצרים שלה – אל תשתמשו בה עם נתונים אמיתיים של תלמידים. לפיילוט צריך שכבה בתשלום ושרת מתווך.</p></section>`;
+    <p class="hint">המפתח נשמר <b>רק בדפדפן הזה</b> ולא נכנס לקוד האתר. שימו לב: בשכבה החינמית של Gemini, Google עשויה להשתמש בתוכן לשיפור המוצרים שלה – אל תשתמשו בה עם נתונים אמיתיים של תלמידים. לפיילוט צריך שכבה בתשלום ושרת מתווך.</p></section>`
+    : `<section class="panel"><h2>למידה משותפת של המנוע המהיר</h2>
+    <p class="hint">כשה-Gemini עונה על שאלה פשוטה, המנוע המהיר לומד ממנה מילים – ומשתף רק <b>מילים בודדות ואת הנושא</b> (למשל "חיבור" → מטלות) עם כל המשתמשים. לא נשלחים משפטים, שמות או מידע אישי, מילה משותפת רק אחרי ש-3 משתמשים שונים לימדו אותה, ומילים רגישות לא נשלחות אף פעם. ${sharedSize() ? `כרגע המנוע מכיר ${sharedSize()} מילים מהלמידה המשותפת.` : ''}</p>
+    <label class="pick inline"><input type="checkbox" id="sharelearn" ${(db().settings[ctx.userId] || {}).shareLearning === false ? '' : 'checked'}> <span><b>לתרום ללמידה המשותפת</b><small>אפשר לכבות בכל רגע. גם כשכבוי – המנוע ממשיך להשתמש במה שאחרים לימדו.</small></span></label></section>`;
+  if (devOn()) html += `<section class="panel dev-panel"><h2>מצב מפתח</h2><p class="hint">פעיל בדפדפן הזה בלבד. משתמשים רגילים לא רואים את המפתח של Gemini, את שם המודל ואת התגית "תשובה מהירה".</p>
+    <label class="pick inline"><input type="checkbox" id="devtools" ${TOOLS_ON ? 'checked' : ''}> <span><b>להפעיל את הכלים</b><small>במקום "Coming soon" – רק בדפדפן הזה. הדף ייטען מחדש.</small></span></label>
+    <div class="formrow"><button class="btn" id="devoff">כיבוי מצב מפתח</button></div></section>`;
   html += `<section class="panel"><h2>מה אלומה זוכרת עליי</h2><p class="hint">אפשר לבקש בצ׳אט: "תזכרי שתמיד תעני לי בקצרה". מידע רגיש לא נשמר.</p>
     ${mem.length ? `<table class="t"><tbody>${mem.map(m => `<tr><td>${esc(m.text)}</td><td style="width:90px">${fmtDate(m.at)}</td><td style="width:70px"><button class="btn link" data-delmem="${m.id}">מחיקה</button></td></tr>`).join('')}</tbody></table>` : '<p class="hint">עוד לא שמרתי כלום.</p>'}
     <div class="formrow"><button class="btn" id="clearhist">מחיקת כל היסטוריית השיחות</button></div></section>`;
@@ -795,6 +814,8 @@ function renderSettings() {
     catch (err) { AI.setKey(''); msg.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
   };
   const sl = v.querySelector('#sharelearn'); if (sl) sl.onchange = () => { db().settings[ctx.userId] = { ...(db().settings[ctx.userId] || {}), shareLearning: sl.checked }; save(); };
+  const dt = v.querySelector('#devtools'); if (dt) dt.onchange = () => { try { dt.checked ? localStorage.setItem('aluma-tools', 'on') : localStorage.removeItem('aluma-tools'); } catch { /* ignore */ } location.reload(); };
+  const doff = v.querySelector('#devoff'); if (doff) doff.onclick = () => { setDev(false); render(); };
   const kd = v.querySelector('#gkeydel'); if (kd) kd.onclick = () => { AI.setKey(''); render(); };
   const gr = v.querySelector('#grefresh');
   if (gr) gr.onclick = async () => { gr.disabled = true; gr.textContent = 'מרעננת…'; try { await G.refresh(); renderSettings(); } catch (e) { gr.disabled = false; gr.insertAdjacentHTML('afterend', `<span class="err">${esc(e.message)}</span>`); } };

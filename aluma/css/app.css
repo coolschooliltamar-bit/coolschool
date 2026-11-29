@@ -819,3 +819,17 @@ body.in-app .proto-banner { display: none; }
   .card.sched tr.changed { background: var(--warn-soft); border-radius: 10px; }
   .soon-tag { font-size: 10.5px; padding: 1px 7px; }
 }
+
+/* ---- desktop polish: one color family (navy + gold), the name only in the sidebar, flat inner screens ---- */
+body:not(.dev) .fast-tag { display: none; }   /* technical – developer mode only */
+@media (min-width: 901px) { .top-brand { visibility: hidden; } }
+.soon-tag { color: var(--gold); background: var(--gold-soft); }
+.soon-tag svg { color: var(--gold); }
+:root[data-theme="dark"] .soon-tag { background: var(--gold-soft); }
+.chip.full { color: var(--gold); border-color: color-mix(in srgb, var(--gold) 45%, transparent); background: var(--gold-soft); }
+.composer form:focus-within { border-color: color-mix(in srgb, var(--gold) 55%, var(--line)); }
+.btn.primary { background: var(--gold); border-color: var(--gold); color: #14161F; }
+.grade .score { color: var(--gold); background: var(--gold-soft); }
+#view > .panel { background: transparent; border: 0; box-shadow: none; border-radius: 0; padding: 18px 4px; border-bottom: 1px solid var(--line); }
+#view > .panel:last-child { border-bottom: 0; }
+.dev-panel h2::after { content: ' 🛠'; }
