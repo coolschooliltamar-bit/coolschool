@@ -689,7 +689,18 @@ body.in-app .proto-banner { display: none; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .soon-tag { background: #3A2216; } }
 
 /* reconnecting to Google on open */
-.resume { min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 14px; color: var(--ink2); }
+.resume { min-height: 100vh; min-height: 100dvh; display: grid; place-content: center; justify-items: center; gap: 16px; color: var(--ink2); background: var(--bg); }
+.resume p { margin: 0; font-size: 15px; }
+/* the logo breathes, with a soft glow, and the dots appear one after another */
+.resume-logo { position: relative; display: grid; place-items: center; animation: resume-breathe 1.6s ease-in-out infinite; }
+.resume-logo::before { content: ''; position: absolute; inset: -14px; border-radius: 50%; background: radial-gradient(circle, rgba(229,191,106,.35), transparent 70%); animation: resume-glow 1.6s ease-in-out infinite; }
+.resume-logo .mark { position: relative; border-radius: 16px; }
+.dots i { font-style: normal; opacity: 0; animation: resume-dot 1.2s infinite; }
+.dots i:nth-child(2) { animation-delay: .2s; } .dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes resume-breathe { 50% { transform: scale(1.07); } }
+@keyframes resume-glow { 0%, 100% { opacity: .25; transform: scale(.9); } 50% { opacity: 1; transform: scale(1.15); } }
+@keyframes resume-dot { 0%, 20% { opacity: 0; } 40%, 100% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .resume-logo, .resume-logo::before, .dots i { animation: none; opacity: 1; } }
 
 /* ======================================================================
    Design v2 – the "AI site" look (like ChatGPT / Gemini / Claude), in Aluma's own colors:
@@ -868,3 +879,4 @@ html:has(body.in-app), body.in-app { height: 100%; overflow: hidden; }
 html { scrollbar-width: none; }
 html::-webkit-scrollbar { display: none; }
 body > .sr-only { position: fixed; top: 0; }   /* the screen-reader live region must not add a pixel below the screen */
+body:has(.resume) .proto-banner { display: none; }   /* a clean loading screen */

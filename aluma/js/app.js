@@ -73,7 +73,7 @@ function boot() {
 
 // staying signed in with Google: the saved session gives a new token, then the data is loaded again
 async function resumeLive() {
-  $app.innerHTML = `<div class="resume" role="status">${mark(48)}<p>מתחברת שוב ל-Google Classroom…</p></div>`;
+  $app.innerHTML = `<div class="resume" role="status" aria-live="polite"><div class="resume-logo">${mark(56)}</div><p>טוען<span class="dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></p></div>`;
   let prof = null;
   try { prof = await G.resume(); } catch { prof = null; }
   if (!prof) return renderLogin();
