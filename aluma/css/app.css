@@ -833,3 +833,33 @@ body:not(.dev) .fast-tag { display: none; }   /* technical – developer mode on
 #view > .panel { background: transparent; border: 0; box-shadow: none; border-radius: 0; padding: 18px 4px; border-bottom: 1px solid var(--line); }
 #view > .panel:last-child { border-bottom: 0; }
 .dev-panel h2::after { content: ' 🛠'; }
+
+/* ---- no scrolling on the start screen ---- */
+/* the header lives inside the chat column, so the view is the column's height minus the header (was: +56px → always a scrollbar) */
+#view { min-height: calc(100% - 56px); }
+@media (max-width: 900px) { #view { min-height: calc(100% - 52px); } }
+/* no visible scrollbars (scrolling still works with the wheel, the keyboard and touch) */
+.main, .side, .convs { scrollbar-width: none; }
+.main::-webkit-scrollbar, .side::-webkit-scrollbar, .convs::-webkit-scrollbar { display: none; }
+/* desktop: the start screen tightens on shorter windows (laptops, zoomed browsers) – 3 suggestions instead of 4 */
+@media (min-width: 901px) and (max-height: 860px) {
+  .empty { padding: 8px 0 12px; }
+  .empty h1.hello { font-size: 30px; margin-bottom: 8px; }
+  .empty h1.hello .mark { width: 34px !important; height: 34px !important; }
+  .empty .today { margin-bottom: 10px; }
+  .composer form { padding: 10px 12px 8px; }
+  .empty .composer textarea { min-height: 30px; }
+  .suggest { margin-top: 12px; }
+  .sug:nth-child(n+4) { display: none; }
+  .rem-strip { margin-top: 18px; gap: 8px; }
+  .rem-strip .rem { min-height: 0; padding: 10px 12px; gap: 4px; justify-content: flex-start; }
+}
+@media (min-width: 901px) and (max-height: 700px) {
+  .empty h1.hello { font-size: 26px; }
+  .empty h1.hello .mark { width: 30px !important; height: 30px !important; }
+  .d-long { display: none; } .d-short { display: inline; }
+  .comp-hint { font-size: 11.5px; }
+  .rem-strip { margin-top: 12px; }
+  .rem-strip > b { font-size: 12.5px; }
+  .rem-strip .rem { font-size: 13px; padding: 8px 12px; }
+}
