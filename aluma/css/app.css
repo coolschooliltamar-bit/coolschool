@@ -863,3 +863,8 @@ body:not(.dev) .fast-tag { display: none; }   /* technical – developer mode on
   .rem-strip > b { font-size: 12.5px; }
   .rem-strip .rem { font-size: 13px; padding: 8px 12px; }
 }
+/* the page itself never scrolls inside the app (the chat column does) – no window scrollbar on the right */
+html:has(body.in-app), body.in-app { height: 100%; overflow: hidden; }
+html { scrollbar-width: none; }
+html::-webkit-scrollbar { display: none; }
+body > .sr-only { position: fixed; top: 0; }   /* the screen-reader live region must not add a pixel below the screen */
