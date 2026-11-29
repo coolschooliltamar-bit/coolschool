@@ -82,6 +82,8 @@ export default {
 
       // ---------- pilot metrics: daily counters only (no names, e-mails, IPs or question text) ----------
       // An active user is counted with a hash that changes every day, so days cannot be linked to one person.
+      // the metrics stay off until their tables are created (a separate approval)
+      if (url.pathname.startsWith('/metrics') && !(await metricsReady(env))) return json({ counted: false, off: true });
       if (url.pathname === '/metrics/event' && req.method === 'POST') {
         const b = JSON.parse((await req.text()).slice(0, 500) || '{}');
         if (!METRIC_EVENTS.has(b.e)) return json({ error: { message: 'bad request' } }, 400);
@@ -373,4 +375,11 @@ async function authRoute(url, req, env, json) {
     return json({ ok: true });
   }
   throw authErr('Not found', 404);
+}
+
+// are the pilot-metrics tables there? (checked once per worker instance)
+let metricsOk = null;
+async function metricsReady(env) {
+  if (metricsOk === null) metricsOk = !!(await env.DB.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'metrics'").first());
+  return metricsOk;
 }

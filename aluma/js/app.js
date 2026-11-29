@@ -903,6 +903,7 @@ async function loadPilot() {
   const m = await Cloud.metrics(30);
   if (!document.getElementById('pilotbody')) return;
   if (!m) { box.textContent = 'אין חיבור לשרת של אלומה, אז אין כרגע נתוני שימוש.'; return; }
+  if (m.off || !m.events) { box.textContent = 'מדדי השימוש עוד לא הופעלו בשרת.'; return; }
   const sum = (e, mode) => m.events.filter(x => x.event === e && (!mode || x.mode === mode)).reduce((a, x) => a + x.count, 0);
   const fast = sum('question_fast'), ai = sum('question_ai'), q = fast + ai;
   const perDay = {}; for (const u of m.users) perDay[u.day] = (perDay[u.day] || 0) + u.n;
