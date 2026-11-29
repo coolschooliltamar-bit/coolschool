@@ -880,3 +880,9 @@ html { scrollbar-width: none; }
 html::-webkit-scrollbar { display: none; }
 body > .sr-only { position: fixed; top: 0; }   /* the screen-reader live region must not add a pixel below the screen */
 body:has(.resume) .proto-banner { display: none; }   /* a clean loading screen */
+
+/* profile: linked parents */
+.profile .prof-sec { margin: 22px 0 8px; font-size: 16px; }
+.parents { list-style: none; padding: 0; margin: 0 0 6px; display: grid; gap: 8px; }
+.parents li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.parents .who-t { flex: 1; }

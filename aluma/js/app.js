@@ -274,6 +274,15 @@ function bindAccount() {
   document.getElementById('acctout').onclick = () => { close(); logout(); };
 }
 // profile: who I am in Aluma and what I am connected to
+// a student sees which parents are linked to their profile (and what those parents can see)
+function profileParents() {
+  const links = db().links.filter(l => l.studentId === ctx.userId && l.status !== 'blocked');
+  const STATUS = { active: '<span class="tag ok">מחובר/ת</span>', pending: '<span class="tag warn">ממתין לאישור בית הספר</span>' };
+  return `<h3 class="prof-sec">הורים מחוברים</h3>
+    ${links.length ? `<ul class="parents">${links.map(l => `<li><span class="avatar">${esc((nameOf(l.parentId) || '?')[0])}</span><span class="who-t"><b>${esc(nameOf(l.parentId))}</b><small>${l.status === 'active' ? `מחובר/ת מאז ${fmtDate(l.verifiedAt || l.createdAt)}` : 'ביקש/ה להתחבר'}</small></span>${STATUS[l.status] || ''}</li>`).join('')}</ul>`
+      : '<p class="hint">אין הורים מחוברים. הורה מתחבר רק עם קוד שבית הספר נותן לו.</p>'}
+    <p class="hint">הורים מחוברים רואים ציונים, מטלות, נוכחות ומערכת שעות. הם <b>לא</b> רואים את השיחות שלך עם אלומה ואת ההודעות שלך למורים.</p>`;
+}
 function renderProfile() {
   const v = document.getElementById('view'), u = ctx.user;
   const cls = id => (CLASSES.find(c => c.id === id) || {}).name || '';
@@ -284,6 +293,7 @@ function renderProfile() {
   rows.push(['מחוברת ל', ctx.live ? `Google Classroom (${G.LIVE.courses.length} כיתות)` : 'משוב · Classroom (נתוני דמה)']);
   v.innerHTML = `<section class="panel profile"><div class="prof-h"><span class="avatar big">${esc(u.name[0])}</span><div><h2>${esc(u.name)}</h2><p class="hint">${esc(ROLE_NAMES[ctx.role])}</p></div></div>
     <table class="t"><tbody>${rows.map(([k, val]) => `<tr><th>${esc(k)}</th><td>${esc(val)}</td></tr>`).join('')}</tbody></table>
+    ${ctx.role === 'student' ? profileParents() : ''}
     <div class="btns">${ctx.role === 'school_admin' ? '' : '<button class="btn" id="pset">הגדרות</button>'}<button class="btn" id="pout">${icon('logout', 15)} התנתקות</button></div></section>`;
   const ps = v.querySelector('#pset'); if (ps) ps.onclick = () => go('settings');
   v.querySelector('#pout').onclick = logout;
