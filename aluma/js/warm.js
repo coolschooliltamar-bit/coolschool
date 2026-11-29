@@ -10,6 +10,7 @@
 //   · every name token comes back, and no token that was not sent
 //   · short (≤ WARM.maxChars), no links, no list or code
 // Switch: WARM_PHRASING in config.js.
+import { FOREIGN } from './script-fix.js';
 import { WARM_PHRASING } from './config.js';
 import * as AI from './gemini.js';
 import { STUDENTS, TEACHERS, PARENTS, ADMINS } from './data.js';
@@ -68,6 +69,7 @@ export function accept(wording, facts, map) {
   const w = wording.trim();
   if (!w || w.length > WARM.maxChars) return null;
   if (/https?:|www\.|```|^\s*[-*•\d]+[.)]?\s/m.test(w)) return null;
+  if (FOREIGN.test(w)) return null;                                                          // a letter from another script slipped in → keep the plain answer
   const known = new Set(numbers(facts));
   if (!numbers(w.replace(/\[\[[A-Z]\]\]/g, '')).every(n => known.has(n))) return null;      // no invented numbers
   const sent = new Set(Object.keys(map)), got = w.match(/\[\[[A-Z]\]\]/g) || [];

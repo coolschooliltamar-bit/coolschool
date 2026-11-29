@@ -2,6 +2,7 @@
 // The model decides which tools to call; the tools (tools.js) enforce permissions with the
 // session's AuthContext – the model never chooses whose data it sees.
 // Key: stored only in this browser (never in the public code), or a proxy URL in config.js.
+import { fixForeign } from './script-fix.js';
 import { GEMINI_PROXY_URL, GEMINI_MODEL } from './config.js';
 import { SUBJECTS, STUDENTS, CLASSES, NOW, subjectName } from './data.js';
 import * as T from './tools.js';
@@ -272,7 +273,7 @@ export async function geminiAnswer(ctx, question, { activeStudentId, history = [
     const parts = cand.content.parts || [];
     const calls = parts.filter(p => p.functionCall);
     if (!calls.length) {
-      const text = parts.map(p => p.text || '').join('').trim() || 'לא מצאתי תשובה.';
+      const text = fixForeign(parts.map(p => p.text || '').join('').trim()) || 'לא מצאתי תשובה.';
       const cards = Object.values(allCards).flat();
       if (!grounded(text, toolJson, question)) return { text: 'הנה הנתונים כפי שהם במערכת:', cards, chips: [], model, toolsUsed: used };
       return { text: text.replace(/^#+\s*/gm, ''), cards, chips: [], model, toolsUsed: used };

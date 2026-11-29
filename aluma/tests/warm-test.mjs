@@ -37,4 +37,8 @@ ok(good && good.includes(num), 'wording that uses the real numbers is accepted: 
 const { c: n2, res: asg } = fast('u-noa', 'מה צריך להגיש השבוע?');
 const f = W.factsOf(asg); const d = (f.match(/\b\d{1,2}\.\d{1,2}\b/) || [])[0];
 ok(!d || (await W.polish(n2, 'q', asg, { gen: async () => ({ text: `יש לך כמה דברים להגיש – הראשון עד ${d}. את יכולה!` }) })) !== null, 'a due date written as day.month passes');
+// 9. a letter from another script slipped into a Hebrew word ("יوף") → the plain answer is kept
+ok((await W.polish(n2, 'q', asg, { gen: async () => ({ text: 'איזה יوف שיש לך מה להגיש השבוע!' }) })) === null, 'a wording with an Arabic letter inside a Hebrew word is rejected');
+const { fixForeign } = await import('../js/script-fix.js');
+ok(fixForeign('להגיש בזن.') === 'להגיש בזן.' && fixForeign('היו لדנה שתי') === 'היו לדנה שתי' && fixForeign('הציון 88 ₪ ok') === 'הציון 88 ₪ ok', 'stray Arabic letters in a full answer become the Hebrew letter (final form at the end)');
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exitCode = fails ? 1 : 0;

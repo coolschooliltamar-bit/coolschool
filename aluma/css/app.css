@@ -886,3 +886,5 @@ body:has(.resume) .proto-banner { display: none; }   /* a clean loading screen *
 .parents { list-style: none; padding: 0; margin: 0 0 6px; display: grid; gap: 8px; }
 .parents li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
 .parents .who-t { flex: 1; }
+/* phone: the chat column is the scroll container (the page itself never scrolls in the app) */
+@media (max-width: 900px) { .main { height: 100vh; height: 100dvh; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; } }

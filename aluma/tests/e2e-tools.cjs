@@ -67,5 +67,14 @@ const BASE = 'http://localhost:8765/aluma/';
   ok(await d.locator('.dev-panel').count() === 1 && await d.evaluate(() => document.body.classList.contains('dev') && !location.search.includes('dev')), '?dev=1 turns on developer mode (and leaves the address clean)');
   await d.click('#devoff'); await d.waitForTimeout(300);
   ok(await d.locator('#gkey').count() === 0 && !(await d.evaluate(() => localStorage.getItem('aluma-dev'))), '"כיבוי מצב מפתח" turns it off');
+  // phone: after several questions the chat still scrolls, and the newest answer ends above the question box
+  const { devices } = require('playwright');
+  const mc = await b.newContext({ ...devices['Pixel 7'] }); const m = await mc.newPage(); await m.route('https://aluma.aluma-school.workers.dev/**', r => r.abort());
+  await m.goto(BASE + '?demo=student'); await m.waitForSelector('#q');
+  for (const q of ['מה יש לי מחר?', 'מה להגיש השבוע?', 'כמה קיבלתי במבחן בהיסטוריה?']) { await m.fill('#q', q); await m.press('#q', 'Enter'); await m.waitForFunction(n => document.querySelectorAll('.msg.ai').length >= n && !document.querySelector('.steps'), [q].length, { timeout: 15000 }); await m.waitForTimeout(1500); }
+  const sc = await m.evaluate(() => { const main = document.querySelector('.main'); const last = [...document.querySelectorAll('.msg.ai')].pop().getBoundingClientRect(); const comp = document.querySelector('.composer').getBoundingClientRect();
+    const before = main.scrollTop; main.scrollTop = 0; const moved = main.scrollTop !== before; main.scrollTop = before; return { scrollable: main.scrollHeight > main.clientHeight && getComputedStyle(main).overflowY !== 'visible', moved, above: last.bottom <= comp.top + 2 }; });
+  ok(sc.scrollable && sc.moved && sc.above, 'phone: the chat scrolls after several questions and the newest answer is not hidden by the question box');
+  await mc.close();
   await b.close(); console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
 })();
