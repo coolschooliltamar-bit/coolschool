@@ -765,3 +765,57 @@ body.in-app .proto-banner { display: none; }
   .rem-strip .rem { flex-basis: 100%; min-height: 0; }
   .disclaimer { padding: 0 8px; }
 }
+
+/* ---- phone: only what matters, compact (desktop unchanged) ---- */
+.rem-row { display: flex; gap: 10px; width: 100%; }
+.d-short, .acct-theme { display: none; }
+@media (max-width: 900px) {
+  /* top bar: menu · name · bell (light/dark moves into the account menu) */
+  .top { height: 52px; }
+  .top-brand .mark, #theme { display: none !important; }
+  .acct-theme { display: flex; }
+  .main { height: 100dvh; }
+  /* new chat: greeting, one "today" line, the composer, then swipeable rows */
+  .empty { justify-content: flex-start; padding: 6vh 0 16px; max-width: 100%; overflow-x: clip; }
+  .empty h1.hello { font-size: 25px; margin-bottom: 8px; }
+  .empty h1.hello .mark { width: 30px !important; height: 30px !important; border-radius: 9px; }
+  .empty > p { font-size: 14.5px; margin: 0 0 12px; }
+  .empty .today { flex-wrap: nowrap; justify-content: flex-start; max-width: 100%; overflow-x: auto; margin-bottom: 14px; scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(to left, #000 88%, transparent); mask-image: linear-gradient(to left, #000 88%, transparent); }
+  .empty .tchip { padding: 0 7px; font-size: 12.5px; white-space: nowrap; }
+  .empty .tchip svg { display: none; }
+  .empty .tchip + .tchip { border-inline-start: 1px solid var(--line) !important; }
+  /* composer: one row – clip · text · send */
+  .composer { padding: 6px 0 8px; }
+  .composer form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; padding: 7px; border-radius: 26px; }
+  #attach, #toolchip { flex-basis: 100%; }
+  #attach:empty, #toolchip:empty { display: none; }
+  .composer textarea { flex: 1; order: 2; min-height: 40px !important; padding: 8px 4px; font-size: 16px; }
+  .comp-row { display: contents; }
+  .comp-row .clip { order: 1; width: 40px; height: 40px; border: 0; }
+  .comp-row .send { order: 3; width: 40px; height: 40px; flex: none; }
+  .comp-hint { display: none; }
+  .disclaimer { font-size: 11px; margin-top: 5px; }
+  .d-long { display: none; }
+  .d-short { display: inline; }
+  /* suggestions and reminders: one row each, swipe sideways */
+  .suggest { margin-top: 14px; scrollbar-width: none; -webkit-mask-image: linear-gradient(to left, #000 85%, transparent); mask-image: linear-gradient(to left, #000 85%, transparent); }
+  .sug { padding: 7px 12px; }
+  .sug b { font-size: 13.5px; }
+  .rem-strip { margin-top: 22px; gap: 8px; }
+  .rem-row { gap: 8px; overflow-x: auto; padding-bottom: 4px; scroll-snap-type: x mandatory; scrollbar-width: none; }
+  .rem-row .rem { flex: 0 0 74% !important; min-height: 0 !important; justify-content: flex-start !important; gap: 4px !important; scroll-snap-align: start; padding: 10px 12px !important; }
+  .empty .today::-webkit-scrollbar, .rem-row::-webkit-scrollbar, .suggest::-webkit-scrollbar { display: none; }
+  /* answers: full width, no technical tags; the timetable as compact rows */
+  .msg.ai .ai-av, .fast-tag { display: none; }
+  .card.sched table, .card.sched tbody { display: block; }
+  .card.sched tr { display: grid; grid-template-columns: 52px 1fr auto; align-items: baseline; padding: 8px 6px; column-gap: 8px; border-bottom: 1px solid var(--line-2); }
+  .card.sched td { padding: 0 !important; border: 0 !important; background: none !important; }
+  .card.sched td:nth-child(3) { display: none; }
+  .card.sched td:nth-child(4) { font-size: 12.5px; color: var(--mute); white-space: nowrap; }
+  .card.sched td:nth-child(5) { grid-column: 1 / -1; }
+  .card.sched td:nth-child(5):empty { display: none; }
+  .card.sched td:nth-child(5) .tag { margin-top: 4px; display: inline-block; }
+  .card.sched tr.changed { background: var(--warn-soft); border-radius: 10px; }
+  .soon-tag { font-size: 10.5px; padding: 1px 7px; }
+}

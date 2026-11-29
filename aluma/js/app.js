@@ -233,6 +233,7 @@ function sideUser() {
         <button class="acct-it on" role="menuitemradio" aria-checked="true">${icon('check', 16)}<span>עברית</span></button>
         <button class="acct-it" role="menuitemradio" aria-checked="false" disabled><span style="width:16px"></span><span>English</span><small class="acct-val">בקרוב</small></button>
       </div>
+      <button class="acct-it acct-theme" role="menuitem" id="accttheme">${icon(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon', 17)}<span>${document.documentElement.dataset.theme === 'dark' ? 'מצב בהיר' : 'מצב כהה'}</span></button>
       <div class="acct-sep"></div>
       <button class="acct-it" role="menuitem" id="acctout">${icon('logout', 17)}<span>התנתקות</span></button>
     </div>
@@ -241,6 +242,11 @@ function sideUser() {
   </div></div>`;
 }
 function logout() { audit(ctx.userId, 'logout', {}); if (ctx.live) G.signOut(); setSession(null); ctx = null; document.body.classList.remove('side-open'); renderLogin(); }
+function toggleTheme() {
+  const th = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = th; try { localStorage.setItem('aluma-theme', JSON.stringify(th)); } catch { /* ignore */ }
+  render();
+}
 function bindAccount() {
   const btn = document.getElementById('mebtn'), menu = document.getElementById('acctmenu'); if (!btn) return;
   const close = () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); document.getElementById('acctsub').hidden = true; };
@@ -251,6 +257,7 @@ function bindAccount() {
   menu.querySelectorAll('[data-acct]').forEach(b => b.onclick = () => { close(); go(b.dataset.acct); });
   const lang = document.getElementById('acctlang'), sub = document.getElementById('acctsub');
   lang.onclick = () => { sub.hidden = !sub.hidden; lang.setAttribute('aria-expanded', String(!sub.hidden)); };
+  document.getElementById('accttheme').onclick = () => { close(); toggleTheme(); };
   document.getElementById('acctout').onclick = () => { close(); logout(); };
 }
 // profile: who I am in Aluma and what I am connected to
@@ -341,11 +348,7 @@ function bindTop() {
   const kid = document.getElementById('kid');
   if (kid) kid.onchange = () => { activeStudentId = kid.value; activeConvId = null; persistSession(); render(); };
   const burger = document.getElementById('burger'); if (burger) burger.onclick = () => document.body.classList.toggle('side-open');
-  document.getElementById('theme').onclick = () => {
-    const th = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-    document.documentElement.dataset.theme = th; try { localStorage.setItem('aluma-theme', JSON.stringify(th)); } catch { /* ignore */ }
-    render();
-  };
+  document.getElementById('theme').onclick = toggleTheme;
 
 }
 
@@ -391,7 +394,7 @@ function renderChat() {
       <div id="toolchip" class="toolchip-row">${activeTool && toolById(activeTool) ? `<span class="toolchip">${icon(toolById(activeTool).icon, 15)} ${esc(toolById(activeTool).name)}<button type="button" class="att-x" id="toolx" aria-label="ביטול הכלי">✕</button></span>` : ''}</div>
       <textarea id="q" rows="1" placeholder="${esc(activeTool && toolById(activeTool) ? toolById(activeTool).ai : 'שאלו את אלומה…')}" ${noKids ? 'disabled' : ''}></textarea>
       <div class="comp-row">${['student', 'teacher'].includes(ctx.role) ? `<label class="clip" title="צירוף קובץ (TXT, PDF, Word)" aria-label="צירוף קובץ">${icon('clip', 17)}<input type="file" id="qfile" hidden accept=".txt,.md,.pdf,.docx"></label>` : ''}<span class="comp-hint">${icon('database', 14)} ${ctx.live ? `מחוברת: Google Classroom (${G.LIVE.courses.length} כיתות)${G.hasService('calendar') ? ' · Calendar' : ''}${G.hasService('drive') ? ' · Drive' : ''}${G.hasService('gmail') ? ' · Gmail' : ''}` : 'מחוברת: משוב · Classroom (נתוני דמה)'}</span><button class="send" aria-label="שליחה">${icon('send', 18)}</button></div></form>
-      <div class="disclaimer">אלומה עלולה לטעות. כל נתון מוצג עם המקור שלו, ושום הודעה לא נשלחת בלי אישור.</div></div>`;
+      <div class="disclaimer"><span class="d-long">אלומה עלולה לטעות. כל נתון מוצג עם המקור שלו, ושום הודעה לא נשלחת בלי אישור.</span><span class="d-short">אלומה עלולה לטעות – כל נתון מוצג עם המקור שלו.</span></div></div>`;
   const sub = noKids ? 'כדי להתחיל, קשרו את הילד/ה בעזרת קוד מבית הספר בהגדרות.' : ctx.role === 'parent' ? `מה תרצו לדעת על ${esc(firstNameOf(nameOf(activeStudentId)))}?` : '';
   const rems = ['student', 'parent'].includes(ctx.role) ? Rem.active(ctx).slice(0, 3) : [];
   const REM_KIND = { test: 'מבחן', due: 'הגשה', late: 'באיחור', change: 'שינוי במערכת' };
@@ -402,7 +405,7 @@ function renderChat() {
       ${(ctx.role === 'student' || (ctx.role === 'parent' && activeStudentId)) ? todayCard() : ''}
       ${composer}
       ${noKids ? '' : `<div class="suggest">${sugs.map(([q, d, i]) => `<button class="sug" data-q="${esc(q)}" title="${esc(d)}">${icon(i)}<span><b>${esc(q)}</b><small>${esc(d)}</small></span></button>`).join('')}</div>`}
-      ${rems.length ? `<div class="rem-strip" role="status"><b>${icon('bell', 15)} לפני שתשאלו</b>${rems.map(x => `<div class="rem ${x.level}"><small>${REM_KIND[x.kind] || 'תזכורת'}</small><span>${esc(x.text)}</span></div>`).join('')}</div>` : ''}
+      ${rems.length ? `<div class="rem-strip" role="status"><b>${icon('bell', 15)} לפני שתשאלו</b><div class="rem-row">${rems.map(x => `<div class="rem ${x.level}"><small>${REM_KIND[x.kind] || 'תזכורת'}</small><span>${esc(x.kind === 'late' ? x.text.replace('באיחור: ', '') : x.text)}</span></div>`).join('')}</div></div>` : ''}
     </section>`}
     <section class="chat" id="chat" aria-label="שיחה עם אלומה"></section>
     ${tr.length ? composer : ''}
