@@ -406,7 +406,7 @@ function renderChat() {
       <div id="attach" class="attach"></div>
       <div id="toolchip" class="toolchip-row">${activeTool && toolById(activeTool) ? `<span class="toolchip">${icon(toolById(activeTool).icon, 15)} ${esc(toolById(activeTool).name)}<button type="button" class="att-x" id="toolx" aria-label="ביטול הכלי">✕</button></span>` : ''}</div>
       <textarea id="q" rows="1" placeholder="${esc(activeTool && toolById(activeTool) ? toolById(activeTool).ai : 'שאלו את אלומה…')}" ${noKids ? 'disabled' : ''}></textarea>
-      <div class="comp-row">${['student', 'teacher'].includes(ctx.role) ? `<label class="clip" title="צירוף קובץ (TXT, PDF, Word)" aria-label="צירוף קובץ">${icon('clip', 17)}<input type="file" id="qfile" hidden accept=".txt,.md,.pdf,.docx"></label>` : ''}<span class="comp-hint">${icon('database', 14)} ${ctx.live ? `מחוברת: Google Classroom (${G.LIVE.courses.length} כיתות)${G.hasService('calendar') ? ' · Calendar' : ''}${G.hasService('drive') ? ' · Drive' : ''}${G.hasService('gmail') ? ' · Gmail' : ''}` : 'מחוברת: משוב · Classroom (נתוני דמה)'}</span><button class="send" aria-label="שליחה">${icon('send', 18)}</button></div></form>
+      <div class="comp-row">${['student', 'teacher'].includes(ctx.role) ? `<label class="clip" title="צירוף קובץ (TXT, PDF, Word)" aria-label="צירוף קובץ">${icon('clip', 17)}<input type="file" id="qfile" hidden accept=".txt,.md,.pdf,.docx"></label>` : ''}${ctx.live && G.hasService('drive') ? `<button type="button" class="clip" id="qdrive" title="צירוף קובץ מ-Google Drive" aria-label="צירוף קובץ מ-Google Drive">${icon('drive', 17)}</button>` : ''}<span class="comp-hint">${icon('database', 14)} ${ctx.live ? `מחוברת: Google Classroom (${G.LIVE.courses.length} כיתות)${G.hasService('calendar') ? ' · Calendar' : ''}${G.hasService('drive') ? ' · Drive' : ''}${G.hasService('gmail') ? ' · Gmail' : ''}` : 'מחוברת: משוב · Classroom (נתוני דמה)'}</span><button class="send" aria-label="שליחה">${icon('send', 18)}</button></div></form>
       <div class="disclaimer"><span class="d-long">אלומה עלולה לטעות. כל נתון מוצג עם המקור שלו, ושום הודעה לא נשלחת בלי אישור.</span><span class="d-short">אלומה עלולה לטעות – כל נתון מוצג עם המקור שלו.</span></div></div>`;
   const sub = noKids ? 'כדי להתחיל, קשרו את הילד/ה בעזרת קוד מבית הספר בהגדרות.' : ctx.role === 'parent' ? `מה תרצו לדעת על ${esc(firstNameOf(nameOf(activeStudentId)))}?` : '';
   const rems = ['student', 'parent'].includes(ctx.role) ? Rem.active(ctx).slice(0, 3) : [];
@@ -437,6 +437,16 @@ function renderChat() {
     try { attachment = { name: f.name, text: await S.fileToText(f) }; showAttachment(); q.focus(); }
     catch (err) { attachment = null; box.innerHTML = `<span class="att err">${esc(err.message)}</span>`; }
   };
+  const qd = document.getElementById('qdrive');
+  if (qd) { G.preloadPicker(); qd.onclick = async () => {
+    const box = document.getElementById('attach');
+    try {
+      const f = await G.pickDriveFile(); if (!f) return;
+      box.innerHTML = `<span class="att">קוראת את ${esc(f.name)} מ-Drive…</span>`;
+      const file = await G.driveAsFile(f);
+      attachment = { name: f.name, text: await S.fileToText(file) }; showAttachment(); q.focus();
+    } catch (err) { attachment = null; box.innerHTML = `<span class="att err">${esc(err.message)}</span>`; }
+  }; }
   showAttachment();
   const tx = document.getElementById('toolx'); if (tx) tx.onclick = () => { activeTool = null; document.getElementById('toolchip').innerHTML = ''; document.getElementById('q').placeholder = 'שאלו את אלומה…'; };
   document.getElementById('ask').onsubmit = e => { e.preventDefault(); if (q.value.trim()) ask(q.value.trim()); q.value = ''; grow(); };

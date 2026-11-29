@@ -85,7 +85,8 @@ export const LIVE = { profile: null, courses: [], assignments: [], grades: [], a
 // Extra Google services, connected one by one (incremental consent) with the same Client ID.
 export const SERVICES = {
   calendar: { label: 'Google Calendar', desc: 'אירועים, מבחנים וקישורי Meet מהיומן', scopes: ['https://www.googleapis.com/auth/calendar.readonly'] },
-  drive: { label: 'Google Drive · Docs · Sheets · Slides', desc: 'חיפוש וקריאה של קבצים (קריאה בלבד)', scopes: ['https://www.googleapis.com/auth/drive.readonly'] },
+  // drive.file: Aluma sees ONLY the files the user picks in Google's own file picker – never the whole Drive
+  drive: { label: 'Google Drive · Docs · Sheets · Slides', desc: 'צירוף קבצים שבוחרים מ-Drive (רק הקבצים שבחרתם)', scopes: ['https://www.googleapis.com/auth/drive.file'] },
   gmail: { label: 'Gmail', desc: 'שליחת הודעות למורים – רק אחרי אישור שלך', scopes: ['https://www.googleapis.com/auth/gmail.send', 'https://www.googleapis.com/auth/classroom.rosters.readonly', 'https://www.googleapis.com/auth/classroom.profile.emails'] },
 };
 let paused = new Set();          // services the user turned off inside Aluma
@@ -245,6 +246,45 @@ export async function calendarEvents(fromDate, days = 1) {
 }
 
 // ---------- Drive (Docs / Sheets / Slides are Drive files) ----------
+// Google Picker: the user chooses a file; with drive.file Aluma can then read that file only.
+const PROJECT_NUMBER = GOOGLE_CLIENT_ID.split('-')[0];
+let pickerPromise = null;
+function loadPicker() {
+  if (window.google && google.picker) return Promise.resolve();
+  return pickerPromise || (pickerPromise = new Promise((resolve, reject) => {
+    const s = document.createElement('script'); s.src = 'https://apis.google.com/js/api.js'; s.async = true;
+    s.onload = () => window.gapi.load('picker', { callback: resolve, onerror: () => { pickerPromise = null; reject(new Error('לא הצלחתי לפתוח את Google Drive.')); } });
+    s.onerror = () => { pickerPromise = null; reject(new Error('לא הצלחתי לפתוח את Google Drive.')); };
+    document.head.appendChild(s);
+  }));
+}
+export const preloadPicker = () => { loadPicker().catch(() => {}); };
+// opens Google's picker; resolves with { id, name, mimeType } or null when the user closes it
+export async function pickDriveFile() {
+  if (!token) throw new Error('צריך להתחבר עם Google.');
+  await loadPicker();
+  return new Promise(resolve => {
+    const view = new google.picker.DocsView(google.picker.ViewId.DOCS).setIncludeFolders(false).setSelectFolderEnabled(false)
+      .setMimeTypes(['application/vnd.google-apps.document', 'application/vnd.google-apps.presentation', 'application/vnd.google-apps.spreadsheet',
+        'application/pdf', 'text/plain', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'].join(','));
+    new google.picker.PickerBuilder().addView(view).setOAuthToken(token).setAppId(PROJECT_NUMBER).setLocale('iw').setTitle('בחירת קובץ לאלומה')
+      .setCallback(d => {
+        if (d.action === google.picker.Action.PICKED) { const f = d.docs[0]; resolve({ id: f.id, name: f.name, mimeType: f.mimeType }); }
+        else if (d.action === google.picker.Action.CANCEL) resolve(null);
+      }).build().setVisible(true);
+  });
+}
+// the picked file as a File (Google Docs/Slides as text, Sheets as CSV, others as they are) – read like a file from the computer
+export async function driveAsFile(f) {
+  const exportAs = { 'application/vnd.google-apps.document': ['text/plain', '.txt'], 'application/vnd.google-apps.presentation': ['text/plain', '.txt'], 'application/vnd.google-apps.spreadsheet': ['text/csv', '.csv'] }[f.mimeType];
+  const url = exportAs ? `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(f.id)}/export?mimeType=${encodeURIComponent(exportAs[0])}`
+    : `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(f.id)}?alt=media`;
+  const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  if (!r.ok) throw new Error(`לא הצלחתי לקרוא את הקובץ מ-Drive (${r.status}).`);
+  const blob = await r.blob();
+  const name = exportAs && !f.name.toLowerCase().endsWith(exportAs[1]) ? f.name + exportAs[1] : f.name;
+  return new File([blob], name, { type: blob.type || f.mimeType });
+}
 const KIND = { 'application/vnd.google-apps.document': 'מסמך', 'application/vnd.google-apps.spreadsheet': 'גיליון', 'application/vnd.google-apps.presentation': 'מצגת', 'application/pdf': 'PDF', 'application/vnd.google-apps.form': 'טופס' };
 export async function driveSearch(query) {
   const q = encodeURIComponent(`trashed=false and (name contains '${query.replace(/'/g, "\\'")}' or fullText contains '${query.replace(/'/g, "\\'")}')`);
