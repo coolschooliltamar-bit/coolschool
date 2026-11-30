@@ -7,7 +7,8 @@ import { AuthManager, configFromEnv, SESSION_TTL_MS } from '../src/auth.js';
 import { MockClient } from '../src/mock.js';
 import { getRecentGrades, getHomework, getRecentMessages, getDailySchedule } from '../src/mashov.js';
 import { anthropicTools, openaiTools, geminiTools, runTool } from '../src/tools.js';
-import { createApp } from '../src/server.js';
+import { createApp, alumaMashovPage } from '../src/server.js';
+import { toLive } from '../src/live.js';
 
 const mockAuth = (opts) => new AuthManager({ mock: true }, { client: new MockClient(opts) });
 
@@ -114,18 +115,71 @@ test('tools: the same four tools in every format, inputs validated', async () =>
   assert.equal((await runTool(mockAuth(), 'get_daily_schedule', { date: '2026-11-29' })).day, 'ראשון');
 });
 
-test('server: localhost only, routes return the tools\' JSON', async () => {
-  const srv = createApp(mockAuth()).listen(0, '127.0.0.1'); await new Promise(r => srv.once('listening', r));
-  const base = `http://127.0.0.1:${srv.address().port}`;
+const raw = (port, path, headers = {}, method = 'GET') => new Promise((res, rej) => {
+  const r = http.request({ host: '127.0.0.1', port, path, method, headers }, x => { let b = ''; x.on('data', c => (b += c)); x.on('end', () => res({ status: x.statusCode, body: b })); });
+  r.on('error', rej); r.end();
+});
+async function serve(state, opts) {
+  const srv = createApp(state, opts).listen(0, '127.0.0.1'); await new Promise(r => srv.once('listening', r));
+  return { srv, port: srv.address().port, base: `http://127.0.0.1:${srv.address().port}` };
+}
+const post = (base, path, body) => fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+test('server: bridge routes, localhost only, other sites refused', async () => {
+  const { srv, port, base } = await serve({ auth: mockAuth() }, { mock: true });
   try {
     assert.equal((await (await fetch(base + '/api/status')).json()).mode, 'mock');
     assert.ok((await (await fetch(base + '/api/grades?days=14')).json()).count > 0);
-    const r = await fetch(base + '/api/tools/get_recent_messages', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ input: { limit: 1 } }) });
-    assert.equal((await r.json()).count, 1);
+    assert.equal((await (await post(base, '/api/tools/get_recent_messages', { input: { limit: 1 } })).json()).count, 1);
     assert.equal((await fetch(base + '/api/homework?days=0')).status, 400);
-    const port = srv.address().port;   // fetch cannot change Host, so a raw request (like a DNS-rebinding page would send)
-    const evil = await new Promise((res, rej) => http.get({ host: '127.0.0.1', port, path: '/api/status', headers: { Host: 'evil.example' } }, r => { r.resume(); res(r.statusCode); }).on('error', rej));
-    assert.equal(evil, 403);
-    assert.match(await (await fetch(base + '/')).text(), /בדיקת משוב/);
+    assert.equal((await raw(port, '/api/status', { Host: 'evil.example' })).status, 403);                     // DNS rebinding
+    assert.equal((await raw(port, '/api/mashov/logout', { Origin: 'https://evil.example' }, 'POST')).status, 403);   // another site
+    assert.match(await (await fetch(base + '/bridge/')).text(), /בדיקת משוב/);
   } finally { srv.close(); }
+});
+
+test('aluma-mashov: the same Aluma page with the Mashov switches, files from /aluma/', async () => {
+  const html = alumaMashovPage();
+  assert.match(html, /<base href="\/aluma\/">/); assert.match(html, /רצה רק על המחשב הזה/); assert.match(html, /ALUMA_MASHOV = true/); assert.match(html, /ALUMA_NO_GOOGLE = true/);
+  const { srv, base } = await serve({ auth: null }, { mock: true });
+  try {
+    assert.match(await (await fetch(base + '/aluma-mashov/')).text(), /ALUMA_MASHOV/);
+    assert.equal((await fetch(base + '/aluma/js/mashov-live.js')).status, 200);
+    assert.equal((await fetch(base + '/')).url, base + '/aluma-mashov/');
+  } finally { srv.close(); }
+});
+
+test('login from the page: wrong details → clear error; then live data in Aluma\'s shape; logout clears', async () => {
+  const state = { auth: null };
+  const { srv, base } = await serve(state, { mock: false });
+  try {
+    assert.equal((await (await fetch(base + '/api/mashov/status')).json()).loggedIn, false);
+    assert.equal((await fetch(base + '/api/mashov/live')).status, 401);
+    const bad = await post(base, '/api/mashov/login', { schoolId: 'abc', year: '2027', username: 'u', password: 'p' });
+    assert.equal(bad.status, 400); assert.match((await bad.json()).error, /סמל מוסד/);
+    assert.equal(state.auth, null);
+  } finally { srv.close(); }
+  const m = await serve({ auth: null }, { mock: true });
+  try {
+    const ok = await (await post(m.base, '/api/mashov/login', { schoolId: '1', year: '2027', username: 'x', password: 'y' })).json();
+    assert.equal(ok.ok, true); assert.match(ok.name, /נועה/);
+    const live = await (await fetch(m.base + '/api/mashov/live')).json();
+    assert.ok(live.grades.length && live.assignments.length && live.announcements.length && live.events.length);
+    assert.match(live.profile.sub, /^mashov-/);
+    await post(m.base, '/api/mashov/logout', {});
+    assert.equal((await (await fetch(m.base + '/api/mashov/status')).json()).loggedIn, false);
+  } finally { m.srv.close(); }
+});
+
+test('live mapping: grades with numbers, homework from today on, lessons as dated events', async () => {
+  const now = new Date('2026-11-29T07:00:00');   // a Sunday morning
+  const live = await toLive(mockAuth(), { now, days: 7 });
+  const math = live.grades.find(g => g.subject === 'מתמטיקה' && g.score === 78);
+  assert.ok(math); assert.equal(math.type, 'exam'); assert.equal(math.source, 'משוב');
+  assert.ok(live.assignments.every(a => new Date(a.due) >= new Date('2026-11-29T00:00:00')));
+  const sun = live.events.filter(e => new Date(e.start).toDateString() === now.toDateString());
+  assert.equal(sun.length, 3); assert.equal(new Date(sun[0].start).getHours(), 8); assert.equal(sun[0].location, 'חדר 110');
+  assert.equal(live.events.filter(e => new Date(e.start).getDay() === 6).length, 0);   // no lessons on Saturday
+  assert.ok(live.courses.some(c => c.name === 'אנגלית'));
+  assert.deepEqual(live.errors, []);
 });

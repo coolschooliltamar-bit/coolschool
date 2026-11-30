@@ -1,60 +1,117 @@
-// Local bridge server + the aluma-mashov test page. Listens on 127.0.0.1 only – never on the network.
-//   npm start            → http://localhost:8790  (with your credentials from .env)
-//   npm run mock         → the same with invented data, no credentials
+// Local server: Aluma with a Mashov account (aluma-mashov), the bridge API for an agent, and a raw test page.
+// Listens on 127.0.0.1 only – never on the network.
+//   http://localhost:8790/aluma-mashov/   Aluma, with "התחברות עם משוב"
+//   http://localhost:8790/bridge/         the raw JSON test page
+//   npm start  |  npm run mock (invented data, any login works)  |  node src/server.js --open (opens the browser)
 import express from 'express';
+import { existsSync, readFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { AuthManager, configFromEnv } from './auth.js';
 import { MashovError } from './client.js';
-import { getRecentGrades, getHomework, getRecentMessages, getDailySchedule } from './mashov.js';
 import { anthropicTools, openaiTools, geminiTools, runTool } from './tools.js';
+import { toLive } from './live.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+export const ALUMA_DIR = resolve(process.env.ALUMA_DIR || join(HERE, '..', '..', '..', 'aluma'));
 
-export function createApp(auth, { port = 8790 } = {}) {
+// aluma/index.html with the files read from /aluma/ and the Mashov switches on (no Google, no AI)
+export function alumaMashovPage(dir = ALUMA_DIR) {
+  const html = readFileSync(join(dir, 'index.html'), 'utf8');
+  const head = '<meta charset="UTF-8">';
+  if (!html.includes(head)) throw new Error('aluma/index.html: <meta charset> not found');
+  return html.replace(head, `${head}\n<base href="/aluma/">\n<script>window.ALUMA_NO_GOOGLE = true; window.ALUMA_MASHOV = true;</script>`)
+    .replace(/<title>[^<]*<\/title>/, '<title>אלומה · משוב</title>')
+    .replace("var K = 'aluma-ver';", "var K = 'aluma-ver-mashov';")
+    .replace(/<div class="proto-banner">[^<]*<\/div>/, '<div class="proto-banner">אלומה עם משוב · רצה רק על המחשב הזה · בלי AI · הסיסמה לא נשמרת</div>');
+}
+
+const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+
+// state: { auth } – one Mashov account per server (this computer's user)
+export function createApp(state, { mock = false } = {}) {
   const app = express();
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '10kb' }));
-  // only this computer: refuse other Host names (protects against DNS-rebinding from a web page)
   app.use((req, res, next) => {
+    // only this computer: the Host must be local (DNS-rebinding), and a request from another site is refused (CSRF)
     const host = String(req.headers.host || '').replace(/:\d+$/, '');
-    if (!['localhost', '127.0.0.1', '[::1]'].includes(host)) return res.status(403).json({ error: 'מותר רק מהמחשב הזה' });
-    res.set('Cache-Control', 'no-store');
+    if (!LOCAL_HOSTS.includes(host)) return res.status(403).json({ error: 'מותר רק מהמחשב הזה' });
+    const origin = req.headers.origin;
+    if (origin && !LOCAL_HOSTS.some(h => origin === `http://${h}` || origin.startsWith(`http://${h}:`))) return res.status(403).json({ error: 'בקשה מאתר אחר נחסמה' });
+    if (req.path.startsWith('/api/')) res.set('Cache-Control', 'no-store');
     next();
   });
-  app.use(express.static(join(HERE, '..', 'public')));
+  app.use(express.json({ limit: '10kb' }));
 
-  const int = (v, d) => (v == null || v === '' ? d : Number(v));
+  // ---------- pages ----------
+  app.get('/', (req, res) => res.redirect('/aluma-mashov/'));
+  app.get(['/aluma-mashov', '/aluma-mashov/'], (req, res) => {
+    if (!existsSync(join(ALUMA_DIR, 'index.html'))) return res.status(500).send(`לא נמצאה תיקיית אלומה ב-${ALUMA_DIR}. אפשר לקבוע אותה ב-ALUMA_DIR.`);
+    res.type('html').set('Cache-Control', 'no-store').send(alumaMashovPage());
+  });
+  app.use('/aluma', express.static(ALUMA_DIR, { index: false }));
+  app.use('/bridge', express.static(join(HERE, '..', 'public')));
+
+  const need = () => { if (!state.auth) throw new MashovError('לא מחוברים למשוב', { status: 401 }); return state.auth; };
   const wrap = fn => async (req, res) => {
     try { res.json(await fn(req)); }
     catch (e) {
-      const status = e.status && e.status < 500 && !(e instanceof MashovError) ? e.status : e instanceof MashovError && e.isAuth ? 401 : 502;
+      const status = e instanceof MashovError ? (e.isAuth ? 401 : e.status === 400 ? 400 : 502) : e.status && e.status < 500 ? e.status : 500;
       res.status(status).json({ error: e.message });   // message only: never the request, never a secret
     }
   };
 
-  app.get('/api/status', (req, res) => res.json(auth.status()));
-  app.get('/api/grades', wrap(req => runTool(auth, 'get_recent_grades', { days: int(req.query.days, 14) })));
-  app.get('/api/homework', wrap(req => runTool(auth, 'get_homework', { days: int(req.query.days, 7) })));
-  app.get('/api/messages', wrap(req => runTool(auth, 'get_recent_messages', { limit: int(req.query.limit, 10) })));
-  app.get('/api/schedule', wrap(req => runTool(auth, 'get_daily_schedule', req.query.date ? { date: req.query.date } : {})));
+  // ---------- login from the aluma-mashov page ----------
+  app.get('/api/mashov/status', (req, res) => {
+    const a = state.auth;
+    res.json({ loggedIn: !!a && a.loggedIn, mock, name: a && a.client.session ? a.client.session.name : null });
+  });
+  app.post('/api/mashov/login', wrap(async req => {
+    const b = req.body || {};
+    const cfg = mock ? { mock: true } : configFromEnv({ MASHOV_SCHOOL_ID: String(b.schoolId || '').trim(), MASHOV_YEAR: String(b.year || '').trim(),
+      MASHOV_USERNAME: String(b.username || '').trim(), MASHOV_PASSWORD: String(b.password || ''), MASHOV_STUDENT_ID: b.studentId ? String(b.studentId) : '' });
+    const auth = new AuthManager(cfg);
+    await auth.ensure();                 // a wrong password throws here, and the old session stays as it was
+    state.auth = auth;
+    return { ok: true, name: auth.client.session.name };
+  }));
+  app.post('/api/mashov/logout', (req, res) => { if (state.auth) state.auth.client.logout(); state.auth = null; res.json({ ok: true }); });
+  app.get('/api/mashov/live', wrap(() => toLive(need())));
+
+  // ---------- the bridge for an AI agent ----------
+  const int = (v, d) => (v == null || v === '' ? d : Number(v));
+  app.get('/api/status', (req, res) => res.json(state.auth ? state.auth.status() : { mode: mock ? 'mock' : 'live', loggedIn: false }));
+  app.get('/api/grades', wrap(req => runTool(need(), 'get_recent_grades', { days: int(req.query.days, 14) })));
+  app.get('/api/homework', wrap(req => runTool(need(), 'get_homework', { days: int(req.query.days, 7) })));
+  app.get('/api/messages', wrap(req => runTool(need(), 'get_recent_messages', { limit: int(req.query.limit, 10) })));
+  app.get('/api/schedule', wrap(req => runTool(need(), 'get_daily_schedule', req.query.date ? { date: req.query.date } : {})));
   app.get('/api/tools', (req, res) => res.json({ anthropic: anthropicTools, openai: openaiTools, gemini: geminiTools }[req.query.format || 'anthropic'] || anthropicTools));
-  // the agent's entry point: { "input": { ... } } → the tool's JSON
-  app.post('/api/tools/:name', wrap(req => runTool(auth, req.params.name, (req.body && req.body.input) || {})));
-  app.post('/api/login', wrap(async () => { auth.client.logout(); await auth.ensure(); return auth.status(); }));
+  app.post('/api/tools/:name', wrap(req => runTool(need(), req.params.name, (req.body && req.body.input) || {})));
+  app.post('/api/login', wrap(async () => { const a = need(); a.client.logout(); await a.ensure(); return a.status(); }));
   return app;
 }
 
-// started directly: node src/server.js
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  try { process.loadEnvFile(join(HERE, '..', '.env')); } catch { /* no .env: mock mode or real env vars */ }
-  let cfg;
-  try { cfg = configFromEnv(); } catch (e) { console.error('✗', e.message); process.exit(1); }
-  const port = Number(process.env.MASHOV_BRIDGE_PORT || 8790);
-  const auth = new AuthManager(cfg);
-  createApp(auth, { port }).listen(port, '127.0.0.1', () => {
-    console.log(`aluma-mashov ${cfg.mock ? '(נתונים מומצאים)' : '(חשבון אמיתי)'} → http://localhost:${port}`);
-  });
+function openBrowser(url) {
+  const [cmd, args] = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]] : process.platform === 'darwin' ? ['open', [url]] : ['xdg-open', [url]];
+  try { const c = spawn(cmd, args, { stdio: 'ignore', detached: true }); c.on('error', () => {}); c.unref(); } catch { /* the address is printed anyway */ }   // no browser opener: the address is printed
 }
 
-export { getRecentGrades, getHomework, getRecentMessages, getDailySchedule };
+// started directly: node src/server.js [--open]
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  try { process.loadEnvFile(join(HERE, '..', '.env')); } catch { /* no .env: log in from the page */ }
+  const mock = process.env.MASHOV_MOCK === '1' || process.env.MASHOV_MOCK === 'true';
+  const state = { auth: null };
+  // credentials in .env (optional): logged in from the start
+  if (mock) state.auth = new AuthManager({ mock: true });
+  else if (process.env.MASHOV_USERNAME && process.env.MASHOV_PASSWORD) {
+    try { state.auth = new AuthManager(configFromEnv()); } catch (e) { console.error('✗ .env:', e.message); }
+  }
+  const port = Number(process.env.MASHOV_BRIDGE_PORT || 8790);
+  const server = createApp(state, { mock }).listen(port, '127.0.0.1', () => {
+    const url = `http://localhost:${port}/aluma-mashov/`;
+    console.log(`\nאלומה עם משוב ${mock ? '(נתונים מומצאים)' : ''} פועלת:\n  ${url}\n\nלסגירה: Ctrl+C (או סגירת החלון הזה)\n`);
+    if (process.argv.includes('--open')) openBrowser(url);
+  });
+  server.on('error', e => { console.error(e.code === 'EADDRINUSE' ? `✗ הפורט ${port} תפוס – אולי אלומה-משוב כבר פתוחה בחלון אחר` : `✗ ${e.message}`); process.exit(1); });
+}

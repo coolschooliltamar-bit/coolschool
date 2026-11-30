@@ -62,8 +62,11 @@ export class MashovClient {
     const children = (body.accessToken && body.accessToken.children) || [];
     const userId = studentId || (children[0] && (children[0].childGuid || children[0].studentGuid)) || (body.credential && body.credential.userId);
     if (!userId) throw new MashovError('ההתחברות הצליחה אבל לא התקבל מזהה תלמיד', { status: res.status, endpoint: '/login' });
-    this.session = { userId, csrf, cookie: cookieHeader(res, csrf), at: Date.now(), children: children.length };
-    return { userId, children: children.length };
+    const kid = children[0] || {}, a = body.accessToken || {}, c = body.credential || {};
+    const name = kid.childName || [kid.privateName, kid.familyName].filter(Boolean).join(' ') || a.displayName || c.displayName
+      || [a.privateName || c.privateName, a.familyName || c.familyName].filter(Boolean).join(' ') || null;   // best effort: field names are unofficial
+    this.session = { userId, csrf, cookie: cookieHeader(res, csrf), at: Date.now(), children: children.length, name };
+    return { userId, children: children.length, name };
   }
 
   logout() { this.session = null; }

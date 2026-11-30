@@ -17,7 +17,8 @@ const useOwnKey = () => !!getKey() || !GEMINI_PROXY_URL;
 const ls = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { /* ignore */ } } };
 export const getKey = () => ls.get(KEY_STORE) || '';
 export const setKey = k => { ls.set(KEY_STORE, (k || '').trim()); ls.set(MODEL_STORE, ''); };
-export const enabled = () => !!(GEMINI_PROXY_URL || getKey());
+// aluma-mashov (real Mashov data): no AI unless written approval exists – see integrations/mashov/README.md
+export const enabled = () => !globalThis.ALUMA_MASHOV && !!(GEMINI_PROXY_URL || getKey());
 export const viaServer = () => !useOwnKey();
 export const currentModel = () => GEMINI_MODEL || ls.get(MODEL_STORE) || '';
 

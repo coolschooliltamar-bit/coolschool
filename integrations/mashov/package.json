@@ -4,10 +4,12 @@
   "private": true,
   "description": "Pilot: Mashov → AI-ready JSON for Aluma (local only, unofficial endpoints)",
   "type": "module",
-  "engines": { "node": ">=20.12" },
+  "engines": {
+    "node": ">=20.12"
+  },
   "scripts": {
-    "start": "node src/server.js",
-    "mock": "MASHOV_MOCK=1 node src/server.js",
+    "start": "node src/server.js --open",
+    "mock": "MASHOV_MOCK=1 node src/server.js --open",
     "check": "node test-mashov-pilot.mjs",
     "check:mock": "node test-mashov-pilot.mjs --mock",
     "shape": "node test-mashov-pilot.mjs --shape",

@@ -37,7 +37,7 @@ export function rawFixtures() {
 
 export class MockClient {
   constructor({ failNext = 0 } = {}) { this.session = null; this.failNext = failNext; this.data = rawFixtures(); }
-  async login() { this.session = { userId: 'mock-student', csrf: 'x', cookie: 'x', at: Date.now(), children: 0 }; return { userId: 'mock-student', children: 0 }; }
+  async login() { this.session = { userId: 'mock-student', csrf: 'x', cookie: 'x', at: Date.now(), children: 0, name: 'נועה (נתונים מומצאים)' }; return { userId: 'mock-student', children: 0, name: this.session.name }; }
   logout() { this.session = null; }
   async #get(key) {
     if (!this.session) throw new MashovError('אין סשן פעיל', { status: 401 });

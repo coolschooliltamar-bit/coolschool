@@ -18,7 +18,7 @@ function requireScope(ctx, scope) { if (!ctx.scopes[scope]) throw new Forbidden(
 const logView = (ctx, studentId, kind) => audit(ctx.userId, 'view', { subjectStudent: studentId, kind });
 
 export function getGrades(ctx, { studentId, subject, limit, quiet } = {}) {
-  if (ctx.live) { requireStudent(ctx, studentId); let r = LIVE.grades.filter(g => !subject || g.subject === subject).sort((a, b) => new Date(b.date) - new Date(a.date)); return { data: limit ? r.slice(0, limit) : r, source: 'Google Classroom', fetchedAt: LIVE.fetchedAt }; }
+  if (ctx.live) { requireStudent(ctx, studentId); let r = LIVE.grades.filter(g => !subject || g.subject === subject).sort((a, b) => new Date(b.date) - new Date(a.date)); return { data: limit ? r.slice(0, limit) : r, source: (LIVE.source || 'Google Classroom'), fetchedAt: LIVE.fetchedAt }; }
   requireScope(ctx, 'grades'); requireStudent(ctx, studentId); if (!quiet) logView(ctx, studentId, 'grades');
   let r = GRADES.filter(g => g.studentId === studentId && (!subject || g.subject === subject));
   r.sort((a, b) => new Date(b.date) - new Date(a.date));
@@ -26,7 +26,7 @@ export function getGrades(ctx, { studentId, subject, limit, quiet } = {}) {
 }
 
 export function getAssignments(ctx, { studentId, status, subject, dueWithinDays, title, quiet } = {}) {
-  if (ctx.live) { requireStudent(ctx, studentId); let r = LIVE.assignments.filter(a => (!subject || a.subject === subject) && (!title || a.title.includes(title))); if (status === 'pending') r = r.filter(a => a.status !== 'submitted'); if (dueWithinDays != null) r = r.filter(a => a.due && new Date(a.due) - NOW < dueWithinDays * 864e5 && new Date(a.due) > NOW); r.sort((a, b) => (a.due ? new Date(a.due) : Infinity) - (b.due ? new Date(b.due) : Infinity)); /* no due date: kept, sorted last */ return { data: r, source: 'Google Classroom', fetchedAt: LIVE.fetchedAt }; }
+  if (ctx.live) { requireStudent(ctx, studentId); let r = LIVE.assignments.filter(a => (!subject || a.subject === subject) && (!title || a.title.includes(title))); if (status === 'pending') r = r.filter(a => a.status !== 'submitted'); if (dueWithinDays != null) r = r.filter(a => a.due && new Date(a.due) - NOW < dueWithinDays * 864e5 && new Date(a.due) > NOW); r.sort((a, b) => (a.due ? new Date(a.due) : Infinity) - (b.due ? new Date(b.due) : Infinity)); /* no due date: kept, sorted last */ return { data: r, source: (LIVE.source || 'Google Classroom'), fetchedAt: LIVE.fetchedAt }; }
   requireScope(ctx, 'assignments'); requireStudent(ctx, studentId); if (!quiet) logView(ctx, studentId, 'assignments');
   const s = student(studentId);
   let r = ASSIGNMENTS.filter(a => a.classId === s.classId && (!subject || a.subject === subject))
@@ -42,9 +42,9 @@ const TEST_RE = /מבחן|בוחן|בחינה|מבדק|\b(test|exam|quiz)\b/i;
 export function getUpcomingTests(ctx, { studentId, days = 7 } = {}) {
   const soon = d => d && new Date(d) > NOW && new Date(d) - NOW < days * 864e5;
   if (ctx.live) {
-    const a = (LIVE.assignments || []).filter(x => TEST_RE.test(x.title || '') && soon(x.due)).map(x => ({ subject: x.subject, title: x.title, date: x.due, source: 'Google Classroom' }));
-    const e = (LIVE.events || []).filter(x => TEST_RE.test(x.title || x.summary || '') && soon(x.start)).map(x => ({ subject: '', title: x.title || x.summary, date: x.start, source: 'Google Calendar' }));
-    return { data: [...a, ...e].sort((p, q) => new Date(p.date) - new Date(q.date)), source: 'Google Classroom' };
+    const a = (LIVE.assignments || []).filter(x => TEST_RE.test(x.title || '') && soon(x.due)).map(x => ({ subject: x.subject, title: x.title, date: x.due, source: (LIVE.source || 'Google Classroom') }));
+    const e = (LIVE.events || []).filter(x => TEST_RE.test(x.title || x.summary || '') && soon(x.start)).map(x => ({ subject: '', title: x.title || x.summary, date: x.start, source: (LIVE.calSource || 'Google Calendar') }));
+    return { data: [...a, ...e].sort((p, q) => new Date(p.date) - new Date(q.date)), source: (LIVE.source || 'Google Classroom') };
   }
   requireScope(ctx, 'schedule'); requireStudent(ctx, studentId);
   const s = student(studentId);
@@ -60,9 +60,9 @@ export function scheduleChanges(ctx, { studentId, dayOffsetN = 1 } = {}) {
 export function getSchedule(ctx, { studentId, dayOffsetN = 0 } = {}) {
   if (ctx.live) {
     const date = dayOffset(dayOffsetN);
-    if (!LIVE.events) return { ...liveOnly(ctx, 'Google Calendar'), date };
+    if (!LIVE.events) return { ...liveOnly(ctx, (LIVE.calSource || 'Google Calendar')), date };
     const evs = LIVE.events.filter(e => new Date(e.start).toDateString() === date.toDateString());
-    return { data: [], events: evs, date, calendar: true, source: 'Google Calendar', fetchedAt: LIVE.fetchedAt };
+    return { data: [], events: evs, date, calendar: true, source: (LIVE.calSource || 'Google Calendar'), fetchedAt: LIVE.fetchedAt };
   }
   requireScope(ctx, 'schedule'); requireStudent(ctx, studentId);
   const s = student(studentId);
@@ -87,7 +87,7 @@ export function getAttendance(ctx, { studentId, days = 30 } = {}) {
 
 // Announcements contain FREE TEXT from outside – marked as external content (spec 02, T5)
 export function getAnnouncements(ctx, { studentId } = {}) {
-  if (ctx.live) { requireStudent(ctx, studentId); return { data: LIVE.announcements.slice().sort((a, b) => new Date(b.date) - new Date(a.date)), source: 'Google Classroom' }; }
+  if (ctx.live) { requireStudent(ctx, studentId); return { data: LIVE.announcements.slice().sort((a, b) => new Date(b.date) - new Date(a.date)), source: (LIVE.source || 'Google Classroom') }; }
   if (!(ctx.scopes.messages || ctx.scopes.announcements)) throw new Forbidden();
   requireStudent(ctx, studentId);
   const s = student(studentId);

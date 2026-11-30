@@ -17,6 +17,7 @@ import * as Warm from './warm.js';
 import * as Intro from './intro.js';
 import * as QT from './qtypes.js';
 import * as Rem from './reminders.js';
+import * as MashovLive from './mashov-live.js';
 import { DEMO_LOGOUT_BUTTON } from './config.js';
 
 const $app = document.getElementById('app');
@@ -72,6 +73,7 @@ function boot() {
   devFromLink(); document.body.classList.toggle('dev', devOn());
   demoFromLink();
   const s = getSession();
+  if (!s && MashovLive.ON) return resumeMashov();
   if (!s && !NO_GOOGLE && G.hasSavedSession()) return resumeLive();
   if (!s) return renderLogin();
   try { ctx = buildContext(s.userId); } catch { setSession(null); return renderLogin(); }
@@ -89,6 +91,13 @@ async function resumeLive() {
   try { prof = await G.resume(); } catch { prof = null; }
   if (!prof) return renderLogin();
   await startLive(prof);
+}
+// aluma-mashov: the local server may still hold the Mashov session (after a reload) → straight back in
+async function resumeMashov() {
+  $app.innerHTML = `<div class="resume" role="status" aria-live="polite"><div class="resume-logo">${mark(56)}</div><p>טוען<span class="dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></p></div>`;
+  const st = await MashovLive.status();
+  if (!st.loggedIn) return renderLogin();
+  try { await startLive(await MashovLive.load()); } catch { renderLogin(); }
 }
 async function startLive(prof) {
   ctx = liveContext(prof); activeStudentId = ctx.userId; activeConvId = null; view = 'chat';
@@ -123,6 +132,7 @@ function renderLogin() {
       </ul>
     </section>
     <section class="login-pick">
+      ${MashovLive.ON ? mashovLoginHTML() : ''}
       ${NO_GOOGLE ? '' : `
       <h2>כניסה עם חשבון אמיתי</h2>
       <p class="hint">קריאה בלבד מ-Google Classroom: כיתות, מטלות, ציונים והודעות. אלומה לא משנה ולא שולחת כלום.</p>
@@ -141,6 +151,7 @@ function renderLogin() {
   $app.querySelectorAll('[data-login]').forEach(b => b.onclick = () => {
     setSession({ userId: b.dataset.login }); audit(b.dataset.login, 'login', {}); boot();
   });
+  bindMashovLogin();
   const gs = document.getElementById('gsignin');
   if (gs) gs.onclick = async e => {
     const b = e.currentTarget, msg = document.getElementById('gmsg');
@@ -150,6 +161,35 @@ function renderLogin() {
     } catch (err) { b.disabled = false; msg.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
   };
   document.getElementById('reset').onclick = () => { if (confirm('לאפס את כל נתוני הדמה בדפדפן הזה?')) { resetAll(); renderLogin(); } };
+}
+
+// aluma-mashov: login with the user's own Mashov account (to the local server only)
+function mashovLoginHTML() {
+  let saved = {}; try { saved = JSON.parse(localStorage.getItem('aluma-mashov-school') || '{}'); } catch { /* ignore */ }
+  const y = new Date().getMonth() >= 7 ? new Date().getFullYear() + 1 : new Date().getFullYear();   // from August: next school year
+  return `<h2>התחברות עם משוב</h2>
+    <p class="hint">הפרטים של משוב עוברים רק לשרת הקטן שרץ על המחשב הזה, ומשם ישר למשוב. הסיסמה לא נשמרת. במצב הזה אלומה עונה בלי AI.</p>
+    <form class="mashov-form" id="mlogin" autocomplete="on">
+      <label>סמל מוסד<input name="schoolId" inputmode="numeric" pattern="[0-9]+" required value="${esc(saved.schoolId || '')}" placeholder="למשל 123456"></label>
+      <label>שנה<input name="year" inputmode="numeric" pattern="[0-9]{4}" required value="${esc(saved.year || y)}"></label>
+      <label>שם משתמש<input name="username" autocomplete="username" required></label>
+      <label>סיסמה<input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="btn primary wide" id="mgo">התחברות עם משוב</button>
+    </form>
+    <div id="mmsg"></div>
+    <div class="or"><span>או</span></div>`;
+}
+function bindMashovLogin() {
+  const f = document.getElementById('mlogin'); if (!f) return;
+  MashovLive.status().then(st => { if (!st.running) document.getElementById('mmsg').innerHTML = '<p class="err">השרת המקומי לא פועל. הפעילו את start-aluma-mashov ונסו שוב.</p>'; else if (st.mock) document.getElementById('mmsg').innerHTML = '<p class="hint">מצב נתונים מומצאים: כל פרטים יעבדו.</p>'; });
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const d = Object.fromEntries(new FormData(f)), btn = document.getElementById('mgo'), msg = document.getElementById('mmsg');
+    try { localStorage.setItem('aluma-mashov-school', JSON.stringify({ schoolId: d.schoolId, year: d.year })); } catch { /* ignore */ }
+    btn.disabled = true; btn.textContent = 'מתחברת למשוב…'; msg.innerHTML = '';
+    try { const prof = await MashovLive.login(d); f.reset(); await startLive(prof); }
+    catch (err) { btn.disabled = false; btn.textContent = 'התחברות עם משוב'; msg.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+  };
 }
 
 // ---------------- shell: top bar + sidebar ----------------
@@ -222,7 +262,7 @@ function render() {
 function persistSession() { if (!ctx.live) setSession({ userId: ctx.userId, activeStudentId, view, convId: activeConvId }); }  // live Google sessions are never stored
 function liveContext(profile) {
   const id = 'g-' + profile.sub;
-  return { userId: id, role: 'student', live: true, user: { id, name: profile.name, email: profile.email, gender: null }, allowedStudentIds: [id], classIds: [],
+  return { userId: id, role: 'student', live: true, mashov: MashovLive.ON && String(profile.sub).startsWith('mashov-'), user: { id, name: profile.name, email: profile.email, gender: null }, allowedStudentIds: [id], classIds: [],
     scopes: { grades: true, assignments: true, schedule: true, attendance: true, messages: true, send: true } };
 }
 function go(v) { view = v; persistSession(); render(); window.scrollTo(0, 0); const m = document.querySelector('.main'); if (m) m.scrollTop = 0; }
@@ -267,7 +307,7 @@ function sideUser() {
       <span class="avatar">${esc(ctx.user.name[0])}</span><span class="who-t"><b>${esc(ctx.user.name)}</b><small>${esc(ROLE_NAMES[ctx.role])}</small></span><span class="acct-chev up" aria-hidden="true">⌃</span></button>
   </div></div>`;
 }
-function logout() { audit(ctx.userId, 'logout', {}); if (ctx.live) G.signOut(); setSession(null); ctx = null; document.body.classList.remove('side-open'); renderLogin(); }
+function logout() { audit(ctx.userId, 'logout', {}); if (ctx.mashov) MashovLive.logout(); else if (ctx.live) G.signOut(); setSession(null); ctx = null; document.body.classList.remove('side-open'); renderLogin(); }
 function toggleTheme() {
   const th = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   document.documentElement.dataset.theme = th; try { localStorage.setItem('aluma-theme', JSON.stringify(th)); } catch { /* ignore */ }
@@ -304,11 +344,11 @@ function profileParents() {
 function renderProfile() {
   const v = document.getElementById('view'), u = ctx.user;
   const cls = id => (CLASSES.find(c => c.id === id) || {}).name || '';
-  const rows = [['שם', u.name], ['תפקיד', ROLE_NAMES[ctx.role]], ['חשבון', ctx.live ? (u.email || 'חשבון Google') : 'חשבון הדגמה – נתוני דמה']];
+  const rows = [['שם', u.name], ['תפקיד', ROLE_NAMES[ctx.role]], ['חשבון', ctx.mashov ? 'חשבון משוב' : ctx.live ? (u.email || 'חשבון Google') : 'חשבון הדגמה – נתוני דמה']];
   if (ctx.role === 'student' && u.classId) rows.push(['כיתה', cls(u.classId)]);
   if (ctx.role === 'parent') rows.push(['ילדים מקושרים', ctx.allowedStudentIds.map(nameOf).join(', ') || 'עוד אין – מקשרים בקוד מבית הספר בהגדרות']);
   if (ctx.role === 'teacher') { rows.push(['מקצועות', (ctx.subjects || []).map(subjectName).join(', ')]); if (ctx.homeroom) rows.push(['מחנך/ת של', cls(ctx.homeroom)]); }
-  rows.push(['מחוברת ל', ctx.live ? `Google Classroom (${G.LIVE.courses.length} כיתות)` : 'משוב · Classroom (נתוני דמה)']);
+  rows.push(['מחוברת ל', ctx.mashov ? `משוב (${G.LIVE.courses.length} מקצועות)` : ctx.live ? `Google Classroom (${G.LIVE.courses.length} כיתות)` : 'משוב · Classroom (נתוני דמה)']);
   v.innerHTML = `<section class="panel profile"><div class="prof-h"><span class="avatar big">${esc(u.name[0])}</span><div><h2>${esc(u.name)}</h2><p class="hint">${esc(ROLE_NAMES[ctx.role])}</p></div></div>
     <table class="t"><tbody>${rows.map(([k, val]) => `<tr><th>${esc(k)}</th><td>${esc(val)}</td></tr>`).join('')}</tbody></table>
     ${ctx.role === 'student' ? profileParents() : ''}
@@ -515,14 +555,14 @@ function renderChat() {
   const conv = currentConv(false);
   const tr = conv ? conv.messages : [];
   const noKids = ctx.role === 'parent' && !activeStudentId;
-  const sugs = ctx.live ? [['מה להגיש השבוע?', 'מטלות מ-Classroom', 'task'], ['יש לי מטלות באיחור?', 'לפי תאריכי ההגשה', 'clock'], ['ציונים אחרונים', 'ציונים שהמורים החזירו', 'chart'],
+  const sugs = ctx.mashov ? [['מה יש לי מחר?', 'מערכת שעות ממשוב', 'calendar'], ['ציונים אחרונים', 'ציונים ממשוב', 'chart'], ['מה שיעורי הבית?', 'שיעורי בית ממשוב', 'task'], ['מה ההודעות?', 'הודעות ממשוב', 'mail']] : ctx.live ? [['מה להגיש השבוע?', 'מטלות מ-Classroom', 'task'], ['יש לי מטלות באיחור?', 'לפי תאריכי ההגשה', 'clock'], ['ציונים אחרונים', 'ציונים שהמורים החזירו', 'chart'],
     G.hasService('calendar') ? ['מה יש לי ביומן מחר?', 'מתוך Google Calendar', 'calendar'] : ['מה ההודעות בכיתות?', 'הודעות מ-Classroom', 'mail']] : SUGGEST[ctx.role];
   const hello = `${new Date().getHours() < 12 ? 'בוקר טוב' : new Date().getHours() < 18 ? 'צהריים טובים' : 'ערב טוב'}, ${firstNameOf(ctx.user.name)}`;
   const composer = `<div class="composer"><form id="ask"><label for="q" class="sr-only">שאלה לאלומה</label>
       <div id="attach" class="attach"></div>
       <div id="toolchip" class="toolchip-row">${activeTool && toolById(activeTool) ? `<span class="toolchip">${icon(toolById(activeTool).icon, 15)} ${esc(toolById(activeTool).name)}<button type="button" class="att-x" id="toolx" aria-label="ביטול הכלי">✕</button></span>` : ''}</div>
       <textarea id="q" rows="1" placeholder="${esc(activeTool && toolById(activeTool) ? toolById(activeTool).ai : 'שאלו את אלומה…')}" ${noKids ? 'disabled' : ''}></textarea>
-      <div class="comp-row">${['student', 'teacher'].includes(ctx.role) ? `<label class="clip" title="צירוף קובץ (TXT, PDF, Word)" aria-label="צירוף קובץ">${icon('clip', 17)}<input type="file" id="qfile" hidden accept=".txt,.md,.pdf,.docx"></label>` : ''}${ctx.live && G.hasService('drive') ? `<button type="button" class="clip" id="qdrive" title="צירוף קובץ מ-Google Drive" aria-label="צירוף קובץ מ-Google Drive">${icon('drive', 17)}</button>` : ''}<span class="comp-hint">${icon('database', 14)} ${ctx.live ? `מחוברת: Google Classroom (${G.LIVE.courses.length} כיתות)${G.hasService('calendar') ? ' · Calendar' : ''}${G.hasService('drive') ? ' · Drive' : ''}${G.hasService('gmail') ? ' · Gmail' : ''}` : 'מחוברת: משוב · Classroom (נתוני דמה)'}</span><button class="send" aria-label="שליחה">${icon('send', 18)}</button></div></form>
+      <div class="comp-row">${['student', 'teacher'].includes(ctx.role) ? `<label class="clip" title="צירוף קובץ (TXT, PDF, Word)" aria-label="צירוף קובץ">${icon('clip', 17)}<input type="file" id="qfile" hidden accept=".txt,.md,.pdf,.docx"></label>` : ''}${ctx.live && G.hasService('drive') ? `<button type="button" class="clip" id="qdrive" title="צירוף קובץ מ-Google Drive" aria-label="צירוף קובץ מ-Google Drive">${icon('drive', 17)}</button>` : ''}<span class="comp-hint">${icon('database', 14)} ${ctx.mashov ? `מחוברת: משוב (${G.LIVE.courses.length} מקצועות) · בלי AI` : ctx.live ? `מחוברת: Google Classroom (${G.LIVE.courses.length} כיתות)${G.hasService('calendar') ? ' · Calendar' : ''}${G.hasService('drive') ? ' · Drive' : ''}${G.hasService('gmail') ? ' · Gmail' : ''}` : 'מחוברת: משוב · Classroom (נתוני דמה)'}</span><button class="send" aria-label="שליחה">${icon('send', 18)}</button></div></form>
       <div class="disclaimer"><span class="d-long">אלומה עלולה לטעות. כל נתון מוצג עם המקור שלו, ושום הודעה לא נשלחת בלי אישור.</span><span class="d-short">אלומה עלולה לטעות – כל נתון מוצג עם המקור שלו.</span></div></div>`;
   const sub = noKids ? 'כדי להתחיל, קשרו את הילד/ה בעזרת קוד מבית הספר בהגדרות.' : ctx.role === 'parent' ? `מה תרצו לדעת על ${esc(firstNameOf(nameOf(activeStudentId)))}?` : '';
   const rems = ['student', 'parent'].includes(ctx.role) ? Rem.active(ctx).slice(0, 3) : [];
@@ -734,7 +774,7 @@ function cardInner(c) {
       const st = c.status === 'submitted' ? '<span class="tag ok">הוגש</span>' : late ? '<span class="tag bad">לא הוגש · באיחור</span>' : '<span class="tag">פתוח</span>';
       return `<div class="card asg"><div class="t">${esc(c.title)}</div><div class="row"><span>${esc(subjectName(c.subject))}</span>
         <span ${soon ? 'style="color:var(--coral);font-weight:700"' : ''}>${c.due ? `הגשה: ${fmtDate(c.due)} ${fmtTime(c.due)}` : 'ללא תאריך הגשה'}</span>${st}</div>
-        <div class="row"><a href="${esc(c.link)}" target="_blank" rel="noopener">פתיחה ב-Classroom ↗</a></div>${srcLine(c.source, c.fetchedAt)}</div>`;
+        ${c.link ? `<div class="row"><a href="${esc(c.link)}" target="_blank" rel="noopener">פתיחה ב-Classroom ↗</a></div>` : ''}${srcLine(c.source, c.fetchedAt)}</div>`;
     }
     case 'schedule': return `<div class="card sched"><table><tbody>${c.lessons.map(l => `<tr class="${l.change ? 'changed' : ''} ${l.change && l.change.kind === 'cancelled' ? 'cancelled' : ''}">
       <td>${l.start}</td><td><b>${esc(subjectName(l.subject))}</b></td><td>${esc(nameOf(l.teacherId))}</td><td>חדר ${l.room}</td>
@@ -806,10 +846,19 @@ function quietUntil(from, to) {
 }
 
 // ---------------- settings (students / parents / teachers) ----------------
+function mashovSettingsHTML() {
+  const L = G.LIVE;
+  return `<section class="panel"><h2>חיבור למשוב</h2><table class="t"><tbody>
+    <tr><td><b>משוב</b><div class="hint">דרך השרת המקומי במחשב הזה · קריאה בלבד</div></td><td><span class="tag ok">מחובר</span></td>
+      <td>${L.courses.length} מקצועות · ${L.grades.length} ציונים · ${L.assignments.length} שיעורי בית · ${L.announcements.length} הודעות</td></tr>
+    <tr><td><b>AI (Gemini)</b></td><td><span class="tag">כבוי</span></td><td>נתונים אמיתיים לא נשלחים ל-AI בלי אישור בכתב</td></tr></tbody></table>
+    ${L.errors.length ? `<h3>מה לא נקרא ממשוב</h3><ul class="err">${L.errors.map(e => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}
+    <div class="btns"><button class="btn" id="mrefresh">רענון ממשוב</button></div></section>`;
+}
 function renderSettings() {
   const v = document.getElementById('view');
   const mem = db().memories[ctx.userId] || [];
-  let html = ctx.live ? `<section class="panel"><h2>חיבורים</h2><table class="t"><tbody>
+  let html = ctx.mashov ? mashovSettingsHTML() : ctx.live ? `<section class="panel"><h2>חיבורים</h2><table class="t"><tbody>
     <tr><td><b>Google Classroom</b><div class="hint">${esc(ctx.user.email || '')}</div></td><td>${G.LIVE.courses.length ? '<span class="tag ok">מחובר</span>' : '<span class="tag warn">מחובר, בלי כיתות</span>'}</td>
       <td>${G.LIVE.courses.filter(c => c.role === 'student').length} כיתות כתלמיד/ה · ${G.LIVE.courses.filter(c => c.role === 'teacher').length} כמורה · ${G.LIVE.assignments.length} מטלות · ${G.LIVE.grades.length} ציונים · עודכן ${G.LIVE.fetchedAt ? ago(G.LIVE.fetchedAt) : ''}</td></tr>
     <tr><td><b>משוב</b></td><td><span class="tag warn">לא מחובר</span></td><td>מערכת שעות, נוכחות וציוני מבחנים (Q-01)</td></tr></tbody></table>
@@ -817,7 +866,7 @@ function renderSettings() {
       : '<p class="hint">Google לא החזירה אף כיתה לחשבון הזה. בדקו שהחשבון רשום לכיתה ב-Classroom (classroom.google.com) – כתלמיד או כמורה – ושזה אותו חשבון שאיתו התחברתם.</p>'}
     ${G.LIVE.errors.length ? `<h3>שגיאות בקריאה מ-Classroom</h3><ul class="err">${G.LIVE.errors.map(e => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}
     <div class="btns"><button class="btn" id="grefresh">רענון מ-Classroom</button></div></section>` : '';
-  if (ctx.live) {
+  if (ctx.live && !ctx.mashov) {
     const svcs = Object.entries(G.SERVICES);
     const off = svcs.filter(([k]) => !G.hasService(k));
     html += `<section class="panel"><h2>כלי Google</h2>
@@ -910,6 +959,8 @@ function renderSettings() {
   const dt = v.querySelector('#devtools'); if (dt) dt.onchange = () => { try { dt.checked ? localStorage.setItem('aluma-tools', 'on') : localStorage.removeItem('aluma-tools'); } catch { /* ignore */ } location.reload(); };
   const doff = v.querySelector('#devoff'); if (doff) doff.onclick = () => { setDev(false); render(); };
   const kd = v.querySelector('#gkeydel'); if (kd) kd.onclick = () => { AI.setKey(''); render(); };
+  const mr = v.querySelector('#mrefresh');
+  if (mr) mr.onclick = async () => { mr.disabled = true; mr.textContent = 'מרעננת…'; try { await MashovLive.load(); renderSettings(); } catch (e) { mr.disabled = false; mr.insertAdjacentHTML('afterend', `<span class="err">${esc(e.message)}</span>`); } };
   const gr = v.querySelector('#grefresh');
   if (gr) gr.onclick = async () => { gr.disabled = true; gr.textContent = 'מרעננת…'; try { await G.refresh(); renderSettings(); } catch (e) { gr.disabled = false; gr.insertAdjacentHTML('afterend', `<span class="err">${esc(e.message)}</span>`); } };
   v.querySelectorAll('[data-delmem]').forEach(b => b.onclick = () => { db().memories[ctx.userId] = mem.filter(m => m.id !== b.dataset.delmem); save(); audit(ctx.userId, 'memory_deleted', {}); if (ctx.live) Cloud.push(ctx.userId); renderSettings(); });

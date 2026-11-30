@@ -18,9 +18,9 @@ export function configFromEnv(env = process.env) {
   };
   if (!mock) {
     const missing = ['MASHOV_SCHOOL_ID', 'MASHOV_YEAR', 'MASHOV_USERNAME', 'MASHOV_PASSWORD'].filter(k => !env[k]);
-    if (missing.length) throw new MashovError(`חסרים משתני סביבה: ${missing.join(', ')} (ראו .env.example)`);
-    if (!/^\d+$/.test(String(cfg.schoolId))) throw new MashovError('MASHOV_SCHOOL_ID צריך להיות סמל מוסד – מספר בלבד');
-    if (!/^\d{4}$/.test(String(cfg.year))) throw new MashovError('MASHOV_YEAR צריך להיות שנה בת 4 ספרות, למשל 2027');
+    if (missing.length) throw new MashovError(`חסרים פרטים: ${missing.join(', ')} (ראו .env.example)`, { status: 400 });
+    if (!/^\d+$/.test(String(cfg.schoolId))) throw new MashovError('סמל מוסד צריך להיות מספר בלבד (MASHOV_SCHOOL_ID)', { status: 400 });
+    if (!/^\d{4}$/.test(String(cfg.year))) throw new MashovError('השנה צריכה להיות 4 ספרות, למשל 2027 (MASHOV_YEAR)', { status: 400 });
   }
   return cfg;
 }
