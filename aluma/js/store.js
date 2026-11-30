@@ -34,7 +34,8 @@ export function audit(actor, action, details = {}) {
 }
 
 // the demo session stays until "התנתקות" (demo accounts only – a Google session is kept by google.js as a server session id)
-const SKEY = 'aluma-proto-session';
+// the copy without Google (/aluma-demo/) keeps its own session, so the two sites never log each other out
+const SKEY = globalThis.ALUMA_NO_GOOGLE ? 'aluma-demo-session' : 'aluma-proto-session';
 export const getSession = () => { try { return JSON.parse(localStorage.getItem(SKEY) || sessionStorage.getItem(SKEY)); } catch { return null; } };
 export const setSession = s => { try { sessionStorage.removeItem(SKEY); s ? localStorage.setItem(SKEY, JSON.stringify(s)) : localStorage.removeItem(SKEY); } catch { /* ignore */ } };
 

@@ -65,12 +65,14 @@ function followKeyboard() {
   const fit = () => { document.documentElement.style.setProperty('--vvh', Math.round(vv.height) + 'px'); if (document.body.classList.contains('in-app') && window.scrollY) window.scrollTo(0, 0); };
   vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit();
 }
+// /aluma-demo/ is the same site with demo accounts only: no Google sign-in at all
+const NO_GOOGLE = window.ALUMA_NO_GOOGLE === true;
 function boot() {
   followKeyboard();
   devFromLink(); document.body.classList.toggle('dev', devOn());
   demoFromLink();
   const s = getSession();
-  if (!s && G.hasSavedSession()) return resumeLive();
+  if (!s && !NO_GOOGLE && G.hasSavedSession()) return resumeLive();
   if (!s) return renderLogin();
   try { ctx = buildContext(s.userId); } catch { setSession(null); return renderLogin(); }
   if (ctx.role === 'parent') activeStudentId = ctx.allowedStudentIds.includes(s.activeStudentId) ? s.activeStudentId : ctx.allowedStudentIds[0] || null;
@@ -97,7 +99,7 @@ async function startLive(prof) {
 // ---------------- login (demo accounts) ----------------
 function renderLogin() {
   document.body.classList.remove('in-app');
-  G.preload();
+  if (!NO_GOOGLE) G.preload();
   const demo = [
     ['u-noa', 'תלמידה · ט׳2', 'ציונים, מטלות, מערכת, הודעות וכלי תרגול'],
     ['u-yoav', 'תלמיד · י״א3', 'תלמיד תיכון'],
@@ -121,12 +123,13 @@ function renderLogin() {
       </ul>
     </section>
     <section class="login-pick">
+      ${NO_GOOGLE ? '' : `
       <h2>כניסה עם חשבון אמיתי</h2>
       <p class="hint">קריאה בלבד מ-Google Classroom: כיתות, מטלות, ציונים והודעות. אלומה לא משנה ולא שולחת כלום.</p>
       <button class="gbtn" id="gsignin"><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg><span>התחברות עם Google · Classroom</span></button>
       <div id="gmsg"></div>
       <p class="hint legal-links"><a href="privacy.html">מדיניות פרטיות</a> · <a href="terms.html">תנאי שימוש</a></p>
-      <div class="or"><span>או</span></div>
+      <div class="or"><span>או</span></div>`}
       <h2>כניסה לחשבון לדוגמה</h2>
       <p class="hint">אב-טיפוס עם נתוני דמה. ההתחברות האמיתית תהיה דרך חשבון בית הספר.</p>
       <div class="who-list">
@@ -138,7 +141,8 @@ function renderLogin() {
   $app.querySelectorAll('[data-login]').forEach(b => b.onclick = () => {
     setSession({ userId: b.dataset.login }); audit(b.dataset.login, 'login', {}); boot();
   });
-  document.getElementById('gsignin').onclick = async e => {
+  const gs = document.getElementById('gsignin');
+  if (gs) gs.onclick = async e => {
     const b = e.currentTarget, msg = document.getElementById('gmsg');
     b.disabled = true; msg.innerHTML = '<p class="hint">מתחברת ל-Google ומושכת את הנתונים מ-Classroom…</p>';
     try {
@@ -269,13 +273,18 @@ function toggleTheme() {
   document.documentElement.dataset.theme = th; try { localStorage.setItem('aluma-theme', JSON.stringify(th)); } catch { /* ignore */ }
   render();
 }
+// close the account menu (looked up each time: the page may have been redrawn or the user logged out)
+function closeAcct() {
+  const menu = document.getElementById('acctmenu'), btn = document.getElementById('mebtn'), sub = document.getElementById('acctsub');
+  if (menu) menu.hidden = true; if (btn) btn.setAttribute('aria-expanded', 'false'); if (sub) sub.hidden = true;
+}
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#acctmenu, #mebtn')) closeAcct(); });
 function bindAccount() {
   const btn = document.getElementById('mebtn'), menu = document.getElementById('acctmenu'); if (!btn) return;
-  const close = () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); document.getElementById('acctsub').hidden = true; };
+  const close = closeAcct;
   btn.onclick = e => { e.stopPropagation(); const open = menu.hidden; menu.hidden = !open; btn.setAttribute('aria-expanded', String(open)); if (open) menu.querySelector('.acct-it')?.focus(); };
   menu.onclick = e => e.stopPropagation();
   menu.onkeydown = e => { if (e.key === 'Escape') { close(); btn.focus(); } };
-  document.addEventListener('click', close, { once: true });
   menu.querySelectorAll('[data-acct]').forEach(b => b.onclick = () => { close(); go(b.dataset.acct); });
   const lang = document.getElementById('acctlang'), sub = document.getElementById('acctsub');
   lang.onclick = () => { sub.hidden = !sub.hidden; lang.setAttribute('aria-expanded', String(!sub.hidden)); };
