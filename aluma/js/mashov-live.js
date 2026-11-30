@@ -38,12 +38,40 @@ export function schools() {
   return schoolsP || (schoolsP = call('schools').then(r => r.schools || []).catch(e => { schoolsP = null; throw e; }));
 }
 
-export async function login({ schoolId, year, username, password, studentId }) {
+export async function login({ schoolId, year, username, password, studentId }, { remember: keep = false } = {}) {
   await call('login', { schoolId, year, username, password, studentId });
+  if (keep) await remember({ schoolId, year, username, password, studentId }); else await forget();
   return load();
 }
 
+// ---------- "stay signed in on this device" (the apps only) ----------
+// The login is kept ONLY in the device's own encrypted storage: Windows' user encryption (Electron safeStorage)
+// or the Android Keystore – never in localStorage, never in a plain file. Logging out deletes it.
+const VAULT_KEY = 'aluma-mashov-login';
+function vault() {
+  if (globalThis.alumaSecure) return globalThis.alumaSecure;                        // Windows app (preload.cjs)
+  const C = globalThis.Capacitor, P = C && C.Plugins && C.Plugins.SecureStoragePlugin;
+  if (P && C.isNativePlatform && C.isNativePlatform()) return {                      // Android app (Android Keystore)
+    available: async () => true,
+    save: async v => { await P.set({ key: VAULT_KEY, value: v }); return true; },
+    load: async () => { try { return (await P.get({ key: VAULT_KEY })).value || null; } catch { return null; } },
+    clear: async () => { try { await P.remove({ key: VAULT_KEY }); } catch { /* nothing saved */ } },
+  };
+  return null;                                                                       // a browser: never kept
+}
+export async function canRemember() { const v = vault(); try { return !!v && !!(await v.available()); } catch { return false; } }
+async function remember(c) {
+  if (!(await canRemember())) return false;
+  try { return !!(await vault().save(JSON.stringify({ schoolId: c.schoolId, year: c.year, username: c.username, password: c.password, studentId: c.studentId || '' }))); } catch { return false; }
+}
+export async function forget() { const v = vault(); if (v) { try { await v.clear(); } catch { /* ignore */ } } }
+export async function recall() {
+  const v = vault(); if (!v) return null;
+  try { const s = await v.load(); const c = s ? JSON.parse(s) : null; return c && c.username && c.password ? c : null; } catch { return null; }
+}
+
 export async function logout() {
+  await forget();                                 // logging out also deletes a saved login
   try { await call('logout', {}); } catch { /* the server may be closed already */ }
   Object.assign(LIVE, { source: null, calSource: null, profile: null, courses: [], grades: [], assignments: [], announcements: [], events: null, attendance: null, errors: [], fetchedAt: null });
 }

@@ -97,7 +97,17 @@ async function resumeLive() {
 async function resumeMashov() {
   $app.innerHTML = `<div class="resume" role="status" aria-live="polite"><div class="resume-logo">${mark(56)}</div><p>טוען<span class="dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></p></div>`;
   const st = await MashovLive.status();
-  if (!st.loggedIn) return renderLogin();
+  if (!st.loggedIn) {
+    // the apps: a login saved in the device's encrypted storage ("להישאר מחובר")
+    const saved = await MashovLive.recall();
+    if (!saved) return renderLogin();
+    try { return await startLive(await MashovLive.login(saved, { remember: true })); }
+    catch (e) {
+      await MashovLive.forget();
+      mashovNote = `ההתחברות השמורה לא הצליחה (${e.message}). התחברו שוב.`;
+      return renderLogin();
+    }
+  }
   try { await startLive(await MashovLive.load()); } catch { renderLogin(); }
 }
 async function startLive(prof) {
@@ -165,6 +175,7 @@ function renderLogin() {
 }
 
 // aluma-mashov: login with the user's own Mashov account (to the local server only)
+let mashovNote = '';
 function mashovLoginHTML() {
   let saved = {}; try { saved = JSON.parse(localStorage.getItem('aluma-mashov-school') || '{}'); } catch { /* ignore */ }
   const y = new Date().getMonth() >= 7 ? new Date().getFullYear() + 1 : new Date().getFullYear();   // from August: next school year
@@ -182,6 +193,8 @@ function mashovLoginHTML() {
       <label>סיסמה<input name="password" type="password" autocomplete="current-password" required></label>
       <label class="mashov-ai"><input type="checkbox" name="ai" ${(() => { try { return localStorage.getItem(AI.MASHOV_AI_KEY) !== 'off'; } catch { return true; } })() ? 'checked' : ''}>
         <span><b>להשתמש ב-Gemini כשהמנוע המהיר לא מבין</b><small>השאלה והנתונים הרלוונטיים ממשוב נשלחים ל-Google כדי לענות. אפשר לכבות בכל רגע בהגדרות.</small></span></label>
+      <label class="mashov-ai" id="mkeep" hidden><input type="checkbox" name="keep">
+        <span><b>להישאר מחובר במכשיר הזה</b><small>הפרטים נשמרים מוצפנים בהצפנה של המכשיר. לא לסמן במחשב או בטלפון משותף. "התנתקות" מוחקת אותם.</small></span></label>
       <button class="btn primary wide" id="mgo">התחברות עם משוב</button>
     </form>
     <div id="mmsg"></div>
@@ -189,6 +202,8 @@ function mashovLoginHTML() {
 }
 function bindMashovLogin() {
   const f = document.getElementById('mlogin'); if (!f) return;
+  MashovLive.canRemember().then(ok => { const k = document.getElementById('mkeep'); if (k) k.hidden = !ok; });
+  if (mashovNote) { document.getElementById('mmsg').innerHTML = `<p class="err">${esc(mashovNote)}</p>`; mashovNote = ''; }
   MashovLive.status().then(st => { if (!st.running) document.getElementById('mmsg').innerHTML = '<p class="err">השרת המקומי לא פועל. הפעילו את start-aluma-mashov ונסו שוב.</p>'; else if (st.mock) document.getElementById('mmsg').innerHTML = '<p class="hint">מצב נתונים מומצאים: כל פרטים יעבדו.</p>'; });
   bindSchoolSearch(f);
   f.onsubmit = async e => {
@@ -199,8 +214,9 @@ function bindMashovLogin() {
     if (!d.schoolId) { msg.innerHTML = '<p class="err">בחרו את בית הספר מהרשימה (או הקלידו סמל מוסד).</p>'; document.getElementById('mschool').focus(); return; }
     try { localStorage.setItem('aluma-mashov-school', JSON.stringify({ schoolId: d.schoolId, year: d.year, name: /^\d+$/.test(typed) ? '' : typed })); } catch { /* ignore */ }
     AI.setMashovAI(!!d.ai); delete d.ai;
+    const keep = !!d.keep; delete d.keep;
     btn.disabled = true; btn.textContent = 'מתחברת למשוב…'; msg.innerHTML = '';
-    try { const prof = await MashovLive.login(d); f.reset(); await startLive(prof); }
+    try { const prof = await MashovLive.login(d, { remember: keep }); f.reset(); await startLive(prof); }
     catch (err) { btn.disabled = false; btn.textContent = 'התחברות עם משוב'; msg.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
   };
 }
