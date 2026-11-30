@@ -1,0 +1,99 @@
+// A thin Mashov client on Node's built-in fetch.
+// It calls the same endpoints as the open-source wrapper neryash/MashovAPI (commit ea310c9), which is kept as the
+// reference, but without its problems: it never prints the auth token, keeps the session per instance (not in a
+// global), throws real errors, and needs no third-party HTTP library.
+// Mashov has no official public API: these endpoints are unofficial and may change without notice.
+
+export const BASE_URL = 'https://web.mashov.info/api';
+
+// the client identification that the web app sends on login (from the reference wrapper)
+const APP = {
+  appName: 'info.mashov.students',
+  apiVersion: '3.20210425',
+  appVersion: '3.20210425',
+  appBuild: '3.20210425',
+  deviceUuid: 'chrome',
+  devicePlatform: 'chrome',
+  deviceManufacturer: 'win',
+  deviceModel: 'desktop',
+  deviceVersion: '91.0.4472.77',
+};
+
+export class MashovError extends Error {
+  constructor(message, { status = 0, endpoint = '' } = {}) {
+    super(message);
+    this.name = 'MashovError';
+    this.status = status;
+    this.endpoint = endpoint;
+  }
+  get isAuth() { return this.status === 401 || this.status === 403; }
+}
+
+// cookies from the login response → the Cookie header for the next calls
+function cookieHeader(res, csrf) {
+  const list = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [res.headers.get('set-cookie') || ''];
+  const jar = {};
+  for (const c of list) {
+    const [pair] = String(c).split(';');
+    const i = pair.indexOf('=');
+    if (i > 0) jar[pair.slice(0, i).trim()] = pair.slice(i + 1).trim();
+  }
+  if (csrf && !jar['Csrf-Token']) jar['Csrf-Token'] = csrf;
+  return Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ');
+}
+
+export class MashovClient {
+  // fetchImpl: injectable for tests; timeoutMs: per request
+  constructor({ fetchImpl = globalThis.fetch, timeoutMs = 15000 } = {}) {
+    this.fetch = fetchImpl;
+    this.timeoutMs = timeoutMs;
+    this.session = null;   // { userId, csrf, cookie, at }
+  }
+
+  async login({ schoolId, year, username, password, studentId }) {
+    const res = await this.#call('/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ semel: Number(schoolId), year: Number(year), username, password, ...APP }),
+    }, false);
+    const body = await res.json().catch(() => ({}));
+    const csrf = res.headers.get('x-csrf-token') || '';
+    // a student logs in as themself; a parent account lists its children – use MASHOV_STUDENT_ID or the first child
+    const children = (body.accessToken && body.accessToken.children) || [];
+    const userId = studentId || (children[0] && (children[0].childGuid || children[0].studentGuid)) || (body.credential && body.credential.userId);
+    if (!userId) throw new MashovError('ההתחברות הצליחה אבל לא התקבל מזהה תלמיד', { status: res.status, endpoint: '/login' });
+    this.session = { userId, csrf, cookie: cookieHeader(res, csrf), at: Date.now(), children: children.length };
+    return { userId, children: children.length };
+  }
+
+  logout() { this.session = null; }
+
+  async get(path) {
+    if (!this.session) throw new MashovError('אין סשן פעיל', { status: 401, endpoint: path });
+    const res = await this.#call(path, {
+      headers: { 'X-Csrf-Token': this.session.csrf, Cookie: this.session.cookie, Accept: 'application/json' },
+    }, true);
+    return res.json();
+  }
+
+  grades() { return this.get(`/students/${this.session?.userId}/grades`); }
+  homework() { return this.get(`/students/${this.session?.userId}/homework`); }
+  timetable() { return this.get(`/students/${this.session?.userId}/timetable`); }
+  bells() { return this.get('/bells'); }
+  conversations(take = 20) { return this.get(`/mail/inbox/conversations?skip=0&take=${Math.max(1, Math.min(50, take))}`); }
+
+  async #call(path, init, authed) {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), this.timeoutMs);
+    let res;
+    try { res = await this.fetch(BASE_URL + path, { ...init, signal: ctrl.signal }); }
+    catch (e) { throw new MashovError(e.name === 'AbortError' ? 'משוב לא ענה בזמן' : `אין חיבור למשוב (${e.message})`, { endpoint: path }); }
+    finally { clearTimeout(t); }
+    if (!res.ok) {
+      // never include the request (it holds the password / cookies) in an error
+      const msg = res.status === 401 || res.status === 403 ? (authed ? 'הסשן פג תוקף' : 'שם משתמש, סיסמה או סמל מוסד שגויים') : `משוב החזיר שגיאה ${res.status}`;
+      throw new MashovError(msg, { status: res.status, endpoint: path.replace(/\/students\/[^/]+/, '/students/:id') });
+    }
+    return res;
+  }
+}

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>אלומה · בדיקת משוב</title>
+<style>
+  :root { --bg: #f6f7fb; --card: #fff; --ink: #141a33; --ink2: #5b6380; --line: #e3e6ef; --gold: #a9781e; --ok: #2f9e6b; --bad: #d64545; --navy: #0b1636; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0b1020; --card: #141b30; --ink: #eef0f7; --ink2: #9aa3bd; --line: #27304a; --gold: #e5bf6a; --navy: #e5bf6a; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.6 system-ui, "Segoe UI", Arial, sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--line); background: var(--card); flex-wrap: wrap; }
+  header h1 { font-size: 19px; margin: 0; }
+  header h1 span { color: var(--gold); }
+  .pill { font-size: 13px; padding: 3px 10px; border-radius: 99px; border: 1px solid var(--line); color: var(--ink2); }
+  .pill.live { border-color: var(--ok); color: var(--ok); } .pill.mock { border-color: var(--gold); color: var(--gold); } .pill.err { border-color: var(--bad); color: var(--bad); }
+  .spacer { flex: 1; }
+  main { max-width: 900px; margin: 0 auto; padding: 18px 16px 40px; }
+  .note { background: var(--card); border: 1px solid var(--line); border-inline-start: 4px solid var(--gold); border-radius: 10px; padding: 10px 14px; color: var(--ink2); font-size: 14px; }
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0; }
+  button { font: inherit; cursor: pointer; border-radius: 10px; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); padding: 8px 14px; }
+  button:hover { border-color: var(--gold); }
+  button.on { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 14%, transparent); font-weight: 700; }
+  .ctl { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; color: var(--ink2); font-size: 14px; flex-wrap: wrap; }
+  .ctl input { width: 90px; font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+  .list { display: grid; gap: 8px; }
+  .item { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; display: flex; gap: 12px; align-items: flex-start; }
+  .item .big { font-size: 22px; font-weight: 800; color: var(--gold); min-width: 64px; text-align: center; }
+  .item .t { font-weight: 700; } .item .m { color: var(--ink2); font-size: 13.5px; }
+  .unread { width: 8px; height: 8px; border-radius: 50%; background: var(--gold); margin-top: 8px; flex: none; }
+  .empty, .error { padding: 14px; border-radius: 12px; background: var(--card); border: 1px dashed var(--line); color: var(--ink2); }
+  .error { border-color: var(--bad); color: var(--bad); }
+  details { margin-top: 14px; } summary { cursor: pointer; color: var(--ink2); }
+  pre { direction: ltr; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px; overflow: auto; font-size: 12.5px; max-height: 420px; }
+  .meta { color: var(--ink2); font-size: 13px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>אלומה · <span>בדיקת משוב</span></h1>
+  <span class="pill" id="mode">טוען…</span>
+  <span class="spacer"></span>
+  <button id="relogin" title="התחברות מחדש למשוב">התחברות מחדש</button>
+</header>
+<main>
+  <p class="note">עמוד בדיקה מקומי. הוא רץ רק על המחשב הזה ולא נמצא באתר של אלומה, והנתונים לא נשלחים ל-AI. כך רואים בדיוק מה הסוכן יקבל.</p>
+  <div class="tabs" role="tablist">
+    <button data-k="grades" class="on">ציונים אחרונים</button>
+    <button data-k="homework">שיעורי בית</button>
+    <button data-k="messages">הודעות</button>
+    <button data-k="schedule">מערכת יומית</button>
+    <button data-k="tools">הגדרות כלים ל-AI</button>
+  </div>
+  <div class="ctl" id="ctl"></div>
+  <div id="out" aria-live="polite"></div>
+  <details><summary>ה-JSON שהסוכן מקבל</summary><pre id="raw"></pre></details>
+  <div class="meta" id="meta"></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const today = () => new Date().toISOString().slice(0, 10);
+const VIEWS = {
+  grades: { url: v => `/api/grades?days=${v}`, ctl: ['ימים אחורה', 14],
+    draw: d => d.grades.map(g => `<div class="item"><div class="big">${esc(g.grade ?? '—')}</div><div><div class="t">${esc(g.subject)} · ${esc(g.title)}</div><div class="m">${esc(g.date)}${g.teacher ? ' · ' + esc(g.teacher) : ''}</div></div></div>`) },
+  homework: { url: v => `/api/homework?days=${v}`, ctl: ['ימים קדימה', 7],
+    draw: d => d.homework.map(h => `<div class="item"><div><div class="t">${esc(h.subject)} · ${esc(h.date)}</div><div>${esc(h.task)}</div></div></div>`) },
+  messages: { url: v => `/api/messages?limit=${v}`, ctl: ['כמה הודעות', 10],
+    draw: d => d.messages.map(m => `<div class="item">${m.unread ? '<span class="unread" title="לא נקראה"></span>' : ''}<div><div class="t">${esc(m.subject)}</div><div class="m">${esc(m.from || '')} · ${esc((m.date || '').slice(0, 10))}${m.attachments ? ' · 📎' : ''}</div></div></div>`) },
+  schedule: { url: v => `/api/schedule?date=${v}`, ctl: ['תאריך', today(), 'date'],
+    draw: d => d.lessons.map(l => `<div class="item"><div class="big">${esc(l.lesson)}</div><div><div class="t">${esc(l.subject)}</div><div class="m">${l.start ? esc(l.start + '–' + l.end) + ' · ' : ''}${esc(l.teacher || '')}${l.room ? ' · חדר ' + esc(l.room) : ''}</div></div></div>`) },
+  tools: { url: v => `/api/tools?format=${v}`, ctl: ['פורמט', 'anthropic', 'select'], draw: null },
+};
+let cur = 'grades';
+async function api(url, opts) {
+  const r = await fetch(url, opts); const j = await r.json().catch(() => ({ error: 'תשובה לא תקינה' }));
+  if (!r.ok) throw new Error(j.error || r.status); return j;
+}
+function drawCtl() {
+  const [label, def, kind] = VIEWS[cur].ctl;
+  $('ctl').innerHTML = `<label>${label} ${kind === 'select' ? `<select id="v"><option>anthropic</option><option>openai</option><option>gemini</option></select>`
+    : `<input id="v" type="${kind || 'number'}" value="${def}" ${kind ? '' : 'min="1"'}>`}</label><button id="go">הצגה</button>`;
+  $('go').onclick = load; $('v').onchange = load;
+}
+async function load() {
+  const v = $('v').value, view = VIEWS[cur];
+  $('out').innerHTML = '<div class="empty">טוען ממשוב…</div>'; $('raw').textContent = ''; $('meta').textContent = '';
+  const t0 = performance.now();
+  try {
+    const d = await api(view.url(v));
+    const json = JSON.stringify(d, null, 2);
+    $('raw').textContent = json;
+    $('meta').textContent = `${Math.round(performance.now() - t0)} מ״ש · ${JSON.stringify(d).length.toLocaleString()} תווים (כ-${Math.ceil(JSON.stringify(d).length / 3.5).toLocaleString()} טוקנים)`;
+    if (!view.draw) { $('out').innerHTML = '<div class="empty">הגדרות הכלים מופיעות ב-JSON למטה – פותחים את "ה-JSON שהסוכן מקבל".</div>'; $('raw').parentElement.open = true; return; }
+    const rows = view.draw(d);
+    $('out').innerHTML = rows.length ? `<div class="list">${rows.join('')}</div>` : `<div class="empty">${esc(d.note || 'אין נתונים בטווח הזה.')}</div>`;
+  } catch (e) { $('out').innerHTML = `<div class="error">${esc(e.message)}</div>`; }
+  status();
+}
+async function status() {
+  try { const s = await api('/api/status');
+    $('mode').className = 'pill ' + (s.mode === 'mock' ? 'mock' : s.loggedIn ? 'live' : '');
+    $('mode').textContent = s.mode === 'mock' ? 'נתונים מומצאים' : s.loggedIn ? `מחובר למשוב · ${s.sessionAgeMin} דק׳` : 'חשבון אמיתי · לא מחובר עדיין';
+  } catch { $('mode').className = 'pill err'; $('mode').textContent = 'השרת המקומי לא עונה'; }
+}
+document.querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('[data-k]').forEach(x => x.classList.toggle('on', x === b)); cur = b.dataset.k; drawCtl(); load(); });
+$('relogin').onclick = async () => { $('mode').textContent = 'מתחבר…'; try { await api('/api/login', { method: 'POST' }); } catch (e) { $('out').innerHTML = `<div class="error">${esc(e.message)}</div>`; } status(); };
+drawCtl(); load();
+</script>
+</body>
+</html>
