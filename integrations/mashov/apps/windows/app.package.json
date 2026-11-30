@@ -1,0 +1,10 @@
+{
+  "name": "aluma",
+  "productName": "Aluma",
+  "version": "1.0.0",
+  "description": "Aluma – AI school assistant with Mashov",
+  "author": "Aluma team",
+  "main": "main.cjs",
+  "type": "commonjs",
+  "dependencies": { "express": "^4.21.2" }
+}

@@ -17,7 +17,9 @@ const KEY_STORE = 'aluma-gemini-key', MODEL_STORE = 'aluma-gemini-model';
 export const MASHOV_AI_KEY = 'aluma-mashov-ai';
 export const mashovAI = () => { try { return localStorage.getItem(MASHOV_AI_KEY) === 'on'; } catch { return false; } };
 export const setMashovAI = on => { try { on ? localStorage.setItem(MASHOV_AI_KEY, 'on') : localStorage.setItem(MASHOV_AI_KEY, 'off'); } catch { /* ignore */ } };
-const PROXY = globalThis.ALUMA_MASHOV ? `${location.origin}/gemini` : GEMINI_PROXY_URL;
+const PROXY = globalThis.ALUMA_MASHOV && !globalThis.ALUMA_DIRECT ? `${location.origin}/gemini` : GEMINI_PROXY_URL;
+// the phone app sends through its native HTTP layer, which sets no Origin by itself
+const APP_HEADERS = globalThis.ALUMA_DIRECT ? { Origin: 'http://localhost:8765' } : {};
 const useOwnKey = () => !!getKey() || !PROXY;
 const ls = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { /* ignore */ } } };
 export const getKey = () => ls.get(KEY_STORE) || '';
@@ -30,7 +32,7 @@ export const currentModel = () => GEMINI_MODEL || ls.get(MODEL_STORE) || '';
 // every request has a time limit, so a busy Gemini can never leave the page waiting forever
 async function call(path, body, timeoutMs = 15000) {   // a slow model is skipped quickly for the next one
   const url = `${useOwnKey() ? 'https://generativelanguage.googleapis.com' : PROXY}/v1beta/${path}`;
-  const headers = { 'Content-Type': 'application/json' };
+  const headers = { 'Content-Type': 'application/json', ...(useOwnKey() ? {} : APP_HEADERS) };
   if (useOwnKey()) headers['x-goog-api-key'] = getKey();                 // tester's own key (in a header, not the URL)
   else if (G.accessToken()) headers.Authorization = `Bearer ${G.accessToken()}`;   // server checks it → personal limit
   const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), timeoutMs);

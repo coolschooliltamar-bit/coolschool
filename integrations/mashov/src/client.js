@@ -38,6 +38,7 @@ function cookieHeader(res, csrf) {
     const i = pair.indexOf('=');
     if (i > 0) jar[pair.slice(0, i).trim()] = pair.slice(i + 1).trim();
   }
+  if (!Object.keys(jar).length) return '';   // cookies not readable here (the phone app): its native cookie jar sends them
   if (csrf && !jar['Csrf-Token']) jar['Csrf-Token'] = csrf;
   return Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ');
 }
@@ -82,7 +83,7 @@ export class MashovClient {
   async get(path) {
     if (!this.session) throw new MashovError('אין סשן פעיל', { status: 401, endpoint: path });
     const res = await this.#call(path, {
-      headers: { 'X-Csrf-Token': this.session.csrf, Cookie: this.session.cookie, Accept: 'application/json' },
+      headers: { 'X-Csrf-Token': this.session.csrf, ...(this.session.cookie ? { Cookie: this.session.cookie } : {}), Accept: 'application/json' },
     }, true);
     return res.json();
   }

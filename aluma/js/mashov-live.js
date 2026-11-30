@@ -5,7 +5,10 @@ import { LIVE } from './google.js';
 
 export const ON = globalThis.ALUMA_MASHOV === true;
 
+// in the phone app (ALUMA_DIRECT) there is no local server: the bridge code runs inside the app
+export const DIRECT = globalThis.ALUMA_DIRECT === true;
 async function call(path, body) {
+  if (DIRECT) return (await import('./mashov-direct.js')).call(path, body);
   const r = await fetch(`/api/mashov/${path}`, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || `השרת המקומי החזיר שגיאה ${r.status}`);
