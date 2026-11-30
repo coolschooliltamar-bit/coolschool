@@ -911,3 +911,5 @@ button.top-brand { background: none; border: 0; padding: 0; font: inherit; font-
   body.in-app .main { height: var(--vvh, 100dvh); }
   body.in-app .side { height: var(--vvh, 100dvh); }
 }
+.remind-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.remind-x { width: 32px; height: 32px; font-size: 15px; flex: none; }

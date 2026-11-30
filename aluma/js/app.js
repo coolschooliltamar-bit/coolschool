@@ -346,7 +346,7 @@ function topBar() {
 function remindHTML() {
   const list = Rem.active(ctx);
   const nOn = Rem.notifyOn(ctx);
-  return `<div class="remind-h"><b>תזכורות</b><span class="hint">אלומה בודקת בשבילך מבחנים, הגשות ושינויים</span></div>
+  return `<div class="remind-h"><div class="remind-top"><b>תזכורות</b><button class="iconbtn ghost remind-x" id="remclose" aria-label="סגירת התזכורות" title="סגירה">✕</button></div><span class="hint">אלומה בודקת בשבילך מבחנים, הגשות ושינויים</span></div>
     ${list.length ? `<ul class="remind-l">${list.map(r => `<li class="rem ${r.level}">${icon(r.icon, 16)}<span>${esc(r.text)}</span><button class="iconbtn ghost" data-dismiss="${esc(r.key)}" aria-label="הסתרת התזכורת">✕</button></li>`).join('')}</ul>` : '<p class="hint remind-empty">אין כרגע תזכורות. כשיתקרב מבחן או הגשה – זה יופיע כאן.</p>'}
     <div class="remind-f">${typeof Notification === 'undefined' ? '' : nOn ? '<button class="btn link" id="notifyoff">כיבוי התראות בדפדפן</button>' : '<button class="btn" id="notifyon">' + icon('bell', 14) + ' התראות בדפדפן</button>'}<button class="btn link" id="remall">הצגת תזכורות שהוסתרו</button></div>`;
 }
@@ -358,11 +358,18 @@ function bindRemind() {
     const on = box.querySelector('#notifyon'); if (on) on.onclick = async () => { try { await Rem.enableNotify(ctx); Rem.notifyNew(ctx); } catch (e) { live.textContent = e.message; alert(e.message); } fill(); };
     const off = box.querySelector('#notifyoff'); if (off) off.onclick = () => { Rem.disableNotify(ctx); fill(); };
     box.querySelector('#remall').onclick = () => { Rem.restoreAll(ctx); refreshBell(); fill(); };
+    box.querySelector('#remclose').onclick = () => { closeRemind(); bell.focus(); };
   };
   bell.onclick = e => { e.stopPropagation(); const open = box.hidden; box.hidden = !open; bell.setAttribute('aria-expanded', String(open)); if (open) { fill(); Cloud.metric('reminders_opened'); } };
   box.onclick = e => e.stopPropagation();
-  document.addEventListener('click', () => { if (!box.hidden) { box.hidden = true; bell.setAttribute('aria-expanded', 'false'); } }, { once: true });
 }
+// close the reminders panel: ✕, a tap anywhere outside it, or Escape (one listener for the whole app)
+function closeRemind() {
+  const box = document.getElementById('remind'), bell = document.getElementById('bell');
+  if (box && !box.hidden) { box.hidden = true; if (bell) bell.setAttribute('aria-expanded', 'false'); }
+}
+document.addEventListener('pointerdown', e => { if (!e.target.closest('.bellwrap')) closeRemind(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeRemind(); });
 function refreshBell() {
   const bell = document.getElementById('bell'); if (!bell) return;
   const list = Rem.active(ctx), n = list.length;
