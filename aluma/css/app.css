@@ -888,3 +888,15 @@ body:has(.resume) .proto-banner { display: none; }   /* a clean loading screen *
 .parents .who-t { flex: 1; }
 /* phone: the chat column is the scroll container (the page itself never scrolls in the app) */
 @media (max-width: 900px) { .main { height: 100vh; height: 100dvh; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; } }
+
+/* booth demo: clear logout button in the top bar (config.js DEMO_LOGOUT_BUTTON) */
+.demo-logout { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; margin-inline-end: 4px;
+  border: 1.5px solid var(--gold); border-radius: 999px; background: transparent; color: var(--gold);
+  font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.demo-logout:hover { background: var(--gold); color: #13203a; }
+.demo-logout:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+@media (max-width: 600px) { .demo-logout { height: 32px; padding: 0 10px; font-size: 13px; gap: 4px; } }
+@media (max-width: 600px) {
+  .top:has(.demo-logout):has(.kid-pick) .top-brand span { display: none; }
+  .top:has(.demo-logout) .kid-pick select { max-width: 96px; text-overflow: ellipsis; }
+}

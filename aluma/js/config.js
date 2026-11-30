@@ -12,3 +12,6 @@ export const GEMINI_MODEL = '';
 // from the data and are checked; if Gemini is slow or the wording fails a check, the plain answer stays.
 // true = on. Set to false to turn it off at once.
 export const WARM_PHRASING = true;
+// Booth demo: a clear "התנתקות" button in the top bar (next to the theme button).
+// true = shown. Set to false to go back to logout only from the account menu.
+export const DEMO_LOGOUT_BUTTON = true;

@@ -17,6 +17,7 @@ import * as Warm from './warm.js';
 import * as Intro from './intro.js';
 import * as QT from './qtypes.js';
 import * as Rem from './reminders.js';
+import { DEMO_LOGOUT_BUTTON } from './config.js';
 
 const $app = document.getElementById('app');
 const live = document.getElementById('live');
@@ -329,6 +330,7 @@ function topBar() {
     <span class="spacer"></span>
     ${['student', 'parent'].includes(ctx.role) ? (() => { const n = Rem.active(ctx).length, urgent = Rem.active(ctx).some(r => r.level === 'urgent');
       return `<div class="bellwrap"><button class="iconbtn ghost bell" id="bell" aria-haspopup="true" aria-expanded="false" aria-label="תזכורות${n ? `: ${n}` : ''}" title="תזכורות">${icon('bell')}${n ? `<span class="bell-n ${urgent ? 'urgent' : ''}">${n}</span>` : ''}</button><div class="remind" id="remind" hidden></div></div>`; })() : ''}
+    ${DEMO_LOGOUT_BUTTON ? `<button class="demo-logout" id="demologout" title="התנתקות">${icon('logout', 17)}<span>התנתקות</span></button>` : ''}
     <button class="iconbtn ghost" id="theme" title="מצב כהה/בהיר" aria-label="מצב כהה או בהיר">${icon(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon')}</button>
   </header>`;
 }
@@ -372,6 +374,7 @@ function bindTop() {
   if (kid) kid.onchange = () => { activeStudentId = kid.value; activeConvId = null; persistSession(); render(); };
   const burger = document.getElementById('burger'); if (burger) burger.onclick = () => document.body.classList.toggle('side-open');
   document.getElementById('theme').onclick = toggleTheme;
+  const dl = document.getElementById('demologout'); if (dl) dl.onclick = logout;
 
 }
 
