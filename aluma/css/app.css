@@ -900,3 +900,14 @@ body:has(.resume) .proto-banner { display: none; }   /* a clean loading screen *
   .top:has(.demo-logout):has(.kid-pick) .top-brand span { display: none; }
   .top:has(.demo-logout) .kid-pick select { max-width: 96px; text-overflow: ellipsis; }
 }
+
+/* the "אלומה" name in the chat header is a button: back to a new chat (home). "+" shows on phone once a chat has messages */
+button.top-brand { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; font-size: 18px; color: var(--ink); cursor: pointer; }
+.top-new[hidden] { display: none !important; }
+@media (min-width: 901px) { .top-new { display: none !important; } }
+
+/* phone keyboard: the app follows the visible area (--vvh from visualViewport), so the header stays and the composer sits above the keyboard */
+@media (max-width: 900px) {
+  body.in-app .main { height: var(--vvh, 100dvh); }
+  body.in-app .side { height: var(--vvh, 100dvh); }
+}

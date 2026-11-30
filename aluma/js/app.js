@@ -58,7 +58,15 @@ function demoFromLink() {
     if (id) { setSession({ userId: id }); audit(id, 'login', {}); }
   } catch { /* ignore */ }
 }
+// phone keyboard: keep the app the size of the visible area and the page at the top,
+// so the header stays on screen and the composer sits right above the keyboard
+function followKeyboard() {
+  const vv = window.visualViewport; if (!vv) return;
+  const fit = () => { document.documentElement.style.setProperty('--vvh', Math.round(vv.height) + 'px'); if (document.body.classList.contains('in-app') && window.scrollY) window.scrollTo(0, 0); };
+  vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit();
+}
 function boot() {
+  followKeyboard();
   devFromLink(); document.body.classList.toggle('dev', devOn());
   demoFromLink();
   const s = getSession();
@@ -325,7 +333,7 @@ function topBar() {
     dash: 'לוח בקרה', links: 'משתמשים וקישורים', policy: 'מדיניות', audit: 'יומן ביקורת' };
   return `<header class="top">
     <button class="iconbtn ghost burger" id="burger" aria-label="תפריט">${icon('menu')}</button>
-    ${view === 'chat' ? `<div class="top-brand" aria-label="אלומה">${mark(26)}<span>אלומה</span></div>` : `<div class="top-title">${esc(titles[view] || '')}</div>`}
+    ${view === 'chat' ? `<button class="top-brand" id="tophome" title="שיחה חדשה" aria-label="אלומה – שיחה חדשה">${mark(26)}<span>אלומה</span></button><button class="iconbtn ghost top-new" id="topnew" title="שיחה חדשה" aria-label="שיחה חדשה" ${((currentConv(false) || {}).messages || []).length ? '' : 'hidden'}>${icon('plus')}</button>` : `<div class="top-title">${esc(titles[view] || '')}</div>`}
     ${kids.length ? `<label class="sr-only" for="kid">על מי מדברים?</label><div class="kid-pick">${icon('users', 16)}<select id="kid">${kids.map(id => `<option value="${id}" ${id === activeStudentId ? 'selected' : ''}>${esc(nameOf(id))}</option>`).join('')}</select></div>` : ''}
     <span class="spacer"></span>
     ${['student', 'parent'].includes(ctx.role) ? (() => { const n = Rem.active(ctx).length, urgent = Rem.active(ctx).some(r => r.level === 'urgent');
@@ -375,6 +383,7 @@ function bindTop() {
   const burger = document.getElementById('burger'); if (burger) burger.onclick = () => document.body.classList.toggle('side-open');
   document.getElementById('theme').onclick = toggleTheme;
   const dl = document.getElementById('demologout'); if (dl) dl.onclick = logout;
+  for (const id of ['tophome', 'topnew']) { const b = document.getElementById(id); if (b) b.onclick = () => { activeConvId = null; document.body.classList.remove('side-open'); go('chat'); }; }
 
 }
 
@@ -560,7 +569,7 @@ function showAttachment() {
 async function ask(text, { full = false } = {}) {
   if (busy) return; busy = true;
   const empty = document.querySelector('.empty');
-  if (empty) { const c = empty.querySelector('.composer'); if (c) document.querySelector('.chat-wrap').append(c); empty.remove(); }
+  if (empty) { const c = empty.querySelector('.composer'); if (c) document.querySelector('.chat-wrap').append(c); empty.remove(); const tn = document.getElementById('topnew'); if (tn) tn.hidden = false; }
   const chat = document.getElementById('chat');
   chat.querySelectorAll('.chips').forEach(c => c.remove());
   const conv = currentConv(true);
