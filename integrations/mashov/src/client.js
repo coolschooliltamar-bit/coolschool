@@ -83,6 +83,7 @@ export class MashovClient {
   homework() { return this.get(`/students/${this.session?.userId}/homework`); }
   timetable() { return this.get(`/students/${this.session?.userId}/timetable`); }
   bells() { return this.get('/bells'); }
+  behave() { return this.get(`/students/${this.session?.userId}/behave`); }   // absences, lateness and other lesson events
   conversations(take = 20) { return this.get(`/mail/inbox/conversations?skip=0&take=${Math.max(1, Math.min(50, take))}`); }
 
   async #call(path, init, authed) {

@@ -168,12 +168,14 @@ function mashovLoginHTML() {
   let saved = {}; try { saved = JSON.parse(localStorage.getItem('aluma-mashov-school') || '{}'); } catch { /* ignore */ }
   const y = new Date().getMonth() >= 7 ? new Date().getFullYear() + 1 : new Date().getFullYear();   // from August: next school year
   return `<h2>התחברות עם משוב</h2>
-    <p class="hint">הפרטים של משוב עוברים רק לשרת הקטן שרץ על המחשב הזה, ומשם ישר למשוב. הסיסמה לא נשמרת. במצב הזה אלומה עונה בלי AI.</p>
+    <p class="hint">הפרטים של משוב עוברים רק לשרת הקטן שרץ על המחשב הזה, ומשם ישר למשוב. הסיסמה לא נשמרת.</p>
     <form class="mashov-form" id="mlogin" autocomplete="on">
       <label>סמל מוסד<input name="schoolId" inputmode="numeric" pattern="[0-9]+" required value="${esc(saved.schoolId || '')}" placeholder="למשל 123456"></label>
       <label>שנה<input name="year" inputmode="numeric" pattern="[0-9]{4}" required value="${esc(saved.year || y)}"></label>
       <label>שם משתמש<input name="username" autocomplete="username" required></label>
       <label>סיסמה<input name="password" type="password" autocomplete="current-password" required></label>
+      <label class="mashov-ai"><input type="checkbox" name="ai" ${(() => { try { return localStorage.getItem(AI.MASHOV_AI_KEY) !== 'off'; } catch { return true; } })() ? 'checked' : ''}>
+        <span><b>להשתמש ב-Gemini כשהמנוע המהיר לא מבין</b><small>השאלה והנתונים הרלוונטיים ממשוב נשלחים ל-Google כדי לענות. אפשר לכבות בכל רגע בהגדרות.</small></span></label>
       <button class="btn primary wide" id="mgo">התחברות עם משוב</button>
     </form>
     <div id="mmsg"></div>
@@ -186,6 +188,7 @@ function bindMashovLogin() {
     e.preventDefault();
     const d = Object.fromEntries(new FormData(f)), btn = document.getElementById('mgo'), msg = document.getElementById('mmsg');
     try { localStorage.setItem('aluma-mashov-school', JSON.stringify({ schoolId: d.schoolId, year: d.year })); } catch { /* ignore */ }
+    AI.setMashovAI(!!d.ai); delete d.ai;
     btn.disabled = true; btn.textContent = 'מתחברת למשוב…'; msg.innerHTML = '';
     try { const prof = await MashovLive.login(d); f.reset(); await startLive(prof); }
     catch (err) { btn.disabled = false; btn.textContent = 'התחברות עם משוב'; msg.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
@@ -562,7 +565,7 @@ function renderChat() {
       <div id="attach" class="attach"></div>
       <div id="toolchip" class="toolchip-row">${activeTool && toolById(activeTool) ? `<span class="toolchip">${icon(toolById(activeTool).icon, 15)} ${esc(toolById(activeTool).name)}<button type="button" class="att-x" id="toolx" aria-label="ביטול הכלי">✕</button></span>` : ''}</div>
       <textarea id="q" rows="1" placeholder="${esc(activeTool && toolById(activeTool) ? toolById(activeTool).ai : 'שאלו את אלומה…')}" ${noKids ? 'disabled' : ''}></textarea>
-      <div class="comp-row">${['student', 'teacher'].includes(ctx.role) ? `<label class="clip" title="צירוף קובץ (TXT, PDF, Word)" aria-label="צירוף קובץ">${icon('clip', 17)}<input type="file" id="qfile" hidden accept=".txt,.md,.pdf,.docx"></label>` : ''}${ctx.live && G.hasService('drive') ? `<button type="button" class="clip" id="qdrive" title="צירוף קובץ מ-Google Drive" aria-label="צירוף קובץ מ-Google Drive">${icon('drive', 17)}</button>` : ''}<span class="comp-hint">${icon('database', 14)} ${ctx.mashov ? `מחוברת: משוב (${G.LIVE.courses.length} מקצועות) · בלי AI` : ctx.live ? `מחוברת: Google Classroom (${G.LIVE.courses.length} כיתות)${G.hasService('calendar') ? ' · Calendar' : ''}${G.hasService('drive') ? ' · Drive' : ''}${G.hasService('gmail') ? ' · Gmail' : ''}` : 'מחוברת: משוב · Classroom (נתוני דמה)'}</span><button class="send" aria-label="שליחה">${icon('send', 18)}</button></div></form>
+      <div class="comp-row">${['student', 'teacher'].includes(ctx.role) ? `<label class="clip" title="צירוף קובץ (TXT, PDF, Word)" aria-label="צירוף קובץ">${icon('clip', 17)}<input type="file" id="qfile" hidden accept=".txt,.md,.pdf,.docx"></label>` : ''}${ctx.live && G.hasService('drive') ? `<button type="button" class="clip" id="qdrive" title="צירוף קובץ מ-Google Drive" aria-label="צירוף קובץ מ-Google Drive">${icon('drive', 17)}</button>` : ''}<span class="comp-hint">${icon('database', 14)} ${ctx.mashov ? `מחוברת: משוב (${G.LIVE.courses.length} מקצועות) · ${AI.enabled() ? 'עם Gemini' : 'בלי AI'}` : ctx.live ? `מחוברת: Google Classroom (${G.LIVE.courses.length} כיתות)${G.hasService('calendar') ? ' · Calendar' : ''}${G.hasService('drive') ? ' · Drive' : ''}${G.hasService('gmail') ? ' · Gmail' : ''}` : 'מחוברת: משוב · Classroom (נתוני דמה)'}</span><button class="send" aria-label="שליחה">${icon('send', 18)}</button></div></form>
       <div class="disclaimer"><span class="d-long">אלומה עלולה לטעות. כל נתון מוצג עם המקור שלו, ושום הודעה לא נשלחת בלי אישור.</span><span class="d-short">אלומה עלולה לטעות – כל נתון מוצג עם המקור שלו.</span></div></div>`;
   const sub = noKids ? 'כדי להתחיל, קשרו את הילד/ה בעזרת קוד מבית הספר בהגדרות.' : ctx.role === 'parent' ? `מה תרצו לדעת על ${esc(firstNameOf(nameOf(activeStudentId)))}?` : '';
   const rems = ['student', 'parent'].includes(ctx.role) ? Rem.active(ctx).slice(0, 3) : [];
@@ -851,7 +854,9 @@ function mashovSettingsHTML() {
   return `<section class="panel"><h2>חיבור למשוב</h2><table class="t"><tbody>
     <tr><td><b>משוב</b><div class="hint">דרך השרת המקומי במחשב הזה · קריאה בלבד</div></td><td><span class="tag ok">מחובר</span></td>
       <td>${L.courses.length} מקצועות · ${L.grades.length} ציונים · ${L.assignments.length} שיעורי בית · ${L.announcements.length} הודעות</td></tr>
-    <tr><td><b>AI (Gemini)</b></td><td><span class="tag">כבוי</span></td><td>נתונים אמיתיים לא נשלחים ל-AI בלי אישור בכתב</td></tr></tbody></table>
+    <tr><td><b>Gemini (AI)</b><div class="hint">לשאלות שהמנוע המהיר לא מבין. השאלה והנתונים הרלוונטיים נשלחים ל-Google.</div></td>
+      <td>${AI.enabled() ? '<span class="tag ok">פועל</span>' : '<span class="tag">כבוי</span>'}</td>
+      <td><button class="btn link" id="mai">${AI.enabled() ? 'כיבוי' : 'הפעלה'}</button></td></tr></tbody></table>
     ${L.errors.length ? `<h3>מה לא נקרא ממשוב</h3><ul class="err">${L.errors.map(e => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}
     <div class="btns"><button class="btn" id="mrefresh">רענון ממשוב</button></div></section>`;
 }
@@ -959,6 +964,7 @@ function renderSettings() {
   const dt = v.querySelector('#devtools'); if (dt) dt.onchange = () => { try { dt.checked ? localStorage.setItem('aluma-tools', 'on') : localStorage.removeItem('aluma-tools'); } catch { /* ignore */ } location.reload(); };
   const doff = v.querySelector('#devoff'); if (doff) doff.onclick = () => { setDev(false); render(); };
   const kd = v.querySelector('#gkeydel'); if (kd) kd.onclick = () => { AI.setKey(''); render(); };
+  const mai = v.querySelector('#mai'); if (mai) mai.onclick = () => { AI.setMashovAI(!AI.enabled()); renderSettings(); };
   const mr = v.querySelector('#mrefresh');
   if (mr) mr.onclick = async () => { mr.disabled = true; mr.textContent = 'מרעננת…'; try { await MashovLive.load(); renderSettings(); } catch (e) { mr.disabled = false; mr.insertAdjacentHTML('afterend', `<span class="err">${esc(e.message)}</span>`); } };
   const gr = v.querySelector('#grefresh');

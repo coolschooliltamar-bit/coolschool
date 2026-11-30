@@ -22,6 +22,12 @@ export function rawFixtures() {
       { timeTable: { groupId: 200 + d, day: d, lesson: 2, roomNum: '111' }, groupDetails: { groupId: 200 + d, groupName: 'אנגלית ט׳2', subjectName: 'אנגלית', groupTeachers: [{ teacherName: 'שירן מזרחי' }] } },
       { timeTable: { groupId: 300 + d, day: d, lesson: 3, roomNum: '112' }, groupDetails: { groupId: 300 + d, groupName: 'היסטוריה ט׳2', subjectName: 'היסטוריה', groupTeachers: [{ teacherName: 'רינה אברהם' }] } },
     ]),
+    behave: [
+      { lessonDate: day(-2), lesson: 3, subject: 'היסטוריה', achvaName: 'חיסור', justified: false, teacherName: 'רינה אברהם' },
+      { lessonDate: day(-5), lesson: 1, subject: 'מתמטיקה', achvaName: 'איחור', justified: false },
+      { lessonDate: day(-6), lesson: 2, subject: 'אנגלית', achvaName: 'השתתפות פעילה', justified: false },
+      { lessonDate: day(-50), lesson: 2, subject: 'אנגלית', achvaName: 'חיסור', justified: true },
+    ],
     bells: [
       { lessonNumber: 1, startTime: '08:00', endTime: '08:45' },
       { lessonNumber: 2, startTime: '08:50', endTime: '09:35' },
@@ -48,5 +54,6 @@ export class MockClient {
   homework() { return this.#get('homework'); }
   timetable() { return this.#get('timetable'); }
   bells() { return this.#get('bells'); }
+  behave() { return this.#get('behave'); }
   async conversations(take = 20) { return (await this.#get('conversations')).slice(0, take); }
 }

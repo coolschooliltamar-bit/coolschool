@@ -37,7 +37,14 @@ function findSubject(t) {
     const c = LIVE.courses.find(c => { const n = norm(c.name).toLowerCase(); return lc.includes(n) || n.split(/\s+/).some(w => w.length > 2 && !/^\d/.test(w) && lc.split(/\s+/).some(x => x === w || x.replace(/^[ובהלמשכ]{1,2}/, '') === w)); });
     if (c) return c.name;
     const s = findSubjectId(t);
-    if (s) { const names = [...(EN[s] || []), ...[...SUBJECTS, ...OTHER_SUBJECTS].filter(x => x.id === s).flatMap(x => x.aliases)]; const c2 = LIVE.courses.find(c => names.some(n => norm(c.name).toLowerCase().split(/[\s\-–]+/).includes(n) || norm(c.name).toLowerCase().includes(n + ' ') || norm(c.name).toLowerCase() === n)); if (c2) return c2.name; }
+    const names = s ? [...(EN[s] || []), ...[...SUBJECTS, ...OTHER_SUBJECTS].filter(x => x.id === s).flatMap(x => x.aliases)] : [];
+    if (s) { const c2 = LIVE.courses.find(c => names.some(n => norm(c.name).toLowerCase().split(/[\s\-–]+/).includes(n) || norm(c.name).toLowerCase().includes(n + ' ') || norm(c.name).toLowerCase() === n)); if (c2) return c2.name; }
+    // spelling without/with vowel letters: Mashov writes "הסטוריה", people write "היסטוריה" (י/ו dropped on both sides)
+    const loose = x => norm(x).toLowerCase().replace(/[יו"'׳״\s\-–]/g, '');
+    const variants = new Set(lc.replace(/[?!.,:;()]/g, ' ').split(/\s+/).flatMap(w => [w, /^[ובהלמשכ]/.test(w) ? w.slice(1) : '', /^[ובהלמשכ]{2}/.test(w) ? w.slice(2) : '']).filter(Boolean).map(loose).filter(w => w.length > 2));
+    names.forEach(n => variants.add(loose(n)));
+    const c3 = LIVE.courses.find(c => { const n = loose(c.name); return n.length > 2 && variants.has(n); });
+    if (c3) return c3.name;
     return s;
   }
   return findSubjectId(t);
@@ -331,7 +338,7 @@ function dispatch(ctx, it, t, activeStudentId) {
     if (sub && WHAT[it] && !mySubjects(ctx, sid).has(sub)) {    // a subject this student doesn't have: say so, fast
       const mine = [...mySubjects(ctx, sid)].map(subjName);
       const who = ctx.role === 'parent' ? `ל${nameOf(sid)} אין` : 'אין לך';
-      if (ctx.live) return reply(`לא מצאתי ב-Classroom כיתה של ${subjName(sub)}.${mine.length ? ` הכיתות שלך: ${mine.join(', ')}.` : ''}`, { chips: mine.slice(0, 3).map(m => it === 'assignments' ? `יש מטלות ב${m}?` : `מה הציון ב${m}?`) });
+      if (ctx.live) return reply(`לא מצאתי ב${LIVE.source || '-Classroom'} ${LIVE.source ? 'מקצוע' : 'כיתה'} של ${subjName(sub)}.${mine.length ? ` הכיתות שלך: ${mine.join(', ')}.` : ''}`, { chips: mine.slice(0, 3).map(m => it === 'assignments' ? `יש מטלות ב${m}?` : `מה הציון ב${m}?`) });
       return reply(`${who} ${subjName(sub)} במערכת, אז אין ${WHAT[it]} ${it === 'teachers' ? 'ל' : 'ב'}${subjName(sub)}.${mine.length ? ` המקצועות ${ctx.role === 'parent' ? `של ${nameOf(sid)}` : 'שלך'}: ${mine.join(', ')}.` : ''}`, { chips: mine.slice(0, 3).map(m => it === 'assignments' ? `יש מטלות ב${m}?` : `מה הציון ב${m}?`) });
     }
     return DISPATCH[it](ctx, sid, t, sub);
@@ -448,6 +455,7 @@ function attendanceAnswer(ctx, sid) {
   const r = T.getAttendance(ctx, { studentId: sid, days: 30 });
   const abs = r.data.filter(a => a.status === 'absent').length, late = r.data.filter(a => a.status === 'late').length;
   const who = ctx.role === 'parent' ? ` ל${nameOf(sid)}` : '';
+  if (r.notConnected) return reply(`נתוני נוכחות עוד לא מחוברים ${ctx.live ? `ל${LIVE.source || 'חשבון הזה'}` : ''} – אז אני לא יודעת כמה היעדרויות היו. אפשר לבדוק ישירות ב${r.source || 'משוב'}.`);
   if (!r.data.length) return reply(`ב-30 הימים האחרונים אין${who} היעדרויות או איחורים.${emoji(ctx, '👍')}`);
   return reply(`ב-30 הימים האחרונים${who ? ` היו${who}` : ''}: **${abs}** היעדרויות ו-**${late}** איחורים.`, { cards: r.data.map(a => ({ type: 'attendance', ...a })) });
 }

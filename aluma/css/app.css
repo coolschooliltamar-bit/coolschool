@@ -981,3 +981,7 @@ button.top-brand { background: none; border: 0; padding: 0; font: inherit; font-
 .mashov-form input:focus { outline: none; border-color: var(--gold); }
 .mashov-form .btn { grid-column: 1 / -1; margin-top: 4px; }
 @media (max-width: 520px) { .mashov-form { grid-template-columns: 1fr; } }
+.mashov-form .mashov-ai { grid-column: 1 / -1; flex-direction: row; align-items: flex-start; gap: 10px; font-weight: 400; color: var(--ink); cursor: pointer; }
+.mashov-form .mashov-ai input { width: 18px; height: 18px; margin-top: 3px; padding: 0; accent-color: var(--gold); flex: none; }
+.mashov-form .mashov-ai span { display: flex; flex-direction: column; gap: 2px; }
+.mashov-form .mashov-ai small { color: var(--ink2); font-size: 12.5px; }

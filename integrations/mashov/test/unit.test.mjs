@@ -183,3 +183,25 @@ test('live mapping: grades with numbers, homework from today on, lessons as date
   assert.ok(live.courses.some(c => c.name === 'אנגלית'));
   assert.deepEqual(live.errors, []);
 });
+
+test('attendance: absences and lateness from Mashov lesson events (praise left out)', async () => {
+  const live = await toLive(mockAuth(), { now: new Date() });
+  assert.deepEqual(live.attendance.map(a => a.status), ['absent', 'late', 'absent']);
+  assert.equal(live.attendance[0].subject, 'היסטוריה');
+});
+
+test('gemini: only the two Gemini calls are forwarded, with the allowed origin; nothing else', async () => {
+  const seen = [];
+  const up = http.createServer((req, res) => { let b = ''; req.on('data', c => (b += c)); req.on('end', () => { seen.push({ m: req.method, u: req.url, o: req.headers.origin, b }); res.setHeader('Content-Type', 'application/json'); res.end('{"ok":1}'); }); });
+  await new Promise(r => up.listen(0, '127.0.0.1', r));
+  const { srv, base } = await serve({ auth: null }, { mock: true, geminiProxy: `http://127.0.0.1:${up.address().port}` });
+  try {
+    assert.equal((await fetch(base + '/gemini/v1beta/models')).status, 200);
+    const big = JSON.stringify({ contents: [{ parts: [{ text: 'x'.repeat(50000) }] }] });   // bigger than the 10kb JSON limit
+    assert.equal((await fetch(base + '/gemini/v1beta/models/gemini-2.5-flash:generateContent', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: big })).status, 200);
+    assert.equal((await fetch(base + '/gemini/db/convs')).status, 404);
+    assert.equal((await fetch(base + '/gemini/v1beta/models/x:delete', { method: 'POST', body: '{}' })).status, 404);
+    assert.deepEqual(seen.map(x => x.u), ['/v1beta/models', '/v1beta/models/gemini-2.5-flash:generateContent']);
+    assert.ok(seen.every(x => x.o === 'http://localhost:8765')); assert.equal(seen[1].b.length, big.length);
+  } finally { srv.close(); up.close(); }
+});

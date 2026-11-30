@@ -24,7 +24,7 @@ export async function load() {
   Object.assign(LIVE, {
     source: 'משוב', calSource: 'משוב (מערכת שעות)',
     profile: d.profile, courses: d.courses, grades: d.grades, assignments: d.assignments,
-    announcements: d.announcements, events: d.events, teachers: [], errors: d.errors || [], fetchedAt: d.fetchedAt,
+    announcements: d.announcements, events: d.events, attendance: d.attendance || null, teachers: [], errors: d.errors || [], fetchedAt: d.fetchedAt,
   });
   return d.profile;
 }
@@ -36,5 +36,5 @@ export async function login({ schoolId, year, username, password, studentId }) {
 
 export async function logout() {
   try { await call('logout', {}); } catch { /* the server may be closed already */ }
-  Object.assign(LIVE, { source: null, calSource: null, profile: null, courses: [], grades: [], assignments: [], announcements: [], events: null, errors: [], fetchedAt: null });
+  Object.assign(LIVE, { source: null, calSource: null, profile: null, courses: [], grades: [], assignments: [], announcements: [], events: null, attendance: null, errors: [], fetchedAt: null });
 }

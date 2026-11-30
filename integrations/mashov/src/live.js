@@ -9,9 +9,9 @@ const at = (date, hhmm) => { if (!hhmm) return null; const [h, m] = String(hhmm)
 export async function toLive(auth, { now = new Date(), days = 14 } = {}) {
   const errors = [];
   const safe = (name, fn) => auth.run(fn).catch(e => { errors.push(`${name}: ${e.message}`); return []; });
-  const [grades, homework, timetable, bells, convs] = await Promise.all([
+  const [grades, homework, timetable, bells, convs, behave] = await Promise.all([
     safe('ציונים', c => c.grades()), safe('שיעורי בית', c => c.homework()), safe('מערכת שעות', c => c.timetable()),
-    auth.run(c => c.bells()).catch(() => []), safe('הודעות', c => c.conversations(20)),
+    auth.run(c => c.bells()).catch(() => []), safe('הודעות', c => c.conversations(20)), safe('נוכחות', c => c.behave()),
   ]);
   const fetchedAt = now.toISOString(), list = v => (Array.isArray(v) ? v : []);
 
@@ -40,9 +40,15 @@ export async function toLive(auth, { now = new Date(), days = 14 } = {}) {
   }
   events.sort((p, q) => p.start.localeCompare(q.start));
 
+  // attendance: Mashov's lesson events → absent / late (other events, like praise, are left out)
+  const kind = n => (/חיסור|היעדר|נעדר/.test(n || '') ? 'absent' : /איחור|אחר/.test(n || '') ? 'late' : null);
+  const attendance = list(behave).map(b => ({ date: b.lessonDate || b.timestamp, subject: b.subject || b.subjectName || '', status: kind(b.achvaName || b.eventName),
+    justified: !!(b.justified || b.justificationId), lesson: b.lesson ?? null, source: 'משוב', fetchedAt }))
+    .filter(a => a.status && a.date && !isNaN(new Date(a.date))).map(a => ({ ...a, date: new Date(a.date).toISOString() })).sort((p, q) => q.date.localeCompare(p.date));
+
   const subjects = [...new Set([...g.map(x => x.subject), ...a.map(x => x.subject), ...events.map(x => x.title)].filter(Boolean))];
   const s = auth.client.session || {};
   return { profile: { sub: `mashov-${String(s.userId || 'user').slice(0, 12)}`, name: s.name || 'תלמיד/ה במשוב', email: '' },
     courses: subjects.map((name, i) => ({ id: `ms-${i}`, name, section: '', link: null, role: 'student' })),
-    grades: g, assignments: a, announcements: ann, events, errors, fetchedAt };
+    grades: g, assignments: a, announcements: ann, events, attendance, errors, fetchedAt };
 }

@@ -13,18 +13,23 @@ import * as Game from './game.js';
 
 const KEY_STORE = 'aluma-gemini-key', MODEL_STORE = 'aluma-gemini-model';
 // A tester's own key (settings) goes straight to Google; otherwise Aluma's server is used (key stays on the server).
-const useOwnKey = () => !!getKey() || !GEMINI_PROXY_URL;
+// aluma-mashov: Gemini only when the user turned it on (their real Mashov data goes to Google), through the local server
+export const MASHOV_AI_KEY = 'aluma-mashov-ai';
+export const mashovAI = () => { try { return localStorage.getItem(MASHOV_AI_KEY) === 'on'; } catch { return false; } };
+export const setMashovAI = on => { try { on ? localStorage.setItem(MASHOV_AI_KEY, 'on') : localStorage.setItem(MASHOV_AI_KEY, 'off'); } catch { /* ignore */ } };
+const PROXY = globalThis.ALUMA_MASHOV ? `${location.origin}/gemini` : GEMINI_PROXY_URL;
+const useOwnKey = () => !!getKey() || !PROXY;
 const ls = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch { /* ignore */ } } };
 export const getKey = () => ls.get(KEY_STORE) || '';
 export const setKey = k => { ls.set(KEY_STORE, (k || '').trim()); ls.set(MODEL_STORE, ''); };
 // aluma-mashov (real Mashov data): no AI unless written approval exists – see integrations/mashov/README.md
-export const enabled = () => !globalThis.ALUMA_MASHOV && !!(GEMINI_PROXY_URL || getKey());
+export const enabled = () => (!globalThis.ALUMA_MASHOV || mashovAI()) && !!(PROXY || getKey());
 export const viaServer = () => !useOwnKey();
 export const currentModel = () => GEMINI_MODEL || ls.get(MODEL_STORE) || '';
 
 // every request has a time limit, so a busy Gemini can never leave the page waiting forever
 async function call(path, body, timeoutMs = 15000) {   // a slow model is skipped quickly for the next one
-  const url = `${useOwnKey() ? 'https://generativelanguage.googleapis.com' : GEMINI_PROXY_URL}/v1beta/${path}`;
+  const url = `${useOwnKey() ? 'https://generativelanguage.googleapis.com' : PROXY}/v1beta/${path}`;
   const headers = { 'Content-Type': 'application/json' };
   if (useOwnKey()) headers['x-goog-api-key'] = getKey();                 // tester's own key (in a header, not the URL)
   else if (G.accessToken()) headers.Authorization = `Bearer ${G.accessToken()}`;   // server checks it → personal limit
@@ -230,7 +235,7 @@ function systemPrompt(ctx, activeStudentId) {
   const kids = ctx.role === 'parent' ? ctx.allowedStudentIds.map(id => STUDENTS.find(s => s.id === id).name).join(', ') : '';
   const prefs = (db().memories[ctx.userId] || []).map(m => m.text).join('; ');
   return `את "אלומה" – עוזרת AI של בית ספר בישראל. את מדברת עברית, בגוף ראשון נקבה, חמה, קצרה ותכליתית.
-המשתמש: ${u.name} (${{ student: 'תלמיד/ה', parent: 'הורה', teacher: 'מורה' }[ctx.role]}).${kids ? ` ילדים מקושרים: ${kids}. הילד/ה שנבחר/ה כרגע: ${STUDENTS.find(s => s.id === activeStudentId)?.name || ''}.` : ''}
+המשתמש: ${u.name} (${{ student: 'תלמיד/ה', parent: 'הורה', teacher: 'מורה' }[ctx.role]}). ${u.gender === 'f' ? 'פני אליה בלשון נקבה.' : u.gender === 'm' ? 'פני אליו בלשון זכר.' : 'המגדר של המשתמש לא ידוע: פני בלשון רבים (אתם, שלכם), בלי "/ה" ובלי לערבב זכר ונקבה.'}${kids ? ` ילדים מקושרים: ${kids}. הילד/ה שנבחר/ה כרגע: ${STUDENTS.find(s => s.id === activeStudentId)?.name || ''}.` : ''}
 היום: ${NOW.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'numeric', year: 'numeric' })}.
 ${prefs ? `העדפות שהמשתמש ביקש: ${prefs}.` : ''}
 כללים מחייבים:

@@ -78,7 +78,12 @@ export function getSchedule(ctx, { studentId, dayOffsetN = 0 } = {}) {
 }
 
 export function getAttendance(ctx, { studentId, days = 30 } = {}) {
-  if (ctx.live) return { ...liveOnly(ctx, 'משוב'), days };
+  if (ctx.live) {
+    if (!Array.isArray(LIVE.attendance)) return { ...liveOnly(ctx, 'משוב'), days };   // Google has no attendance; Mashov does
+    requireStudent(ctx, studentId);
+    const from = new Date(NOW.getTime() - days * 864e5);
+    return { data: LIVE.attendance.filter(a => new Date(a.date) >= from), days, source: LIVE.source || 'משוב', fetchedAt: LIVE.fetchedAt };
+  }
   requireScope(ctx, 'attendance'); requireStudent(ctx, studentId); logView(ctx, studentId, 'attendance');
   const from = dayOffset(-days);
   const r = ATTENDANCE.filter(a => a.studentId === studentId && new Date(a.date) >= from).sort((a, b) => new Date(b.date) - new Date(a.date));

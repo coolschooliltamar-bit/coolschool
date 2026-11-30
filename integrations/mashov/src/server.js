@@ -24,13 +24,16 @@ export function alumaMashovPage(dir = ALUMA_DIR) {
   return html.replace(head, `${head}\n<base href="/aluma/">\n<script>window.ALUMA_NO_GOOGLE = true; window.ALUMA_MASHOV = true;</script>`)
     .replace(/<title>[^<]*<\/title>/, '<title>אלומה · משוב</title>')
     .replace("var K = 'aluma-ver';", "var K = 'aluma-ver-mashov';")
-    .replace(/<div class="proto-banner">[^<]*<\/div>/, '<div class="proto-banner">אלומה עם משוב · רצה רק על המחשב הזה · בלי AI · הסיסמה לא נשמרת</div>');
+    .replace(/<div class="proto-banner">[^<]*<\/div>/, '<div class="proto-banner">אלומה עם משוב · רצה רק על המחשב הזה · הסיסמה לא נשמרת</div>');
 }
 
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
+// Aluma's Gemini proxy (aluma/server/worker.js) and the local-development origin it already allows
+export const GEMINI_PROXY = process.env.ALUMA_GEMINI_PROXY || 'https://aluma.aluma-school.workers.dev';
+const GEMINI_ORIGIN = 'http://localhost:8765';
 
 // state: { auth } – one Mashov account per server (this computer's user)
-export function createApp(state, { mock = false } = {}) {
+export function createApp(state, { mock = false, geminiProxy = GEMINI_PROXY } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.use((req, res, next) => {
@@ -41,6 +44,18 @@ export function createApp(state, { mock = false } = {}) {
     if (origin && !LOCAL_HOSTS.some(h => origin === `http://${h}` || origin.startsWith(`http://${h}:`))) return res.status(403).json({ error: 'בקשה מאתר אחר נחסמה' });
     if (req.path.startsWith('/api/')) res.set('Cache-Control', 'no-store');
     next();
+  });
+  // Gemini, only if the user turned it on in Aluma: the page calls /gemini/v1beta/… here and this server forwards it to
+  // Aluma's Gemini proxy (the API key stays there). Only the two Gemini calls Aluma uses are let through.
+  app.use('/gemini', express.raw({ type: '*/*', limit: '2mb' }), async (req, res) => {
+    const path = req.path;
+    const ok = (req.method === 'GET' && path === '/v1beta/models') || (req.method === 'POST' && /^\/v1beta\/models\/gemini-[\w.-]+:generateContent$/.test(path));
+    if (!ok) return res.status(404).json({ error: { message: 'not allowed' } });
+    try {
+      const r = await fetch(geminiProxy + path, { method: req.method, headers: { 'Content-Type': 'application/json', Origin: GEMINI_ORIGIN },
+        body: req.method === 'POST' ? req.body : undefined, signal: AbortSignal.timeout(60000) });
+      res.status(r.status).type('application/json').send(Buffer.from(await r.arrayBuffer()));
+    } catch (e) { res.status(502).json({ error: { message: `אין חיבור ל-Gemini (${e.name === 'TimeoutError' ? 'זמן' : e.message})` } }); }
   });
   app.use(express.json({ limit: '10kb' }));
 
