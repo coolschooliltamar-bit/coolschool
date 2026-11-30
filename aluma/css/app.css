@@ -963,3 +963,13 @@ button.top-brand { background: none; border: 0; padding: 0; font: inherit; font-
   .top:has(.kid-pick) .sched-btn .sched-now { display: none; }
   .top:has(.kid-pick) .sched-btn { width: 34px; padding: 0; justify-content: center; }
 }
+
+/* phone: the login page's brand part is centered */
+@media (max-width: 860px) {
+  .login-brand { align-items: center; text-align: center; }
+  .login-brand .brand-row { justify-content: center; }
+  .login-brand p { margin-inline: auto; }
+  .login-brand .brand-points { justify-items: center; }
+  .login-brand .brand-points li { justify-content: center; text-align: center; }
+  .login-hero { margin-inline: auto; }
+}
