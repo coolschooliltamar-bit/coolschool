@@ -258,7 +258,7 @@ function smallTalk(ctx, t) {
 }
 function rankAnswer(ctx, sid, t) {   // best / weakest subject, by the simple average
   const r = T.getGrades(ctx, { studentId: sid });
-  const by = {}; r.data.forEach(x => (by[x.subject] = by[x.subject] || []).push(pctOf(x)));
+  const by = {}; T.graded(r.data).forEach(x => (by[x.subject] = by[x.subject] || []).push(pctOf(x)));
   const rows = Object.entries(by).map(([sub, a]) => [sub, Math.round(a.reduce((x, y) => x + y, 0) / a.length)]).sort((a, b) => b[1] - a[1]);
   if (!rows.length) return reply('עוד אין ציונים במערכת.');
   const worst = /(חלש|נמוך|גרוע|רע|קשה|הכי פחות)/.test(t);
@@ -270,7 +270,8 @@ function extremeGrade(ctx, sid, t) {
   const r = T.getGrades(ctx, { studentId: sid });
   if (!r.data.length) return reply('עוד אין ציונים במערכת.');
   const low = /(נמוך|גרוע|רע|הכי פחות)/.test(t);
-  const g0 = r.data.slice().sort((a, b) => (low ? pctOf(a) - pctOf(b) : pctOf(b) - pctOf(a)))[0];
+  const real = T.graded(r.data); if (!real.length) return reply('עוד אין ציונים עם מספר – רק ציונים חסרים.');
+  const g0 = real.slice().sort((a, b) => (low ? pctOf(a) - pctOf(b) : pctOf(b) - pctOf(a)))[0];
   const who = ctx.role === 'parent' ? `של ${nameOf(sid)}` : 'שלך';
   return reply(`הציון ${low ? 'הכי נמוך' : 'הכי גבוה'} ${who}: **${g0.score}** ב${typeName(g0.type)} "${g0.title}" ב${subjectName(g0.subject)} (${fmtDate(g0.date)}).`, { cards: [{ ...g0, gtype: g0.type, type: 'grade' }] });
 }
@@ -382,7 +383,8 @@ function gradesAnswer(ctx, sid, subject, plural, t) {
   const who = ctx.role === 'parent' ? `${nameOf(sid)} ${g(STUDENTS.find(s => s.id === sid), 'קיבל', 'קיבלה')}` : 'קיבלת';
   let text;
   if (!plural) {
-    text = `${who} **${g0.score}** ב${typeName(g0.type)} "${g0.title}" ב${subjectName(g0.subject)} (${fmtDate(g0.date)}).`;
+    text = g0.missing ? `ב${typeName(g0.type)} "${g0.title}" ב${subjectName(g0.subject)} (${fmtDate(g0.date)}) עוד **חסר ציון** – במערכת רשום 0, כנראה שהוא עוד לא הוזן או שהעבודה לא הוגשה.`
+      : `${who} **${g0.score}** ב${typeName(g0.type)} "${g0.title}" ב${subjectName(g0.subject)} (${fmtDate(g0.date)}).`;
     if (ctx.role === 'student' && g0.score >= 85) text += ` כל הכבוד!${emoji(ctx, '🎉')}`;
   } else {
     text = subject ? `הציונים האחרונים ב${subjectName(subject)}:` : 'הציונים האחרונים:';
@@ -392,7 +394,7 @@ function gradesAnswer(ctx, sid, subject, plural, t) {
 const typeName = t => ({ exam: 'מבחן', quiz: 'בוחן', assignment: 'עבודה' }[t] || 'מבחן');
 
 function averageAnswer(ctx, sid, subject) {
-  const r = T.getGrades(ctx, { studentId: sid, subject });
+  const r0 = T.getGrades(ctx, { studentId: sid, subject }), r = { ...r0, data: T.graded(r0.data) };
   if (!r.data.length) return reply('אין מספיק ציונים לחישוב ממוצע.');
   const avg = Math.round(r.data.reduce((a, b) => a + b.score, 0) / r.data.length);
   const scope = subject ? `ב${subjectName(subject)}` : 'בכל המקצועות';
@@ -473,7 +475,7 @@ function weeklySummary(ctx, sid) {
   const asg = T.getAssignments(ctx, { studentId: sid, status: 'pending' }).data;
   const late = asg.filter(a => new Date(a.due) < NOW);
   const att = T.getAttendance(ctx, { studentId: sid, days: 30 }).data.filter(a => a.status === 'absent');
-  const low = grades.filter(x => x.score < 70);
+  const low = T.graded(grades).filter(x => x.score < 70);
   const parts = [`ציונים חדשים (3 שבועות): ${grades.length}${low.length ? `, מתוכם ${low.length} מתחת ל-70` : ''}`,
     `מטלות פתוחות: ${asg.length}${late.length ? ` (${late.length} באיחור)` : ''}`,
     `היעדרויות בחודש האחרון: ${att.length}`];

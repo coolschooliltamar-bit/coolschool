@@ -41,7 +41,7 @@ const pct = g => (g.max ? (g.score / g.max) * 100 : g.score);
 // ---------- the score: computed from the platforms, always explainable ----------
 export function score(ctx, sid) {
   const asg = T.getAssignments(ctx, { studentId: sid, quiet: true }).data;
-  const grades = T.getGrades(ctx, { studentId: sid, quiet: true }).data;
+  const grades = T.graded(T.getGrades(ctx, { studentId: sid, quiet: true }).data);
   let sub = 0, onTime = 0, late = 0, missing = 0, quality = 0;
   for (const a of asg) {
     if (a.status === 'submitted') { if (a.late) { sub += RULES.late; late++; } else { sub += RULES.onTime; onTime++; } }

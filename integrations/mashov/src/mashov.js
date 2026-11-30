@@ -10,11 +10,13 @@ const DAYS_HE = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי
 
 export function normalizeGrade(g) {
   const value = pick(g, 'grade');
+  const missing = value === 0 || value === '0';   // 0 = missing grade (not handed in / not checked yet)
   return {
     subject: pick(g, 'subjectName', 'groupName'),
     title: pick(g, 'gradingEvent', 'gradeType'),
     type: pick(g, 'gradeType'),
-    grade: value != null ? value : pick(g, 'rangeGrade'),
+    grade: missing ? null : value != null ? value : pick(g, 'rangeGrade'),
+    ...(missing ? { missing: true } : {}),
     date: isoDay(pick(g, 'eventDate', 'timestamp')),
     teacher: pick(g, 'teacherName'),
   };

@@ -17,7 +17,8 @@ export async function toLive(auth, { now = new Date(), days = 14 } = {}) {
 
   const g = list(grades).map(normalizeGrade).filter(x => x.subject && x.date).map((x, i) => ({
     id: `mg-${i}`, subject: x.subject, type: TYPE(x.type || x.title), title: x.title || x.type || 'ציון',
-    score: typeof x.grade === 'number' ? x.grade : Number.isFinite(Number(x.grade)) && x.grade !== null && x.grade !== '' ? Number(x.grade) : x.grade,
+    ...(x.missing ? { missing: true } : {}),   // 0 in Mashov = missing grade (src/mashov.js)
+    score: x.missing ? null : typeof x.grade === 'number' ? x.grade : Number.isFinite(Number(x.grade)) && x.grade !== null && x.grade !== '' ? Number(x.grade) : x.grade,
     max: 100, date: new Date(x.date).toISOString(), teacher: x.teacher, source: 'משוב', fetchedAt }));
 
   // homework from today on (Mashov has no "submitted" state for homework, so past homework is left out)

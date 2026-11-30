@@ -20,8 +20,9 @@ test('config: missing or bad env vars give a clear error, mock needs none', () =
 
 test('grades: last N days only, newest first, small objects', async () => {
   const r = await getRecentGrades(mockAuth(), { days: 14 });
-  assert.equal(r.count, 3);                                   // the 40-day-old grade is left out
-  assert.deepEqual(Object.keys(r.grades[0]).sort(), ['date', 'grade', 'subject', 'teacher', 'title', 'type']);
+  assert.equal(r.count, 4);                                   // the 40-day-old grade is left out
+  const miss = r.grades.find(g => g.title === 'עבודה – כתיבה'); assert.equal(miss.grade, null); assert.equal(miss.missing, true);   // 0 = missing
+  assert.deepEqual(Object.keys(r.grades.find(g => !g.missing)).sort(), ['date', 'grade', 'subject', 'teacher', 'title', 'type']);
   assert.ok(r.grades[0].date >= r.grades[1].date);
   assert.equal(r.grades.find(g => g.subject === 'היסטוריה').grade, 'טוב מאוד');   // a range grade when there is no number
 });
@@ -181,6 +182,7 @@ test('live mapping: grades with numbers, homework from today on, lessons as date
   assert.equal(sun.length, 3); assert.equal(new Date(sun[0].start).getHours(), 8); assert.equal(sun[0].location, 'חדר 110');
   assert.equal(live.events.filter(e => new Date(e.start).getDay() === 6).length, 0);   // no lessons on Saturday
   assert.ok(live.courses.some(c => c.name === 'אנגלית'));
+  const miss = live.grades.find(g => g.title === 'עבודה – כתיבה'); assert.equal(miss.missing, true); assert.equal(miss.score, null);
   assert.deepEqual(live.errors, []);
 });
 

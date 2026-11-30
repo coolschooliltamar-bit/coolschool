@@ -5,7 +5,7 @@
 import { getRecentGrades, getHomework, getRecentMessages, getDailySchedule } from './mashov.js';
 
 const DEFS = [
-  { name: 'get_recent_grades', description: 'ציונים שהתקבלו במשוב בימים האחרונים (חדש ראשון): מקצוע, שם המבחן/העבודה, ציון, תאריך ומורה.',
+  { name: 'get_recent_grades', description: 'ציונים שהתקבלו במשוב בימים האחרונים (חדש ראשון): מקצוע, שם המבחן/העבודה, ציון, תאריך ומורה. missing=true = חסר ציון (במשוב רשום 0) – לא לחשב בממוצע.',
     props: { days: { type: 'integer', description: 'כמה ימים אחורה (ברירת מחדל 14)', minimum: 1, maximum: 120 } },
     run: (auth, a) => getRecentGrades(auth, { days: a.days ?? 14 }) },
   { name: 'get_homework', description: 'שיעורי בית ממשוב לימים הקרובים: מקצוע, תאריך השיעור ומה צריך להכין.',

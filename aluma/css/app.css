@@ -985,3 +985,28 @@ button.top-brand { background: none; border: 0; padding: 0; font: inherit; font-
 .mashov-form .mashov-ai input { width: 18px; height: 18px; margin-top: 3px; padding: 0; accent-color: var(--gold); flex: none; }
 .mashov-form .mashov-ai span { display: flex; flex-direction: column; gap: 2px; }
 .mashov-form .mashov-ai small { color: var(--ink2); font-size: 12.5px; }
+.card.grade .score.miss { color: var(--ink2); background: var(--hover); }
+
+/* charts in the chat (js/charts.js) – one hue, validated: light #A9781E, dark #C2913A */
+:root { --chart: #A9781E; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --chart: #C2913A; } }
+:root[data-theme="dark"] { --chart: #C2913A; }
+.card.chart { max-width: 620px; }
+.card.chart .t { font-weight: 700; margin-bottom: 6px; }
+.ch { width: 100%; height: auto; display: block; overflow: visible; font-family: inherit; direction: ltr; }
+.ch-grid { stroke: var(--line); stroke-width: 1; }
+.ch-avg { stroke: var(--ink2); stroke-width: 1; stroke-dasharray: 4 4; }
+.ch-axis { fill: var(--ink2); font-size: 11px; }
+.ch-label { fill: var(--ink); font-size: 13px; }
+.ch-val { fill: var(--ink); font-size: 12.5px; font-weight: 700; }
+.ch-bar { fill: var(--chart); }
+.ch-line { fill: none; stroke: var(--chart); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.ch-dot { fill: var(--chart); stroke: var(--card); stroke-width: 2; }
+.ch-hit { fill: transparent; }
+.ch-row:hover .ch-bar, .ch-row:focus .ch-bar { filter: brightness(1.12); }
+.ch-row:hover .ch-hit, .ch-row:focus .ch-hit { fill: var(--hover); }
+.ch-pt:hover .ch-dot, .ch-pt:focus .ch-dot { r: 6; }
+.ch-row:focus, .ch-pt:focus { outline: none; }
+.ch-table { margin-top: 6px; font-size: 13.5px; }
+.ch-table summary { cursor: pointer; color: var(--ink2); }
+.ch-table table { margin-top: 6px; }

@@ -17,12 +17,16 @@ function requireStudent(ctx, studentId) {
 function requireScope(ctx, scope) { if (!ctx.scopes[scope]) throw new Forbidden('המידע הזה לא זמין לחשבון שלך.'); }
 const logView = (ctx, studentId, kind) => audit(ctx.userId, 'view', { subjectStudent: studentId, kind });
 
+// A grade of 0 is treated as a MISSING grade (not handed in / not checked yet): it is shown as "חסר ציון"
+// and left out of every average, lowest-grade and ranking.
+export const markMissing = g => (g && Number(g.score) === 0 && g.score !== '' && g.score !== null ? { ...g, score: null, missing: true } : g);
+export const graded = list => list.filter(g => !g.missing && g.score != null && g.score !== '' && !isNaN(Number(g.score)));
 export function getGrades(ctx, { studentId, subject, limit, quiet } = {}) {
-  if (ctx.live) { requireStudent(ctx, studentId); let r = LIVE.grades.filter(g => !subject || g.subject === subject).sort((a, b) => new Date(b.date) - new Date(a.date)); return { data: limit ? r.slice(0, limit) : r, source: (LIVE.source || 'Google Classroom'), fetchedAt: LIVE.fetchedAt }; }
+  if (ctx.live) { requireStudent(ctx, studentId); let r = LIVE.grades.filter(g => !subject || g.subject === subject).sort((a, b) => new Date(b.date) - new Date(a.date)); r = r.map(markMissing); return { data: limit ? r.slice(0, limit) : r, source: (LIVE.source || 'Google Classroom'), fetchedAt: LIVE.fetchedAt }; }
   requireScope(ctx, 'grades'); requireStudent(ctx, studentId); if (!quiet) logView(ctx, studentId, 'grades');
   let r = GRADES.filter(g => g.studentId === studentId && (!subject || g.subject === subject));
   r.sort((a, b) => new Date(b.date) - new Date(a.date));
-  return { data: limit ? r.slice(0, limit) : r, source: 'משוב', fetchedAt: r[0] ? r[0].fetchedAt : NOW.toISOString() };
+  r = r.map(markMissing); return { data: limit ? r.slice(0, limit) : r, source: 'משוב', fetchedAt: r[0] ? r[0].fetchedAt : NOW.toISOString() };
 }
 
 export function getAssignments(ctx, { studentId, status, subject, dueWithinDays, title, quiet } = {}) {
@@ -190,7 +194,7 @@ export function classSummary(ctx, { classId, subject }) {
   const missing = asg ? studs.filter(s => SUBMISSIONS[`${asg.id}|${s.id}`] !== 'submitted') : [];
   const lastExam = GRADES.filter(g => g.subject === sub && studs.some(s => s.id === g.studentId)).sort((a, b) => new Date(b.date) - new Date(a.date))[0];
   const exams = lastExam ? GRADES.filter(g => g.subject === sub && g.title === lastExam.title && studs.some(s => s.id === g.studentId)) : [];
-  const scores = exams.map(e => e.score);
+  const scores = exams.map(e => e.score).filter(s => s > 0);   // 0 = missing grade
   audit(ctx.userId, 'class_summary', { classId, subject: sub });
   return {
     className: CLASSES.find(c => c.id === classId).name, subject: sub, assignment: asg, total: studs.length,
@@ -218,7 +222,7 @@ export function classLevel(ctx, { studentId, subject }) {
   if (ctx.live) return null;
   const s = student(studentId); if (!s) return null;
   const mates = STUDENTS.filter(x => x.classId === s.classId).map(x => x.id);
-  const rows = GRADES.filter(g => mates.includes(g.studentId) && g.subject === subject);
+  const rows = GRADES.filter(g => mates.includes(g.studentId) && g.subject === subject && g.score > 0);
   if (new Set(rows.map(r => r.studentId)).size < 5) return null;
   return { avg: Math.round(rows.reduce((a, b) => a + b.score / b.max * 100, 0) / rows.length), n: new Set(rows.map(r => r.studentId)).size, className: CLASSES.find(c => c.id === s.classId).name };
 }

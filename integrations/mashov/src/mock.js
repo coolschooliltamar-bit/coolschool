@@ -10,6 +10,7 @@ export function rawFixtures() {
       { gradingEventId: 1, subjectName: 'מתמטיקה', gradingEvent: 'מבחן – משוואות', gradeType: 'מבחן', grade: 78, eventDate: day(-3), timestamp: day(-2), teacherName: 'משה דוד', groupName: 'מתמטיקה ט׳2', studentGuid: 'x', gradeTypeId: 1, gradingPeriod: 1 },
       { gradingEventId: 2, subjectName: 'אנגלית', gradingEvent: 'בוחן אוצר מילים', gradeType: 'בוחן', grade: 92, eventDate: day(-6), timestamp: day(-5), teacherName: 'שירן מזרחי', groupName: 'אנגלית ט׳2' },
       { gradingEventId: 3, subjectName: 'היסטוריה', gradingEvent: 'עבודה – המהפכה הצרפתית', gradeType: 'עבודה', grade: null, rangeGrade: 'טוב מאוד', eventDate: day(-10), teacherName: 'רינה אברהם' },
+      { gradingEventId: 5, subjectName: 'אנגלית', gradingEvent: 'עבודה – כתיבה', gradeType: 'עבודה', grade: 0, eventDate: day(-1), teacherName: 'שירן מזרחי' },
       { gradingEventId: 4, subjectName: 'מדעים', gradingEvent: 'מבחן – התא', gradeType: 'מבחן', grade: 85, eventDate: day(-40), teacherName: 'יעל כהן' },
     ],
     homework: [

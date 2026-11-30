@@ -18,6 +18,7 @@ import * as Intro from './intro.js';
 import * as QT from './qtypes.js';
 import * as Rem from './reminders.js';
 import * as MashovLive from './mashov-live.js';
+import * as Charts from './charts.js';
 import { DEMO_LOGOUT_BUTTON } from './config.js';
 
 const $app = document.getElementById('app');
@@ -698,10 +699,15 @@ async function ask(text, { full = false } = {}) {
   // a tool chosen in Tools: the message is for it (and only once)
   const tool = !quick && activeTool ? activeTool : null; if (activeTool) { activeTool = null; const tc = document.getElementById('toolchip'); if (tc) tc.innerHTML = ''; const qq = document.getElementById('q'); if (qq) qq.placeholder = 'שאלו את אלומה…'; }
   const toolKind = { path: 'מסלול', tpaths: 'מסלול', cards: 'כרטיסיות', tcards: 'כרטיסיות' }[tool];
-  const create = toolKind ? S.parseCreate(ctx, `תבני ${toolKind} ${text}`) : !quick && !tool && ['student', 'teacher'].includes(ctx.role) ? S.parseCreate(ctx, text) : null;
+  const wantChart = !quick && !tool && !file && ['student', 'parent'].includes(ctx.role) && !!(activeStudentId || ctx.role === 'student') && Charts.isChartRequest(text);
+  const create = wantChart ? null : toolKind ? S.parseCreate(ctx, `תבני ${toolKind} ${text}`) : !quick && !tool && ['student', 'teacher'].includes(ctx.role) ? S.parseCreate(ctx, text) : null;
   const routed = quick || file || full ? null : routeQuestion(ctx, text);
   const fastIntent = quick ? 'safety' : routed ? routed.intent : null;
-  if (create) {
+  if (wantChart) {
+    st.querySelector('.steps').innerHTML = ['מבינה את הבקשה', 'אוספת את הנתונים', 'מציירת גרף'].map(x => `<div class="step run"><span class="dot"></span>${x}</div>`).join('');
+    await sleep(350);
+    res = Charts.chartAnswer(ctx, activeStudentId || ctx.userId, text, { childName: ctx.role === 'parent' ? firstNameOf(nameOf(activeStudentId)) : '' });
+  } else if (create) {
     // "create a path / flashcards ..." -> built directly from the level, the request and the file
     st.querySelector('.steps').innerHTML = ['מבינה את הבקשה', ctx.role === 'teacher' ? 'בודקת את הרמה של הכיתה' : 'בודקת את הרמה שלך ושל הכיתה', file ? `קוראת את ${esc(file.name)}` : 'בוחרת נושאים לחיזוק', AI.enabled() ? 'בונה את התוכן עם Gemini' : 'בונה את התוכן מהמאגר']
       .map(x => `<div class="step run"><span class="dot"></span>${x}</div>`).join('');
@@ -770,8 +776,9 @@ function cardHTML(c) {
 }
 function cardInner(c) {
   switch (c.type) {
-    case 'grade': return `<div class="card grade"><div class="score ${c.score < 60 ? 'low' : ''}">${c.score}</div><div><div class="t">${esc(subjectName(c.subject))} · ${esc(c.title)}</div>
-      <div class="m">${{ exam: 'מבחן', quiz: 'בוחן', assignment: 'עבודה' }[c.gtype] || ''} · ${fmtDate(c.date)} · מתוך ${c.max}</div>${srcLine(c.source, c.fetchedAt)}</div></div>`;
+    case 'chart': return Charts.chartHTML(c);
+    case 'grade': return `<div class="card grade"><div class="score ${c.missing ? 'miss' : c.score < 60 ? 'low' : ''}" ${c.missing ? 'title="חסר ציון"' : ''}>${c.missing ? '—' : c.score}</div><div><div class="t">${esc(subjectName(c.subject))} · ${esc(c.title)}</div>
+      <div class="m">${{ exam: 'מבחן', quiz: 'בוחן', assignment: 'עבודה' }[c.gtype] || ''} · ${fmtDate(c.date)} · ${c.missing ? '<b>חסר ציון</b>' : `מתוך ${c.max}`}</div>${srcLine(c.source, c.fetchedAt)}</div></div>`;
     case 'assignment': {
       const late = !!c.due && new Date(c.due) < NOW, soon = !!c.due && !late && new Date(c.due) - NOW < 864e5;
       const st = c.status === 'submitted' ? '<span class="tag ok">הוגש</span>' : late ? '<span class="tag bad">לא הוגש · באיחור</span>' : '<span class="tag">פתוח</span>';
@@ -1133,7 +1140,7 @@ function renderAudit() {
 // Recommendation is grounded in the student's real grades (via the permission-checked tool).
 function weakest() {
   const rows = L.LEARN_SUBJECTS.map(sub => {
-    const g = T.getGrades(ctx, { studentId: ctx.userId, subject: sub }).data.slice(0, 3);
+    const g = T.graded(T.getGrades(ctx, { studentId: ctx.userId, subject: sub }).data).slice(0, 3);
     return { sub, avg: g.length ? Math.round(g.reduce((a, b) => a + b.score, 0) / g.length) : 100, n: g.length };
   }).sort((a, b) => a.avg - b.avg);
   return rows[0];

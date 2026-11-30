@@ -59,7 +59,7 @@ export function subjectFrom(text) {
   return best;
 }
 export function levelProfile(ctx, sid, subject) {
-  const grades = sid ? T.getGrades(ctx, { studentId: sid, subject, quiet: true }).data.slice(0, 5) : [];
+  const grades = sid ? T.graded(T.getGrades(ctx, { studentId: sid, subject, quiet: true }).data).slice(0, 5) : [];
   const my = grades.length ? Math.round(grades.reduce((a, g) => a + pct(g), 0) / grades.length) : null;
   const cls = sid ? T.classLevel(ctx, { studentId: sid, subject }) : null;
   const asg = sid ? T.getAssignments(ctx, { studentId: sid, subject, quiet: true }).data.slice(0, 4) : [];
