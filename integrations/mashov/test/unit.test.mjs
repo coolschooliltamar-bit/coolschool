@@ -207,3 +207,13 @@ test('gemini: only the two Gemini calls are forwarded, with the allowed origin; 
     assert.ok(seen.every(x => x.o === 'http://localhost:8765')); assert.equal(seen[1].b.length, big.length);
   } finally { srv.close(); up.close(); }
 });
+
+test('schools: the public list, cleaned and sorted; the client maps semel → id', async () => {
+  const { srv, base } = await serve({ auth: null }, { mock: true });
+  try {
+    const r = await (await fetch(base + '/api/mashov/schools')).json();
+    assert.ok(r.schools.length >= 3 && r.schools.every(s => s.id && s.name && Array.isArray(s.years)));
+  } finally { srv.close(); }
+  const fetchImpl = async url => (url.endsWith('/schools') ? new Response(JSON.stringify([{ semel: 123456, name: ' תיכון א ', years: [2026, 2027] }, { semel: null, name: 'x' }]), { status: 200 }) : new Response('{}', { status: 404 }));
+  assert.deepEqual(await new MashovClient({ fetchImpl }).schools(), [{ id: 123456, name: 'תיכון א', years: [2026, 2027] }]);
+});

@@ -9,7 +9,8 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 import { AuthManager, configFromEnv } from './auth.js';
-import { MashovError } from './client.js';
+import { MashovClient, MashovError } from './client.js';
+import { MockClient } from './mock.js';
 import { anthropicTools, openaiTools, geminiTools, runTool } from './tools.js';
 import { toLive } from './live.js';
 
@@ -76,6 +77,16 @@ export function createApp(state, { mock = false, geminiProxy = GEMINI_PROXY } = 
       res.status(status).json({ error: e.message });   // message only: never the request, never a secret
     }
   };
+
+  // ---------- the list of schools (public, cached for a day) ----------
+  let schools = null, schoolsAt = 0;
+  app.get('/api/mashov/schools', wrap(async () => {
+    if (!schools || Date.now() - schoolsAt > 864e5) {
+      const list = await (mock ? new MockClient() : new MashovClient()).schools();
+      schools = list.sort((a, b) => a.name.localeCompare(b.name, 'he')); schoolsAt = Date.now();
+    }
+    return { schools };
+  }));
 
   // ---------- login from the aluma-mashov page ----------
   app.get('/api/mashov/status', (req, res) => {

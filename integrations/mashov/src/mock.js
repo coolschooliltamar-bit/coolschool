@@ -42,10 +42,18 @@ export function rawFixtures() {
   };
 }
 
+// invented schools for the mock mode (school codes are made up)
+export const MOCK_SCHOOLS = [
+  { id: 111111, name: 'חטיבת ביניים אלומה – הדגמה', years: [2026, 2027] },
+  { id: 222222, name: 'תיכון השקמה – הדגמה', years: [2026, 2027] },
+  { id: 333333, name: 'בית ספר רמת החורש – הדגמה', years: [2027] },
+];
+
 export class MockClient {
   constructor({ failNext = 0 } = {}) { this.session = null; this.failNext = failNext; this.data = rawFixtures(); }
   async login() { this.session = { userId: 'mock-student', csrf: 'x', cookie: 'x', at: Date.now(), children: 0, name: 'נועה (נתונים מומצאים)' }; return { userId: 'mock-student', children: 0, name: this.session.name }; }
   logout() { this.session = null; }
+  async schools() { return structuredClone(MOCK_SCHOOLS); }
   async #get(key) {
     if (!this.session) throw new MashovError('אין סשן פעיל', { status: 401 });
     if (this.failNext > 0) { this.failNext--; throw new MashovError('הסשן פג תוקף', { status: 401 }); }   // to test re-login

@@ -71,6 +71,14 @@ export class MashovClient {
 
   logout() { this.session = null; }
 
+  // the public list of schools that use Mashov (no login): [{ id: school code (סמל מוסד), name, years }]
+  async schools() {
+    const res = await this.#call('/schools', { headers: { Accept: 'application/json' } }, false);
+    const raw = await res.json();
+    return (Array.isArray(raw) ? raw : []).map(s => ({ id: Number(s.semel ?? s.id), name: String(s.name ?? s.schoolName ?? '').trim(), years: (Array.isArray(s.years) ? s.years : []).map(Number).filter(Boolean) }))
+      .filter(s => s.id && s.name);
+  }
+
   async get(path) {
     if (!this.session) throw new MashovError('אין סשן פעיל', { status: 401, endpoint: path });
     const res = await this.#call(path, {

@@ -29,6 +29,12 @@ export async function load() {
   return d.profile;
 }
 
+// the schools that use Mashov (public list, through the local server): [{ id, name, years }]
+let schoolsP = null;
+export function schools() {
+  return schoolsP || (schoolsP = call('schools').then(r => r.schools || []).catch(e => { schoolsP = null; throw e; }));
+}
+
 export async function login({ schoolId, year, username, password, studentId }) {
   await call('login', { schoolId, year, username, password, studentId });
   return load();

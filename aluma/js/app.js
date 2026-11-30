@@ -171,7 +171,12 @@ function mashovLoginHTML() {
   return `<h2>התחברות עם משוב</h2>
     <p class="hint">הפרטים של משוב עוברים רק לשרת הקטן שרץ על המחשב הזה, ומשם ישר למשוב. הסיסמה לא נשמרת.</p>
     <form class="mashov-form" id="mlogin" autocomplete="on">
-      <label>סמל מוסד<input name="schoolId" inputmode="numeric" pattern="[0-9]+" required value="${esc(saved.schoolId || '')}" placeholder="למשל 123456"></label>
+      <div class="mschool-wrap"><label for="mschool">בית ספר</label>
+        <input id="mschool" type="search" autocomplete="off" required placeholder="מחפשים לפי שם בית הספר או סמל מוסד" value="${esc(saved.name || saved.schoolId || '')}"
+          role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="mschools">
+        <input type="hidden" name="schoolId" value="${esc(saved.schoolId || '')}">
+        <ul id="mschools" class="mschools" role="listbox" hidden></ul>
+        <small id="mschoolnote" class="hint">${saved.schoolId ? `סמל מוסד ${esc(saved.schoolId)}` : ''}</small></div>
       <label>שנה<input name="year" inputmode="numeric" pattern="[0-9]{4}" required value="${esc(saved.year || y)}"></label>
       <label>שם משתמש<input name="username" autocomplete="username" required></label>
       <label>סיסמה<input name="password" type="password" autocomplete="current-password" required></label>
@@ -185,14 +190,52 @@ function mashovLoginHTML() {
 function bindMashovLogin() {
   const f = document.getElementById('mlogin'); if (!f) return;
   MashovLive.status().then(st => { if (!st.running) document.getElementById('mmsg').innerHTML = '<p class="err">השרת המקומי לא פועל. הפעילו את start-aluma-mashov ונסו שוב.</p>'; else if (st.mock) document.getElementById('mmsg').innerHTML = '<p class="hint">מצב נתונים מומצאים: כל פרטים יעבדו.</p>'; });
+  bindSchoolSearch(f);
   f.onsubmit = async e => {
     e.preventDefault();
     const d = Object.fromEntries(new FormData(f)), btn = document.getElementById('mgo'), msg = document.getElementById('mmsg');
-    try { localStorage.setItem('aluma-mashov-school', JSON.stringify({ schoolId: d.schoolId, year: d.year })); } catch { /* ignore */ }
+    const typed = document.getElementById('mschool').value.trim();
+    if (!d.schoolId && /^\d{4,}$/.test(typed)) d.schoolId = typed;          // a school code typed directly
+    if (!d.schoolId) { msg.innerHTML = '<p class="err">בחרו את בית הספר מהרשימה (או הקלידו סמל מוסד).</p>'; document.getElementById('mschool').focus(); return; }
+    try { localStorage.setItem('aluma-mashov-school', JSON.stringify({ schoolId: d.schoolId, year: d.year, name: /^\d+$/.test(typed) ? '' : typed })); } catch { /* ignore */ }
     AI.setMashovAI(!!d.ai); delete d.ai;
     btn.disabled = true; btn.textContent = 'מתחברת למשוב…'; msg.innerHTML = '';
     try { const prof = await MashovLive.login(d); f.reset(); await startLive(prof); }
     catch (err) { btn.disabled = false; btn.textContent = 'התחברות עם משוב'; msg.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+  };
+}
+
+// search the school by name (Mashov's public list); choosing one fills the school code (סמל מוסד) and the year
+function bindSchoolSearch(f) {
+  const inp = document.getElementById('mschool'), list = document.getElementById('mschools'), hid = f.querySelector('[name=schoolId]'), note = document.getElementById('mschoolnote'), year = f.querySelector('[name=year]');
+  let all = [], shown = [], cur = -1;
+  const loose = s => String(s || '').replace(/[״"׳'`.,()\-–]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+  const close = () => { list.hidden = true; inp.setAttribute('aria-expanded', 'false'); cur = -1; };
+  const pick = s => {
+    inp.value = s.name; hid.value = s.id; note.textContent = `סמל מוסד ${s.id}`; close();
+    if (s.years.length) { const want = Number(year.value); year.value = s.years.includes(want) ? want : Math.max(...s.years); }
+    f.querySelector('[name=username]').focus();
+  };
+  const draw = () => {
+    const q = loose(inp.value);
+    if (q.length < 2) { close(); return; }
+    const words = q.split(' ');
+    shown = all.filter(s => /^\d+$/.test(q) ? String(s.id).startsWith(q) : words.every(w => loose(s.name).includes(w))).slice(0, 8);
+    list.innerHTML = shown.length ? shown.map((s, i) => `<li role="option" id="ms-${i}" data-i="${i}" ${i === cur ? 'aria-selected="true"' : ''}><b>${esc(s.name)}</b><small>סמל ${s.id}</small></li>`).join('')
+      : `<li class="none">${all.length ? 'לא נמצא בית ספר בשם הזה' : 'הרשימה לא נטענה – אפשר להקליד סמל מוסד'}</li>`;
+    list.hidden = false; inp.setAttribute('aria-expanded', 'true');
+    list.querySelectorAll('[data-i]').forEach(li => li.onmousedown = e => { e.preventDefault(); pick(shown[Number(li.dataset.i)]); });
+  };
+  MashovLive.schools().then(s => { all = s; if (document.activeElement === inp) draw(); })
+    .catch(() => { inp.placeholder = 'סמל מוסד (הרשימה לא נטענה)'; });
+  inp.oninput = () => { hid.value = ''; note.textContent = ''; cur = -1; draw(); };
+  inp.onfocus = draw;
+  inp.onblur = () => setTimeout(close, 100);
+  inp.onkeydown = e => {
+    if (list.hidden || !shown.length) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); cur = (cur + (e.key === 'ArrowDown' ? 1 : -1) + shown.length) % shown.length; draw(); inp.setAttribute('aria-activedescendant', `ms-${cur}`); }
+    else if (e.key === 'Enter' && cur >= 0) { e.preventDefault(); pick(shown[cur]); }
+    else if (e.key === 'Escape') close();
   };
 }
 
