@@ -913,3 +913,53 @@ button.top-brand { background: none; border: 0; padding: 0; font: inherit; font-
 }
 .remind-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .remind-x { width: 32px; height: 32px; font-size: 15px; flex: none; }
+
+/* today's timetable in the top bar (product review: replaces the line under the greeting) */
+.schedwrap { position: relative; }
+.sched-btn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px;
+  background: transparent; color: var(--ink2); font: inherit; font-size: 13.5px; cursor: pointer; white-space: nowrap; }
+.sched-btn:hover, .sched-btn[aria-expanded="true"] { background: var(--hover, rgba(127,127,127,.08)); color: var(--ink); }
+.sched-btn b { color: var(--ink); font-weight: 600; }
+.sched-btn .sched-now { font-variant-numeric: tabular-nums; color: var(--ink); font-weight: 600; }
+.sched-btn .sched-sep { opacity: .4; }
+.sched-btn svg:last-child { opacity: .6; transition: transform .15s; }
+.sched-btn[aria-expanded="true"] svg:last-child { transform: rotate(180deg); }
+.schedbox { position: absolute; top: calc(100% + 6px); inset-inline-end: 0; width: min(320px, calc(100vw - 24px)); background: var(--card); border: 1px solid var(--line);
+  border-radius: 14px; box-shadow: var(--shadow-lg); padding: 10px; z-index: 60; text-align: right; }
+.sched-h { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 8px; }
+.sched-l { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 60vh; overflow: auto; }
+.sched-l li { display: grid; grid-template-columns: 92px 1fr auto; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 8px; font-size: 14px; }
+.sched-l .sched-t { font-variant-numeric: tabular-nums; color: var(--ink2); font-size: 13px; direction: ltr; text-align: right; }
+.sched-l .sched-s { color: var(--ink); display: flex; flex-direction: column; }
+.sched-l .sched-s small { color: var(--gold); font-size: 12px; }
+.sched-l .sched-r { color: var(--ink2); font-size: 12px; }
+.sched-l li.past { opacity: .5; }
+.sched-l li.cur { background: color-mix(in srgb, var(--gold) 16%, transparent); box-shadow: inset 3px 0 0 var(--gold); opacity: 1; }
+.sched-l li.cur .sched-s { font-weight: 700; }
+.sched-l li.cancel .sched-s { text-decoration: line-through; color: var(--ink2); }
+.sched-empty { margin: 6px 4px 10px; }
+.sched-week { display: block; width: 100%; margin-top: 8px; padding: 8px; text-align: center; border-top: 1px solid var(--line); border-radius: 0; }
+/* weekly timetable */
+.weekdlg { border: 1px solid var(--line); border-radius: 16px; padding: 16px; background: var(--card); color: var(--ink); width: min(760px, calc(100vw - 24px)); max-height: calc(100dvh - 40px); box-shadow: var(--shadow-lg); }
+.weekdlg::backdrop { background: rgba(10, 16, 32, .45); }
+.wk-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.wk-h h2 { font-size: 18px; margin: 0; }
+.wk-scroll { overflow-x: auto; }
+.wk { width: 100%; border-collapse: separate; border-spacing: 4px; font-size: 13.5px; min-width: 520px; }
+.wk th { font-weight: 600; color: var(--ink2); padding: 4px; }
+.wk thead th small { display: block; font-weight: 400; font-size: 11.5px; }
+.wk thead th.cur { color: var(--gold); }
+.wk .wk-t { font-variant-numeric: tabular-nums; font-size: 12px; white-space: nowrap; }
+.wk td { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px 6px; text-align: center; }
+.wk td.cur { border-color: var(--gold); }
+.wk td small { display: block; font-size: 11px; color: var(--gold); }
+.wk td.cancel { text-decoration: line-through; color: var(--ink2); }
+@media (max-width: 600px) {
+  .sched-btn { padding: 0 8px; height: 34px; }
+  .sched-btn .sched-sep, .sched-btn .sched-label, .sched-btn svg:last-child { display: none; }
+  .schedbox { position: fixed; top: 58px; inset-inline: 12px; width: auto; }
+}
+@media (max-width: 600px) {
+  .top:has(.kid-pick) .sched-btn .sched-now { display: none; }
+  .top:has(.kid-pick) .sched-btn { width: 34px; padding: 0; justify-content: center; }
+}

@@ -336,12 +336,85 @@ function topBar() {
     ${view === 'chat' ? `<button class="top-brand" id="tophome" title="שיחה חדשה" aria-label="אלומה – שיחה חדשה">${mark(26)}<span>אלומה</span></button><button class="iconbtn ghost top-new" id="topnew" title="שיחה חדשה" aria-label="שיחה חדשה" ${((currentConv(false) || {}).messages || []).length ? '' : 'hidden'}>${icon('plus')}</button>` : `<div class="top-title">${esc(titles[view] || '')}</div>`}
     ${kids.length ? `<label class="sr-only" for="kid">על מי מדברים?</label><div class="kid-pick">${icon('users', 16)}<select id="kid">${kids.map(id => `<option value="${id}" ${id === activeStudentId ? 'selected' : ''}>${esc(nameOf(id))}</option>`).join('')}</select></div>` : ''}
     <span class="spacer"></span>
+    ${schedWrap()}
     ${['student', 'parent'].includes(ctx.role) ? (() => { const n = Rem.active(ctx).length, urgent = Rem.active(ctx).some(r => r.level === 'urgent');
       return `<div class="bellwrap"><button class="iconbtn ghost bell" id="bell" aria-haspopup="true" aria-expanded="false" aria-label="תזכורות${n ? `: ${n}` : ''}" title="תזכורות">${icon('bell')}${n ? `<span class="bell-n ${urgent ? 'urgent' : ''}">${n}</span>` : ''}</button><div class="remind" id="remind" hidden></div></div>`; })() : ''}
     ${DEMO_LOGOUT_BUTTON ? `<button class="demo-logout" id="demologout" title="התנתקות">${icon('logout', 17)}<span>התנתקות</span></button>` : ''}
     <button class="iconbtn ghost" id="theme" title="מצב כהה/בהיר" aria-label="מצב כהה או בהיר">${icon(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon')}</button>
   </header>`;
 }
+// ---- today's timetable in the top bar (replaces the old line under the greeting) ----
+const DAY_HE = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
+const hm = d => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+const schedOn = () => ctx && (ctx.role === 'student' || (ctx.role === 'parent' && activeStudentId));
+function schedToday() {
+  try {
+    const s = T.getSchedule(ctx, { studentId: activeStudentId, dayOffsetN: 0 });
+    if (s.calendar) return { date: s.date, live: true, rows: (s.events || []).map(e => ({ start: e.allDay ? '' : fmtTime(e.start), end: e.allDay || !e.end ? '' : fmtTime(e.end), title: e.title || e.summary || '' })) };
+    if (s.weekend) return { date: s.date, weekend: true, rows: [] };
+    return { date: s.date, rows: s.data.map(l => ({ start: l.start, end: l.end, title: subjectName(l.subject), room: l.room, change: l.change })) };
+  } catch { return null; }
+}
+function schedLabel(t) {
+  const now = hm(new Date());
+  if (!t) return '';
+  if (t.weekend) return 'סוף שבוע';
+  const ok = t.rows.filter(r => !(r.change && r.change.kind === 'cancelled'));
+  const cur = ok.find(r => r.start && r.start <= now && now < r.end);
+  if (cur) return `שיעור: <b>${esc(cur.title)}</b>`;
+  const next = ok.find(r => r.start > now);
+  if (next) return `הבא: <b>${esc(next.title)}</b> ${next.start}`;
+  return t.live && !t.rows.length ? 'אין אירועים היום' : 'הלימודים הסתיימו';
+}
+function schedWrap() {
+  if (!schedOn()) return '';
+  const t = schedToday(); if (!t) return '';
+  return `<div class="schedwrap"><button class="sched-btn" id="schedbtn" aria-haspopup="true" aria-expanded="false" title="מערכת השעות של היום">${icon('clock', 16)}<span class="sched-now">${hm(new Date())}</span><span class="sched-sep">|</span><span class="sched-label">${schedLabel(t)}</span>${icon('chevron', 14)}</button><div class="schedbox" id="schedbox" hidden></div></div>`;
+}
+function schedHTML() {
+  const t = schedToday(), now = hm(new Date());
+  const d = t.date;
+  const rows = t.weekend ? '<p class="hint sched-empty">אין לימודים היום.</p>' : !t.rows.length ? `<p class="hint sched-empty">${t.live ? 'אין אירועים ביומן היום.' : 'אין שיעורים היום.'}</p>`
+    : `<ul class="sched-l">${t.rows.map(r => { const cancelled = r.change && r.change.kind === 'cancelled'; const cur = !cancelled && r.start && r.start <= now && now < r.end, past = r.end && r.end <= now;
+        return `<li class="${cur ? 'cur' : ''} ${past ? 'past' : ''} ${cancelled ? 'cancel' : ''}"><span class="sched-t">${r.start}${r.end ? '–' + r.end : ''}</span><span class="sched-s">${esc(r.title)}${r.change ? `<small>${esc(r.change.note || (cancelled ? 'בוטל' : 'שינוי'))}</small>` : ''}</span>${r.room ? `<span class="sched-r">חדר ${esc(r.room)}</span>` : ''}</li>`; }).join('')}</ul>`;
+  return `<div class="sched-h"><b>יום ${DAY_HE[d.getDay()]} · ${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}</b><button class="iconbtn ghost remind-x" id="schedclose" aria-label="סגירה" title="סגירה">✕</button></div>
+    ${rows}
+    ${t.live ? '' : `<button class="btn link sched-week" id="schedweek">לצפייה במערכת השעות השבועית ‹</button>`}`;
+}
+function weekHTML() {
+  const today = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate()), wd = today.getDay();
+  const base = wd > 4 ? 7 - wd : -wd;   // Friday/Saturday → next week
+  const days = [0, 1, 2, 3, 4].map(i => { try { return T.getSchedule(ctx, { studentId: activeStudentId, dayOffsetN: base + i }); } catch { return { data: [] }; } });
+  const n = Math.max(...days.map(x => x.data.length));
+  const head = days.map((x, i) => `<th class="${base + i === 0 ? 'cur' : ''}">יום ${DAY_HE[i]}<small>${x.date ? `${x.date.getDate()}.${x.date.getMonth() + 1}` : ''}</small></th>`).join('');
+  let body = '';
+  for (let p = 0; p < n; p++) {
+    const t = days.find(x => x.data[p])?.data[p];
+    body += `<tr><th class="wk-t">${t ? t.start : ''}</th>${days.map((x, i) => { const l = x.data[p]; if (!l) return '<td></td>'; const c = l.change && l.change.kind === 'cancelled';
+      return `<td class="${base + i === 0 ? 'cur' : ''} ${c ? 'cancel' : l.change ? 'chg' : ''}" title="${esc(l.change ? l.change.note || '' : '')}">${esc(subjectName(l.subject))}${l.change ? `<small>${c ? 'בוטל' : 'שינוי'}</small>` : ''}</td>`; }).join('')}</tr>`;
+  }
+  return `<div class="wk-h"><h2>מערכת השעות השבועית${ctx.role === 'parent' ? ` – ${esc(firstNameOf(nameOf(activeStudentId)))}` : ''}</h2><button class="iconbtn ghost" id="wkclose" aria-label="סגירה">✕</button></div>
+    <div class="wk-scroll"><table class="wk"><thead><tr><th></th>${head}</tr></thead><tbody>${body}</tbody></table></div>
+    <p class="hint">מקור: משוב (נתוני הדגמה)</p>`;
+}
+function openWeek() {
+  closePop();
+  let dlg = document.getElementById('weekdlg');
+  if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'weekdlg'; dlg.className = 'weekdlg'; document.body.append(dlg); dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); }); }
+  dlg.innerHTML = weekHTML(); dlg.querySelector('#wkclose').onclick = () => dlg.close();
+  dlg.showModal();
+}
+function bindSched() {
+  const btn = document.getElementById('schedbtn'), box = document.getElementById('schedbox'); if (!btn) return;
+  btn.onclick = e => { e.stopPropagation(); const open = box.hidden; closePop(); if (!open) return;
+    box.innerHTML = schedHTML(); box.hidden = false; btn.setAttribute('aria-expanded', 'true');
+    box.querySelector('#schedclose').onclick = () => { closePop(); btn.focus(); };
+    const w = box.querySelector('#schedweek'); if (w) w.onclick = openWeek; };
+}
+// keep the clock and the current lesson fresh
+setInterval(() => { const b = document.getElementById('schedbtn'); if (!b || !schedOn()) return; const t = schedToday();
+  b.querySelector('.sched-now').textContent = hm(new Date()); b.querySelector('.sched-label').innerHTML = schedLabel(t); }, 30e3);
+
 // the reminders panel under the bell
 function remindHTML() {
   const list = Rem.active(ctx);
@@ -360,7 +433,7 @@ function bindRemind() {
     box.querySelector('#remall').onclick = () => { Rem.restoreAll(ctx); refreshBell(); fill(); };
     box.querySelector('#remclose').onclick = () => { closeRemind(); bell.focus(); };
   };
-  bell.onclick = e => { e.stopPropagation(); const open = box.hidden; box.hidden = !open; bell.setAttribute('aria-expanded', String(open)); if (open) { fill(); Cloud.metric('reminders_opened'); } };
+  bell.onclick = e => { e.stopPropagation(); const open = box.hidden; closeSched(); box.hidden = !open; bell.setAttribute('aria-expanded', String(open)); if (open) { fill(); Cloud.metric('reminders_opened'); } };
   box.onclick = e => e.stopPropagation();
 }
 // close the reminders panel: ✕, a tap anywhere outside it, or Escape (one listener for the whole app)
@@ -368,8 +441,13 @@ function closeRemind() {
   const box = document.getElementById('remind'), bell = document.getElementById('bell');
   if (box && !box.hidden) { box.hidden = true; if (bell) bell.setAttribute('aria-expanded', 'false'); }
 }
-document.addEventListener('pointerdown', e => { if (!e.target.closest('.bellwrap')) closeRemind(); });
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeRemind(); });
+function closeSched() {
+  const box = document.getElementById('schedbox'), btn = document.getElementById('schedbtn');
+  if (box && !box.hidden) { box.hidden = true; if (btn) btn.setAttribute('aria-expanded', 'false'); }
+}
+function closePop() { closeRemind(); closeSched(); }
+document.addEventListener('pointerdown', e => { if (!e.target.closest('.bellwrap')) closeRemind(); if (!e.target.closest('.schedwrap')) closeSched(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closePop(); });
 function refreshBell() {
   const bell = document.getElementById('bell'); if (!bell) return;
   const list = Rem.active(ctx), n = list.length;
@@ -384,7 +462,7 @@ function startReminders() {
   clearInterval(remindTimer); remindTimer = setInterval(() => { if (ctx) { Rem.notifyNew(ctx); refreshBell(); } }, 30 * 60e3);
 }
 function bindTop() {
-  bindRemind();
+  bindRemind(); bindSched();
   const kid = document.getElementById('kid');
   if (kid) kid.onchange = () => { activeStudentId = kid.value; activeConvId = null; persistSession(); render(); };
   const burger = document.getElementById('burger'); if (burger) burger.onclick = () => document.body.classList.toggle('side-open');
@@ -444,7 +522,6 @@ function renderChat() {
     ${tr.length ? '' : `<section class="empty">
       <h1 class="hello">${mark(40)}<span>${esc(hello)}</span></h1>
       ${sub ? `<p>${sub}</p>` : ''}
-      ${(ctx.role === 'student' || (ctx.role === 'parent' && activeStudentId)) ? todayCard() : ''}
       ${composer}
       ${noKids ? '' : `<div class="suggest">${sugs.map(([q, d, i]) => `<button class="sug" data-q="${esc(q)}" title="${esc(d)}">${icon(i)}<span><b>${esc(q)}</b><small>${esc(d)}</small></span></button>`).join('')}</div>`}
       ${rems.length ? `<div class="rem-strip" role="status"><b>${icon('bell', 15)} לפני שתשאלו</b><div class="rem-row">${rems.map(x => `<div class="rem ${x.level}"><small>${REM_KIND[x.kind] || 'תזכורת'}</small><span>${esc(x.kind === 'late' ? x.text.replace('באיחור: ', '') : x.text)}</span></div>`).join('')}</div></div>` : ''}
@@ -483,38 +560,6 @@ function renderChat() {
 }
 const firstNameOf = n => n.split(' ')[0];
 const scrollDown = () => { const m = document.querySelector('.main'); if (m && m.scrollHeight > m.clientHeight) m.scrollTo({ top: m.scrollHeight, behavior: 'smooth' }); else window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }); };
-
-function todayCard() {
-  try {
-    const sid = activeStudentId;
-    let s = T.getSchedule(ctx, { studentId: sid, dayOffsetN: 0 });
-    const nowHM = `${String(NOW.getHours()).padStart(2, '0')}:${String(NOW.getMinutes()).padStart(2, '0')}`;
-    let next = s.weekend ? null : s.data.find(l => l.end > nowHM && !(l.change && l.change.kind === 'cancelled'));
-    let nextLabel = 'היום';
-    if (ctx.live) {
-      const ev = (G.LIVE.events || []).find(e => new Date(e.end || e.start) > new Date());
-      next = null;
-      if (ev) { const d = new Date(ev.start); nextLabel = d.toDateString() === new Date().toDateString() ? 'היום' : d.toDateString() === new Date(Date.now() + 864e5).toDateString() ? 'מחר' : fmtDate(d); }
-      const asg2 = T.getAssignments(ctx, { studentId: sid, status: 'pending' }).data;
-      const soon2 = asg2.filter(a => a.due && new Date(a.due) > NOW && new Date(a.due) - NOW < 2 * 864e5).length, late2 = asg2.filter(a => a.due && new Date(a.due) < NOW).length;
-      return `<div class="today" aria-label="תמונת מצב">
-        <span class="tchip">${icon('clock', 15)} ${G.LIVE.events ? `הבא ביומן ${ev ? nextLabel : ''}: <b>${ev ? esc(ev.title) + (ev.allDay ? '' : ' · ' + fmtTime(ev.start)) : 'אין אירועים'}</b>` : 'היומן לא מחובר'}</span>
-        <span class="tchip">${icon('task', 15)} מטלות פתוחות: <b>${asg2.length}</b>${soon2 ? ` · ${soon2} ביומיים` : ''}${late2 ? ` <span class="tag bad">${late2} באיחור</span>` : ''}</span>
-        <span class="tchip">${icon('mail', 15)} הודעות ב-Classroom: <b>${G.LIVE.announcements.length}</b></span>
-      </div>`;
-    }
-    if (!next) { for (let d = 1; d < 4; d++) { const s2 = T.getSchedule(ctx, { studentId: sid, dayOffsetN: d }); if (!s2.weekend) { next = s2.data.find(l => !(l.change && l.change.kind === 'cancelled')); nextLabel = d === 1 ? 'מחר' : `ביום ${['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי'][new Date(s2.date).getDay()]}`; break; } } }
-    const asg = T.getAssignments(ctx, { studentId: sid, status: 'pending' }).data;
-    const soon = asg.filter(a => a.due && new Date(a.due) > NOW && new Date(a.due) - NOW < 2 * 864e5).length;
-    const late = asg.filter(a => a.due && new Date(a.due) < NOW).length;   // no due date is never late
-    const ann = T.getAnnouncements(ctx, { studentId: sid }).data.filter(m => NOW - new Date(m.date) < 3 * 864e5).length;
-    return `<div class="today" aria-label="תמונת מצב">
-      <span class="tchip">${icon('clock', 15)} השיעור הבא ${nextLabel}: <b>${next ? esc(subjectName(next.subject)) + ' · ' + next.start : '—'}</b></span>
-      <span class="tchip">${icon('task', 15)} להגשה ביומיים: <b>${soon}</b>${late ? ` <span class="tag bad">${late} באיחור</span>` : ''}</span>
-      <span class="tchip">${icon('mail', 15)} הודעות חדשות: <b>${ann}</b></span>
-    </div>`;
-  } catch { return ''; }
-}
 
 function userMsg(text) {
   const d = document.createElement('div'); d.className = 'msg me';
