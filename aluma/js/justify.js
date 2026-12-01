@@ -147,7 +147,7 @@ export function catalogAnswer(ctx) {
   return { text: 'אלה הבקשות שאני יכולה לנסח בשבילך. בכל אחת אני מנסחת, את/ה בודק/ת, ורק אחרי אישור שלך זה נשלח. בחשבון משוב אמיתי מקבלים נוסח מוכן ושולחים אותו במשוב עצמו – אני לא משנה כלום במשוב לבד.', cards: [], chips };
 }
 function subjectIn(t, teachers) {
-  const hit = teachers.find(x => x.subjects.some(s => t.includes(s)) || x.subjectIds.some(id => t.includes(subjectName(id))));
+  const hit = teachers.find(x => (x.subjects || []).some(s => s && t.includes(s)) || (x.subjectIds || []).some(id => t.includes(subjectName(id))));
   return hit || null;
 }
 export function requestAnswer(ctx, kind, text, sid) {
@@ -164,7 +164,7 @@ export function requestAnswer(ctx, kind, text, sid) {
   const detail = (t.match(/(?:בגלל|כי|מפני ש)\s?(.{3,60})$/) || [])[1] || '';   // only a reason the user gave – the rest has its own fields
   return reply(`${K.label}: מלאו את הפרטים, ואני אנסח.`, { cards: [{
     type: 'mreq', kind, label: K.label, studentId: sid, studentName: who ? who.name : '', mode: ctx.live ? 'copy' : 'draft',
-    teachers: teachers.map(x => ({ id: x.id, name: x.name, gender: x.gender, role: x.homeroom ? (x.gender === 'f' ? 'מחנכת' : 'מחנך') : x.subjects.join(', ') })),
+    teachers: teachers.map(x => ({ id: x.id, name: x.name, gender: x.gender, role: x.homeroom ? (x.gender === 'f' ? 'מחנכת' : 'מחנך') : (x.subjects || []).join(', ') || 'מורה' })),
     teacherId: pick ? pick.id : '', date: dates[0] || '', time: tm, detail: detail.replace(/[?!.]+$/, ''),
   }] });
 }
