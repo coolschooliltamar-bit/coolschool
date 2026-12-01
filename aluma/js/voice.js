@@ -1,27 +1,56 @@
-// Speaking to Aluma (the microphone button).
-//  1. The browser's own speech recognition (Chrome, Edge, Safari): the words appear while you speak – Hebrew or English.
-//     Chrome sends the audio to Google's speech service for this (the browser's own feature, not Aluma's server).
-//  2. Where there is none (the phone app, the Windows app, Firefox): the sound is recorded and Gemini writes it down –
-//     only when Gemini is on. The recording is not kept anywhere.
-// The text is put in the message box; nothing is sent until the user presses send.
+// Speaking to Aluma (the microphone button). The words appear in the message box WHILE the user speaks, everywhere:
+//  1. the phone app: Android's own speech recognition (AlumaSpeech plugin) – live words, Hebrew or English;
+//  2. a browser with speech recognition (Chrome, Edge, Safari) – live words; Chrome uses Google's speech service;
+//  3. the Windows app and other browsers: the sound is recorded and Gemini writes it down every ~2 seconds while
+//     the user talks (and once more at the end). Asked once before the first use, because it goes to Google.
+// Nothing is sent to the chat until the user presses send, and no recording is kept.
 import * as AI from './gemini.js';
 
-const LANG_KEY = 'aluma-voice-lang';
+const LANG_KEY = 'aluma-voice-lang', OK_KEY = 'aluma-voice-gemini-ok';
 const SR = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
-const inApp = () => !!globalThis.alumaMashov || /Electron/.test(navigator.userAgent || '') || !!(globalThis.Capacitor && globalThis.Capacitor.isNativePlatform && globalThis.Capacitor.isNativePlatform());
-const useSR = () => !!SR && !inApp();
+const cap = () => globalThis.Capacitor;
+const native = () => { const C = cap(); return C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.AlumaSpeech; };
+const electron = () => !!globalThis.alumaMashov || /Electron/.test(navigator.userAgent || '');
+const useSR = () => !!SR && !electron() && !native();
 const canRecord = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && globalThis.MediaRecorder);
-export const available = () => useSR() || (canRecord() && AI.enabled());
-export const live = () => useSR();                  // words appear while speaking (and the language matters)
+export const available = () => !!native() || useSR() || canRecord();
+export const live = () => true;
+// where the microphone permission is changed: the phone app / the Windows app open that settings page; a browser cannot
+export const canOpenSettings = () => !!native() || !!(globalThis.alumaMashov && globalThis.alumaMashov.micSettings);
+export function openSettings() { if (native()) return native().openSettings(); if (globalThis.alumaMashov && globalThis.alumaMashov.micSettings) return globalThis.alumaMashov.micSettings(); }
+const NO_MIC = 'no-mic';   // onError(message, NO_MIC) → the app offers "פתיחת ההגדרות"                                           // every way shows the words while speaking
 export const lang = () => { try { return localStorage.getItem(LANG_KEY) || 'he-IL'; } catch { return 'he-IL'; } };
 export const setLang = l => { try { localStorage.setItem(LANG_KEY, l); } catch { /* ignore */ } };
+const ls = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } } };
 
-const MAX_MS = 60000;
-// start listening. onText(text, final) · onEnd() · onError(message). Returns stop().
+const MAX_MS = 90000;
+// onText(text, final) · onEnd() · onError(message). Returns stop().
 export function start({ onText, onEnd, onError }) {
-  return useSR() ? viaBrowser({ onText, onEnd, onError }) : viaRecording({ onText, onEnd, onError });
+  if (native()) return viaPhone({ onText, onEnd, onError });
+  if (useSR()) return viaBrowser({ onText, onEnd, onError });
+  if (!AI.enabled() && ls.get(OK_KEY) !== '1') {
+    if (!confirm('כדי לכתוב את מה שאומרים, ההקלטה נשלחת ל-Gemini של Google (רק לתמלול, ולא נשמרת). להמשיך?')) { onEnd(); return () => {}; }
+    ls.set(OK_KEY, '1');
+  }
+  return viaRecording({ onText, onEnd, onError });
 }
 
+// 1. the phone app
+function viaPhone({ onText, onEnd, onError }) {
+  const P = native(), subs = []; let done = false, last = '';
+  const finish = () => { if (done) return; done = true; subs.forEach(s => s && s.remove && s.remove()); onEnd(); };
+  (async () => {
+    subs.push(await P.addListener('partial', d => { last = d.text || last; onText(last, false); }));
+    subs.push(await P.addListener('final', d => { last = d.text || last; if (last) onText(last, true); }));
+    subs.push(await P.addListener('error', d => (d && d.code === 9 ? onError('לאלומה אין הרשאה למיקרופון.', NO_MIC) : onError('זיהוי הדיבור נכשל. נסו שוב.'))));
+    subs.push(await P.addListener('end', finish));
+    try { await P.start({ lang: lang() }); }
+    catch (e) { if (/denied/.test(String(e && e.message))) onError('לאלומה אין הרשאה למיקרופון.', NO_MIC); else onError('זיהוי הדיבור לא זמין בטלפון הזה.'); finish(); }
+  })();
+  return () => { try { P.stop(); } catch { finish(); } };
+}
+
+// 2. the browser's own speech recognition
 function viaBrowser({ onText, onEnd, onError }) {
   const rec = new SR(); let text = '', stopped = false;
   rec.lang = lang(); rec.interimResults = true; rec.continuous = true; rec.maxAlternatives = 1;
@@ -30,32 +59,43 @@ function viaBrowser({ onText, onEnd, onError }) {
     for (let i = 0; i < e.results.length; i++) (e.results[i].isFinal ? (fin += e.results[i][0].transcript) : (tmp += e.results[i][0].transcript));
     text = (fin + tmp).trim(); onText(text, false);
   };
-  rec.onerror = e => { if (e.error === 'no-speech' || e.error === 'aborted') return; onError(e.error === 'not-allowed' ? 'אין הרשאה למיקרופון. אפשר לאשר אותה בהגדרות הדפדפן.' : e.error === 'network' ? 'זיהוי הדיבור לא זמין כרגע (אין חיבור).' : 'זיהוי הדיבור נכשל.'); };
-  rec.onend = () => { clearTimeout(timer); if (text) onText(text, true); onEnd(); };
-  const timer = setTimeout(() => { if (!stopped) rec.stop(); }, MAX_MS);
+  rec.onerror = e => { if (e.error === 'no-speech' || e.error === 'aborted') return; stopped = true;   // a real error: do not start again
+    e.error === 'not-allowed' ? onError('לדפדפן אין הרשאה למיקרופון.', NO_MIC) : onError(e.error === 'network' ? 'זיהוי הדיבור לא זמין כרגע (אין חיבור).' : 'זיהוי הדיבור נכשל.'); };
+  rec.onend = () => { if (!stopped) { try { rec.start(); return; } catch { /* ended */ } } clearTimeout(timer); if (text) onText(text, true); onEnd(); };   // Chrome stops after a pause – go on until stop
+  const timer = setTimeout(() => { stopped = true; rec.stop(); }, MAX_MS);
   try { rec.start(); } catch { onError('זיהוי הדיבור לא זמין כאן.'); onEnd(); }
   return () => { stopped = true; try { rec.stop(); } catch { /* ignore */ } };
 }
 
+// 3. recording + Gemini, updated every ~2 seconds while speaking
+const TICK_MS = 2000;
 function viaRecording({ onText, onEnd, onError }) {
-  let rec = null, stream = null, chunks = [], timer = null, cancelled = false;
-  const done = () => { clearTimeout(timer); if (stream) stream.getTracks().forEach(t => t.stop()); };
+  let rec = null, stream = null, chunks = [], timer = null, tick = null, cancelled = false, busy = false, seq = 0, shown = -1, lastSize = 0, text = '';
+  const done = () => { clearTimeout(timer); clearInterval(tick); if (stream) stream.getTracks().forEach(t => t.stop()); };
+  const mime = () => (rec && rec.mimeType || 'audio/webm').split(';')[0];
+  const update = async final => {
+    const blob = new Blob(chunks, { type: mime() });
+    if (!blob.size || (!final && (busy || blob.size === lastSize))) return;
+    busy = true; lastSize = blob.size; const n = ++seq;
+    try { const t = await transcribe(blob); if (n > shown) { shown = n; text = t || text; onText(text, final); } }
+    catch (e) { if (final) onError(e.message || 'לא הצלחתי לתמלל את ההקלטה.'); }
+    finally { busy = false; }
+  };
   (async () => {
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
-    catch { onError('אין הרשאה למיקרופון. אפשר לאשר אותה בהגדרות.'); onEnd(); return; }
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+    catch { onError('לאלומה אין הרשאה למיקרופון.', NO_MIC); onEnd(); return; }
     if (cancelled) { done(); onEnd(); return; }
     const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
-    rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+    rec = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 32000 } : undefined);
     rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
     rec.onstop = async () => {
       done();
-      const blob = new Blob(chunks, { type: (rec.mimeType || type || 'audio/webm').split(';')[0] });
-      if (!blob.size) { onEnd(); return; }
-      onText('', false, 'writing');
-      try { onText(await transcribe(blob), true); } catch (e) { onError(e.message || 'לא הצלחתי לתמלל את ההקלטה.'); }
-      onEnd();
+      while (busy) await new Promise(r => setTimeout(r, 100));
+      onText(text, false, 'writing'); await update(true); onEnd();
     };
-    rec.start(); timer = setTimeout(() => { if (rec && rec.state === 'recording') rec.stop(); }, MAX_MS);
+    rec.start(500);                                                    // a piece every half second
+    tick = setInterval(() => update(false), TICK_MS);                  // the words so far, while speaking
+    timer = setTimeout(() => { if (rec && rec.state === 'recording') rec.stop(); }, MAX_MS);
   })();
   return () => { cancelled = true; if (rec && rec.state === 'recording') rec.stop(); else done(); };
 }
@@ -63,8 +103,9 @@ function viaRecording({ onText, onEnd, onError }) {
 async function transcribe(blob) {
   if (blob.size > 6 * 1024 * 1024) throw new Error('ההקלטה ארוכה מדי.');
   const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(blob); });
-  const out = await AI.generateJSON('Transcribe this recording word for word, in the language that is spoken (Hebrew or English). If nothing is said, return an empty string.',
+  const hint = lang() === 'en-US' ? 'The speaker probably speaks English.' : 'The speaker probably speaks Hebrew (Israeli); write Hebrew in Hebrew letters.';
+  const out = await AI.generateJSON(`Transcribe this recording word for word, in the language that is spoken. ${hint} If nothing is said yet, return an empty string.`,
     { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
-    { parts: [{ inlineData: { mimeType: blob.type || 'audio/webm', data } }], system: 'You are a speech-to-text tool. Return only JSON: {"text": "..."} with the exact words spoken. Do not answer or add anything.', deadlineMs: 30000, maxTokens: 1024, timeoutMs: 30000 });
+    { parts: [{ inlineData: { mimeType: blob.type || 'audio/webm', data } }], system: 'You are a speech-to-text tool. Return only JSON: {"text": "..."} with the exact words spoken, with correct spelling and punctuation. Do not answer, translate or add anything.', deadlineMs: 20000, maxTokens: 1024, timeoutMs: 20000 });
   return String(out.text || '').trim();
 }

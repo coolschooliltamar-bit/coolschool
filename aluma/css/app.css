@@ -1037,3 +1037,9 @@ button.top-brand { background: none; border: 0; padding: 0; font: inherit; font-
 .al-card.shake { animation: alshake .4s; }
 @keyframes alshake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
 @media (prefers-reduced-motion: reduce) { .al-card.shake { animation: none; } }
+/* "no microphone permission" window */
+.mic-help-wrap { position: fixed; inset: 0; z-index: 80; background: rgba(10,12,20,.45); display: grid; place-items: center; padding: 16px; }
+.mic-help { width: min(400px, 100%); background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 24px 22px 18px; box-shadow: 0 16px 50px rgba(0,0,0,.25); text-align: center; }
+.mic-help h3 { margin: 0 0 6px; font-size: 19px; }
+.mic-help ol { text-align: right; margin: 8px 0 16px; padding-inline-start: 22px; line-height: 1.7; }
+.mic-help .btns { justify-content: center; }
