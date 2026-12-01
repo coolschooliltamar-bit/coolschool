@@ -191,7 +191,7 @@ function route(ctx, t, raw, activeStudentId, convo) {
     }
     studentIds = [other.id];
   }
-  if (ctx.role === 'parent' && /(כל הילדים|הילדים|שניהם|שתיהן)/.test(t)) studentIds = ctx.allowedStudentIds;
+  if (ctx.role === 'parent' && /(כל הילדים|ילדים|שניהם|שתיהן)/.test(t)) studentIds = ctx.allowedStudentIds;
 
   if (/(xp|באיזו רמה|הרמה שלי|הרמה של|כמה נקודות|הקלפים שלי|כמה קלפים|ההישגים|הישגים|פרסים)/i.test(t)) return perStudent(ctx, studentIds, sid => progressAnswer(ctx, sid));
   if (/(תכתבי לי (את )?ה?עבודה|תכתוב לי (את )?ה?עבודה|תפתרי|פתרון ל|תעשי לי (את )?ה?ש(יעורי|"?ב)|תכיני לי חיבור)/.test(t)) {
@@ -278,6 +278,20 @@ function scheduleSmart(ctx, sid, t, sub) {
     if (!found.length) return reply(`אין ${whose}שינויים במערכת${day == null ? ' השבוע' : ''}.${emoji(ctx, ' ✅')}`);
     return reply(`יש ${whose}${found.length === 1 ? 'שינוי אחד' : `${found.length} שינויים`} במערכת:`, { cards: [{ type: 'list', title: 'שינויים במערכת', rows: found.map(([d, date, l]) => [`${d === 0 ? 'היום' : d === 1 ? 'מחר' : 'יום ' + dayName(date)} · ${l.start} · ${subjectName(l.subject)}`, l.change.note]) }] });
   }
+  // "איזה שיעור יש לי אחרי מתמטיקה" → the lesson right after that subject (today if it is still ahead, else its next day)
+  const after = sub && /(^| )(אחרי|לאחר)( |$)/.test(t);
+  if (after) {
+    for (let d = day ?? 0; d < (day ?? 0) + 8; d++) {
+      const r = T.getSchedule(ctx, { studentId: sid, dayOffsetN: d });
+      if (r.calendar || r.notConnected || !r.data) break;
+      const ls = r.data.filter(live), i = ls.findIndex(x => x.subject === sub && (d > 0 || day != null || x.end > nowHM()));
+      if (i < 0) continue;
+      const when = d === 0 ? 'היום' : d === 1 ? 'מחר' : `ביום ${dayName(r.date)}`;
+      if (i === ls.length - 1) return reply(`${when} ${subjectName(sub)} הוא השיעור האחרון${whose ? ' ' + whose.trim() : ''} – אחריו הלימודים נגמרים (${ls[i].end}).`);
+      const nx = ls[i + 1];
+      return reply(`${when} אחרי ${subjectName(sub)} יש${whose ? ' ' + whose.trim() : ''} **${subjectName(nx.subject)}** ב-${nx.start}, חדר ${nx.room}.`, { cards: [{ type: 'schedule', studentId: sid, date: r.date, lessons: r.data, source: r.source, fetchedAt: r.fetchedAt }] });
+    }
+  }
   // next lesson (in a subject, or at all)
   if (sub || /(הבא|הבאה|עכשיו|כרגע)/.test(t)) {
     for (let d = day ?? 0; d < (day ?? 0) + 8; d++) {
@@ -286,7 +300,7 @@ function scheduleSmart(ctx, sid, t, sub) {
       const l = (r.data || []).filter(live).find(x => (!sub || x.subject === sub) && (d > 0 || day != null || (/(עכשיו|כרגע)/.test(t) ? x.end > nowHM() : x.start > nowHM())));
       if (l) {
         const when = d === 0 ? (l.start <= nowHM() && l.end > nowHM() ? 'עכשיו' : 'היום') : d === 1 ? 'מחר' : `ביום ${dayName(r.date)}`;
-        return reply(`${sub ? `השיעור הבא ב${subjectName(sub)}` : when === 'עכשיו' ? 'השיעור עכשיו' : 'השיעור הבא'} ${whose}: **${when} ב-${l.start}** – ${subjectName(l.subject)}, חדר ${l.room}${l.change ? ` (${l.change.note})` : ''}.`, { cards: [{ type: 'schedule', studentId: sid, date: r.date, lessons: r.data, source: r.source, fetchedAt: r.fetchedAt }] });
+        return reply(`${sub ? `השיעור הבא ב${subjectName(sub)}` : when === 'עכשיו' ? 'השיעור עכשיו' : 'השיעור הבא'}${whose ? ' ' + whose.trim() : ''}: **${when} ב-${l.start}** – ${subjectName(l.subject)}, חדר ${l.room}${l.change ? ` (${l.change.note})` : ''}.`, { cards: [{ type: 'schedule', studentId: sid, date: r.date, lessons: r.data, source: r.source, fetchedAt: r.fetchedAt }] });
       }
     }
     if (sub) return reply(`לא מצאתי שיעור ב${subjectName(sub)} בשבוע הקרוב.`);
@@ -325,7 +339,7 @@ function dispatch(ctx, it, t, activeStudentId) {
   if (ctx.role === 'parent') {
     const named = ctx.allowedStudentIds.filter(id => t.includes(firstName(STUDENTS.find(s => s.id === id).name)));
     if (named.length) ids = named;
-    if (/(כל הילדים|הילדים|שניהם|שתיהן)/.test(t)) ids = ctx.allowedStudentIds;
+    if (/(כל הילדים|ילדים|שניהם|שתיהן)/.test(t)) ids = ctx.allowedStudentIds;
   }
   setTitles(ctx);
   const sub = findSubject(t);
@@ -516,10 +530,23 @@ function attendanceAnswer(ctx, sid, t = '') {
   const days = periodDays(t, 30);
   const when = { 1: 'היום', 7: 'בשבוע האחרון', 30: 'ב-30 הימים האחרונים', 365: 'בשנה האחרונה' }[days];
   const r = T.getAttendance(ctx, { studentId: sid, days });
-  const abs = r.data.filter(a => a.status === 'absent').length, late = r.data.filter(a => a.status === 'late').length;
+  const sub = findSubject(t);
+  const data = sub ? r.data.filter(a => a.subject === sub) : r.data;
+  const inSub = sub ? ` ב${subjectName(sub)}` : '';
+  // only what was asked: late arrivals, absences, or both
+  const onlyLate = /(איחור|איחרתי|איחר|מאחר)/.test(t) && !/(חיסור|חיסר|היעדר|נעדר|נוכחות|לא הגע|לא הייתי|פספס|החסר)/.test(t);
+  const onlyAbs = /(חיסור|חיסר|היעדר|נעדר|לא הגע|לא הייתי|פספס|החסר)/.test(t) && !/(איחור|איחרתי|איחר|מאחר)/.test(t);
+  const shown = data.filter(a => (onlyLate ? a.status === 'late' : onlyAbs ? a.status === 'absent' : true));
+  const abs = shown.filter(a => a.status === 'absent').length, late = shown.filter(a => a.status === 'late').length;
   const who = ctx.role === 'parent' ? ` ל${nameOf(sid)}` : '';
-  if (!r.data.length) return reply(`${when} אין${who} היעדרויות או איחורים.${emoji(ctx, '👍')}`);
-  return reply(`${when}${who ? ` היו${who}` : ''}: **${abs}** היעדרויות ו-**${late}** איחורים.`, { cards: r.data.map(a => ({ type: 'attendance', ...a })) });
+  const word = onlyLate ? 'איחורים' : onlyAbs ? 'היעדרויות' : 'היעדרויות או איחורים';
+  if (!shown.length) return reply(`${when} אין${who} ${word}${inSub}.${emoji(ctx, '👍')}`);
+  const cnt = (n, one, many) => (n === 1 ? `${one} אחת` : `**${n}** ${many}`).replace(/^איחור אחת$/, 'איחור אחד');
+  const parts = [!onlyLate && abs ? cnt(abs, 'היעדרות', 'היעדרויות') : '', !onlyAbs && late ? cnt(late, 'איחור', 'איחורים') : ''].filter(Boolean);
+  const dates = /(^| )(מתי|באיזה (יום|ימים|שיעור|שיעורים)|באיזו)( |$)/.test(t)
+    ? ': ' + shown.slice(0, 5).map(a => `יום ${dayName(a.date)} ${fmtDate(a.date)} (${subjectName(a.subject)})`).join(', ') : '';
+  const verb = shown.length === 1 ? (abs ? 'הייתה' : 'היה') : 'היו';   // "היה לך איחור אחד" / "הייתה היעדרות אחת"
+  return reply(`${when}${inSub} ${verb}${who || ' לך'} ${parts.join(' ו-')}${dates}.`, { cards: shown.map(a => ({ type: 'attendance', ...a })) });
 }
 
 function announcementsAnswer(ctx, sid, t = '') {
