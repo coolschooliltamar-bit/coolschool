@@ -20,6 +20,7 @@ import * as Rem from './reminders.js';
 import * as MashovLive from './mashov-live.js';
 import * as Charts from './charts.js';
 import * as Roles from './roles.js';
+import * as J from './justify.js';
 import { DEMO_LOGOUT_BUTTON } from './config.js';
 
 const $app = document.getElementById('app');
@@ -378,13 +379,13 @@ function render() {
     $app.innerHTML = `${topBar()}<div class="stopped"><h1>אלומה מושבתת זמנית</h1><p>בית הספר הפסיק את השירות באופן זמני. המידע שלך זמין כרגיל במערכות בית הספר.</p></div>`;
     bindTop(); return;
   }
-  const views = ctx.role === 'school_admin' ? [...ADMIN_NAV.map(n => n[0]), 'profile'] : ['chat', 'settings', 'tools', 'profile', ...({ student: ['path', 'pmap', 'lesson', 'cards', 'planner', 'game', 'project'], parent: ['game'], teacher: ['inbox', 'projects', 'tpaths', 'pmap'] }[ctx.role] || [])];
-  if (!TOOLS_ON) views.splice(views.indexOf('tools'), 1);
+  const views = ctx.role === 'school_admin' ? [...ADMIN_NAV.map(n => n[0]), 'profile', 'settings', 'admin'] : ['chat', 'settings', 'tools', 'profile', 'admin', ...({ student: ['path', 'pmap', 'lesson', 'cards', 'planner', 'game', 'project'], parent: ['game'], teacher: ['inbox', 'projects', 'tpaths', 'pmap'] }[ctx.role] || [])];
+  if (!TOOLS_ON && views.includes('tools')) views.splice(views.indexOf('tools'), 1);
   if (!views.includes(view)) view = views[0];
   $app.innerHTML = `<div class="layout"><aside class="side" id="side" aria-label="תפריט אלומה">${sidebar()}</aside>
     <div class="scrim" id="scrim"></div><main class="main">${topBar()}<div id="view"></div></main></div>`;
   bindTop(); bindSide();
-  ({ chat: renderChat, tools: renderTools, profile: renderProfile, settings: renderSettings, inbox: renderInbox, dash: renderDash, links: renderLinks, policy: renderPolicy, audit: renderAudit,
+  ({ chat: renderChat, tools: renderTools, profile: renderProfile, settings: renderSettings, admin: renderAdmin, inbox: renderInbox, dash: renderDash, links: renderLinks, policy: renderPolicy, audit: renderAudit,
      path: renderPath, pmap: renderPathMap, lesson: renderLesson, cards: renderCards, planner: renderPlanner, game: V.renderGame, project: V.renderProject, projects: V.renderTeacherProjects, tpaths: V.renderTeacherPaths })[view]();
   if (ctx.live && ['path', 'cards', 'game', 'project', 'lesson'].includes(view)) Cloud.push(ctx.userId);
 }
@@ -417,12 +418,12 @@ function sidebar() {
 }
 // the account menu (bottom of the sidebar): profile, settings, language, log out
 function sideUser() {
-  const admin = ctx.role === 'school_admin';
   return `<div class="side-bottom"><div class="acct" id="acct">
     <div class="acct-menu" id="acctmenu" role="menu" hidden>
       <div class="acct-who">${esc(ctx.user.email || (ctx.live ? '' : 'חשבון הדגמה'))}</div>
       <button class="acct-it" role="menuitem" data-acct="profile">${icon('users', 17)}<span>פרופיל</span></button>
-      ${admin ? '' : `<button class="acct-it" role="menuitem" data-acct="settings">${icon('settings', 17)}<span>הגדרות</span></button>`}
+      <button class="acct-it" role="menuitem" data-acct="settings">${icon('settings', 17)}<span>הגדרות</span></button>
+      ${canAdmin() ? `<button class="acct-it" role="menuitem" data-acct="admin">${icon('shield', 17)}<span>דף ניהול</span></button>` : ''}
       <button class="acct-it" role="menuitem" id="acctlang" aria-haspopup="true" aria-expanded="false">${icon('globe', 17)}<span>שפה</span><small class="acct-val">עברית</small><span class="acct-chev" aria-hidden="true">‹</span></button>
       <div class="acct-sub" id="acctsub" hidden role="menu" aria-label="שפה">
         <button class="acct-it on" role="menuitemradio" aria-checked="true">${icon('check', 16)}<span>עברית</span></button>
@@ -507,7 +508,7 @@ function bindSide() {
 
 function topBar() {
   const kids = ctx.role === 'parent' ? ctx.allowedStudentIds : [];
-  const titles = { profile: 'פרופיל', tools: 'כלים', chat: (currentConv(false) || {}).title || 'שיחה חדשה', path: 'מסלול תרגול', lesson: 'מסלול תרגול', cards: 'כרטיסיות זיכרון', planner: 'תוכנית למידה', settings: 'הגדרות', inbox: 'תיבת הודעות', game: 'פרסים והישגים', project: 'פרויקט אישי', projects: 'פרויקטים אישיים', tpaths: 'מסלולים לכיתה',
+  const titles = { profile: 'פרופיל', tools: 'כלים', chat: (currentConv(false) || {}).title || 'שיחה חדשה', path: 'מסלול תרגול', lesson: 'מסלול תרגול', cards: 'כרטיסיות זיכרון', planner: 'תוכנית למידה', settings: 'הגדרות', admin: 'ניהול', inbox: 'תיבת הודעות', game: 'פרסים והישגים', project: 'פרויקט אישי', projects: 'פרויקטים אישיים', tpaths: 'מסלולים לכיתה',
     dash: 'לוח בקרה', links: 'משתמשים וקישורים', policy: 'מדיניות', audit: 'יומן ביקורת' };
   return `<header class="top">
     <button class="iconbtn ghost burger" id="burger" aria-label="תפריט">${icon('menu')}</button>
@@ -752,6 +753,8 @@ function aiMsg(res, withChips) {
   // the fast engine misunderstood → ask the language model, and remember this phrasing for next time
   d.querySelectorAll('[data-full]').forEach(b => b.onclick = () => { rememberMiss(ctx, res.q); ask(res.q, { full: true }); });
   d.querySelectorAll('[data-action]').forEach(el => bindAction(el));
+  d.querySelectorAll('[data-jcard]').forEach(el => bindJustify(el));
+  d.querySelectorAll('[data-mreq]').forEach(el => bindMreq(el));
   d.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => {
     if (b.dataset.subject) toolSubject = b.dataset.subject;
     const p = b.dataset.pathid && L.getPath(b.dataset.pathid);
@@ -825,12 +828,18 @@ async function ask(text, { full = false } = {}) {
   const toolKind = { path: 'מסלול', tpaths: 'מסלול', cards: 'כרטיסיות', tcards: 'כרטיסיות' }[tool];
   const wantChart = !quick && !tool && !file && ['student', 'parent'].includes(ctx.role) && !!(activeStudentId || ctx.role === 'student') && Charts.isChartRequest(text);
   const create = wantChart ? null : toolKind ? S.parseCreate(ctx, `תבני ${toolKind} ${text}`) : !quick && !tool && ['student', 'teacher'].includes(ctx.role) ? S.parseCreate(ctx, text) : null;
-  const routed = quick || file || full ? null : routeQuestion(ctx, text);
+  const just = !wantChart && !quick && !file && !tool && J.isJustifyRequest(ctx, text);
+  const mreq = !wantChart && !quick && !file && !tool && !just ? (J.isCatalog(ctx, text) ? 'catalog' : J.requestKind(ctx, text)) : null;   // other requests in Mashov
+  const routed = quick || file || full || just || mreq ? null : routeQuestion(ctx, text);
   const fastIntent = quick ? 'safety' : routed ? routed.intent : null;
   if (wantChart) {
     st.querySelector('.steps').innerHTML = ['מבינה את הבקשה', 'אוספת את הנתונים', 'מציירת גרף'].map(x => `<div class="step run"><span class="dot"></span>${x}</div>`).join('');
     await sleep(350);
     res = Charts.chartAnswer(ctx, activeStudentId || ctx.userId, text, { childName: ctx.role === 'parent' ? firstNameOf(nameOf(activeStudentId)) : '' });
+  } else if (just) {
+    res = J.justifyAnswer(ctx, text, ctx.role === 'parent' ? activeStudentId : ctx.userId);
+  } else if (mreq) {
+    res = mreq === 'catalog' ? J.catalogAnswer(ctx) : J.requestAnswer(ctx, mreq, text, ctx.role === 'parent' ? activeStudentId : ctx.userId);
   } else if (create) {
     // "create a path / flashcards ..." -> built directly from the level, the request and the file
     st.querySelector('.steps').innerHTML = ['מבינה את הבקשה', ctx.role === 'teacher' ? 'בודקת את הרמה של הכיתה' : 'בודקת את הרמה שלך ושל הכיתה', file ? `קוראת את ${esc(file.name)}` : 'בוחרת נושאים לחיזוק', AI.enabled() ? 'בונה את התוכן עם Gemini' : 'בונה את התוכן מהמאגר']
@@ -901,6 +910,8 @@ function cardHTML(c) {
 function cardInner(c) {
   switch (c.type) {
     case 'chart': return Charts.chartHTML(c);
+    case 'justify': return justifyHTML(c);
+    case 'mreq': return mreqHTML(c);
     case 'grade': return `<div class="card grade"><div class="score ${c.missing ? 'miss' : c.score < 60 ? 'low' : ''}" ${c.missing ? 'title="חסר ציון"' : ''}>${c.missing ? '—' : c.score}</div><div><div class="t">${esc(subjectName(c.subject))} · ${esc(c.title)}</div>
       <div class="m">${{ exam: 'מבחן', quiz: 'בוחן', assignment: 'עבודה' }[c.gtype] || ''} · ${fmtDate(c.date)} · ${c.missing ? '<b>חסר ציון</b>' : `מתוך ${c.max}`}</div>${srcLine(c.source, c.fetchedAt)}</div></div>`;
     case 'assignment': {
@@ -947,6 +958,7 @@ function bindAction(el) {
     try {
       send.disabled = true; send.textContent = ctx.live ? 'שולחת ב-Gmail…' : 'שולחת…';
       const a = await T.confirmAction(ctx, id, el.dataset.token, el.querySelector('textarea').value);
+      J.sent(id);   // a justification request: its events are not offered again
       if (a.via === 'gmail') {
         const t = G.LIVE.teachers.find(x => x.id === a.teacherId) || { name: a.teacherId };
         el.innerHTML = `<div class="to">אל: <b>${esc(t.name)}</b> (${esc(t.email || '')}) · נושא: <b>${esc(a.subject)}</b></div><div class="body">${esc(a.body)}</div><div class="sent">נשלח ב-Gmail ✓</div>`;
@@ -968,6 +980,95 @@ function bindAction(el) {
       el.insertAdjacentHTML('beforeend', `<div class="err">${esc(e.message)}</div>`);
     }
   };
+}
+// ---- justification request card (justify.js) ----
+function justifyHTML(c) {
+  const sel = c.reason || '';
+  return `<div class="card justify" data-jcard="${esc(JSON.stringify(c))}">
+    <div class="jhead">${icon('shield', 16)} <b>בקשת הצדקה</b>${c.teacher ? ` · אל: <b>${esc(c.teacher.name)}</b> (${esc(g(c.teacher, 'המחנך', 'המחנכת'))})` : ''}</div>
+    <div class="jevents" role="group" aria-label="האירועים להצדקה">${c.events.map((e, i) => `<label class="jev"><input type="checkbox" data-i="${i}" ${e.picked ? 'checked' : ''}>
+      <span>${esc(J.dayLabel(e.date))} · ${esc(subjectName(e.subject))}</span><span class="tag ${e.status === 'absent' ? 'bad' : 'warn'}">${e.status === 'absent' ? 'היעדרות' : 'איחור'}</span></label>`).join('')}</div>
+    <div class="jform"><label>סיבה<select class="jreason"><option value="">בחרו סיבה…</option>${J.REASONS.map(r => `<option ${r === sel ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label>
+      <label>פירוט (לא חובה)<input class="jnote" type="text" maxlength="200" placeholder="למשל: הייתי אצל רופא משפחה"></label></div>
+    <div class="btns"><button class="btn primary" data-jgo>ניסוח הבקשה</button></div>
+    <div class="jmsg" aria-live="polite"></div>
+    <div class="src">מתוך ${esc(c.source || 'משוב')} · ${c.mode === 'draft' ? 'שום דבר לא נשלח בלי אישור שלך' : 'אלומה לא משנה כלום במשוב – את הבקשה שולחים במשוב עצמו'}</div>
+  </div>`;
+}
+function bindJustify(el) {
+  let c; try { c = JSON.parse(el.dataset.jcard); } catch { return; }
+  const msg = el.querySelector('.jmsg');
+  el.querySelector('[data-jgo]').onclick = () => {
+    const picks = [...el.querySelectorAll('.jev input:checked')].map(i => c.events[+i.dataset.i]);
+    const reason = el.querySelector('.jreason').value, note = el.querySelector('.jnote').value;
+    if (!picks.length) { msg.innerHTML = '<p class="err">סמנו לפחות אירוע אחד.</p>'; return; }
+    if (!reason) { msg.innerHTML = '<p class="err">בחרו סיבה.</p>'; el.querySelector('.jreason').focus(); return; }
+    if (reason === 'אחר' && !note.trim()) { msg.innerHTML = '<p class="err">כתבו בקצרה מה הסיבה.</p>'; el.querySelector('.jnote').focus(); return; }
+    const body = J.requestText(ctx, c, picks, reason, note);
+    if (c.mode === 'draft') {
+      try {
+        const { actionId, confirmToken, subject } = J.draft(ctx, c, picks, body);
+        const card = { type: 'action', actionId, confirmToken, to: { name: c.teacher.name, gender: c.teacher.gender, subjects: [], homeroom: true }, subject, body };
+        replaceStoredCard(c, { ...card, confirmToken: '' });
+        el.outerHTML = actionHTML(card);
+        const fresh = document.querySelector(`[data-action="${actionId}"]`); if (fresh) bindAction(fresh);
+        live.textContent = 'הטיוטה מוכנה. אפשר לערוך ולשלוח';
+      } catch (e) { msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+      return;
+    }
+    // a real account: ready to copy, sent by the user in Mashov
+    el.innerHTML = `<div class="jhead">${icon('shield', 16)} <b>בקשת הצדקה – מוכנה להעתקה</b></div>
+      <label class="sr-only" for="jt">נוסח הבקשה</label><textarea id="jt" class="jtext" rows="7">${esc(body)}</textarea>
+      <div class="btns"><button class="btn primary" data-jcopy>${icon('copy', 15)} העתקה</button></div>
+      <p class="hint">עכשיו נכנסים למשוב (אתר או אפליקציה), פותחים את האירוע בנוכחות ושולחים בקשת הצדקה עם הנוסח הזה. אלומה לא שולחת ולא משנה כלום במשוב בעצמה.</p>`;
+    el.querySelector('[data-jcopy]').onclick = e => { const v = el.querySelector('.jtext').value; try { navigator.clipboard.writeText(v); } catch { /* ignore */ } e.currentTarget.innerHTML = `${icon('check', 15)} הועתק`; live.textContent = 'הועתק'; };
+  };
+}
+function mreqHTML(c) {
+  const K = J.KINDS[c.kind] || {};
+  return `<div class="card justify" data-mreq="${esc(JSON.stringify(c))}">
+    <div class="jhead">${icon('send', 16)} <b>${esc(c.label)}</b></div>
+    <div class="jform">
+      ${c.teachers.length ? `<label>אל<select class="mto"><option value="">בחרו…</option>${c.teachers.map(t => `<option value="${esc(t.id)}" ${t.id === c.teacherId ? 'selected' : ''}>${esc(t.name)} (${esc(t.role)})</option>`).join('')}</select></label>` : ''}
+      ${K.date ? `<label>תאריך (לא חובה)<input class="mdate" type="date" value="${esc(c.date)}"></label>` : ''}
+      ${K.time ? `<label>שעה (לא חובה)<input class="mtime" type="time" value="${esc(c.time)}"></label>` : ''}
+      <label style="flex-basis:100%">פרטים<input class="mdetail" type="text" maxlength="200" value="${esc(c.detail)}" placeholder="${esc(K.ph || '')}"></label></div>
+    <div class="btns"><button class="btn primary" data-mgo>ניסוח הבקשה</button></div>
+    <div class="jmsg" aria-live="polite"></div>
+    <div class="src">${c.mode === 'draft' ? 'שום דבר לא נשלח בלי אישור שלך' : 'אלומה לא משנה כלום במשוב – את הבקשה שולחים במשוב עצמו'}</div>
+  </div>`;
+}
+function bindMreq(el) {
+  let c; try { c = JSON.parse(el.dataset.mreq); } catch { return; }
+  const msg = el.querySelector('.jmsg'), val = s => (el.querySelector(s) || {}).value || '';
+  el.querySelector('[data-mgo]').onclick = () => {
+    const teacherId = val('.mto');
+    if (c.mode === 'draft' && !teacherId) { msg.innerHTML = '<p class="err">בחרו למי לשלוח.</p>'; return; }
+    const body = J.requestBody(ctx, c, { teacherId, date: val('.mdate'), time: val('.mtime'), detail: val('.mdetail') });
+    if (c.mode === 'draft') {
+      try {
+        const { actionId, confirmToken, subject } = J.requestDraft(ctx, c, teacherId, body);
+        const t = c.teachers.find(x => x.id === teacherId);
+        const card = { type: 'action', actionId, confirmToken, to: { name: t.name, gender: t.gender, subjects: /מחנ/.test(t.role) ? [] : t.role.split(', '), homeroom: /מחנ/.test(t.role) }, subject, body };
+        replaceStoredCard(c, { ...card, confirmToken: '' }, 'mreq');
+        el.outerHTML = actionHTML(card);
+        const fresh = document.querySelector(`[data-action="${actionId}"]`); if (fresh) bindAction(fresh);
+        live.textContent = 'הטיוטה מוכנה. אפשר לערוך ולשלוח';
+      } catch (e) { msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+      return;
+    }
+    el.innerHTML = `<div class="jhead">${icon('send', 16)} <b>${esc(c.label)} – מוכן להעתקה</b></div>
+      <label class="sr-only" for="mt">נוסח הבקשה</label><textarea id="mt" class="jtext" rows="6">${esc(body)}</textarea>
+      <div class="btns"><button class="btn primary" data-jcopy>${icon('copy', 15)} העתקה</button></div>
+      <p class="hint">שולחים את הנוסח במשוב (אתר או אפליקציה) – בהודעה למורה או בטופס המתאים. אלומה לא שולחת ולא משנה כלום במשוב בעצמה.</p>`;
+    el.querySelector('[data-jcopy]').onclick = e => { try { navigator.clipboard.writeText(el.querySelector('.jtext').value); } catch { /* ignore */ } e.currentTarget.innerHTML = `${icon('check', 15)} הועתק`; live.textContent = 'הועתק'; };
+  };
+}
+// the chat keeps the card as it is now (a draft instead of the form) – so it looks the same after a reload
+function replaceStoredCard(oldCard, card, type = 'justify') {
+  const conv = currentConv(false); if (!conv) return;
+  const same = x => x && x.type === type && JSON.stringify(x) === JSON.stringify(oldCard);
+  for (const m of conv.messages) if (m.res && m.res.cards) { const i = m.res.cards.findIndex(same); if (i >= 0) { m.res.cards[i] = card; save(); return; } }
 }
 function cardFromAction(id) {
   const a = db().actions[id]; const t = TEACHERS.find(x => x.id === a.teacherId) || G.LIVE.teachers.find(x => x.id === a.teacherId) || { name: a.teacherId, subjects: [] };
@@ -991,11 +1092,29 @@ function mashovSettingsHTML() {
     ${L.errors.length ? `<h3>מה לא נקרא ממשוב</h3><ul class="err">${L.errors.map(e => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}
     <div class="btns"><button class="btn" id="mrefresh">רענון ממשוב</button></div></section>`;
 }
+// the demo school-admin account is the system admin: its settings always show the custom Gemini key field
+// (typing ADMIN_PASSWORD there opens the admin panel)
+const isSysAdmin = () => !!ctx && !ctx.live && ctx.userId === 'u-admin';
+// "דף ניהול" in the account menu: for whoever is in the panel now, admins, the demo school admin and developers
+const canAdmin = () => !!Roles.token() || (ctx && ctx.serverRole === 'admin') || isSysAdmin() || devOn();
+function renderAdmin() {
+  const v = document.getElementById('view');
+  if (Roles.token()) { v.innerHTML = adminPanelHTML(); bindAdminPanel(v); return; }
+  v.innerHTML = `<section class="panel admin-panel"><h2>דף ניהול</h2>
+    <p class="hint">הקלידו את סיסמת הניהול או את קוד המנהל האישי שלכם.</p>
+    <form class="formrow" id="adminlogin"><label for="apw" class="sr-only">סיסמה או קוד מנהל</label><input type="password" id="apw" autocomplete="off" style="flex:1;min-width:200px" placeholder="סיסמה או קוד מנהל">
+      <button class="btn primary">כניסה</button></form><div id="amsg"></div></section>`;
+  v.querySelector('#adminlogin').onsubmit = async e => {
+    e.preventDefault(); const k = v.querySelector('#apw').value.trim(), msg = v.querySelector('#amsg'); if (!k) return;
+    msg.innerHTML = '<p class="hint">בודקת…</p>';
+    try { if (await Roles.login(k)) renderAdmin(); else msg.innerHTML = '<p class="err">הסיסמה או הקוד לא נכונים.</p>'; }
+    catch (err) { msg.innerHTML = `<p class="err">${esc(err.status === 404 ? 'הניהול עוד לא פעיל בשרת.' : err.message)}</p>`; }
+  };
+}
 function renderSettings() {
   const v = document.getElementById('view');
   const mem = db().memories[ctx.userId] || [];
-  let html = Roles.token() ? adminPanelHTML() : '';
-  html += ctx.mashov ? mashovSettingsHTML() : ctx.live ? `<section class="panel"><h2>חיבורים</h2><table class="t"><tbody>
+  let html = ctx.mashov ? mashovSettingsHTML() : ctx.live ? `<section class="panel"><h2>חיבורים</h2><table class="t"><tbody>
     <tr><td><b>Google Classroom</b><div class="hint">${esc(ctx.user.email || '')}</div></td><td>${G.LIVE.courses.length ? '<span class="tag ok">מחובר</span>' : '<span class="tag warn">מחובר, בלי כיתות</span>'}</td>
       <td>${G.LIVE.courses.filter(c => c.role === 'student').length} כיתות כתלמיד/ה · ${G.LIVE.courses.filter(c => c.role === 'teacher').length} כמורה · ${G.LIVE.assignments.length} מטלות · ${G.LIVE.grades.length} ציונים · עודכן ${G.LIVE.fetchedAt ? ago(G.LIVE.fetchedAt) : ''}</td></tr>
     <tr><td><b>משוב</b></td><td><span class="tag warn">לא מחובר</span></td><td>מערכת שעות, נוכחות וציוני מבחנים (Q-01)</td></tr></tbody></table>
@@ -1024,7 +1143,7 @@ function renderSettings() {
     </div>
     <div id="svcmsg"></div></section>`;
   }
-  html += devOn() ? `<section class="panel"><h2>מנוע ה-AI</h2>
+  html += devOn() || isSysAdmin() ? `<section class="panel"><h2>מנוע ה-AI</h2>
     ${AI.viaServer() ? `<p class="hint"><b>Gemini דרך השרת של אלומה</b> – לא צריך מפתח. המפתח שמור בשרת ולא מגיע לדפדפן.${ctx.live ? ' השיחות והזיכרונות שלך נשמרים בשרת ומסונכרנים בין מכשירים.' : ''}</p><p class="hint">בודקים עם מפתח משלכם? אפשר להדביק אותו כאן, והוא יחליף את השרת בדפדפן הזה בלבד.</p>` : ''}
     <p class="hint">${AI.enabled() ? `התשובות נוצרות ב-<b>Gemini</b>${AI.currentModel() ? ` (${esc(AI.currentModel())})` : ''}. ההרשאות עדיין נבדקות בכלים – Gemini רואה רק את מה שמותר לך.` : 'כרגע עונה מנוע מקומי פשוט. אפשר לחבר Gemini עם מפתח API.'}</p>
     ${ctx.serverRole === 'admin' && !Roles.token() ? '<p class="hint">יש לך הרשאת מנהל: הקלידו את קוד המנהל שלך בשדה המפתח כדי לפתוח את פאנל הניהול.</p>' : ''}
@@ -1091,7 +1210,7 @@ function renderSettings() {
     if (!k) { msg.innerHTML = '<p class="err">הדביקו מפתח.</p>'; return; }
     if (!/^AIza/.test(k)) {                       // not a Gemini key: maybe the admin password or an admin code
       msg.innerHTML = '<p class="hint">בודקת…</p>';
-      try { if (await Roles.login(k)) { v.querySelector('#gkey').value = ''; renderSettings(); window.scrollTo(0, 0); const m = document.querySelector('.main'); if (m) m.scrollTop = 0; return; } }
+      try { if (await Roles.login(k)) { v.querySelector('#gkey').value = ''; go('admin'); return; } }
       catch { /* not configured / offline: treat it as a key */ }
     }
     AI.setKey(k); msg.innerHTML = '<p class="hint">בודקת את המפתח…</p>';
@@ -1113,7 +1232,6 @@ function renderSettings() {
   if (lf) lf.onsubmit = e => { e.preventDefault(); linkWithCode(v.querySelector('#code').value); };
   const qf = v.querySelector('#quiet');
   if (qf) qf.onsubmit = e => { e.preventDefault(); db().settings[ctx.userId] = { ...(db().settings[ctx.userId] || {}), quietFrom: v.querySelector('#qf').value, quietTo: v.querySelector('#qt').value }; save(); qf.insertAdjacentHTML('beforeend', '<span class="sent">נשמר ✓</span>'); };
-  if (Roles.token()) bindAdminPanel(v);
 }
 
 // ---------------- admin panel (developer / admin roles) ----------------
@@ -1152,14 +1270,14 @@ function bindAdminPanel(v) {
       box.querySelectorAll('[data-rrole]').forEach(sel => sel.onchange = async () => {
         if (sel.value === 'user' && !confirm('להסיר את ההרשאה?')) { load(); return; }
         try { const d = await Roles.set({ idh: sel.dataset.rrole, role: sel.value }); msg.innerHTML = '<p class="sent">עודכן ✓</p>'; showCode(d.code, sel.closest('tr').cells[0].textContent.trim()); load(); }
-        catch (e) { msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; if (e.status === 401) renderSettings(); }
+        catch (e) { msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; if (e.status === 401) renderAdmin(); }
       });
       box.querySelectorAll('[data-rcode]').forEach(b => b.onclick = async () => {
         if (!confirm('ליצור קוד חדש? הקוד הקודם יפסיק לעבוד.')) return;
         try { const d = await Roles.set({ idh: b.dataset.rcode, role: 'admin', newCode: true }); showCode(d.code, b.dataset.rwho); }
         catch (e) { msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
       });
-    } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; if (e.status === 401) setTimeout(renderSettings, 1500); }
+    } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; if (e.status === 401) setTimeout(renderAdmin, 1500); }
   };
   v.querySelector('#roleform').onsubmit = async e => {
     e.preventDefault();
@@ -1170,9 +1288,9 @@ function bindAdminPanel(v) {
       msg.innerHTML = `<p class="sent">${role === 'user' ? 'ההרשאה הוסרה ✓' : `נשמר: ${ROLE_LABEL[role]} ✓`}</p>`;
       showCode(d.code, k === 'd' ? nameOf(id) : id); idIn.value = ''; load();
       if (k === 'd' && id === ctx.userId) applyRole();
-    } catch (err) { msg.innerHTML = `<p class="err">${esc(err.message)}</p>`; if (err.status === 401) setTimeout(renderSettings, 1500); }
+    } catch (err) { msg.innerHTML = `<p class="err">${esc(err.message)}</p>`; if (err.status === 401) setTimeout(renderAdmin, 1500); }
   };
-  v.querySelector('#adminout').onclick = () => { Roles.leave(); renderSettings(); };
+  v.querySelector('#adminout').onclick = () => { Roles.leave(); render(); };
   load();
 }
 

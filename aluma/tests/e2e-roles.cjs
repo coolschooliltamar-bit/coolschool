@@ -45,5 +45,13 @@ const OUT = process.argv[2];
   roles.push({ kind: 'd', hint: 'u-noa', role: 'dev' });
   await m.goto('http://localhost:8765/aluma-demo/?demo=student'); await m.waitForTimeout(1200);
   ok(await m.evaluate(() => document.body.classList.contains('dev')), 'a demo user with the developer role gets the developer view');
+  // the demo school admin: settings in the account menu, the Gemini key field without developer mode
+  const sa = await (await b.newContext({ viewport: { width: 1280, height: 800 } })).newPage(); await mock(sa);
+  await sa.goto('http://localhost:8765/aluma-demo/?demo=admin'); await sa.waitForSelector('#mebtn');
+  await sa.click('#mebtn'); await sa.click('[data-acct="settings"]'); await sa.waitForSelector('#gkey', { timeout: 5000 });
+  ok(!(await sa.evaluate(() => document.body.classList.contains('dev'))), 'school admin: the key field is there without developer mode');
+  await sa.fill('#gkey', 'pw-123'); await sa.click('#aiform button.primary'); await sa.waitForSelector('#adminpanel');
+  await sa.click('#mebtn'); ok(await sa.locator('[data-acct="admin"]').count() === 1, 'school admin: "דף ניהול" in the account menu');
+  ok(true, 'school admin: the admin password opens the admin panel');
   await b.close(); console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
 })();
