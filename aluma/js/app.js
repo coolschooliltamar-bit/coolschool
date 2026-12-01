@@ -642,6 +642,21 @@ async function createInChat(c, text, file) {
     return { text: txt, chips: [], cards: [{ type: 'tool', tool: ctx.role === 'teacher' ? 'tpaths' : p.kind === 'cards' ? 'cards' : 'path', pathId: p.id, icon: p.kind === 'cards' ? '🃏' : '🧩', title: p.title, desc: `${subjectName(p.subject)} · רמה ${p.level}${p.source === 'gemini' ? ' · נוצר ב-Gemini' : ''}`, cta: 'פתיחה' }] };
   } catch (e) { return { text: e.message, cards: [], chips: [] }; }
 }
+// a burst of confetti (the easter egg); nothing when the user asked for less motion
+function confetti() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const c = document.createElement('canvas'); c.className = 'confetti'; c.setAttribute('aria-hidden', 'true');
+  c.width = innerWidth; c.height = innerHeight; document.body.appendChild(c);
+  const g = c.getContext('2d'), colors = ['#E5BF6A', '#A9781E', '#4F6BFF', '#E5484D', '#30A46C', '#ffffff'];
+  const bits = Array.from({ length: 160 }, () => ({ x: innerWidth / 2, y: innerHeight * 0.6, vx: (Math.random() - 0.5) * 16, vy: -8 - Math.random() * 12,
+    r: 4 + Math.random() * 5, a: Math.random() * 6, va: (Math.random() - 0.5) * 0.4, col: colors[Math.floor(Math.random() * colors.length)] }));
+  const t0 = performance.now();
+  (function frame(t) {
+    g.clearRect(0, 0, c.width, c.height);
+    for (const b of bits) { b.x += b.vx; b.y += b.vy; b.vy += 0.35; b.vx *= 0.99; b.a += b.va; g.save(); g.translate(b.x, b.y); g.rotate(b.a); g.fillStyle = b.col; g.fillRect(-b.r / 2, -b.r / 4, b.r, b.r / 2); g.restore(); }
+    if (t - t0 < 2600) requestAnimationFrame(frame); else c.remove();
+  })(t0);
+}
 // ---------------- the microphone (voice.js) ----------------
 let stopMic = null;
 function bindMic(q, grow) {
@@ -710,6 +725,7 @@ async function ask(text, { full = false } = {}) {
   // Hybrid routing (ה): safety, and short template-like questions the local engine knows, are answered
   // locally in a fraction of a second; everything else goes to Gemini. This also halves the load on Gemini.
   const quick = answer.safety && answer.safety(ctx, text);
+  const egg = text.trim() === 'NoPe';   // easter egg
   const file = attachment; attachment = null; showAttachment();
   // a tool chosen in Tools: the message is for it (and only once)
   const tool = !quick && activeTool ? activeTool : null; if (activeTool) { activeTool = null; const tc = document.getElementById('toolchip'); if (tc) tc.innerHTML = ''; const qq = document.getElementById('q'); if (qq) qq.placeholder = 'שאלו את אלומה…'; }
@@ -720,9 +736,11 @@ async function ask(text, { full = false } = {}) {
   const enHe = english && !AI.enabled() ? EN.toHebrew(text) : null;
   const just = !quick && !file && !tool && J.isJustifyRequest(ctx, text);
   const mreq = !quick && !file && !tool && !just ? (J.isCatalog(ctx, text) ? 'catalog' : J.requestKind(ctx, text)) : null;   // other requests in Mashov
-  const routed = quick || file || full || just || mreq || (english && AI.enabled()) ? null : routeQuestion(ctx, enHe || text);
+  const routed = egg || quick || file || full || just || mreq || (english && AI.enabled()) ? null : routeQuestion(ctx, enHe || text);
   const fastIntent = quick ? 'safety' : routed ? routed.intent : null;
-  if (english && !AI.enabled() && !enHe) {
+  if (egg) {
+    res = { text: 'כרמונז? **אגדה.** 😎', cards: [], chips: [] }; confetti();
+  } else if (english && !AI.enabled() && !enHe) {
     res = { text: EN.NOT_UNDERSTOOD, cards: [], chips: ['my grades', 'homework due tomorrow', 'my schedule tomorrow'] };
   } else if (just) {
     res = J.justifyAnswer(ctx, text, ctx.role === 'parent' ? activeStudentId : ctx.userId);
