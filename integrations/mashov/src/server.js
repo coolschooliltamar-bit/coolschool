@@ -33,6 +33,14 @@ const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 export const GEMINI_PROXY = process.env.ALUMA_GEMINI_PROXY || 'https://aluma.aluma-school.workers.dev';
 const GEMINI_ORIGIN = 'http://localhost:8765';
 
+// the Windows app: a session from Mashov's own login page (main.cjs) becomes this server's Mashov account
+export function adoptSession(state, session) {
+  const auth = new AuthManager({ external: true }, { client: new MashovClient() });
+  auth.adopt(session);
+  state.auth = auth;
+  return auth;
+}
+
 // state: { auth } – one Mashov account per server (this computer's user)
 export function createApp(state, { mock = false, geminiProxy = GEMINI_PROXY } = {}) {
   const app = express();

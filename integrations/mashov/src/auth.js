@@ -36,11 +36,16 @@ export class AuthManager {
   }
 
   get mock() { return !!this.cfg.mock; }
-  get loggedIn() { return !!this.client.session && this.now() - this.loginAt < SESSION_TTL_MS; }
+  // a session from Mashov's own login page lives as long as Mashov keeps it (no password to renew it with)
+  get loggedIn() { return !!this.client.session && (this.cfg.external || this.now() - this.loginAt < SESSION_TTL_MS); }
 
   // one login at a time, even if several calls start together
+  // take over a session from Mashov's login page (no password involved)
+  adopt(session) { this.client.useSession(session); this.logins++; this.loginAt = this.now(); }
+
   async ensure() {
     if (this.loggedIn) return;
+    if (this.cfg.external) throw new MashovError('ההתחברות דרך האתר של משוב הסתיימה – התחברו שוב', { status: 401 });
     if (!this.pending) {
       this.pending = this.client.login(this.cfg).then(r => { this.logins++; this.loginAt = this.now(); return r; }).finally(() => { this.pending = null; });
     }

@@ -70,8 +70,18 @@ export async function recall() {
   try { const s = await v.load(); const c = s ? JSON.parse(s) : null; return c && c.username && c.password ? c : null; } catch { return null; }
 }
 
+// ---------- login through Mashov's own site (the Windows app): SMS, the Ministry's unified login, … ----------
+export const officialAvailable = () => !!globalThis.alumaMashov;
+// silent: on app start, the session kept encrypted by the app ("stay signed in") – { expired: true } if Mashov ended it
+export async function officialLogin({ keep = false, silent = false } = {}) {
+  const r = await globalThis.alumaMashov.officialLogin({ keep, silent });
+  if (!r || !r.ok) { if (r && r.expired) throw Object.assign(new Error('משוב סיים את ההתחברות – התחברו שוב.'), { expired: true }); return null; }
+  return load();
+}
+
 export async function logout() {
   await forget();                                 // logging out also deletes a saved login
+  if (globalThis.alumaMashov) { try { await globalThis.alumaMashov.forget(); } catch { /* ignore */ } }   // and what Mashov's page kept
   try { await call('logout', {}); } catch { /* the server may be closed already */ }
   Object.assign(LIVE, { source: null, calSource: null, profile: null, courses: [], grades: [], assignments: [], announcements: [], events: null, attendance: null, errors: [], fetchedAt: null });
 }

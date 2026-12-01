@@ -7,3 +7,9 @@ contextBridge.exposeInMainWorld('alumaSecure', {
   load: () => ipcRenderer.invoke('secure:load'),
   clear: () => ipcRenderer.invoke('secure:clear'),
 });
+
+// login through Mashov's own site (SMS / the Ministry's unified login): opens Mashov's real page in its own window
+contextBridge.exposeInMainWorld('alumaMashov', {
+  officialLogin: opts => ipcRenderer.invoke('mashov:official', { keep: !!(opts && opts.keep), silent: !!(opts && opts.silent) }),
+  forget: () => ipcRenderer.invoke('mashov:forget'),
+});

@@ -100,6 +100,10 @@ async function resumeMashov() {
   if (!st.loggedIn) {
     // the apps: a login saved in the device's encrypted storage ("להישאר מחובר")
     const saved = await MashovLive.recall();
+    if (!saved && MashovLive.officialAvailable()) {   // the Windows app: a session kept after a login through Mashov's site
+      try { const prof = await MashovLive.officialLogin({ silent: true }); if (prof) return await startLive(prof); }
+      catch (e) { mashovNote = e.message; }
+    }
     if (!saved) return renderLogin();
     try { return await startLive(await MashovLive.login(saved, { remember: true })); }
     catch (e) {
@@ -176,28 +180,47 @@ function renderLogin() {
 
 // aluma-mashov: login with the user's own Mashov account (to the local server only)
 let mashovNote = '';
+// Hebrew year letters for the school year (2027 → תשפ״ז)
+function hebYear(y) {
+  let n = (Number(y) + 3760) % 1000, out = '';
+  for (const [v, l] of [[400, 'ת'], [300, 'ש'], [200, 'ר'], [100, 'ק']]) while (n >= v) { out += l; n -= v; }
+  if (n === 15) out += 'טו'; else if (n === 16) out += 'טז';
+  else { const t = Math.floor(n / 10), o = n % 10; out += (t ? 'יכלמנסעפצ'[t - 1] : '') + (o ? 'אבגדהוזחט'[o - 1] : ''); }
+  return out.length > 1 ? `${out.slice(0, -1)}״${out.slice(-1)}` : `${out}׳`;
+}
+const yearOptions = (years, sel) => years.map(y => `<option value="${y}" ${String(y) === String(sel) ? 'selected' : ''}>${hebYear(y)} · ${y}</option>`).join('');
 function mashovLoginHTML() {
   let saved = {}; try { saved = JSON.parse(localStorage.getItem('aluma-mashov-school') || '{}'); } catch { /* ignore */ }
   const y = new Date().getMonth() >= 7 ? new Date().getFullYear() + 1 : new Date().getFullYear();   // from August: next school year
+  const sel = saved.year || y, years = [...new Set([y, y - 1, Number(sel)])].sort((p, q) => q - p);
+  const aiOn = (() => { try { return localStorage.getItem(AI.MASHOV_AI_KEY) !== 'off'; } catch { return true; } })();
   return `<h2>התחברות עם משוב</h2>
-    <p class="hint">הפרטים של משוב עוברים רק לשרת הקטן שרץ על המחשב הזה, ומשם ישר למשוב. הסיסמה לא נשמרת.</p>
+    <p class="hint">הפרטים עוברים רק מהמכשיר הזה ישר למשוב, והסיסמה לא נשמרת.</p>
     <form class="mashov-form" id="mlogin" autocomplete="on">
-      <div class="mschool-wrap"><label for="mschool">בית ספר</label>
-        <input id="mschool" type="search" autocomplete="off" required placeholder="מחפשים לפי שם בית הספר או סמל מוסד" value="${esc(saved.name || saved.schoolId || '')}"
-          role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="mschools">
-        <input type="hidden" name="schoolId" value="${esc(saved.schoolId || '')}">
-        <ul id="mschools" class="mschools" role="listbox" hidden></ul>
-        <small id="mschoolnote" class="hint">${saved.schoolId ? `סמל מוסד ${esc(saved.schoolId)}` : ''}</small></div>
-      <label>שנה<input name="year" inputmode="numeric" pattern="[0-9]{4}" required value="${esc(saved.year || y)}"></label>
-      <label>שם משתמש<input name="username" autocomplete="username" required></label>
-      <label>סיסמה<input name="password" type="password" autocomplete="current-password" required></label>
-      <label class="mashov-ai"><input type="checkbox" name="ai" ${(() => { try { return localStorage.getItem(AI.MASHOV_AI_KEY) !== 'off'; } catch { return true; } })() ? 'checked' : ''}>
-        <span><b>להשתמש ב-Gemini כשהמנוע המהיר לא מבין</b><small>השאלה והנתונים הרלוונטיים ממשוב נשלחים ל-Google כדי לענות. אפשר לכבות בכל רגע בהגדרות.</small></span></label>
-      <label class="mashov-ai" id="mkeep" hidden><input type="checkbox" name="keep">
-        <span><b>להישאר מחובר במכשיר הזה</b><small>הפרטים נשמרים מוצפנים בהצפנה של המכשיר. לא לסמן במחשב או בטלפון משותף. "התנתקות" מוחקת אותם.</small></span></label>
-      <button class="btn primary wide" id="mgo">התחברות עם משוב</button>
+      <div class="mrow mrow-school">
+        <div class="mfield mschool-wrap"><label for="mschool">בית ספר</label>
+          <input id="mschool" type="search" autocomplete="off" required placeholder="שם בית הספר או סמל מוסד" value="${esc(saved.name || saved.schoolId || '')}"
+            role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="mschools">
+          <input type="hidden" name="schoolId" value="${esc(saved.schoolId || '')}">
+          <ul id="mschools" class="mschools" role="listbox" hidden></ul>
+          <small id="mschoolnote" class="mnote">${saved.schoolId ? `סמל מוסד ${esc(saved.schoolId)}` : ''}</small></div>
+        <div class="mfield myear"><label for="myear">שנת לימודים</label><select id="myear" name="year">${yearOptions(years, sel)}</select></div>
+      </div>
+      <div class="mrow">
+        <div class="mfield"><label for="muser">שם משתמש</label><input id="muser" name="username" autocomplete="username" required></div>
+        <div class="mfield"><label for="mpass">סיסמה</label>
+          <div class="mpass"><input id="mpass" name="password" type="password" autocomplete="current-password" required>
+            <button type="button" class="mpass-eye" id="mpasseye" aria-label="הצגת הסיסמה" aria-pressed="false" title="הצגת הסיסמה">${icon('eye', 18)}</button></div></div>
+      </div>
+      <div class="mopts">
+        <label class="mopt"><input type="checkbox" name="ai" ${aiOn ? 'checked' : ''}><span><b>Gemini כשהמנוע המהיר לא מבין</b><small>השאלה והנתונים הרלוונטיים נשלחים ל-Google. אפשר לכבות בהגדרות.</small></span></label>
+        <label class="mopt" id="mkeep" hidden><input type="checkbox" name="keep"><span><b>להישאר מחובר במכשיר הזה</b><small>נשמר מוצפן במכשיר. לא לסמן במכשיר משותף. "התנתקות" מוחקת.</small></span></label>
+      </div>
+      <button class="btn primary wide" id="mgo">התחברות</button>
     </form>
-    <div id="mmsg"></div>
+    <div id="mmsg" role="status"></div>
+    ${MashovLive.officialAvailable() ? `<div class="or"><span>או</span></div>
+    <button type="button" class="mofficial" id="mofficial">${icon('phone', 20)}<span><b>כניסה עם SMS או הזדהות אחידה</b><small>נפתח האתר הרשמי של משוב, ושם בוחרים איך להיכנס. אלומה לא רואה את הסיסמה או את הקוד.</small></span></button>` : ''}
     <div class="or"><span>או</span></div>`;
 }
 function bindMashovLogin() {
@@ -206,6 +229,19 @@ function bindMashovLogin() {
   if (mashovNote) { document.getElementById('mmsg').innerHTML = `<p class="err">${esc(mashovNote)}</p>`; mashovNote = ''; }
   MashovLive.status().then(st => { if (!st.running) document.getElementById('mmsg').innerHTML = '<p class="err">השרת המקומי לא פועל. הפעילו את start-aluma-mashov ונסו שוב.</p>'; else if (st.mock) document.getElementById('mmsg').innerHTML = '<p class="hint">מצב נתונים מומצאים: כל פרטים יעבדו.</p>'; });
   bindSchoolSearch(f);
+  const eye = document.getElementById('mpasseye'), pw = document.getElementById('mpass');
+  eye.onclick = () => { const show = pw.type === 'password'; pw.type = show ? 'text' : 'password'; eye.setAttribute('aria-pressed', String(show)); eye.setAttribute('aria-label', show ? 'הסתרת הסיסמה' : 'הצגת הסיסמה'); eye.classList.toggle('on', show); };
+  const off = document.getElementById('mofficial');
+  if (off) off.onclick = async () => {
+    const msg = document.getElementById('mmsg'), keep = !!(f.querySelector('[name=keep]') || {}).checked;
+    AI.setMashovAI(!!f.querySelector('[name=ai]').checked);
+    off.disabled = true; msg.innerHTML = '<p class="hint">נפתח חלון של משוב – מתחברים שם, והוא ייסגר לבד.</p>';
+    try {
+      const prof = await MashovLive.officialLogin({ keep });
+      if (!prof) { off.disabled = false; msg.innerHTML = '<p class="hint">החלון של משוב נסגר לפני שההתחברות הסתיימה.</p>'; return; }
+      await startLive(prof);
+    } catch (e) { off.disabled = false; msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  };
   f.onsubmit = async e => {
     e.preventDefault();
     const d = Object.fromEntries(new FormData(f)), btn = document.getElementById('mgo'), msg = document.getElementById('mmsg');
@@ -229,7 +265,7 @@ function bindSchoolSearch(f) {
   const close = () => { list.hidden = true; inp.setAttribute('aria-expanded', 'false'); cur = -1; };
   const pick = s => {
     inp.value = s.name; hid.value = s.id; note.textContent = `סמל מוסד ${s.id}`; close();
-    if (s.years.length) { const want = Number(year.value); year.value = s.years.includes(want) ? want : Math.max(...s.years); }
+    if (s.years.length) { const want = Number(year.value); const ys = [...s.years].sort((a, b) => b - a); year.innerHTML = yearOptions(ys, ys.includes(want) ? want : ys[0]); }
     f.querySelector('[name=username]').focus();
   };
   const draw = () => {

@@ -1,6 +1,6 @@
 // Aluma for Windows: the local Mashov bridge (integrations/mashov) runs inside the app, and the window shows
 // Aluma with "התחברות עם משוב". The password goes from this computer straight to Mashov – no server of ours.
-const { app, BrowserWindow, shell, Menu, dialog, ipcMain, safeStorage } = require('electron');
+const { app, BrowserWindow, shell, Menu, dialog, ipcMain, safeStorage, session } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -30,15 +30,75 @@ function vault(base) {
   ipcMain.handle('secure:clear', e => { if (fromUs(e)) { try { fs.rmSync(vaultFile(), { force: true }); } catch { /* nothing saved */ } } return true; });
 }
 
+// ---------- login through Mashov's own site (SMS, the Ministry's unified login, or a password typed there) ----------
+// Mashov's real login page opens in its own window. Aluma never sees what is typed there: once Mashov's page is
+// logged in, it calls its API, and from those calls we take only the session (student id, CSRF header, cookies).
+const OFFICIAL = process.env.ALUMA_MASHOV_WEB || 'https://web.mashov.info';   // ALUMA_MASHOV_WEB: tests only
+const PARTITION = 'persist:mashov-official';
+function officialLogin(parent, adopt, { silent = false } = {}) {
+  return new Promise(resolve => {
+    const ses = session.fromPartition(PARTITION);
+    let done = false, w = null, timer = null;
+    const end = async (result, capture) => {
+      if (done) return; done = true; clearTimeout(timer);
+      ses.webRequest.onBeforeSendHeaders(null);
+      if (capture) {
+        const cookies = await ses.cookies.get({ url: OFFICIAL });
+        try { adopt({ ...capture, cookie: cookies.map(c => `${c.name}=${c.value}`).join('; ') }); } catch (e) { result = { ok: false, error: e.message }; }
+      }
+      if (w && !w.isDestroyed()) w.destroy();
+      resolve(result);
+    };
+    ses.webRequest.onBeforeSendHeaders({ urls: [`${OFFICIAL}/api/*`] }, (d, cb) => {
+      const m = d.url.match(/\/api\/students\/([0-9a-fA-F-]{36})\//);
+      const csrf = Object.entries(d.requestHeaders).find(([k]) => k.toLowerCase() === 'x-csrf-token');
+      cb({ requestHeaders: d.requestHeaders });
+      if (m && csrf && csrf[1]) end({ ok: true }, { userId: m[1], csrf: csrf[1] });
+    });
+    w = new BrowserWindow({ parent, modal: !silent, show: !silent, width: 520, height: 780, title: 'כניסה למשוב', autoHideMenuBar: true,
+      webPreferences: { partition: PARTITION, contextIsolation: true, sandbox: true, nodeIntegration: false } });
+    w.setMenu(null);
+    w.webContents.setWindowOpenHandler(({ url }) => { w.loadURL(url); return { action: 'deny' }; });   // keep login pop-ups in this window
+    w.on('closed', () => end({ ok: false, cancelled: true }));
+    if (silent) timer = setTimeout(() => end({ ok: false, expired: true }), 15000);   // Mashov did not remember the login
+    // silent ("stay signed in"): Mashov's main address – it goes in when Mashov kept the session, or shows its login page
+    w.loadURL(silent ? `${OFFICIAL}/students/` : `${OFFICIAL}/students/login`);
+  });
+}
+
+// "stay signed in" after a login through Mashov's site: the session (never a password) is kept encrypted by the
+// operating system, like the saved login above; checked with Mashov on the next start, deleted if Mashov ended it.
+const sessFile = () => path.join(app.getPath('userData'), 'mashov-session.bin');
+const saveSession = s => { if (encryptionOk()) fs.writeFileSync(sessFile(), safeStorage.encryptString(JSON.stringify(s)), { mode: 0o600 }); };
+const loadSession = () => { try { return JSON.parse(safeStorage.decryptString(fs.readFileSync(sessFile()))); } catch { return null; } };
+const dropSession = () => { try { fs.rmSync(sessFile(), { force: true }); } catch { /* nothing saved */ } };
+
 async function start() {
   // tests on Linux only (no keyring there): allow Chromium's basic encryption. Never set on Windows.
   if (process.platform === 'linux' && process.env.ALUMA_TEST_ALLOW_BASIC === '1' && safeStorage.setUsePlainTextEncryption) safeStorage.setUsePlainTextEncryption(true);
-  const { createApp } = await import(pathToFileURL(path.join(__dirname, 'integrations', 'mashov', 'src', 'server.js')).href);
-  const server = createApp({ auth: null }, { mock: process.env.MASHOV_MOCK === '1' });
+  const { createApp, adoptSession } = await import(pathToFileURL(path.join(__dirname, 'integrations', 'mashov', 'src', 'server.js')).href);
+  const state = { auth: null };
+  const server = createApp(state, { mock: process.env.MASHOV_MOCK === '1' });
   const listen = port => new Promise((ok, fail) => { const s = server.listen(port, '127.0.0.1', () => ok(s)); s.once('error', fail); });
   const s = await listen(PORT).catch(() => listen(0));          // the fixed port is taken → any free port
   const base = `http://localhost:${s.address().port}`;
   vault(base);
+  const fromUs = e => { try { return new URL(e.senderFrame.url).origin === new URL(base).origin; } catch { return false; } };
+  ipcMain.handle('mashov:official', async (e, opts = {}) => {
+    if (!fromUs(e)) return { ok: false };
+    if (opts.silent) {                                   // app start: the kept session, if Mashov still accepts it
+      const kept = loadSession(); if (!kept) return { ok: false };
+      const auth = adoptSession(state, kept);
+      try { await auth.run(c => c.grades()); return { ok: true }; }
+      catch { state.auth = null; dropSession(); return { ok: false, expired: true }; }
+    }
+    let captured = null;
+    const r = await officialLogin(win, s => { adoptSession(state, s); captured = s; });
+    if (r.ok && captured) { if (opts.keep) saveSession(captured); else dropSession(); }
+    await session.fromPartition(PARTITION).clearStorageData();   // Mashov's window keeps nothing; a kept session is only in the encrypted file
+    return r;
+  });
+  ipcMain.handle('mashov:forget', async e => { if (fromUs(e)) { dropSession(); await session.fromPartition(PARTITION).clearStorageData(); } return true; });
   Menu.setApplicationMenu(null);
   win = new BrowserWindow({ width: 1280, height: 860, minWidth: 380, title: 'אלומה', icon: path.join(__dirname, 'icon.png'), backgroundColor: '#0F1117',
     autoHideMenuBar: true, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(__dirname, 'preload.cjs') } });

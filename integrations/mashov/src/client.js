@@ -4,7 +4,8 @@
 // global), throws real errors, and needs no third-party HTTP library.
 // Mashov has no official public API: these endpoints are unofficial and may change without notice.
 
-export const BASE_URL = 'https://web.mashov.info/api';
+// MASHOV_API_BASE: tests only (a fake Mashov on this computer)
+export const BASE_URL = (globalThis.process && process.env && process.env.MASHOV_API_BASE) || 'https://web.mashov.info/api';
 
 // the client identification that the web app sends on login (from the reference wrapper)
 const APP = {
@@ -71,6 +72,14 @@ export class MashovClient {
   }
 
   logout() { this.session = null; }
+
+  // a session made by Mashov's own login page (SMS, the Ministry's unified login or a password typed there):
+  // Aluma never sees the password – only the session the page created
+  useSession({ userId, csrf, cookie, name = null }) {
+    if (!userId || !csrf || !cookie) throw new MashovError('ההתחברות דרך האתר של משוב לא הושלמה', { status: 401 });
+    this.session = { userId, csrf, cookie, at: Date.now(), children: 0, name, external: true };
+    return { userId, children: 0, name };
+  }
 
   // the public list of schools that use Mashov (no login): [{ id: school code (סמל מוסד), name, years }]
   async schools() {

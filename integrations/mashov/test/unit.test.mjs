@@ -7,7 +7,7 @@ import { AuthManager, configFromEnv, SESSION_TTL_MS } from '../src/auth.js';
 import { MockClient } from '../src/mock.js';
 import { getRecentGrades, getHomework, getRecentMessages, getDailySchedule } from '../src/mashov.js';
 import { anthropicTools, openaiTools, geminiTools, runTool } from '../src/tools.js';
-import { createApp, alumaMashovPage } from '../src/server.js';
+import { createApp, alumaMashovPage, adoptSession } from '../src/server.js';
 import { toLive } from '../src/live.js';
 
 const mockAuth = (opts) => new AuthManager({ mock: true }, { client: new MockClient(opts) });
@@ -216,4 +216,18 @@ test('schools: the public list, cleaned and sorted; the client maps semel → id
   } finally { srv.close(); }
   const fetchImpl = async url => (url.endsWith('/schools') ? new Response(JSON.stringify([{ semel: 123456, name: ' תיכון א ', years: [2026, 2027] }, { semel: null, name: 'x' }]), { status: 200 }) : new Response('{}', { status: 404 }));
   assert.deepEqual(await new MashovClient({ fetchImpl }).schools(), [{ id: 123456, name: 'תיכון א', years: [2026, 2027] }]);
+});
+
+test('a session from Mashov\'s own login page: used as is, no password; when it ends → a clear "log in again"', async () => {
+  const f = fakeFetch();
+  const state = { auth: null };
+  const auth = adoptSession(state, { userId: 'stu-1', csrf: 'CSRF1', cookie: 'MashovAuthToken=SECRET-TOKEN; uniquId=U1', name: 'נועה' });
+  auth.client.fetch = f.fn;
+  assert.equal(auth.loggedIn, true);
+  await getRecentGrades(auth);
+  assert.match(f.calls[0].url, /\/students\/stu-1\/grades$/); assert.equal(f.calls[0].init.headers['X-Csrf-Token'], 'CSRF1');
+  assert.ok(!f.calls.some(c => c.url.endsWith('/login')), 'no password login');
+  f.expireNext();
+  await assert.rejects(() => getHomework(auth), e => e instanceof MashovError && e.status === 401 && /התחברו שוב/.test(e.message));
+  assert.throws(() => new MashovClient().useSession({ userId: 'x' }), /לא הושלמה/);
 });

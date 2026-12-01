@@ -975,16 +975,6 @@ button.top-brand { background: none; border: 0; padding: 0; font: inherit; font-
 }
 
 /* aluma-mashov: login with a Mashov account (integrations/mashov) */
-.mashov-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; margin: 12px 0 6px; }
-.mashov-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13.5px; color: var(--ink2); font-weight: 600; }
-.mashov-form input { font: inherit; font-size: 15px; padding: 10px 12px; border: 1.5px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); }
-.mashov-form input:focus { outline: none; border-color: var(--gold); }
-.mashov-form .btn { grid-column: 1 / -1; margin-top: 4px; }
-@media (max-width: 520px) { .mashov-form { grid-template-columns: 1fr; } }
-.mashov-form .mashov-ai { grid-column: 1 / -1; flex-direction: row; align-items: flex-start; gap: 10px; font-weight: 400; color: var(--ink); cursor: pointer; }
-.mashov-form .mashov-ai input { width: 18px; height: 18px; margin-top: 3px; padding: 0; accent-color: var(--gold); flex: none; }
-.mashov-form .mashov-ai span { display: flex; flex-direction: column; gap: 2px; }
-.mashov-form .mashov-ai small { color: var(--ink2); font-size: 12.5px; }
 .card.grade .score.miss { color: var(--ink2); background: var(--hover); }
 
 /* charts in the chat (js/charts.js) – one hue, validated: light #A9781E, dark #C2913A */
@@ -1011,11 +1001,45 @@ button.top-brand { background: none; border: 0; padding: 0; font: inherit; font-
 .ch-table summary { cursor: pointer; color: var(--ink2); }
 .ch-table table { margin-top: 6px; }
 /* aluma-mashov: search the school by name */
-.mashov-form .mschool-wrap { grid-column: 1 / -1; position: relative; display: flex; flex-direction: column; gap: 4px; }
-.mashov-form .mschool-wrap > label { font-size: 13.5px; color: var(--ink2); font-weight: 600; }
-.mschools { position: absolute; top: 66px; inset-inline: 0; z-index: 20; margin: 0; padding: 4px; list-style: none; background: var(--card); border: 1px solid var(--line);
+.mschools { position: absolute; top: 70px; inset-inline: 0; z-index: 20; margin: 0; padding: 4px; list-style: none; background: var(--card); border: 1px solid var(--line);
   border-radius: 12px; box-shadow: var(--shadow-lg); max-height: 300px; overflow-y: auto; }
 .mschools li { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; padding: 9px 10px; border-radius: 8px; cursor: pointer; }
 .mschools li small { color: var(--ink2); font-size: 12px; white-space: nowrap; }
 .mschools li:hover, .mschools li[aria-selected="true"] { background: var(--hover); }
 .mschools li.none { color: var(--ink2); cursor: default; }
+
+/* aluma-mashov login form: school + year, username + password, options, buttons */
+.mashov-form { display: flex; flex-direction: column; gap: 14px; margin: 14px 0 8px; }
+.mashov-form .mrow { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.mashov-form .mrow-school { grid-template-columns: 1fr 150px; }
+.mashov-form .mfield { display: flex; flex-direction: column; gap: 6px; min-width: 0; position: relative; }
+.mashov-form .mfield > label { font-size: 13px; color: var(--ink2); font-weight: 600; }
+.mashov-form input:not([type=checkbox]), .mashov-form select { font: inherit; font-size: 15px; height: 46px; padding: 0 14px; border: 1.5px solid var(--line); border-radius: 12px;
+  background: var(--card); color: var(--ink); width: 100%; min-width: 0; transition: border-color .15s, box-shadow .15s; }
+.mashov-form select { padding-inline-end: 8px; cursor: pointer; }
+.mashov-form input:not([type=checkbox]):focus, .mashov-form select:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 22%, transparent); }
+.mashov-form .mnote { color: var(--ink2); font-size: 12px; min-height: 0; }
+.mashov-form .mnote:empty { display: none; }
+.mashov-form .mpass { position: relative; }
+.mashov-form .mpass input { padding-inline-start: 46px; }
+.mashov-form .mpass-eye { position: absolute; inset-inline-start: 6px; top: 50%; transform: translateY(-50%); width: 34px; height: 34px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--ink2); cursor: pointer; display: grid; place-items: center; }
+.mashov-form .mpass-eye:hover, .mashov-form .mpass-eye.on { color: var(--ink); background: var(--hover); }
+.mashov-form .mopts { display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--line); border-radius: 12px; padding: 4px; }
+.mashov-form .mopt { display: flex; align-items: flex-start; gap: 10px; padding: 10px; border-radius: 9px; cursor: pointer; }
+.mashov-form .mopt[hidden] { display: none; }
+.mashov-form .mopt:hover { background: var(--hover); }
+.mashov-form .mopt input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--gold); flex: none; cursor: pointer; }
+.mashov-form .mopt span { display: flex; flex-direction: column; gap: 2px; font-size: 14px; color: var(--ink); }
+.mashov-form .mopt small { color: var(--ink2); font-size: 12.5px; line-height: 1.45; }
+.mashov-form .btn.primary { height: 48px; font-size: 16px; }
+.mofficial { display: flex; align-items: center; gap: 14px; width: 100%; text-align: right; padding: 14px 16px; border: 1.5px solid var(--line); border-radius: 14px;
+  background: var(--card); color: var(--ink); font: inherit; cursor: pointer; transition: border-color .15s, background .15s; }
+.mofficial:hover { border-color: var(--gold); background: var(--hover); }
+.mofficial:disabled { opacity: .6; cursor: progress; }
+.mofficial svg { color: var(--gold); flex: none; }
+.mofficial span { display: flex; flex-direction: column; gap: 3px; }
+.mofficial small { color: var(--ink2); font-size: 12.5px; line-height: 1.45; }
+@media (max-width: 520px) {
+  .mashov-form .mrow, .mashov-form .mrow-school { grid-template-columns: 1fr; }
+}
