@@ -11,7 +11,7 @@ const NOISE = [
   q => q.replace(/([א-ת])\1?(?=[א-ת]* *$)/, '$1$1'),                          // a doubled letter at the end
 ];
 let n = 0, same = 0, wrongFast = 0;
-for (const x of 'abcdefghij') {
+for (const x of 'abcdefghijk') {
   const { EVAL } = await import(`./router-eval-${x}.mjs`);
   for (const [uid, rows] of Object.entries(EVAL)) {
     const ctx = buildContext(uid);
