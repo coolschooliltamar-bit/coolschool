@@ -812,9 +812,29 @@ function bindMic(q, grow) {
     stopMic = Voice.start({
       onText: (t, fin, state) => { if (state === 'writing') { box.innerHTML = '<span class="att">כותבת את מה שאמרת…</span>'; return; } q.value = before + t; grow(); if (fin) { box.innerHTML = ''; q.focus(); } },
       onEnd: () => { stopMic = null; set(false); if (box.textContent.includes('כותבת')) box.innerHTML = ''; },
-      onError: m => { box.innerHTML = `<span class="att err">${esc(m)}</span>`; },
+      onError: (m, kind) => {
+        if (kind !== 'no-mic') { box.innerHTML = `<span class="att err">${esc(m)}</span>`; return; }
+        micHelp(m);
+      },
     });
   };
+}
+// no microphone permission: a window that says where to allow it, with a button to that settings page (apps)
+function micHelp(msg) {
+  document.getElementById('michelp')?.remove();
+  const phone = !!(globalThis.Capacitor && globalThis.Capacitor.isNativePlatform && globalThis.Capacitor.isNativePlatform()), win = !!(globalThis.alumaMashov && globalThis.alumaMashov.micSettings);
+  const steps = phone ? ['לוחצים על "פתיחת ההגדרות"', 'הרשאות ← מיקרופון', 'בוחרים "לאפשר רק בזמן השימוש באפליקציה"', 'חוזרים לאלומה ולוחצים שוב על המיקרופון']
+    : win ? ['לוחצים על "פתיחת ההגדרות"', 'מדליקים את "גישה למיקרופון" ואת "אפשר לאפליקציות שולחן עבודה לגשת למיקרופון"', 'חוזרים לאלומה ולוחצים שוב על המיקרופון']
+    : ['לוחצים על סמל המנעול (🔒) ליד כתובת האתר', 'מיקרופון ← לאפשר', 'מרעננים את הדף ולוחצים שוב על המיקרופון'];
+  const d = document.createElement('div'); d.className = 'mic-help-wrap'; d.id = 'michelp';
+  d.innerHTML = `<div class="mic-help" role="dialog" aria-modal="true" aria-labelledby="mhh"><div class="al-icon" aria-hidden="true">${icon('mic', 28)}</div>
+    <h3 id="mhh">${esc(msg)}</h3><p class="hint">כדי לדבר עם אלומה צריך לאשר את המיקרופון:</p>
+    <ol>${steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
+    <div class="btns">${Voice.canOpenSettings() ? '<button class="btn primary" id="mhopen">פתיחת ההגדרות</button>' : ''}<button class="btn" id="mhclose">סגירה</button></div></div>`;
+  document.body.appendChild(d);
+  const close = () => d.remove();
+  d.querySelector('#mhclose').onclick = close; d.onclick = e => { if (e.target === d) close(); };
+  const op = d.querySelector('#mhopen'); if (op) { op.onclick = () => { Voice.openSettings(); close(); }; op.focus(); } else d.querySelector('#mhclose').focus();
 }
 function showAttachment() {
   const box = document.getElementById('attach'); if (!box) return;

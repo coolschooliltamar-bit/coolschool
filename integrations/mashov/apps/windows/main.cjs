@@ -87,7 +87,28 @@ const saveSession = s => { if (encryptionOk()) fs.writeFileSync(sessFile(), safe
 const loadSession = () => { try { return JSON.parse(safeStorage.decryptString(fs.readFileSync(sessFile()))); } catch { return null; } };
 const dropSession = () => { try { fs.rmSync(sessFile(), { force: true }); } catch { /* nothing saved */ } };
 
+// ---------- older copies of Aluma ----------
+// The app is a zip: people extract Aluma-Windows_<version>.zip, so the app sits in <somewhere>\Aluma-Windows_<version>\Aluma\.
+// On start, other Aluma-Windows_* folders next to ours are deleted – only OLDER versions (or ones without a version),
+// and only if they really are Aluma (they hold Aluma\Aluma.exe). The saved login is not in those folders, so nothing is lost.
+const verOf = name => { const m = String(name).match(/^aluma-windows(?:[_ -]v?(\d+(?:\.\d+)*))?(?: ?\(\d+\))?$/i); return m ? (m[1] || '0').split('.').map(Number) : null; };
+const older = (a, b) => { for (let i = 0; i < Math.max(a.length, b.length); i++) { const x = a[i] || 0, y = b[i] || 0; if (x !== y) return x < y; } return false; };
+function removeOldCopies() {
+  if (!app.isPackaged) return [];
+  const appDir = path.dirname(process.execPath), mine = path.dirname(appDir), where = path.dirname(mine);
+  const me = app.getVersion().split('.').map(Number), removed = [];
+  let names = []; try { names = fs.readdirSync(where); } catch { return removed; }
+  for (const n of names) {
+    const dir = path.join(where, n), v = verOf(n);
+    if (!v || path.resolve(dir) === path.resolve(mine) || !older(v, me)) continue;
+    if (!fs.existsSync(path.join(dir, 'Aluma', 'Aluma.exe'))) continue;       // not an Aluma copy – never touched
+    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 2 }); removed.push(n); } catch { /* in use – next time */ }
+  }
+  return removed;
+}
+
 async function start() {
+  try { const r = removeOldCopies(); if (r.length) console.log('removed older Aluma copies:', r.join(', ')); } catch { /* never block the start */ }
   // tests on Linux only (no keyring there): allow Chromium's basic encryption. Never set on Windows.
   if (process.platform === 'linux' && process.env.ALUMA_TEST_ALLOW_BASIC === '1' && safeStorage.setUsePlainTextEncryption) safeStorage.setUsePlainTextEncryption(true);
   const { createApp, adoptSession } = await import(pathToFileURL(path.join(__dirname, 'integrations', 'mashov', 'src', 'server.js')).href);
@@ -112,6 +133,7 @@ async function start() {
     await session.fromPartition(PARTITION).clearStorageData();   // Mashov's window keeps nothing; a kept session is only in the encrypted file
     return r;
   });
+  ipcMain.handle('mic:settings', e => { if (fromUs(e)) shell.openExternal('ms-settings:privacy-microphone'); return true; });
   ipcMain.handle('mashov:forget', async e => { if (fromUs(e)) { dropSession(); await session.fromPartition(PARTITION).clearStorageData(); } return true; });
   Menu.setApplicationMenu(null);
   win = new BrowserWindow({ width: 1280, height: 860, minWidth: 380, title: 'אלומה', icon: path.join(__dirname, 'icon.png'), backgroundColor: '#0F1117',

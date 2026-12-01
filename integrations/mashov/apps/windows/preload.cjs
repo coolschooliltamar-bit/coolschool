@@ -12,4 +12,5 @@ contextBridge.exposeInMainWorld('alumaSecure', {
 contextBridge.exposeInMainWorld('alumaMashov', {
   officialLogin: opts => ipcRenderer.invoke('mashov:official', { keep: !!(opts && opts.keep), silent: !!(opts && opts.silent) }),
   forget: () => ipcRenderer.invoke('mashov:forget'),
+  micSettings: () => ipcRenderer.invoke('mic:settings'),   // Windows' microphone privacy page
 });

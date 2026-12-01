@@ -17,10 +17,10 @@ const OUT = process.argv[2] || '.';
   const p = await page({ ...devices['Pixel 7'] }, 'Here are your latest math grades.');
   await p.goto('http://localhost:8765/aluma-demo/?demo=student'); await p.waitForSelector('#q');
   ok(await p.locator('#qmic').count() === 1, 'phone: a microphone button in the message box');
-  await p.click('#qmic'); await p.waitForTimeout(600);
+  await p.click('#qmic'); await p.waitForTimeout(600); await p.click('#qmic'); await p.waitForTimeout(400);   // listens until pressed again
   ok(await p.inputValue('#q') === 'מה יש לי מחר' && await p.evaluate(() => window.__srLang) === 'he-IL', 'speaking Hebrew fills the box (nothing sent yet)');
   ok(await p.locator('.msg.me').count() === 0, 'nothing is sent before pressing send');
-  await p.fill('#q', ''); await p.click('#vlang'); await p.click('#qmic'); await p.waitForTimeout(600);
+  await p.fill('#q', ''); await p.click('#vlang'); await p.click('#qmic'); await p.waitForTimeout(600); await p.click('#qmic'); await p.waitForTimeout(400);
   ok(await p.inputValue('#q') === 'what are my grades in math' && await p.evaluate(() => window.__srLang) === 'en-US', 'the language button switches to English');
   await p.screenshot({ path: OUT + '/voice-phone.png' });
   await p.press('#q', 'Enter'); await p.waitForTimeout(2500);
@@ -33,6 +33,13 @@ const OUT = process.argv[2] || '.';
   await p.locator('#side [data-go], #side .newchat, #side [data-conv]').first().click(); await p.waitForTimeout(300);
   ok(!(await p.evaluate(() => document.body.classList.contains('side-open'))), 'phone: choosing a page closes the menu');
   ok(!p.errs.length, 'no page errors ' + p.errs.join(' | '));
+  // no microphone permission → a window explaining where to allow it
+  const nm = await b.newContext({ viewport: { width: 1200, height: 900 } });
+  await nm.addInitScript(() => { window.SpeechRecognition = class { start() { setTimeout(() => { this.onerror && this.onerror({ error: 'not-allowed' }); this.onend && this.onend(); }, 100); } stop() {} }; });
+  const q = await nm.newPage(); await q.goto('http://localhost:8765/aluma-demo/?demo=student'); await q.waitForSelector('#qmic');
+  await q.click('#qmic'); await q.waitForSelector('#michelp', { timeout: 3000 }).catch(() => {});
+  ok(await q.locator('#michelp ol li').count() >= 3, 'no permission → a window with the steps to allow the microphone');
+  await q.click('#mhclose'); ok(await q.locator('#michelp').count() === 0, 'and it closes');
   // without Gemini (no server): simple English → the fast engine, answered in Hebrew with a note
   const n = await page({ viewport: { width: 1200, height: 900 } }, '');
   await n.addInitScript(() => { window.ALUMA_TEST_NO_AI = true; });
