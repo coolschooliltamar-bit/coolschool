@@ -89,7 +89,7 @@ function findDay(t) {
   if (/מחר/.test(t)) return 1;
   if (/היום|עכשיו/.test(t)) return 0;
   if (/אתמול/.test(t)) return -1;
-  for (let i = 0; i < 7; i++) if (t.includes(`יום ${DAYS[i]}`) || t.includes(`ב${DAYS[i]}`)) {
+  for (let i = 0; i < 7; i++) if (t.includes(`יום ${DAYS[i]}`) || t.includes(`ב${DAYS[i]}`) || new RegExp(`(^| )עד ${DAYS[i]}( |$)`).test(t)) {
     let d = 0; while (dayOffset(d).getDay() !== i) d++; return d;
   }
   return null;
@@ -458,6 +458,14 @@ function assignmentsAnswer(ctx, sid, subject, t) {
     const tm = all.data.filter(a => a.status !== 'submitted' && a.due && new Date(a.due).toDateString() === dayOffset(1).toDateString());
     const inSub = subject ? ` ב${subjName(subject)}` : '';
     return reply(tm.length ? `למחר ${ctx.role === 'parent' ? `יש ל${nameOf(sid)}` : 'יש לך'} ${tm.length === 1 ? 'מטלה אחת' : `${tm.length} מטלות`}${inSub} להגשה:` : `אין ${childPrefix(ctx, sid)}מטלות${inSub} להגשה מחר.${emoji(ctx, '✅')}`, { cards: tm.map(x => ({ type: 'assignment', ...x })) });
+  }
+  // "מה צריך להגיש עד יום חמישי" → only what is due by the end of that day
+  const byDay = /(^| )עד (יום )?(ראשון|שני|שלישי|רביעי|חמישי|שישי)( |$)/.test(t) ? findDay(t) : null;
+  if (byDay != null && byDay > 0) {
+    const end = dayOffset(byDay); end.setHours(23, 59, 59, 999);
+    const due = all.data.filter(a => a.status !== 'submitted' && a.due && new Date(a.due) >= NOW && new Date(a.due) <= end).sort((a, b) => new Date(a.due) - new Date(b.due));
+    const dn = `יום ${dayName(end)}`, inSub = subject ? ` ב${subjName(subject)}` : '';
+    return reply(due.length ? `עד ${dn} ${ctx.role === 'parent' ? `יש ל${nameOf(sid)}` : 'יש לך'} ${due.length === 1 ? 'מטלה אחת' : `${due.length} מטלות`}${inSub} להגשה:` : `אין ${childPrefix(ctx, sid)}מטלות${inSub} להגשה עד ${dn}.${emoji(ctx, '✅')}`, { cards: due.map(a => ({ type: 'assignment', ...a })) });
   }
   const r = { ...all, data: all.data.filter(a => a.status !== 'submitted') };
   const late = r.data.filter(a => a.due && new Date(a.due) < NOW);
