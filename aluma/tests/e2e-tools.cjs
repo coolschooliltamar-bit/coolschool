@@ -67,6 +67,9 @@ const BASE = 'http://localhost:8765/aluma/';
   ok(await d.locator('.dev-panel').count() === 1 && await d.evaluate(() => document.body.classList.contains('dev') && !location.search.includes('dev')), '?dev=1 turns on developer mode (and leaves the address clean)');
   await d.click('#devoff'); await d.waitForTimeout(300);
   ok(await d.locator('#gkey').count() === 0 && !(await d.evaluate(() => localStorage.getItem('aluma-dev'))), '"כיבוי מצב מפתח" turns it off');
+  const d2 = await b.newPage(); await d2.route('https://aluma.aluma-school.workers.dev/**', r => r.abort());
+  await d2.goto(BASE + '?demo=student&dev=2'); await d2.waitForSelector('.tool-card');
+  ok(await d2.evaluate(() => document.body.classList.contains('dev') && localStorage.getItem('aluma-tools') === 'on' && !location.search.includes('dev')), '?dev=2 turns on developer mode and the Tools, and opens the Tools tab');
   // phone: after several questions the chat still scrolls, and the newest answer ends above the question box
   const { devices } = require('playwright');
   const mc = await b.newContext({ ...devices['Pixel 7'] }); const m = await mc.newPage(); await m.route('https://aluma.aluma-school.workers.dev/**', r => r.abort());

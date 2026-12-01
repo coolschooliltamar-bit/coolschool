@@ -40,14 +40,17 @@ V.init({ ctx: () => ctx, sid: () => activeStudentId, go: v => go(v), render: () 
 // one-click demo (the QR in the deck): ?demo=student | parent | teacher | admin opens that demo account at once
 const DEMO_LINKS = { student: 'u-noa', parent: 'u-avi', teacher: 'u-rina', admin: 'u-admin' };
 // Developer mode (this browser only): open the site with ?dev=1 to turn it on, ?dev=0 to turn it off.
+// ?dev=2 turns it on, switches the Tools on too, and opens the site on the Tools tab.
 // It shows the technical parts – the Gemini key, the model, the "fast answer" tag – and the switch for the Tools.
 const DEV_KEY = 'aluma-dev';
 const devOn = () => { try { return localStorage.getItem(DEV_KEY) === 'on'; } catch { return false; } };
 function setDev(on) { try { on ? localStorage.setItem(DEV_KEY, 'on') : localStorage.removeItem(DEV_KEY); } catch { /* ignore */ } document.body.classList.toggle('dev', on); }
+let openTools = false;   // ?dev=2: the first screen is the Tools tab
 function devFromLink() {
   try {
     const url = new URL(location.href), d = url.searchParams.get('dev'); if (d === null) return;
-    setDev(d === '1' || d === 'on');
+    setDev(d === '1' || d === 'on' || d === '2');
+    if (d === '2') openTools = true;
     url.searchParams.delete('dev'); history.replaceState(null, '', url.pathname + url.search + url.hash);
   } catch { /* ignore */ }
 }
@@ -79,6 +82,7 @@ function boot() {
   if (ctx.role === 'parent') activeStudentId = ctx.allowedStudentIds.includes(s.activeStudentId) ? s.activeStudentId : ctx.allowedStudentIds[0] || null;
   else if (ctx.role === 'student') activeStudentId = ctx.userId;
   view = s.view === 'lesson' ? 'path' : (s.view || (ctx.role === 'school_admin' ? 'dash' : 'chat'));
+  if (openTools) { view = 'tools'; openTools = false; }
   activeConvId = s.convId || null;
   render(); startReminders(); Cloud.metric('visit'); applyRole();
 }
@@ -92,7 +96,7 @@ async function resumeLive() {
   await startLive(prof);
 }
 async function startLive(prof) {
-  ctx = liveContext(prof); activeStudentId = ctx.userId; activeConvId = null; view = 'chat';
+  ctx = liveContext(prof); activeStudentId = ctx.userId; activeConvId = null; view = openTools ? 'tools' : 'chat'; openTools = false;
   await Cloud.pull(ctx.userId);
   audit(ctx.userId, 'login', {}); render(); startReminders(); Cloud.metric('visit'); applyRole();
 }
@@ -204,7 +208,8 @@ function toolBadges() {
 }
 // the Tools button is switched off for now ("coming soon"); the code stays. Developers turn it on in this browser:
 // localStorage.setItem('aluma-tools', 'on')
-const TOOLS_ON = (() => { try { return localStorage.getItem('aluma-tools') === 'on'; } catch { return false; } })();
+// ?dev=2 also switches them on (read here, before boot() cleans the address)
+const TOOLS_ON = (() => { try { if (new URLSearchParams(location.search).get('dev') === '2') localStorage.setItem('aluma-tools', 'on'); return localStorage.getItem('aluma-tools') === 'on'; } catch { return false; } })();
 const TOOL_VIEWS = ['tools', 'path', 'pmap', 'lesson', 'cards', 'planner', 'game', 'project', 'projects', 'tpaths'];
 const ADMIN_NAV = [['dash', 'chart', 'לוח בקרה'], ['links', 'users', 'משתמשים וקישורים'], ['policy', 'shield', 'מדיניות'], ['audit', 'log', 'יומן ביקורת']];
 
