@@ -37,11 +37,11 @@ export default {
     const origin = req.headers.get('Origin') || '';
     const allow = ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0];
     const cors = { 'Access-Control-Allow-Origin': allow, 'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Max-Age': '86400', Vary: 'Origin' };
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Aluma-Admin', 'Access-Control-Max-Age': '86400', Vary: 'Origin' };
     const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
     const url = new URL(req.url);
-    if (url.pathname === '/health') return json({ ok: true, gemini: !!env.GEMINI_API_KEY, db: !!env.DB, stay: !!env.GOOGLE_CLIENT_SECRET });
+    if (url.pathname === '/health') return json({ ok: true, gemini: !!env.GEMINI_API_KEY, db: !!env.DB, stay: !!env.GOOGLE_CLIENT_SECRET, admin: !!env.ADMIN_PASSWORD });
     if (!ALLOWED_ORIGINS.includes(origin)) return json({ error: { message: 'Forbidden origin' } }, 403);
     if (url.pathname.startsWith('/auth/')) {
       try { return await authRoute(url, req, env, json); }
@@ -215,6 +215,12 @@ export default {
         return json({ error: { message: 'Not found' } }, 404);
       }
 
+      // ---------- roles (developer / admin) ----------
+      if (url.pathname.startsWith('/admin/') || url.pathname === '/roles/me') {
+        if (req.method !== 'POST') return json({ error: { message: 'Not found' } }, 404);
+        return await rolesRoute(url, req, env, json, who);
+      }
+
       // ---------- per-user storage ----------
       const m = url.pathname.match(/^\/db\/([a-z]+)$/);
       if (m) {
@@ -258,7 +264,7 @@ async function identify(req, env) {
   const r = await fetch(`https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(token)}`);
   const info = r.ok ? await r.json() : null;
   if (!info || (info.azp !== GOOGLE_CLIENT_ID && info.aud !== GOOGLE_CLIENT_ID) || !info.sub) { const e = new Error('bad token'); e.status = 401; throw e; }
-  const who = { sub: info.sub, exp: Date.now() + Math.min(300, Number(info.expires_in) || 60) * 1000 };
+  const who = { sub: info.sub, email: info.email_verified === 'true' || info.email_verified === true ? String(info.email || '').toLowerCase() : '', exp: Date.now() + Math.min(300, Number(info.expires_in) || 60) * 1000 };
   tokenCache.set(token, who);
   if (tokenCache.size > 5000) tokenCache.clear();
   await env.DB.prepare('INSERT INTO users (sub, first_seen, last_seen) VALUES (?, ?, ?) ON CONFLICT(sub) DO UPDATE SET last_seen = excluded.last_seen')
@@ -382,4 +388,111 @@ let metricsOk = null;
 async function metricsReady(env) {
   if (metricsOk === null) metricsOk = !!(await env.DB.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'metrics'").first());
   return metricsOk;
+}
+
+// ---------- roles: developer (dev) and admin ----------
+// A role is kept per account identifier, stored only as an HMAC (no e-mail or ID number in the table) plus a short masked
+// hint for the admin list. Identifiers: g:<Google e-mail> (checked by the server from the Google token, cannot be faked),
+// d:<demo user id>, m:<Israeli ID, 9 digits> (Mashov – the server cannot check these two, so they only unlock the
+// developer view, which is not a security boundary). Changing roles needs an admin token: the ADMIN_PASSWORD secret, or
+// a personal admin code that is created when someone is made an admin (shown once, stored only as an HMAC).
+const ROLE_SET = new Set(['dev', 'admin', 'user']);
+const ADMIN_HOURS = 12;
+let rolesTable = false;
+async function rolesReady(env) {
+  if (!rolesTable) {
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS roles (idh TEXT PRIMARY KEY, kind TEXT NOT NULL, hint TEXT NOT NULL, role TEXT NOT NULL,
+      code_h TEXT, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL)`).run();
+    rolesTable = true;
+  }
+}
+const ilId = t => { const d = String(t).replace(/\D/g, ''); if (!d || d.length > 9) return null; const z = d.padStart(9, '0');
+  let sum = 0; for (let i = 0; i < 9; i++) { let x = +z[i] * (i % 2 + 1); sum += x > 9 ? x - 9 : x; } return sum % 10 === 0 ? z : null; };
+function normId(kind, raw) {
+  const t = String(raw || '').trim().toLowerCase();
+  if (kind === 'g') return /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/.test(t) ? 'g:' + t : null;
+  if (kind === 'd') return /^u-[a-z]{2,20}$/.test(t) ? 'd:' + t : null;
+  if (kind === 'm') { const z = ilId(t); return z ? 'm:' + z : null; }
+  return null;
+}
+function hintOf(id) {
+  const [k, v] = [id.slice(0, 1), id.slice(2)];
+  if (k === 'g') { const [a, dom] = v.split('@'); return a.slice(0, 2) + '…@' + dom; }
+  if (k === 'm') return '••••••' + v.slice(-3);
+  return v;
+}
+const idHash = (env, id) => hmac(env, 'role|' + id);
+async function adminSig(env, text) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode('admin|' + env.ADMIN_PASSWORD), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return hexOf(new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(text))));
+}
+function sameText(a, b) {                          // constant-time compare
+  const x = new TextEncoder().encode(String(a)), y = new TextEncoder().encode(String(b));
+  let d = x.length ^ y.length; for (let i = 0; i < Math.max(x.length, y.length); i++) d |= (x[i] || 0) ^ (y[i] || 0); return d === 0;
+}
+async function adminOf(req, env) {                  // → { by: 'master' | idh } or null
+  const t = req.headers.get('X-Aluma-Admin') || '', [exp, by, sig] = t.split('.');
+  if (!exp || !by || !sig || +exp < Date.now() || !sameText(sig, await adminSig(env, `${exp}.${by}`))) return null;
+  if (by === 'master') return { by };
+  const row = await env.DB.prepare("SELECT idh FROM roles WHERE idh = ? AND role = 'admin'").bind(by).first();
+  return row ? { by } : null;
+}
+function newCode() {
+  const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', r = crypto.getRandomValues(new Uint8Array(12));
+  const s = [...r].map(b => abc[b % abc.length]).join(''); return `${s.slice(0, 4)}-${s.slice(4, 8)}-${s.slice(8)}`;
+}
+async function rolesRoute(url, req, env, json, who) {
+  if (!env.ADMIN_PASSWORD) return json({ error: { message: 'הניהול עוד לא הוגדר בשרת (חסר ADMIN_PASSWORD).' } }, 503);
+  await rolesReady(env);
+  const b = JSON.parse((await req.text()).slice(0, 2000) || '{}');
+  const ip = req.headers.get('CF-Connecting-IP') || 'unknown';
+  if (url.pathname === '/roles/me') {
+    const id = who ? (who.email ? 'g:' + who.email : null) : (/^(d:u-[a-z]{2,20}|m:\d{9})$/.test(b.id || '') ? b.id : null);
+    if (!id) return json({ role: 'user' });
+    const row = await env.DB.prepare('SELECT role FROM roles WHERE idh = ?').bind(await idHash(env, id)).first();
+    return json({ role: row ? row.role : 'user' });
+  }
+  if (url.pathname === '/admin/login') {
+    if (!(await take(env, `adm:${ip}`, 30))) return json({ error: { message: 'יותר מדי ניסיונות היום.' } }, 429);
+    const secret = String(b.secret || '');
+    let by = null;
+    if (secret && sameText(secret, env.ADMIN_PASSWORD)) by = 'master';
+    else if (secret.length >= 8) {
+      const row = await env.DB.prepare("SELECT idh FROM roles WHERE code_h = ? AND role = 'admin'").bind(await hmac(env, 'code|' + secret.toUpperCase())).first();
+      if (row) by = row.idh;
+    }
+    if (!by) return json({ admin: false });
+    const exp = Date.now() + ADMIN_HOURS * 3600e3;
+    await audit(env, 'admin:' + by.slice(0, 16), 'admin_login');
+    return json({ admin: true, master: by === 'master', token: `${exp}.${by}.${await adminSig(env, `${exp}.${by}`)}`, exp });
+  }
+  const adm = await adminOf(req, env);
+  if (!adm) return json({ error: { message: 'צריך להיכנס שוב לפאנל הניהול.' } }, 401);
+  if (url.pathname === '/admin/roles') {
+    const rows = (await env.DB.prepare('SELECT idh, kind, hint, role, updated_at FROM roles ORDER BY updated_at DESC LIMIT 500').all()).results || [];
+    return json({ roles: rows.map(r => ({ ...r, me: r.idh === adm.by })), master: adm.by === 'master' });
+  }
+  if (url.pathname === '/admin/set') {
+    const role = String(b.role || '');
+    if (!ROLE_SET.has(role)) return json({ error: { message: 'תפקיד לא מוכר.' } }, 400);
+    let idh = typeof b.idh === 'string' && /^[0-9a-f]{32}$/.test(b.idh) ? b.idh : null, id = null;
+    if (!idh) { id = normId(b.kind, b.id); if (!id) return json({ error: { message: b.kind === 'm' ? 'מספר תעודת הזהות לא תקין.' : 'המזהה לא תקין.' } }, 400); idh = await idHash(env, id); }
+    if (idh === adm.by && role !== 'admin') return json({ error: { message: 'אי אפשר להוריד את ההרשאה של עצמך.' } }, 400);
+    const now = new Date().toISOString(), by = adm.by === 'master' ? 'master' : adm.by.slice(0, 16);
+    if (role === 'user') {
+      await env.DB.prepare('DELETE FROM roles WHERE idh = ?').bind(idh).run();
+      await audit(env, 'admin:' + by, 'role_removed'); return json({ ok: true });
+    }
+    const old = await env.DB.prepare('SELECT * FROM roles WHERE idh = ?').bind(idh).first();
+    if (!old && !id) return json({ error: { message: 'לא נמצא.' } }, 404);
+    let code = null, codeH = old ? old.code_h : null;
+    if (role === 'admin' && (!codeH || b.newCode)) { code = newCode(); codeH = await hmac(env, 'code|' + code); }
+    if (role !== 'admin') codeH = null;
+    await env.DB.prepare(`INSERT INTO roles (idh, kind, hint, role, code_h, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(idh) DO UPDATE SET role = excluded.role, code_h = excluded.code_h, updated_at = excluded.updated_at, updated_by = excluded.updated_by`)
+      .bind(idh, old ? old.kind : id.slice(0, 1), old ? old.hint : hintOf(id), role, codeH, now, by).run();
+    await audit(env, 'admin:' + by, `role_${role}`);
+    return json({ ok: true, code });
+  }
+  return json({ error: { message: 'Not found' } }, 404);
 }

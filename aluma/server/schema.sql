@@ -85,3 +85,16 @@ CREATE TABLE IF NOT EXISTS sessions (
   expires   TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS sessions_sub ON sessions (sub);
+
+-- roles: developer / admin per account identifier. idh = HMAC of g:<Google e-mail> | d:<demo user id> | m:<Israeli ID>;
+-- hint is a masked label for the admin list (e.g. "no…@gmail.com", "••••••123"). code_h = HMAC of an admin's personal code.
+-- The worker also creates this table on first use.
+CREATE TABLE IF NOT EXISTS roles (
+  idh        TEXT PRIMARY KEY,
+  kind       TEXT NOT NULL,             -- g | d | m
+  hint       TEXT NOT NULL,
+  role       TEXT NOT NULL,             -- dev | admin
+  code_h     TEXT,
+  updated_at TEXT NOT NULL,
+  updated_by TEXT NOT NULL              -- master | first 16 chars of the admin's idh
+);

@@ -973,3 +973,20 @@ button.top-brand { background: none; border: 0; padding: 0; font: inherit; font-
   .login-brand .brand-points li { justify-content: center; text-align: center; }
   .login-hero { margin-inline: auto; }
 }
+
+/* attach button: the file input is invisible but stays in the page (display:none file inputs do not open on some phones) */
+.clip { position: relative; overflow: hidden; cursor: pointer; }
+.clip .file-in { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 0; }
+/* new chat: the composer stays at the bottom like in a running chat */
+.chat-wrap > .composer { margin-top: auto; }
+
+/* admin panel */
+.admin-panel { border-color: color-mix(in srgb, var(--gold) 45%, var(--line)); }
+.admin-add { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin: 10px 0; }
+.admin-add label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink2); }
+.admin-add select, .admin-add input { min-width: 170px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font-size: 15px; }
+.admin-panel td select { padding: 4px 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
+.admin-code { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 12px; background: var(--gold-soft); margin: 8px 0; }
+.admin-code code { font-size: 20px; letter-spacing: 2px; font-weight: 700; }
+.admin-code small { color: var(--ink2); }
+@media (max-width: 900px) { .admin-add label, .admin-add select, .admin-add input { width: 100%; } .admin-panel .t { font-size: 13px; } }

@@ -23,9 +23,14 @@ const loadScript = src => loaded[src] || (loaded[src] = new Promise((ok, bad) =>
 export const MAX_FILE_MB = 8;
 export async function fileToText(file) {
   if (file.size > MAX_FILE_MB * 1024 * 1024) throw new Error(`הקובץ גדול מדי (עד ${MAX_FILE_MB}MB).`);
-  const name = file.name.toLowerCase();
-  if (/\.(txt|md|csv)$/.test(name) || file.type.startsWith('text/')) return (await file.text()).slice(0, 60000);
-  if (/\.pdf$/.test(name)) {
+  // phones often give a file without its extension (e.g. "document" or "msf:1234"), so the type and the first bytes count too
+  const name = (file.name || '').toLowerCase(), type = file.type || '';
+  const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+  const isPdf = /\.pdf$/.test(name) || type === 'application/pdf' || (head[0] === 0x25 && head[1] === 0x50 && head[2] === 0x44 && head[3] === 0x46);
+  const isZip = head[0] === 0x50 && head[1] === 0x4B;
+  const isDocx = /\.docx$/.test(name) || type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' || (isZip && !/\.(xlsx|pptx|zip)$/.test(name));
+  if (!isPdf && !isDocx && (/\.(txt|md|csv)$/.test(name) || type.startsWith('text/') || !type)) return (await file.text()).slice(0, 60000);
+  if (isPdf) {
     await loadScript(VENDOR + 'pdf.min.js');
     window.pdfjsLib.GlobalWorkerOptions.workerSrc = VENDOR + 'pdf.worker.min.js';
     const doc = await window.pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
@@ -33,7 +38,7 @@ export async function fileToText(file) {
     for (let i = 1; i <= Math.min(doc.numPages, 30); i++) { const c = await (await doc.getPage(i)).getTextContent(); out += c.items.map(x => x.str).join(' ') + '\n'; }
     return out.slice(0, 60000);
   }
-  if (/\.docx$/.test(name)) {
+  if (isDocx) {
     await loadScript(VENDOR + 'mammoth.browser.min.js');
     const { value } = await window.mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
     return value.slice(0, 60000);

@@ -1,0 +1,40 @@
+// Roles from the server: developer (dev) and admin. See aluma/server/worker.js (rolesRoute).
+// - My role: Google accounts are identified by the server from the Google token (their e-mail);
+//   demo accounts send d:<user id>, Mashov accounts m:<ID number>. dev/admin turn on the developer view.
+// - Admin panel: typing ADMIN_PASSWORD (or a personal admin code) in the custom Gemini key field gives
+//   a 12-hour admin token, kept in this tab only (sessionStorage).
+import { GEMINI_PROXY_URL } from './config.js';
+import * as G from './google.js';
+
+const TOKEN = 'aluma-admin';
+const call = async (path, body, admin) => {
+  const headers = { 'Content-Type': 'application/json' };
+  if (G.accessToken()) headers.Authorization = `Bearer ${G.accessToken()}`;
+  if (admin) headers['X-Aluma-Admin'] = admin;
+  const r = await fetch(GEMINI_PROXY_URL + path, { method: 'POST', headers, body: JSON.stringify(body || {}) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error((d.error && d.error.message) || `שגיאה (${r.status})`); e.status = r.status; throw e; }
+  return d;
+};
+export const myId = ctx => (ctx.live ? null : ctx.mashovId ? 'm:' + ctx.mashovId : 'd:' + ctx.userId);
+export async function myRole(ctx) {
+  if (!GEMINI_PROXY_URL) return 'user';
+  try { return (await call('/roles/me', { id: myId(ctx) })).role || 'user'; } catch { return null; }   // null = unknown (offline)
+}
+export function token() {
+  try { const t = JSON.parse(sessionStorage.getItem(TOKEN) || 'null'); return t && t.exp > Date.now() ? t : null; } catch { return null; }
+}
+export function leave() { try { sessionStorage.removeItem(TOKEN); } catch { /* ignore */ } }
+// true = admin, false = not a password/code
+export async function login(secret) {
+  const d = await call('/admin/login', { secret });
+  if (!d.admin) return false;
+  try { sessionStorage.setItem(TOKEN, JSON.stringify({ token: d.token, exp: d.exp, master: d.master })); } catch { /* ignore */ }
+  return true;
+}
+const withToken = async (path, body) => {
+  const t = token(); if (!t) { const e = new Error('צריך להיכנס שוב לפאנל הניהול.'); e.status = 401; throw e; }
+  try { return await call(path, body, t.token); } catch (e) { if (e.status === 401) leave(); throw e; }
+};
+export const list = () => withToken('/admin/roles');
+export const set = body => withToken('/admin/set', body);
