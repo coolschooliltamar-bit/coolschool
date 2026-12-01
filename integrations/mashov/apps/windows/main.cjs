@@ -35,6 +35,9 @@ function vault(base) {
 // logged in, it calls its API, and from those calls we take only the session (student id, CSRF header, cookies).
 const OFFICIAL = process.env.ALUMA_MASHOV_WEB || 'https://web.mashov.info';   // ALUMA_MASHOV_WEB: tests only
 const PARTITION = 'persist:mashov-official';
+// login-hook.js goes into Mashov's page (official-preload.cjs asks for it); it reports the session as soon as the page has it
+const HOOK = (() => { try { return fs.readFileSync(path.join(__dirname, 'integrations', 'mashov', 'src', 'login-hook.js'), 'utf8'); } catch { return ''; } })();
+ipcMain.on('mashov:hook', e => { e.returnValue = HOOK; });
 function officialLogin(parent, adopt, { silent = false } = {}) {
   return new Promise(resolve => {
     const ses = session.fromPartition(PARTITION);
@@ -42,6 +45,7 @@ function officialLogin(parent, adopt, { silent = false } = {}) {
     const end = async (result, capture) => {
       if (done) return; done = true; clearTimeout(timer);
       ses.webRequest.onBeforeSendHeaders(null);
+      ipcMain.removeListener('mashov:found', onFound);
       if (capture) {
         const cookies = await ses.cookies.get({ url: OFFICIAL });
         try { adopt({ ...capture, cookie: cookies.map(c => `${c.name}=${c.value}`).join('; ') }); } catch (e) { result = { ok: false, error: e.message }; }
@@ -49,14 +53,23 @@ function officialLogin(parent, adopt, { silent = false } = {}) {
       if (w && !w.isDestroyed()) w.destroy();
       resolve(result);
     };
+    // 1. the hook in Mashov's page (most reliable: it sees the page's own calls, also the login answer)
+    const onFound = (e, d) => {
+      if (!w || w.isDestroyed() || e.sender !== w.webContents) return;
+      let origin = ''; try { origin = new URL(e.sender.getURL()).origin; } catch { /* ignore */ }
+      if (origin !== new URL(OFFICIAL).origin) return;
+      if (/^[0-9a-fA-F-]{36}$/.test(d.id) && d.csrf) end({ ok: true }, { userId: d.id, csrf: d.csrf });
+    };
+    ipcMain.on('mashov:found', onFound);
+    // 2. the requests themselves
     ses.webRequest.onBeforeSendHeaders({ urls: [`${OFFICIAL}/api/*`] }, (d, cb) => {
-      const m = d.url.match(/\/api\/students\/([0-9a-fA-F-]{36})\//);
+      const m = d.url.match(/\/api\/students\/([0-9a-fA-F-]{36})(?:[/?]|$)/);
       const csrf = Object.entries(d.requestHeaders).find(([k]) => k.toLowerCase() === 'x-csrf-token');
       cb({ requestHeaders: d.requestHeaders });
       if (m && csrf && csrf[1]) end({ ok: true }, { userId: m[1], csrf: csrf[1] });
     });
     w = new BrowserWindow({ parent, modal: !silent, show: !silent, width: 520, height: 780, title: 'כניסה למשוב', autoHideMenuBar: true,
-      webPreferences: { partition: PARTITION, contextIsolation: true, sandbox: true, nodeIntegration: false } });
+      webPreferences: { partition: PARTITION, contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(__dirname, 'official-preload.cjs') } });
     w.setMenu(null);
     w.webContents.setWindowOpenHandler(({ url }) => { w.loadURL(url); return { action: 'deny' }; });   // keep login pop-ups in this window
     w.on('closed', () => end({ ok: false, cancelled: true }));

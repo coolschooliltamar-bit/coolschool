@@ -1,0 +1,9 @@
+<!-- Add to android/app/src/main/AndroidManifest.xml when building the phone app (see apps/README.md). -->
+<!-- inside <application>: -->
+<activity android:name=".MashovLoginActivity" android:exported="false" android:theme="@style/AppTheme" android:label="כניסה למשוב" />
+<!-- next to <uses-permission android:name="android.permission.INTERNET" />: -->
+<!-- the Mashov login screen reads the login code from the SMS; Android asks the user once per device -->
+<uses-permission android:name="android.permission.RECEIVE_SMS" />
+<!-- and in android/app/build.gradle, dependencies { … }:
+     implementation "com.google.android.gms:play-services-auth-api-phone:18.1.0"   (SMS User Consent – when the permission was refused)
+     implementation "androidx.webkit:webkit:$androidxWebkitVersion"                (login-hook.js before Mashov's scripts) -->

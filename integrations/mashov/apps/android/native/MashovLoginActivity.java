@@ -1,6 +1,19 @@
 package il.aluma.app;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.provider.Telephony;
+import android.telephony.SmsMessage;
+import android.webkit.JavascriptInterface;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+import java.io.InputStream;
+import java.util.HashSet;
+import java.util.Set;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -46,12 +59,21 @@ import java.util.regex.Pattern;
  *    in the intercepted request, so: service-worker requests are watched too, the CSRF token is also taken from
  *    Mashov's Csrf-Token cookie, the cookie store is checked every second, and a "done" button closes the screen
  *    by hand with what was found.
+ *  - Most reliable: login-hook.js (from the app's files) runs in Mashov's page before its scripts and reports the
+ *    session from the page's own calls (AlumaLogin.found) – then the screen closes by itself.
+ *  - The SMS: Android asks ONCE per device "allow Aluma to receive SMS?" (RECEIVE_SMS). With that, while this screen
+ *    is open, a message with a code is read, the code is typed into Mashov's page and the login button is pressed.
+ *    Without it (the user said no), Android asks per message (SMS User Consent). No message is ever stored or sent.
  */
 public class MashovLoginActivity extends AppCompatActivity {
     private static final Pattern STUDENT = Pattern.compile("/api/students/([0-9a-fA-F-]{36})(?:/|\\?|$)");
     private static final Pattern ANY_ID = Pattern.compile("/api/[^?]*?([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})");
     private volatile String seenId = null, seenCsrf = null;
     private final Handler tick = new Handler(Looper.getMainLooper());
+    private volatile String pageUrl = "";
+    private BroadcastReceiver smsDirect;
+    private static final int SMS_REQ = 7301;
+    private static final String PREFS = "aluma-login", ASKED = "sms-asked";
     private static final Pattern CODE = Pattern.compile("(?<!\\d)(\\d{4,8})(?!\\d)");
     private WebView web;
     private String base;
@@ -74,7 +96,26 @@ public class MashovLoginActivity extends AppCompatActivity {
         s.setDomStorageEnabled(true);
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
+        web.addJavascriptInterface(new Object() {
+            @JavascriptInterface public void found(String id, String csrf) {
+                Uri p = Uri.parse(pageUrl);
+                if (p.getHost() == null || !p.getHost().endsWith("mashov.info") || id == null || !id.matches("[0-9a-fA-F-]{36}") || csrf == null || csrf.isEmpty()) return;
+                seenId = id; seenCsrf = csrf; runOnUiThread(() -> check());
+            }
+        }, "AlumaLogin");
+        final String hook = asset("public/integrations/mashov/src/login-hook.js");
+        boolean early = false;
+        if (hook != null && WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            try { Set<String> o = new HashSet<>(); o.add("https://*.mashov.info"); WebViewCompat.addDocumentStartJavaScript(web, hook, o); early = true; } catch (Exception ignored) { }
+        }
+        final boolean hookEarly = early;
         web.setWebViewClient(new WebViewClient() {
+            @Override public void onPageStarted(WebView view, String u, android.graphics.Bitmap icon) {
+                pageUrl = u == null ? "" : u;
+                Uri x = Uri.parse(pageUrl);
+                if (!hookEarly && hook != null && x.getHost() != null && x.getHost().endsWith("mashov.info")) view.evaluateJavascript(hook, null);
+            }
+            @Override public void doUpdateVisitedHistory(WebView view, String u, boolean reload) { pageUrl = u == null ? "" : u; }
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
                 watch(req.getUrl().toString(), req.getRequestHeaders());
@@ -123,7 +164,7 @@ public class MashovLoginActivity extends AppCompatActivity {
             }
             listenForSms();                     // one message per consent: listen again for a new code
         });
-        listenForSms();
+        startSms();
     }
 
     /** a request of Mashov's page: remember the student id (and the CSRF header if the request has it) */
@@ -162,6 +203,50 @@ public class MashovLoginActivity extends AppCompatActivity {
         return true;
     }
 
+    private String asset(String name) {
+        try (InputStream in = getAssets().open(name)) { byte[] b = new byte[in.available()]; int n = in.read(b); return new String(b, 0, Math.max(n, 0), "UTF-8"); }
+        catch (Exception e) { return null; }
+    }
+
+    /** the SMS: with the permission (asked once per device) read the code directly; otherwise ask per message */
+    private void startSms() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED) { listenDirect(); return; }
+        SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
+        if (!sp.getBoolean(ASKED, false)) {
+            sp.edit().putBoolean(ASKED, true).apply();
+            ActivityCompat.requestPermissions(this, new String[] { Manifest.permission.RECEIVE_SMS }, SMS_REQ);
+            return;
+        }
+        listenForSms();
+    }
+    @Override
+    public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(req, perms, res);
+        if (req != SMS_REQ) return;
+        if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) listenDirect(); else listenForSms();
+    }
+    private void listenDirect() {
+        if (smsDirect != null) return;
+        smsDirect = new BroadcastReceiver() {
+            @Override public void onReceive(Context ctx, Intent intent) {
+                if (!Telephony.Sms.Intents.SMS_RECEIVED_ACTION.equals(intent.getAction())) return;
+                StringBuilder sb = new StringBuilder();
+                for (SmsMessage m : Telephony.Sms.Intents.getMessagesFromIntent(intent)) if (m != null) sb.append(m.getMessageBody());
+                String msg = sb.toString();
+                if (!looksLikeLogin(msg)) return;            // only a login code – other messages are ignored
+                Matcher c = CODE.matcher(msg);
+                if (c.find()) typeCode(c.group(1));
+            }
+        };
+        IntentFilter f = new IntentFilter(Telephony.Sms.Intents.SMS_RECEIVED_ACTION);
+        f.setPriority(999);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(smsDirect, f, Context.RECEIVER_EXPORTED); else registerReceiver(smsDirect, f);
+    }
+    private static boolean looksLikeLogin(String m) {
+        String t = m == null ? "" : m.toLowerCase();
+        return t.contains("משוב") || t.contains("mashov") || t.contains("קוד") || t.contains("code") || t.contains("אימות") || t.contains("הזדהות") || t.contains("gov.il");
+    }
+
     private void listenForSms() {
         try {
             SmsRetriever.getClient(this).startSmsUserConsent(null);
@@ -186,8 +271,12 @@ public class MashovLoginActivity extends AppCompatActivity {
         String js = "(function(c){var a=document.activeElement;var el=(a&&a.tagName==='INPUT'&&a.type!=='hidden')?a:" +
             "document.querySelector('input[autocomplete=\"one-time-code\"],input[inputmode=\"numeric\"],input[type=\"tel\"],input[type=\"number\"],input[type=\"text\"]');" +
             "if(!el)return'none';var s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;s.call(el,c);" +
-            "el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));return'ok';})('" + code + "')";
-        web.evaluateJavascript(js, r -> Toast.makeText(this, "\"ok\"".equals(r) ? "הקוד מה-SMS הוזן" : "הקוד מה-SMS: " + code, Toast.LENGTH_LONG).show());
+            "el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));" +
+            // then press the login / confirm button (or submit the form) a moment later
+            "setTimeout(function(){var f=el.form;var bs=[].slice.call((f||document).querySelectorAll('button,input[type=submit],[role=button]'));" +
+            "var b=bs.filter(function(x){return !x.disabled&&x.offsetParent!==null&&/(כניסה|התחבר|אישור|המשך|שליחה|אמת|login|log in|sign in|submit|verify|continue|ok)/i.test((x.innerText||x.value||'')+' '+(x.getAttribute('aria-label')||''));})[0]" +
+            "||(f&&f.querySelector('[type=submit]'));if(b)b.click();else if(f&&f.requestSubmit)f.requestSubmit();},400);return'ok';})('" + code + "')";
+        runOnUiThread(() -> web.evaluateJavascript(js, r -> Toast.makeText(this, "\"ok\"".equals(r) ? "הקוד מה-SMS הוזן ונשלח" : "הקוד מה-SMS: " + code, Toast.LENGTH_LONG).show()));
     }
 
     private void finishWith(String userId, String csrf) {
@@ -206,6 +295,7 @@ public class MashovLoginActivity extends AppCompatActivity {
     protected void onDestroy() {
         tick.removeCallbacksAndMessages(null);
         if (smsReceiver != null) { try { unregisterReceiver(smsReceiver); } catch (Exception ignored) { } }
+        if (smsDirect != null) { try { unregisterReceiver(smsDirect); } catch (Exception ignored) { } }
         if (web != null) web.destroy();
         super.onDestroy();
     }
