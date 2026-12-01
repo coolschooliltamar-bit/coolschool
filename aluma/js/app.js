@@ -222,8 +222,8 @@ function render() {
     $app.innerHTML = `${topBar()}<div class="stopped"><h1>אלומה מושבתת זמנית</h1><p>בית הספר הפסיק את השירות באופן זמני. המידע שלך זמין כרגיל במערכות בית הספר.</p></div>`;
     bindTop(); return;
   }
-  const views = ctx.role === 'school_admin' ? [...ADMIN_NAV.map(n => n[0]), 'profile'] : ['chat', 'settings', 'tools', 'profile', ...({ student: ['path', 'pmap', 'lesson', 'cards', 'planner', 'game', 'project'], parent: ['game'], teacher: ['inbox', 'projects', 'tpaths', 'pmap'] }[ctx.role] || [])];
-  if (!TOOLS_ON) views.splice(views.indexOf('tools'), 1);
+  const views = ctx.role === 'school_admin' ? [...ADMIN_NAV.map(n => n[0]), 'profile', 'settings'] : ['chat', 'settings', 'tools', 'profile', ...({ student: ['path', 'pmap', 'lesson', 'cards', 'planner', 'game', 'project'], parent: ['game'], teacher: ['inbox', 'projects', 'tpaths', 'pmap'] }[ctx.role] || [])];
+  if (!TOOLS_ON && views.includes('tools')) views.splice(views.indexOf('tools'), 1);
   if (!views.includes(view)) view = views[0];
   $app.innerHTML = `<div class="layout"><aside class="side" id="side" aria-label="תפריט אלומה">${sidebar()}</aside>
     <div class="scrim" id="scrim"></div><main class="main">${topBar()}<div id="view"></div></main></div>`;
@@ -261,12 +261,11 @@ function sidebar() {
 }
 // the account menu (bottom of the sidebar): profile, settings, language, log out
 function sideUser() {
-  const admin = ctx.role === 'school_admin';
   return `<div class="side-bottom"><div class="acct" id="acct">
     <div class="acct-menu" id="acctmenu" role="menu" hidden>
       <div class="acct-who">${esc(ctx.user.email || (ctx.live ? '' : 'חשבון הדגמה'))}</div>
       <button class="acct-it" role="menuitem" data-acct="profile">${icon('users', 17)}<span>פרופיל</span></button>
-      ${admin ? '' : `<button class="acct-it" role="menuitem" data-acct="settings">${icon('settings', 17)}<span>הגדרות</span></button>`}
+      ${`<button class="acct-it" role="menuitem" data-acct="settings">${icon('settings', 17)}<span>הגדרות</span></button>`}
       <button class="acct-it" role="menuitem" id="acctlang" aria-haspopup="true" aria-expanded="false">${icon('globe', 17)}<span>שפה</span><small class="acct-val">עברית</small><span class="acct-chev" aria-hidden="true">‹</span></button>
       <div class="acct-sub" id="acctsub" hidden role="menu" aria-label="שפה">
         <button class="acct-it on" role="menuitemradio" aria-checked="true">${icon('check', 16)}<span>עברית</span></button>
@@ -818,6 +817,9 @@ function quietUntil(from, to) {
 }
 
 // ---------------- settings (students / parents / teachers) ----------------
+// the demo school-admin account is the system admin: its settings always show the custom Gemini key field
+// (typing ADMIN_PASSWORD there opens the admin panel)
+const isSysAdmin = () => !!ctx && !ctx.live && ctx.userId === 'u-admin';
 function renderSettings() {
   const v = document.getElementById('view');
   const mem = db().memories[ctx.userId] || [];
@@ -851,7 +853,7 @@ function renderSettings() {
     </div>
     <div id="svcmsg"></div></section>`;
   }
-  html += devOn() ? `<section class="panel"><h2>מנוע ה-AI</h2>
+  html += devOn() || isSysAdmin() ? `<section class="panel"><h2>מנוע ה-AI</h2>
     ${AI.viaServer() ? `<p class="hint"><b>Gemini דרך השרת של אלומה</b> – לא צריך מפתח. המפתח שמור בשרת ולא מגיע לדפדפן.${ctx.live ? ' השיחות והזיכרונות שלך נשמרים בשרת ומסונכרנים בין מכשירים.' : ''}</p><p class="hint">בודקים עם מפתח משלכם? אפשר להדביק אותו כאן, והוא יחליף את השרת בדפדפן הזה בלבד.</p>` : ''}
     <p class="hint">${AI.enabled() ? `התשובות נוצרות ב-<b>Gemini</b>${AI.currentModel() ? ` (${esc(AI.currentModel())})` : ''}. ההרשאות עדיין נבדקות בכלים – Gemini רואה רק את מה שמותר לך.` : 'כרגע עונה מנוע מקומי פשוט. אפשר לחבר Gemini עם מפתח API.'}</p>
     ${ctx.serverRole === 'admin' && !Roles.token() ? '<p class="hint">יש לך הרשאת מנהל: הקלידו את קוד המנהל שלך בשדה המפתח כדי לפתוח את פאנל הניהול.</p>' : ''}
