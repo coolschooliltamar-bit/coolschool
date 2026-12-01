@@ -1022,6 +1022,9 @@ export function routeQuestion(ctx, raw) {
   const talk = keywordIntent(ctx, c0);                                 // whole-message small talk ("מה את יודעת לעשות?")
   if (talk === 'thanks' || talk === 'hello') return { intent: talk, t: c0, via: 'keyword' };
   if (COMPLEX.test(c0 + ' ')) return { intent: null, why: 'complex' };
+  // a student / parent asking about the whole class's grades or absences → the model (it explains what may be shown;
+  // the fast engine would answer about the student instead)
+  if (ctx.role !== 'teacher' && /(כל הכיתה|של הכיתה|הכיתה של|כולם|כל התלמידים|שאר התלמידים)/.test(c0) && /(ציון|ציונים|ממוצע|קיבל|קיבלו|חיסור|איחור|היעדר)/.test(c0)) return { intent: null, why: 'whole class' };
   if (!ctx.live && ctx.role !== 'teacher') { const o = mentionedStudent(c0, ctx); if (o && !ctx.allowedStudentIds.includes(o.id)) return { intent: null, why: 'another student' }; }
   const names = knownNames(ctx);
   const t = c0;
