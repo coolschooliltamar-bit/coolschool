@@ -58,7 +58,8 @@ function officialLogin(parent, adopt, { silent = false } = {}) {
       if (!w || w.isDestroyed() || e.sender !== w.webContents) return;
       let origin = ''; try { origin = new URL(e.sender.getURL()).origin; } catch { /* ignore */ }
       if (origin !== new URL(OFFICIAL).origin) return;
-      if (/^[0-9a-fA-F-]{36}$/.test(d.id) && d.csrf) end({ ok: true }, { userId: d.id, csrf: d.csrf });
+      const tz = /^\d{5,9}$/.test(d.tz || '') ? d.tz : '';
+      if (/^[0-9a-fA-F-]{36}$/.test(d.id) && d.csrf) end({ ok: true, tz }, { userId: d.id, csrf: d.csrf, tz });
     };
     ipcMain.on('mashov:found', onFound);
     // 2. the requests themselves
@@ -102,7 +103,7 @@ async function start() {
     if (opts.silent) {                                   // app start: the kept session, if Mashov still accepts it
       const kept = loadSession(); if (!kept) return { ok: false };
       const auth = adoptSession(state, kept);
-      try { await auth.run(c => c.grades()); return { ok: true }; }
+      try { await auth.run(c => c.grades()); return { ok: true, tz: kept.tz || '' }; }
       catch { state.auth = null; dropSession(); return { ok: false, expired: true }; }
     }
     let captured = null;

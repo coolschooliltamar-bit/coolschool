@@ -70,7 +70,7 @@ public class MashovLoginActivity extends AppCompatActivity {
     private static final Pattern ANY_ID = Pattern.compile("/api/[^?]*?([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})");
     private volatile String seenId = null, seenCsrf = null;
     private final Handler tick = new Handler(Looper.getMainLooper());
-    private volatile String pageUrl = "";
+    private volatile String pageUrl = "", seenTz = "";
     private BroadcastReceiver smsDirect;
     private static final int SMS_REQ = 7301;
     private static final String PREFS = "aluma-login", ASKED = "sms-asked";
@@ -102,6 +102,7 @@ public class MashovLoginActivity extends AppCompatActivity {
                 if (p.getHost() == null || !p.getHost().endsWith("mashov.info") || id == null || !id.matches("[0-9a-fA-F-]{36}") || csrf == null || csrf.isEmpty()) return;
                 seenId = id; seenCsrf = csrf; runOnUiThread(() -> check());
             }
+            @JavascriptInterface public void idNumber(String tz) { if (tz != null && tz.matches("\\d{5,9}")) seenTz = tz; }
         }, "AlumaLogin");
         final String hook = asset("public/integrations/mashov/src/login-hook.js");
         boolean early = false;
@@ -286,6 +287,7 @@ public class MashovLoginActivity extends AppCompatActivity {
         d.putExtra("userId", userId);
         d.putExtra("csrf", csrf);
         d.putExtra("cookie", cookies());
+        d.putExtra("tz", seenTz);
         CookieManager.getInstance().flush();
         setResult(RESULT_OK, d);
         finish();

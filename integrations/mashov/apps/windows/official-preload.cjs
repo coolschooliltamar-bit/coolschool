@@ -6,5 +6,5 @@ if (hook) webFrame.executeJavaScript(hook);
 window.addEventListener('message', e => {
   const d = e.data;
   if (!d || d.__alumaLogin !== 1 || e.origin !== location.origin) return;   // the app checks that this is Mashov's site
-  ipcRenderer.send('mashov:found', { id: String(d.id), csrf: String(d.csrf) });
+  ipcRenderer.send('mashov:found', { id: String(d.id), csrf: String(d.csrf), tz: String(d.tz || '') });
 });

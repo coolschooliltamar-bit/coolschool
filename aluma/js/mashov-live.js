@@ -40,6 +40,7 @@ export function schools() {
 
 // the ID number the user signed in with (Mashov usernames are ID numbers) – kept in memory only, for the developer/admin role
 export let lastId = null;
+const setTz = t => { t = String(t || '').trim(); lastId = /^\d{5,9}$/.test(t) ? t.padStart(9, '0') : lastId; };
 export async function login({ schoolId, year, username, password, studentId }, { remember: keep = false } = {}) {
   await call('login', { schoolId, year, username, password, studentId });
   lastId = /^\d{5,9}$/.test(String(username || '').trim()) ? String(username).trim().padStart(9, '0') : null;
@@ -68,13 +69,15 @@ async function androidOfficial({ keep, silent, hint }) {
   const v = vault();
   if (silent) {
     const s = v ? await v.load(SESSION_KEY) : null; if (!s) return null;
-    try { await call('adopt', JSON.parse(s)); await call('verify'); }
+    let kept = null;
+    try { kept = JSON.parse(s); await call('adopt', kept); await call('verify'); setTz(kept.tz); }
     catch { await v.clear(SESSION_KEY); throw Object.assign(new Error('משוב סיים את ההתחברות – התחברו שוב.'), { expired: true }); }
     return load();
   }
   const r = await nativeLogin().open(hint ? { url: OFFICIAL_URL, hint } : { url: OFFICIAL_URL });
   if (!r || !r.ok || !r.userId) return null;
-  const session = { userId: r.userId, csrf: r.csrf, cookie: r.cookie || '' };
+  const session = { userId: r.userId, csrf: r.csrf, cookie: r.cookie || '', tz: r.tz || '' };
+  setTz(r.tz);
   await call('adopt', session);
   try { await call('verify'); } catch { throw new Error('ההתחברות במשוב לא הושלמה. נסו שוב, ובסיום פתחו בדף של משוב את עמוד הציונים.'); }
   if (v) { if (keep) await v.save(JSON.stringify(session), SESSION_KEY); else await v.clear(SESSION_KEY); }
@@ -101,6 +104,7 @@ export const officialAvailable = () => !!globalThis.alumaMashov || !!nativeLogin
 export async function officialLogin({ keep = false, silent = false, hint = '' } = {}) {
   if (!globalThis.alumaMashov) return androidOfficial({ keep, silent, hint });
   const r = await globalThis.alumaMashov.officialLogin({ keep, silent });
+  if (r && r.ok) setTz(r.tz);
   if (!r || !r.ok) { if (r && r.expired) throw Object.assign(new Error('משוב סיים את ההתחברות – התחברו שוב.'), { expired: true }); return null; }
   return load();
 }

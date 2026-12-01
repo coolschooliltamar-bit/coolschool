@@ -4,18 +4,19 @@
 // window closes. It never reads what the user types and sends nothing anywhere else.
 (function () {
   if (window.__alumaHook) return; window.__alumaHook = 1;
-  var st = { id: null, csrf: null }, sent = false;
+  var st = { id: null, csrf: null, tz: '' }, sent = false;
   var GUID = /\/api\/students\/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/;
   function tell() {
     if (sent || !st.id || !st.csrf) return; sent = true;
-    try { if (window.AlumaLogin && window.AlumaLogin.found) { window.AlumaLogin.found(st.id, st.csrf); return; } } catch (e) { /* the phone app */ }
-    try { window.postMessage({ __alumaLogin: 1, id: st.id, csrf: st.csrf }, location.origin); } catch (e) { /* the Windows app */ }
+    try { if (window.AlumaLogin && window.AlumaLogin.found) { if (st.tz && window.AlumaLogin.idNumber) window.AlumaLogin.idNumber(st.tz); window.AlumaLogin.found(st.id, st.csrf); return; } } catch (e) { /* the phone app */ }
+    try { window.postMessage({ __alumaLogin: 1, id: st.id, csrf: st.csrf, tz: st.tz }, location.origin); } catch (e) { /* the Windows app */ }
   }
   function url(u) { var m = GUID.exec(String(u || '')); if (m) { st.id = m[1]; tell(); } }
   function body(u, text) {
     if (!/\/api\/login/i.test(String(u || ''))) return;
     try {
       var j = JSON.parse(text), c = j.credential || {}, kids = (j.accessToken && j.accessToken.children) || [];
+      var tz = String(c.idNumber || c.userIdNumber || j.idNumber || '').replace(/\D/g, ''); if (tz.length >= 5 && tz.length <= 9) st.tz = tz;   // only for Aluma's roles
       var id = c.userId || c.studentGuid || (kids[0] && (kids[0].childGuid || kids[0].userId));
       if (id && /^[0-9a-fA-F-]{36}$/.test(id)) { st.id = id; tell(); }
     } catch (e) { /* not JSON */ }

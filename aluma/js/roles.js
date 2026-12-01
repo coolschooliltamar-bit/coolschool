@@ -16,7 +16,7 @@ const call = async (path, body, admin) => {
   if (!ok) { const e = new Error((d.error && d.error.message) || `שגיאה (${status})`); e.status = status; throw e; }
   return d;
 };
-export const myId = ctx => (ctx.live ? null : ctx.mashovId ? 'm:' + ctx.mashovId : 'd:' + ctx.userId);
+export const myId = ctx => (ctx.mashovId ? 'm:' + ctx.mashovId : ctx.live ? null : 'd:' + ctx.userId);   // Mashov accounts are live too: their ID number
 export async function myRole(ctx) {
   if (!GEMINI_PROXY_URL) return 'user';
   try { return (await call('/roles/me', { id: myId(ctx) })).role || 'user'; } catch { return null; }   // null = unknown (offline)
