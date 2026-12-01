@@ -528,7 +528,11 @@ function composeBody(ctx, t, raw, stu, teacher) {
 
 // ---- teacher (spec 08) ----
 function teacherRoute(ctx, t) {
-  const classId = findClass(t) || (ctx.homeroom || 'c-9-2');
+  const classId = findClass(t) || ctx.homeroom || ((ctx.classIds || []).length === 1 ? ctx.classIds[0] : null);
+  if (!classId) {   // several classes and none named: ask, with one button per class
+    const q = t.replace(/[?]/g, '').trim();
+    return reply('על איזו כיתה?', { chips: (ctx.classIds || []).map(id => `${q} ב${(CLASSES.find(c => c.id === id) || {}).name || id}`) });
+  }
   const subject = findSubject(t);
   if (/(הודעות|תיבה|פניות)/.test(t) && !/(מי|ממוצע)/.test(t)) {
     const msgs = db().inbox.filter(m => m.teacherId === ctx.userId);
@@ -580,7 +584,8 @@ const PHRASES = [
   [/(^| )(תזכירי|תזכיר|תזכרי) לי (?=(מה|מתי|איזה|איזו|כמה|מי) )/g, '$1'],   // "תזכירי לי מה להגיש" = "מה להגיש" ("תזכרי ש…" stays a memory)
   [/(^| )על מה אני (מאחר|מאחרת|באיחור) /g, '$1מה המטלות באיחור '],                       // "על מה אני מאחרת" = late assignments
   [/(^| )איפה (ה?שיעור|יש לי) /g, '$1באיזה חדר $2 '],                              // "איפה השיעור הבא" = which room
-  [/(^| )מה (שם|השם של) (ה?)(מורה|מחנכת|מחנך) /g, '$1מי ה$4 '],                    // "מה שם המורה למתמטיקה" = who teaches
+  [/(^| )מה (שם|השם של) (ה?)(מורה|מחנכת|מחנך) /g, '$1מי ה$4 '],
+  [/(^| )איך (ה)?כיתה (הלכה|הלך|יצאה|היה|הייתה) /g, '$1מה הממוצע של הכיתה '],            // "איך הכיתה הלכה במבחן" = class average                    // "מה שם המורה למתמטיקה" = who teaches
   [/(^| )שיעורי (ה)?בית /g, '$1מטלות '], [/(^| )(דדליין|הדדליין|דד ליין|דדלין|הדדלין) /g, '$1מועד ההגשה '],
   [/(^| )([בל]?)(ז|ח|ט|י|יא|יב) (\d)(?= )/g, '$1$2$3$4'], [/(^| )(היי|הי|אהלן|שלום) (?=[^ ]+ [^ ]+)/g, '$1'],
 ];
@@ -593,7 +598,7 @@ const VOCAB = {
   grades: W('הוצאתי השגתי ציון ציונים קיבלתי קיבל קיבלה קיבלו קיבלנו מבחן מבחנים בוחן בחנים בגרות עבודה עבודות תוצאות על במקצוע מקצוע הקודם הקודמת שעבר שעברה הראשון הראשונה השני חזר חזרו בדק בדקו כבר הכי גבוה נמוך הגבוה הנמוך ביותר טוב גרוע'),
   average: W('תחשבי חשבי תחשב ממוצע ממוצעים ציונים מבחנים כללי הכללי הכי גבוה נמוך חלש חלשה חזק חזקה טוב טובה גרוע מקצוע מקצועות באיזה ביותר אני'),
   assignments: W('מגיש מגישה מגישים להגיש הגשה הגשות מטלה מטלות שב באיחור איחור פתוחות פתוחה פתוחים הוגשו הגשתי הגיש הגישה אני צריך צריכה עבודה עבודות על עד מועד תאריך דף תרגיל בכלל לא שלא הוגש מחר למחר ההגשה'),
-  attendance: W('לא הגעתי הגיע הגיעה הייתי היה שיעורים היעדרות היעדרויות נוכחות חיסור חיסורים איחורים איחרתי איחר איחרה נעדרתי נעדר נעדרה החסרתי חיסרתי חיסר פעמים פעם ימים'),
+  attendance: W('היו היה הייתה שעות פעמים פספסתי פספס פספסה חיסרה חיסר חיסרו לא הגעתי הגיע הגיעה הייתי היה שיעורים היעדרות היעדרויות נוכחות חיסור חיסורים איחורים איחרתי איחר איחרה נעדרתי נעדר נעדרה החסרתי חיסרתי חיסר פעמים פעם ימים'),
   announcements: W('הודעות הודעה עדכונים עדכון חדש מהמורים מורים המורה מורה מחנכת המחנכת מחנך המחנך שלחו בכיתות בכיתה כיתה מה כתבה כתב כתבו שלחה שלח מבית הספר ספר בית'),
   schedule: W('מערכת שעות שעה שיעורים שיעור ביומן יומן לוח אירועים אירוע חדר מתחיל מתחילה מתחילים נגמר נגמרים נגמרת מסיים מסיימת מסיימים סוף ראשון הבא לימודים שינויים שינוי ביטול מבוטל בוטל באיזה באיזו עכשיו כרגע'),
   teachers: W('נותן נותנת שיעור השיעור מי מורה המורה מורים המורים מחנכת המחנכת מחנך המחנך מלמד מלמדת מלמדים אותי שלי'),
@@ -602,15 +607,15 @@ const VOCAB = {
   thanks: W('תודה רבה אוקיי אוקי סבבה מעולה יופי אחלה הבנתי לך'),
   weekly: W('מצב המצב סיכום שבועי שלומו שלומה שלום בלימודים לימודים בבית הספר ספר'),
   not_connected: W('היעדרות היעדרויות נוכחות איחור איחורים חיסורים חיסרתי נעדרתי מערכת שעות שיעורים שיעור יש מחר היום לוז'),
-  inbox: W('הודעות תיבה פניות חדשות הודעה בתיבת'),
-  class_attendance: W('היעדרויות היעדרות נוכחות חיסורים מעל יותר מ תלמידים מי עם'),
-  class_exam: W('ממוצע מבחן אחרון במבחן הכיתה כיתה'),
-  class_missing: W('לא הגיש הגישו הגשות מי המטלה מטלה תלמידים עבודה העבודה'),
+  inbox: W('הודעות תיבה פניות חדשות הודעה בתיבת לא קראתי נקראו שלא הורים מהורים מההורים תלמידים מתלמידים כמה'),
+  class_attendance: W('היעדרויות היעדרות נוכחות חיסורים חיסר חיסרו חסר נעדר נעדרו מאחר מאחרת מאחרים איחורים איחר איחרו מעל יותר מ תלמידים תלמיד מי עם הכי הרבה בכיתה הכיתה כיתה שלי'),
+  class_exam: W('ממוצע מבחן אחרון האחרון במבחן הכיתה כיתה בכיתה מה של איך הלך הלכה היה'),
+  class_missing: W('לא הגיש הגישה הגישו הגשות מי עוד עדיין את המטלה מטלה תלמידים עבודה העבודה האחרונה אחרונה כמה'),
 };
 // words that are never learned as "simple" – they change what a question means
 const NEVER_LEARN = W('לא אל למה איך כדי אם צריך צריכה עצוב עצובה לחוץ לחוצה מפחד מפחדת הוגן הוגנת לשפר טיפים זה אומר דורש דורשת לעשות לדחות עזרה תעזרי מרגיש מרגישה כועס כועסת קשה');
 // which intents can answer which question word
-const QWORD = { 'מתי': ['schedule', 'assignments', 'not_connected'], 'מי': ['class_missing', 'class_attendance', 'hello', 'teachers'], 'כמה': ['schedule', 'not_connected', 'grades', 'average', 'attendance', 'assignments', 'progress', 'inbox', 'announcements', 'class_attendance', 'class_exam', 'class_missing'] };
+const QWORD = { 'מתי': ['schedule', 'assignments', 'not_connected', 'attendance'], 'מי': ['class_missing', 'class_attendance', 'hello', 'teachers'], 'כמה': ['schedule', 'not_connected', 'grades', 'average', 'attendance', 'assignments', 'progress', 'inbox', 'announcements', 'class_attendance', 'class_exam', 'class_missing'] };
 
 // ---- light Hebrew stemming: prefixes ו ה ב ל מ ש כ, and common endings ----
 const SUF = /(יות|ים|ות|תי|נו|תם|תן|ה|ת|ו|י)$/;
@@ -802,10 +807,12 @@ export function keywordIntent(ctx, t) {
   if (/^(תודה|אוקיי|אוקי|סבבה|מעולה|יופי|אחלה|הבנתי|מגניב|נהדר|טוב תודה)( רבה| אלומה| לך| תודה)?$/.test(t)) return 'thanks';
   if (/^(שלום|היי|הי|בוקר טוב|ערב טוב|צהריים טובים|לילה טוב|מה נשמע|מה שלומך|מה קורה|מה המצב)( אלומה)?$/.test(t) || /^(מי את|מה את יודעת( לעשות)?|מה את יכולה( לעשות)?|עזרה|מה אפשר לשאול)$/.test(t)) return 'hello';
   if (ctx.role === 'teacher') {
+    // the class: named in the question, or the homeroom; a teacher of several classes without one is asked which
+    const cls = findClass(t) || ctx.homeroom || (ctx.classIds || []).length > 0;
     if (/(הודעות|תיבה|פניות)/.test(t) && !/(מי|ממוצע)/.test(t)) return 'inbox';
-    if (/(היעדר|נוכחות|חיסור)/.test(t) && findClass(t)) return 'class_attendance';
-    if (/(ממוצע|מבחן)/.test(t) && findClass(t)) return 'class_exam';
-    if (/(לא הגיש|הגישו|הגשות)/.test(t) && findClass(t)) return 'class_missing';
+    if (/(היעדר|נוכחות|חיסור|חיסר|נעדר|מאחר|איחור|איחר)/.test(t) && cls) return 'class_attendance';
+    if (/(ממוצע|מבחן)/.test(t) && cls) return 'class_exam';
+    if (/(לא הגיש|הגישו|הגשות|לא הגישה|לא הגישו)/.test(t) && cls) return 'class_missing';
     return null;
   }
   if (!ctx.allowedStudentIds.length) return null;
@@ -814,13 +821,13 @@ export function keywordIntent(ctx, t) {
   if (ctx.live && !LIVE.events && (findDay(t) != null || /(מערכת|שיעור|לוז)/.test(t)) && !/(להגיש|מטל|ציון|ממוצע|הודע|קיבלתי)/.test(t)) return 'not_connected';
   if (/(xp|באיזו רמה|הרמה שלי|כמה נקודות|הקלפים שלי|כמה קלפים|הישגים|תיבות|תיבה)/i.test(t)) return 'progress';
   if (ctx.role === 'parent' && /(מה המצב|סיכום|מה שלום|שלומו|שלומה|בלימודים)/.test(t)) return 'weekly';
-  if (/(היעדר|נוכחות|חיסור|חיסרתי|החסרתי|נעדרתי|נעדר|איחרתי|איחר|לא הגעתי|לא הגיע|לא הייתי בשיעור)/.test(t) || (/איחור/.test(t) && !/(מטל|הגש|עבוד)/.test(t))) return 'attendance';
+  if (/(היעדר|נוכחות|חיסור|חיסר|החסרתי|נעדרתי|נעדר|איחרתי|איחר|לא הגעתי|לא הגיע|לא הייתי בשיעור)/.test(t) || (/איחור/.test(t) && !/(מטל|הגש|עבוד)/.test(t))) return 'attendance';
   if (/ממוצע/.test(t) || (/מקצוע/.test(t) && /(הכי|ביותר|חלש|חזק|גרוע)/.test(t))) return 'average';
   if (/(ציון|ציונים|קיבלתי|קיבל|קיבלה)/.test(t)) return 'grades';
   if (/(^| )מה (ה)?(עבודה|עבודות) (ב|של)/.test(t) || /(להגיש|הגשה|הגשות|הגשתי|הוגש|מגיש|מגישה|מגישים|מטלה|מטלות|(^| )שב( |$)|באיחור|מועד ההגשה|(עבודות|עבודה) (פתוח|להגיש)|פתוחות|פתוחה)/.test(t)) return 'assignments';
   if (/(הודע|עדכו[נן]|מה חדש|(^| )(כתבה|כתב|כתבו|שלחה|שלח|שלחו)( |$))/.test(t)) return 'announcements';
   if (/(^| )מי /.test(t) && /(מורה|מורים|מחנ[כך]|מלמד|נותן|נותנת)/.test(t) || /(המורים שלי|המורה שלי ל)/.test(t)) return 'teachers';
-  if (!ctx.live && (findDay(t) != null || /(מערכת|שיעור|עכשיו|כרגע)/.test(t) || (/(^| )(מתי|באיזו שעה|באיזה שעה) /.test(t) && findSubject(t)))) return 'schedule';
+  if (!ctx.live && (findDay(t) != null || /(מערכת|שיעור|עכשיו|כרגע|(^| )(באיזה|איזה) חדר)/.test(t) || (/(^| )(מתי|באיזו שעה|באיזה שעה) /.test(t) && findSubject(t)))) return 'schedule';
   if (ctx.live && LIVE.events && /(יומן|מחר|היום)/.test(t)) return 'schedule';
   return null;
 }
