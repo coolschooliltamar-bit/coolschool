@@ -216,7 +216,7 @@ export default {
       }
 
       // ---------- roles (developer / admin) ----------
-      if (url.pathname.startsWith('/admin/') || url.pathname === '/roles/me') {
+      if (url.pathname.startsWith('/admin/') || url.pathname === '/roles/me') {   // incl. /admin/auto
         if (req.method !== 'POST') return json({ error: { message: 'Not found' } }, 404);
         return await rolesRoute(url, req, env, json, who);
       }
@@ -451,6 +451,16 @@ async function rolesRoute(url, req, env, json, who) {
     if (!id) return json({ role: 'user' });
     const row = await env.DB.prepare('SELECT role FROM roles WHERE idh = ?').bind(await idHash(env, id)).first();
     return json({ role: row ? row.role : 'user' });
+  }
+  // a Google account that was made an admin gets into the admin page without a code: the server itself read its
+  // e-mail from the Google token. (Demo and Mashov accounts cannot be checked by the server, so they need their code.)
+  if (url.pathname === '/admin/auto') {
+    if (!who || !who.email) return json({ admin: false });
+    const idh = await idHash(env, 'g:' + who.email);
+    const row = await env.DB.prepare("SELECT idh FROM roles WHERE idh = ? AND role = 'admin'").bind(idh).first();
+    if (!row) return json({ admin: false });
+    const exp = Date.now() + ADMIN_HOURS * 3600e3;
+    return json({ admin: true, master: false, token: `${exp}.${idh}.${await adminSig(env, `${exp}.${idh}`)}`, exp });
   }
   if (url.pathname === '/admin/login') {
     if (!(await take(env, `adm:${ip}`, 30))) return json({ error: { message: 'יותר מדי ניסיונות היום.' } }, 429);

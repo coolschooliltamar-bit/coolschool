@@ -45,6 +45,10 @@ ok((await call('/roles/me', {}, { tok: 'tA' })).j.role === 'admin', 'a Google ac
 ok((await call('/roles/me', { id: 'g:teacher.one@gmail.com' }, { tok: 'tB' })).j.role === 'user', 'a Google user cannot claim another e-mail');
 ok((await call('/roles/me', { id: 'g:teacher.one@gmail.com' })).j.role === 'user', 'a visitor cannot claim a Google e-mail');
 
+const auto = (await call('/admin/auto', {}, { tok: 'tA' })).j;
+ok(auto.admin && auto.token && !auto.master, 'a Google admin gets into the admin page without a code');
+ok((await call('/admin/roles', {}, { admin: auto.token })).s === 200, 'and can manage roles');
+ok((await call('/admin/auto', {}, { tok: 'tB' })).j.admin === false && (await call('/admin/auto', {})).j.admin === false, 'other Google accounts and visitors do not');
 const L2 = (await call('/admin/login', { secret: G.code.toLowerCase() })).j;
 ok(L2.admin && !L2.master, 'the personal code opens the admin panel');
 const A2 = { admin: L2.token };

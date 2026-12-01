@@ -44,7 +44,8 @@ const OUT = process.argv[2];
   const m = await (await b.newContext({ ...devices['Pixel 7'] })).newPage(); await mock(m);
   roles.push({ kind: 'd', hint: 'u-noa', role: 'dev' });
   await m.goto('http://localhost:8765/aluma-demo/?demo=student'); await m.waitForTimeout(1200);
-  ok(await m.evaluate(() => document.body.classList.contains('dev')), 'a demo user with the developer role gets the developer view');
+  ok(await m.locator('[data-go="tools"]').count() >= 1, 'a demo user with the developer role can use the Tools');
+  ok(!(await m.evaluate(() => document.body.classList.contains('dev'))), 'but does not get the developer view (Gemini key etc.)');
   // the demo school admin: settings in the account menu, the Gemini key field without developer mode
   const sa = await (await b.newContext({ viewport: { width: 1280, height: 800 } })).newPage(); await mock(sa);
   await sa.goto('http://localhost:8765/aluma-demo/?demo=admin'); await sa.waitForSelector('#mebtn');
@@ -53,5 +54,11 @@ const OUT = process.argv[2];
   await sa.fill('#gkey', 'pw-123'); await sa.click('#aiform button.primary'); await sa.waitForSelector('#adminpanel');
   await sa.click('#mebtn'); ok(await sa.locator('[data-acct="admin"]').count() === 1, 'school admin: "דף ניהול" in the account menu');
   ok(true, 'school admin: the admin password opens the admin panel');
+  // the same on the regular site (/aluma/), signed in with the demo school-admin account
+  const ra = await (await b.newContext({ viewport: { width: 1280, height: 800 } })).newPage(); await mock(ra);
+  await ra.goto('http://localhost:8765/aluma/'); await ra.waitForSelector('[data-login="u-admin"]'); await ra.click('[data-login="u-admin"]');
+  await ra.waitForSelector('#mebtn'); await ra.click('#mebtn'); await ra.click('[data-acct="settings"]'); await ra.waitForSelector('#gkey', { timeout: 5000 });
+  await ra.fill('#gkey', 'pw-123'); await ra.click('#aiform button.primary'); await ra.waitForSelector('#adminpanel');
+  ok(true, '/aluma/ (regular site): Michael Rosen → settings → password → admin page');
   await b.close(); console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
 })();

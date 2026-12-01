@@ -1073,3 +1073,18 @@ button.top-brand { background: none; border: 0; padding: 0; font: inherit; font-
 .card.justify .jform label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink2); flex: 1 1 200px; }
 .card.justify select, .card.justify input[type=text], .card.justify .jtext { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font-size: 15px; font-family: inherit; }
 .card.justify .jtext { width: 100%; resize: vertical; }
+
+/* microphone */
+.comp-row .mic.rec { background: var(--coral, #E5484D); color: #fff; border-color: transparent; animation: micpulse 1.2s ease-in-out infinite; }
+@keyframes micpulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--coral, #E5484D) 25%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .comp-row .mic.rec { animation: none; } }
+.comp-row .vlang { border: 1px solid var(--line); background: none; color: var(--ink2); border-radius: 999px; height: 28px; min-width: 34px; padding: 0 8px; font-size: 12px; font-weight: 600; cursor: pointer; }
+.bubble[dir="auto"], .ai-text[dir="auto"] { unicode-bidi: plaintext; }
+.comp-row .mic, .comp-row .vlang { margin-inline-start: auto; }
+.comp-row .vlang + .mic { margin-inline-start: 0; }
+@media (max-width: 900px) {
+  .comp-row .vlang { order: 3; height: 32px; align-self: center; }
+  .comp-row .mic { order: 3; }
+  .comp-row .send { order: 4; }
+  .comp-row .vlang, .comp-row .mic { margin-inline-start: 0; }
+}

@@ -32,6 +32,15 @@ export async function login(secret) {
   try { sessionStorage.setItem(TOKEN, JSON.stringify({ token: d.token, exp: d.exp, master: d.master })); } catch { /* ignore */ }
   return true;
 }
+// a Google account that is an admin: straight in (the server checks the account itself)
+export async function auto() {
+  try {
+    const d = await call('/admin/auto', {});
+    if (!d.admin) return false;
+    try { sessionStorage.setItem(TOKEN, JSON.stringify({ token: d.token, exp: d.exp, master: false })); } catch { /* ignore */ }
+    return true;
+  } catch { return false; }
+}
 const withToken = async (path, body) => {
   const t = token(); if (!t) { const e = new Error('צריך להיכנס שוב לפאנל הניהול.'); e.status = 401; throw e; }
   try { return await call(path, body, t.token); } catch (e) { if (e.status === 401) leave(); throw e; }

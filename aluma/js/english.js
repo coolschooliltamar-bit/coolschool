@@ -1,0 +1,31 @@
+// English questions.
+//  - With Gemini: an English question goes to Gemini, which answers in English (see the system prompt).
+//  - Without Gemini (e.g. the Mashov apps with AI off): simple English questions are turned into the Hebrew the fast
+//    engine knows ("what are my grades in math" → "מה הציונים שלי במתמטיקה"); the answer is in Hebrew.
+export function isEnglish(t) {
+  const lat = (String(t).match(/[a-z]/gi) || []).length, heb = (String(t).match(/[֐-׿]/g) || []).length;
+  return lat >= 3 && lat > heb * 2;
+}
+const SUBJ = [[/\bmath(s|ematics)?\b/, 'מתמטיקה'], [/\benglish\b/, 'אנגלית'], [/\bhistory\b/, 'היסטוריה'], [/\bscience\b/, 'מדעים'],
+  [/\bliterature\b/, 'ספרות'], [/\bbible\b/, 'תנ"ך'], [/\bhebrew\b/, 'לשון'], [/\b(pe|sport|sports|gym)\b/, 'חינוך גופני'], [/\bgeography\b/, 'גאוגרפיה'], [/\bcivics\b/, 'אזרחות']];
+const WHEN = [[/\bday after tomorrow\b/, 'מחרתיים'], [/\btomorrow\b/, 'מחר'], [/\btoday|tonight\b/, 'היום'], [/\bnext week\b/, 'בשבוע הבא'], [/\bthis week|week\b/, 'השבוע'], [/\b(this )?month\b/, 'החודש'],
+  [/\bsunday\b/, 'ביום ראשון'], [/\bmonday\b/, 'ביום שני'], [/\btuesday\b/, 'ביום שלישי'], [/\bwednesday\b/, 'ביום רביעי'], [/\bthursday\b/, 'ביום חמישי'], [/\bfriday\b/, 'ביום שישי']];
+export function toHebrew(text) {
+  const t = String(text || '').toLowerCase().replace(/[?!.,]/g, ' ').replace(/\s+/g, ' ').trim();
+  const subj = (SUBJ.find(([r]) => r.test(t)) || [])[1], when = (WHEN.find(([r]) => r.test(t)) || [])[1];
+  const inSubj = subj ? ` ב${subj}` : '', at = when ? ` ${when}` : '';
+  if (/\b(hi|hello|hey)\b/.test(t) && t.split(' ').length <= 3) return 'שלום';
+  if (/\b(thanks|thank you)\b/.test(t)) return 'תודה';
+  if (/\baverage|gpa\b/.test(t)) return `מה הממוצע שלי${inSubj}`;
+  if (/\b(exam|exams|test|tests|quiz|quizzes)\b/.test(t) && /\b(when|next|upcoming|any|have|is there|are there)\b/.test(t) && !/\b(grade|score|mark|get|got)\b/.test(t)) return `מתי המבחן הבא${inSubj}${at}`;
+  if (/\b(grade|grades|score|scores|mark|marks|got|get)\b/.test(t)) return `מה הציונים שלי${inSubj}${at}`;
+  if (/\b(late|lateness|tardies)\b/.test(t)) return `כמה איחורים יש לי${at}`;
+  if (/\b(absence|absences|absent|missed|attendance|miss)\b/.test(t)) return `כמה חיסורים יש לי${inSubj}${at}`;
+  if (/\b(homework|assignment|assignments|due|submit|hand in|tasks?)\b/.test(t)) return `מה יש להגיש${at || ''}${inSubj}`.trim();
+  if (/\bwho\b/.test(t) && /\bteacher|teaches\b/.test(t)) return subj ? `מי המורה ל${subj}` : 'מי המחנכת שלי';
+  if (/\b(messages?|announcements?|news|updates?)\b/.test(t)) return 'מה ההודעות';
+  if (/\b(schedule|timetable|classes|lessons|lesson|class)\b/.test(t) || /\bwhat do i have\b/.test(t)) return `מה יש לי${at || ' מחר'}`;
+  return null;
+}
+export const NO_AI_NOTE = 'בלי AI אני עונה בעברית · Without AI I answer in Hebrew.';
+export const NOT_UNDERSTOOD = 'Sorry – without AI I understand only short English questions, for example: "my grades in math", "homework due tomorrow", "my schedule tomorrow", "how many absences do I have". Turning on AI help lets me answer anything in English.';
