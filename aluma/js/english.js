@@ -4,7 +4,7 @@
 //    engine knows ("what are my grades in math" → "מה הציונים שלי במתמטיקה"); the answer is in Hebrew.
 export function isEnglish(t) {
   const lat = (String(t).match(/[a-z]/gi) || []).length, heb = (String(t).match(/[֐-׿]/g) || []).length;
-  return lat >= 3 && lat > heb * 2;
+  return (lat >= 3 && lat > heb * 2) || (lat >= 2 && !heb && /^[a-z!?.\s]+$/i.test(String(t).trim()));   // also "hi"
 }
 const SUBJ = [[/\bmath(s|ematics)?\b/, 'מתמטיקה'], [/\benglish\b/, 'אנגלית'], [/\bhistory\b/, 'היסטוריה'], [/\bscience\b/, 'מדעים'],
   [/\bliterature\b/, 'ספרות'], [/\bbible\b/, 'תנ"ך'], [/\bhebrew\b/, 'לשון'], [/\b(pe|sport|sports|gym)\b/, 'חינוך גופני'], [/\bgeography\b/, 'גאוגרפיה'], [/\bcivics\b/, 'אזרחות']];
@@ -14,8 +14,11 @@ export function toHebrew(text) {
   const t = String(text || '').toLowerCase().replace(/[?!.,]/g, ' ').replace(/\s+/g, ' ').trim();
   const subj = (SUBJ.find(([r]) => r.test(t)) || [])[1], when = (WHEN.find(([r]) => r.test(t)) || [])[1];
   const inSubj = subj ? ` ב${subj}` : '', at = when ? ` ${when}` : '';
+  // why / how / advice / writing → only the language model can answer that (the user gets the 'turn on AI' message)
+  if (/\b(why|how (can|do|should|to)|explain|should i|help me|write|advice|tips?|improve|better|worried|stressed)\b/.test(t)) return null;
   if (/\b(hi|hello|hey)\b/.test(t) && t.split(' ').length <= 3) return 'שלום';
-  if (/\b(thanks|thank you)\b/.test(t)) return 'תודה';
+  if (/\b(thanks|thank you|thx|ok|okay|cool|great|nice)\b/.test(t) && t.split(' ').length <= 3) return 'תודה';
+  if (/^xp$/.test(t)) return 'כמה xp יש לי';
   if (/\baverage|gpa\b/.test(t)) return `מה הממוצע שלי${inSubj}`;
   if (/\b(exam|exams|test|tests|quiz|quizzes)\b/.test(t) && /\b(when|next|upcoming|any|have|is there|are there)\b/.test(t) && !/\b(grade|score|mark|get|got)\b/.test(t)) return `מתי המבחן הבא${inSubj}${at}`;
   if (/\b(grade|grades|score|scores|mark|marks|got|get)\b/.test(t)) return `מה הציונים שלי${inSubj}${at}`;
