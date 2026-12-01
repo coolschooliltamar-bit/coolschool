@@ -97,17 +97,18 @@ async function startLive(prof) {
   await Cloud.pull(ctx.userId);
   audit(ctx.userId, 'login', {}); render(); startReminders(); Cloud.metric('visit'); applyRole();
 }
-// a developer / admin role from the server turns on the developer view; when it is removed, the view goes off again
-const ROLE_DEV = 'aluma-dev-by-role';
+// roles from the server: a developer can use the Tools; an admin also gets "דף ניהול" in the account menu
+// (a Google admin goes straight in – the server checks the account; a demo / Mashov admin types their code there)
+const ROLE_DEV = 'aluma-dev-by-role';        // old: the developer view used to be turned on by a role – turned off again once
 async function applyRole() {
+  try { if (localStorage.getItem(ROLE_DEV) === '1') { localStorage.removeItem(ROLE_DEV); setDev(false); } } catch { /* ignore */ }
   const c = ctx; if (!c) return;
   const role = await Roles.myRole(c); if (!role || ctx !== c) return;
-  ctx.serverRole = role;
-  let byRole = false; try { byRole = localStorage.getItem(ROLE_DEV) === '1'; } catch { /* ignore */ }
-  if (role !== 'user' && !devOn()) { setDev(true); try { localStorage.setItem(ROLE_DEV, '1'); } catch { /* ignore */ } }
-  else if (role === 'user' && byRole) { setDev(false); try { localStorage.removeItem(ROLE_DEV); } catch { /* ignore */ } }
-  else return;
-  if (view === 'settings') render();
+  const before = `${roleTools}|${canAdmin()}`;
+  ctx.serverRole = role; roleTools = role === 'dev' || role === 'admin';
+  if (role === 'admin' && ctx.live && !Roles.token()) await Roles.auto();
+  if (role !== 'admin' && Roles.token() && !Roles.token().master && ctx.live) Roles.leave();
+  if (before !== `${roleTools}|${canAdmin()}` && ctx === c) { if (busy) { const sd = document.getElementById('side'); if (sd) { sd.innerHTML = sidebar(); bindSide(); } } else render(); }   // never redraw the chat mid-answer
 }
 
 // ---------------- login (demo accounts) ----------------
@@ -205,7 +206,9 @@ function toolBadges() {
 }
 // the Tools button is switched off for now ("coming soon"); the code stays. Developers turn it on in this browser:
 // localStorage.setItem('aluma-tools', 'on')
-const TOOLS_ON = (() => { try { return localStorage.getItem('aluma-tools') === 'on'; } catch { return false; } })();
+const TOOLS_LOCAL = (() => { try { return localStorage.getItem('aluma-tools') === 'on'; } catch { return false; } })();
+let roleTools = false;                       // a developer / admin role from the server turns the Tools on
+const toolsOn = () => TOOLS_LOCAL || roleTools;
 const TOOL_VIEWS = ['tools', 'path', 'pmap', 'lesson', 'cards', 'planner', 'game', 'project', 'projects', 'tpaths'];
 const ADMIN_NAV = [['dash', 'chart', 'לוח בקרה'], ['links', 'users', 'משתמשים וקישורים'], ['policy', 'shield', 'מדיניות'], ['audit', 'log', 'יומן ביקורת']];
 
@@ -224,7 +227,7 @@ function render() {
     bindTop(); return;
   }
   const views = ctx.role === 'school_admin' ? [...ADMIN_NAV.map(n => n[0]), 'profile', 'settings', 'admin'] : ['chat', 'settings', 'tools', 'profile', 'admin', ...({ student: ['path', 'pmap', 'lesson', 'cards', 'planner', 'game', 'project'], parent: ['game'], teacher: ['inbox', 'projects', 'tpaths', 'pmap'] }[ctx.role] || [])];
-  if (!TOOLS_ON && views.includes('tools')) views.splice(views.indexOf('tools'), 1);
+  if (!toolsOn() && views.includes('tools')) views.splice(views.indexOf('tools'), 1);
   if (!views.includes(view)) view = views[0];
   $app.innerHTML = `<div class="layout"><aside class="side" id="side" aria-label="תפריט אלומה">${sidebar()}</aside>
     <div class="scrim" id="scrim"></div><main class="main">${topBar()}<div id="view"></div></main></div>`;
@@ -249,7 +252,7 @@ function sidebar() {
   let h = `${head}<button class="newchat" id="newchat">${icon('plus')}<span>שיחה חדשה</span></button>`;
   if (ctx.role === 'teacher') { const unread = db().inbox.filter(m => m.teacherId === ctx.userId && !m.read).length; h += item(view === 'inbox', 'inbox', 'תיבת הודעות', unread ? `<span class="badge">${unread}</span>` : '', 'data-go="inbox"'); }
   const badges = Object.values(toolBadges()).reduce((a, n) => a + n, 0);
-  h += TOOLS_ON ? item(TOOL_VIEWS.includes(view), 'grid', 'כלים', badges ? `<span class="badge">${badges}</span>` : '', 'data-go="tools"')
+  h += toolsOn() ? item(TOOL_VIEWS.includes(view), 'grid', 'כלים', badges ? `<span class="badge">${badges}</span>` : '', 'data-go="tools"')
     : `<button class="nav soon" disabled aria-disabled="true" title="Coming soon">${icon('grid')}<span class="lb">כלים</span><span class="soon-tag" dir="ltr">${icon('flame', 14)} Coming soon</span></button>`;
   const SHOWN = 6;
   const shown = showAllConvs ? convs : convs.slice(0, SHOWN);
@@ -922,8 +925,8 @@ function quietUntil(from, to) {
 // the demo school-admin account is the system admin: its settings always show the custom Gemini key field
 // (typing ADMIN_PASSWORD there opens the admin panel)
 const isSysAdmin = () => !!ctx && !ctx.live && ctx.userId === 'u-admin';
-// "דף ניהול" in the account menu: for whoever is in the panel now, admins, the demo school admin and developers
-const canAdmin = () => !!Roles.token() || (ctx && ctx.serverRole === 'admin') || isSysAdmin() || devOn();
+// "דף ניהול" in the account menu: admins, and whoever is in the admin page now (e.g. the demo school admin after the password)
+const canAdmin = () => !!Roles.token() || (ctx && ctx.serverRole === 'admin');
 function renderAdmin() {
   const v = document.getElementById('view');
   if (Roles.token()) { v.innerHTML = adminPanelHTML(); bindAdminPanel(v); return; }
@@ -984,7 +987,7 @@ function renderSettings() {
     <p class="hint">כשה-Gemini עונה על שאלה פשוטה, המנוע המהיר לומד ממנה מילים – ומשתף רק <b>מילים בודדות ואת הנושא</b> (למשל "חיבור" → מטלות) עם כל המשתמשים. לא נשלחים משפטים, שמות או מידע אישי, מילה משותפת רק אחרי ש-3 משתמשים שונים לימדו אותה, ומילים רגישות לא נשלחות אף פעם. ${sharedSize() ? `כרגע המנוע מכיר ${sharedSize()} מילים מהלמידה המשותפת.` : ''}</p>
     <label class="pick inline"><input type="checkbox" id="sharelearn" ${(db().settings[ctx.userId] || {}).shareLearning === false ? '' : 'checked'}> <span><b>לתרום ללמידה המשותפת</b><small>אפשר לכבות בכל רגע. גם כשכבוי – המנוע ממשיך להשתמש במה שאחרים לימדו.</small></span></label></section>`;
   if (devOn()) html += `<section class="panel dev-panel"><h2>מצב מפתח</h2><p class="hint">פעיל בדפדפן הזה בלבד. משתמשים רגילים לא רואים את המפתח של Gemini, את שם המודל ואת התגית "תשובה מהירה".</p>
-    <label class="pick inline"><input type="checkbox" id="devtools" ${TOOLS_ON ? 'checked' : ''}> <span><b>להפעיל את הכלים</b><small>במקום "Coming soon" – רק בדפדפן הזה. הדף ייטען מחדש.</small></span></label>
+    <label class="pick inline"><input type="checkbox" id="devtools" ${TOOLS_LOCAL ? 'checked' : ''}> <span><b>להפעיל את הכלים</b><small>במקום "Coming soon" – רק בדפדפן הזה. הדף ייטען מחדש.</small></span></label>
     <div class="formrow"><button class="btn" id="devoff">כיבוי מצב מפתח</button></div></section>`;
   html += `<section class="panel"><h2>מה אלומה זוכרת עליי</h2><p class="hint">אפשר לבקש בצ׳אט: "תזכרי שתמיד תעני לי בקצרה". מידע רגיש לא נשמר.</p>
     ${mem.length ? `<table class="t"><tbody>${mem.map(m => `<tr><td>${esc(m.text)}</td><td style="width:90px">${fmtDate(m.at)}</td><td style="width:70px"><button class="btn link" data-delmem="${m.id}">מחיקה</button></td></tr>`).join('')}</tbody></table>` : '<p class="hint">עוד לא שמרתי כלום.</p>'}
@@ -1065,7 +1068,7 @@ function adminPanelHTML() {
   const t = Roles.token();
   const demo = [...STUDENTS, ...PARENTS, ...TEACHERS, ...ADMINS];
   return `<section class="panel admin-panel" id="adminpanel"><h2>פאנל ניהול</h2>
-    <p class="hint">${t.master ? 'נכנסת עם סיסמת הניהול הראשית.' : 'נכנסת עם קוד מנהל אישי.'} <b>מפתח</b> רואה את מצב המפתח (מפתח Gemini, המודל, הכלים). <b>מנהל</b> הוא כמו מפתח, ויכול גם לקבוע מפתחים ומנהלים. הכניסה לפאנל תקפה עד ${fmtTime(t.exp)} ובלשונית הזו בלבד.</p>
+    <p class="hint">${t.master ? 'נכנסת עם סיסמת הניהול הראשית.' : 'נכנסת כמנהל/ת.'} <b>מפתח</b> יכול להשתמש בכלים. <b>מנהל</b> יכול גם להשתמש בכלים, וגם לקבוע מנהלים ומפתחים מהדף הזה. חשבון Google שהוגדר כמנהל רואה "דף ניהול" בתפריט החשבון ונכנס בלי קוד; חשבון דמו או משוב מקליד את הקוד האישי שלו. הכניסה לפאנל תקפה עד ${fmtTime(t.exp)} ובלשונית הזו בלבד.</p>
     <form class="admin-add" id="roleform">
       <label>סוג חשבון<select id="rkind"><option value="d">משתמש דמו</option><option value="g">מייל Google</option><option value="m">תעודת זהות (משוב)</option></select></label>
       <label id="ridwrap">מי<select id="rdemo">${demo.map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select><input id="rid" type="text" hidden autocomplete="off" dir="ltr"></label>
@@ -1081,7 +1084,7 @@ function bindAdminPanel(v) {
   const kind = v.querySelector('#rkind'), demoSel = v.querySelector('#rdemo'), idIn = v.querySelector('#rid'), msg = v.querySelector('#rolemsg');
   kind.onchange = () => { const d = kind.value === 'd'; demoSel.hidden = !d; idIn.hidden = d; idIn.value = '';
     idIn.placeholder = kind.value === 'g' ? 'name@gmail.com' : '9 ספרות'; idIn.inputMode = kind.value === 'm' ? 'numeric' : 'email'; };
-  const showCode = (code, who) => { if (code) msg.innerHTML = `<div class="admin-code"><b>קוד המנהל של ${esc(who)}:</b> <code dir="ltr">${esc(code)}</code><small>הקוד מופיע פעם אחת בלבד. תנו אותו רק לאותו אדם – הוא מקליד אותו בשדה מפתח ה-Gemini כדי להיכנס לפאנל.</small></div>`; };
+  const showCode = (code, who) => { if (code) msg.innerHTML = `<div class="admin-code"><b>קוד המנהל של ${esc(who)}:</b> <code dir="ltr">${esc(code)}</code><small>חשבון Google לא צריך את הקוד – הוא נכנס מ"דף ניהול" בתפריט. לחשבון דמו או משוב: הקוד מופיע פעם אחת בלבד, ונותנים אותו רק לאותו אדם – הוא מקליד אותו בדף הניהול.</small></div>`; };
   const load = async () => {
     const box = v.querySelector('#rolelist'); if (!box) return;
     try {
