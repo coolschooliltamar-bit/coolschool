@@ -732,7 +732,9 @@ answer.safety = (ctx, raw) => /(להתאבד|לפגוע בעצמי|רוצה למ
 const COMPLEX_WORDS = 'למה מדוע איך כיצד איפה לאן תסביר הסבר תסבירי תכנן תתכנני רעיון רעיונות תיצור תיצרי צור צרי תנסח תכתוב תכתבי תשלח תשלחי נסחי כתבי השווי השוואה ההבדל תעזרי תעזור עזרה תמליצי תמליץ המלצה המלצות דעתך תסכמי תסכם סכמי קובץ מסמך drive מסלול כרטיסיות כרטיסייה כרטיסים פרויקט פרוייקט כדאי תפתרי תפתור תכיני תכין טיפים טיפ לשפר להתכונן דורש דורשת לדחות לעשות אומר אם הפסקה ההפסקה הפסקות צלצול הצלצול עלה עלתה ירד ירדה השתפר השתפרה השתפרתי התקדמתי התדרדר';
 const COMPLEX_SET = new Set(COMPLEX_WORDS.split(' '));
 const TWO_TOPICS = /(מבחן|בוחן|הגשה|מטל|ציון|ציונים|חיסור|איחור|שיעור|עבודה) או (ה)?(מבחן|בוחן|הגשה|מטל|ציון|ציונים|חיסור|איחור|שיעור|עבודה)/;
-const COMPLEX = { test: t => TWO_TOPICS.test(t) || /(חופשי|חופשית|חלון|חלונות|פנוי|פנויה)/.test(t) || t.split(/\s+/).some(w => COMPLEX_SET.has(w) || (w.length > 3 && /^[ושהבלכמ]/.test(w) && COMPLEX_SET.has(w.slice(1)))) };
+const TOPIC = /(מבחן|בוחן|גש|מטל|ציון|ציונים|חיסור|איחור|שיעור|עבוד|ממוצע)/;
+const twoTopics = t => TWO_TOPICS.test(t) || (/ או /.test(t) && t.split(/ או /).filter(p => TOPIC.test(p)).length >= 2);   // "מבחן או (ה)גשה" also with a typo
+const COMPLEX = { test: t => twoTopics(t) || /(חופשי|חופשית|חלון|חלונות|פנוי|פנויה)/.test(t) || t.split(/\s+/).some(w => COMPLEX_SET.has(w) || (w.length > 3 && /^[ושהבלכמ]/.test(w) && COMPLEX_SET.has(w.slice(1)))) };
 // everyday phrasings of simple questions → the template the fast engine knows ("איך הלך לי במבחן" = "מה קיבלתי במבחן")
 const PHRASES = [
   [/(^| )איך (יצא|הלך) (ה)?מבחן (ל|ב)?(ה)?כיתה /g, '$1מה הממוצע של הכיתה במבחן '],
@@ -852,6 +854,7 @@ function correct(t, names, extra) {
     const pres = ['']; if (/^[ובהלמשכ]/.test(w)) { pres.push(w[0]); if (/^[ובהלמשכ]/.test(w[1])) pres.push(w.slice(0, 2)); }   // only real prefix letters ("יצאתי" ≠ יצ + "אותי")
     for (const pre of pres) {
       const core = w.slice(pre.length); if (core.length < 3) continue;
+      if (core.length >= 4) { const dbl = lexAll.find(L => L.length === core.length - 1 && [...core].some((c, i) => i > 0 && c === core[i - 1] && core.slice(0, i) + core.slice(i + 1) === L)); if (dbl) return pre + dbl; }   // a doubled letter ("צציונים")
       const add = lexAll.find(L => addsVowel(core, L)); if (add) return pre + add;            // full spelling: safe from 3 letters
       if (core.length >= 5) { const hit = lex.find(L => lev1(core, L)); if (hit) return pre + hit; }   // other slips: 5+ letters only (איתי ≠ אותי)
     }
@@ -1024,7 +1027,7 @@ export function routeQuestion(ctx, raw) {
   if (COMPLEX.test(c0 + ' ')) return { intent: null, why: 'complex' };
   // a student / parent asking about the whole class's grades or absences → the model (it explains what may be shown;
   // the fast engine would answer about the student instead)
-  if (ctx.role !== 'teacher' && /(כל הכיתה|של הכיתה|הכיתה של|כולם|כל התלמידים|שאר התלמידים)/.test(c0) && /(ציון|ציונים|ממוצע|קיבל|קיבלו|חיסור|איחור|היעדר)/.test(c0)) return { intent: null, why: 'whole class' };
+  if (ctx.role !== 'teacher' && /(כל ה*כיתה|של ה+כיתה|ה+כיתה של|כולם|כל ה*תלמידים|שאר ה*תלמידים)/.test(c0) && /(ציון|ציונים|ממוצע|קיבל|קיבלו|חיסור|איחור|היעדר)/.test(c0)) return { intent: null, why: 'whole class' };
   if (!ctx.live && ctx.role !== 'teacher') { const o = mentionedStudent(c0, ctx); if (o && !ctx.allowedStudentIds.includes(o.id)) return { intent: null, why: 'another student' }; }
   const names = knownNames(ctx);
   const t = c0;
