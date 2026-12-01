@@ -231,3 +231,10 @@ test('a session from Mashov\'s own login page: used as is, no password; when it 
   await assert.rejects(() => getHomework(auth), e => e instanceof MashovError && e.status === 401 && /התחברו שוב/.test(e.message));
   assert.throws(() => new MashovClient().useSession({ userId: 'x' }), /לא הושלמה/);
 });
+
+test('client: fetch is called on its own (a browser\'s fetch throws "Illegal invocation" when called as a method)', async () => {
+  function strictFetch() { if (this !== undefined && this !== globalThis) throw new TypeError('Illegal invocation'); return Promise.resolve(new Response('[]', { status: 200 })); }
+  const c = new MashovClient({ fetchImpl: strictFetch });
+  c.useSession({ userId: 'u', csrf: 'c', cookie: 'k=v' });
+  assert.deepEqual(await c.grades(), []);
+});

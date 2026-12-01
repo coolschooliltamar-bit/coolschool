@@ -23,7 +23,10 @@
 - **עם "להישאר מחובר":** נשמרת ההתחברות עצמה, אף פעם לא סיסמה. היא נשמרת מוצפנת בהצפנה של Windows, בקובץ `mashov-session.bin`.
   - **בהפעלה הבאה:** האפליקציה בודקת מול משוב שההתחברות עדיין בתוקף. אם משוב סיים אותה, הקובץ נמחק ומופיעה הודעה.
 - **"התנתקות"** מוחקת את הכול.
-- **אנדרואיד:** עוד לא. צריך שם רכיב שיודע לעקוב אחרי הפניות של דף משוב, ועוד לא בחרנו אותו.
+- **אנדרואיד:** מסך כניסה מקורי, `native/MashovLoginActivity.java`, ובו WebView עם דף משוב. ה-WebView מזהה את הפנייה הראשונה ל-`/api/students/{id}/` ולוקח ממנה את מזהה התלמיד ואת כותרת ה-CSRF. את העוגיות הוא לוקח מה-CookieManager.
+  - **קוד ה-SMS** נקרא דרך **SMS User Consent API** של Google. אנדרואיד שואל "לאפשר לאלומה לקרוא את ההודעה הזו?", ורק אחרי אישור הקוד מוזן לשדה שבדף משוב.
+  - **בלי הרשאת SMS:** האפליקציה לא מבקשת הרשאה כזו, ולא קוראת שום הודעה אחרת.
+  - **בבנייה:** מעתיקים את `native/*.java` לתוך `android/app/src/main/java/il/aluma/app/`. מוסיפים למניפסט את `<activity android:name=".MashovLoginActivity" android:exported="false" android:theme="@style/AppTheme" />`, ול-`app/build.gradle` את `com.google.android.gms:play-services-auth-api-phone:18.1.0`.
 - **בדיקה:** מול אתר משוב מזויף ב-localhost, שמבקש קוד SMS (`ALUMA_MASHOV_WEB`, `MASHOV_API_BASE`). מול משוב האמיתי זה **עוד לא נבדק**.
 
 ## בנייה מחדש

@@ -220,7 +220,7 @@ function mashovLoginHTML() {
     </form>
     <div id="mmsg" role="status"></div>
     ${MashovLive.officialAvailable() ? `<div class="or"><span>או</span></div>
-    <button type="button" class="mofficial" id="mofficial">${icon('phone', 20)}<span><b>כניסה עם SMS או הזדהות אחידה</b><small>נפתח האתר הרשמי של משוב, ושם בוחרים איך להיכנס. אלומה לא רואה את הסיסמה או את הקוד.</small></span></button>` : ''}
+    <button type="button" class="mofficial" id="mofficial">${icon('phone', 20)}<span><b>כניסה עם SMS או הזדהות אחידה</b><small>נפתח האתר הרשמי של משוב, ושם בוחרים איך להיכנס. אלומה לא רואה את הסיסמה${globalThis.Capacitor ? '. בטלפון, קוד ה-SMS יוזן לבד אחרי שתאשרו' : ' או את הקוד'}.</small></span></button>` : ''}
     <div class="or"><span>או</span></div>`;
 }
 function bindMashovLogin() {

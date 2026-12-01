@@ -25,6 +25,12 @@ export async function call(path, body = {}) {
     case 'live':
       if (!auth) throw new Error('לא מחוברים למשוב');
       return toLive(auth);
+    case 'adopt': {                       // a session from Mashov's own login page (the native login screen)
+      const a = new AuthManager({ external: true }, { client: new MashovClient() });
+      a.adopt({ userId: body.userId, csrf: body.csrf, cookie: body.cookie || '' });
+      auth = a; return { ok: true };
+    }
+    case 'verify': if (!auth) throw new Error('לא מחוברים למשוב'); await auth.run(c => c.grades()); return { ok: true };
     case 'logout': if (auth) auth.client.logout(); auth = null; return { ok: true };
   }
   throw new Error(`unknown: ${path}`);

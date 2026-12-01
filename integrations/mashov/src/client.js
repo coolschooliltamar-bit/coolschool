@@ -47,7 +47,7 @@ function cookieHeader(res, csrf) {
 export class MashovClient {
   // fetchImpl: injectable for tests; timeoutMs: per request
   constructor({ fetchImpl = globalThis.fetch, timeoutMs = 15000 } = {}) {
-    this.fetch = fetchImpl;
+    this.fetch = (...a) => fetchImpl(...a);   // called on its own: a browser's fetch throws "Illegal invocation" when called as a method of another object
     this.timeoutMs = timeoutMs;
     this.session = null;   // { userId, csrf, cookie, at }
   }

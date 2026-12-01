@@ -30,6 +30,14 @@ export const viaServer = () => !useOwnKey();
 export const currentModel = () => GEMINI_MODEL || ls.get(MODEL_STORE) || '';
 
 // every request has a time limit, so a busy Gemini can never leave the page waiting forever
+// the phone app: the WebView drops an Origin header set by the page, so Gemini goes through the native HTTP layer
+// (Capacitor's CapacitorHttp plugin), which sends the headers as given
+const nativeHttp = () => { const C = globalThis.Capacitor; return globalThis.ALUMA_DIRECT && C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.CapacitorHttp; };
+async function nativeFetch(url, { method, headers, body, timeoutMs }) {
+  const r = await nativeHttp().request({ url, method, headers, data: body, connectTimeout: timeoutMs, readTimeout: timeoutMs, responseType: 'json' });
+  const data = typeof r.data === 'string' ? (() => { try { return JSON.parse(r.data); } catch { return {}; } })() : r.data || {};
+  return { ok: r.status >= 200 && r.status < 300, status: r.status, json: async () => data };
+}
 async function call(path, body, timeoutMs = 15000) {   // a slow model is skipped quickly for the next one
   const url = `${useOwnKey() ? 'https://generativelanguage.googleapis.com' : PROXY}/v1beta/${path}`;
   const headers = { 'Content-Type': 'application/json', ...(useOwnKey() ? {} : APP_HEADERS) };
@@ -37,7 +45,7 @@ async function call(path, body, timeoutMs = 15000) {   // a slow model is skippe
   else if (G.accessToken()) headers.Authorization = `Bearer ${G.accessToken()}`;   // server checks it → personal limit
   const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), timeoutMs);
   let r;
-  try { r = await fetch(url, { method: body ? 'POST' : 'GET', headers, body: body ? JSON.stringify(body) : undefined, signal: ctl.signal }); }
+  try { r = await (nativeHttp() ? nativeFetch(url, { method: body ? 'POST' : 'GET', headers, body, timeoutMs }) : fetch(url, { method: body ? 'POST' : 'GET', headers, body: body ? JSON.stringify(body) : undefined, signal: ctl.signal })); }
   catch (e) {
     const err = new Error(e.name === 'AbortError' ? 'Gemini לא ענה בזמן.' : 'אין חיבור לשרתים של Gemini.');
     err.status = e.name === 'AbortError' ? 504 : 0; throw err;

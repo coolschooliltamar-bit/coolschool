@@ -53,12 +53,30 @@ function vault() {
   const C = globalThis.Capacitor, P = C && C.Plugins && C.Plugins.SecureStoragePlugin;
   if (P && C.isNativePlatform && C.isNativePlatform()) return {                      // Android app (Android Keystore)
     available: async () => true,
-    save: async v => { await P.set({ key: VAULT_KEY, value: v }); return true; },
-    load: async () => { try { return (await P.get({ key: VAULT_KEY })).value || null; } catch { return null; } },
-    clear: async () => { try { await P.remove({ key: VAULT_KEY }); } catch { /* nothing saved */ } },
+    save: async (v, key = VAULT_KEY) => { await P.set({ key, value: v }); return true; },
+    load: async (key = VAULT_KEY) => { try { return (await P.get({ key })).value || null; } catch { return null; } },
+    clear: async (key = VAULT_KEY) => { try { await P.remove({ key }); } catch { /* nothing saved */ } },
   };
   return null;                                                                       // a browser: never kept
 }
+// Android: Mashov's page in the native login screen (with the SMS code read after the user allows it);
+// "stay signed in" keeps only that session, in the Android Keystore – checked with Mashov on the next start
+async function androidOfficial({ keep, silent }) {
+  const v = vault();
+  if (silent) {
+    const s = v ? await v.load(SESSION_KEY) : null; if (!s) return null;
+    try { await call('adopt', JSON.parse(s)); await call('verify'); }
+    catch { await v.clear(SESSION_KEY); throw Object.assign(new Error('משוב סיים את ההתחברות – התחברו שוב.'), { expired: true }); }
+    return load();
+  }
+  const r = await nativeLogin().open({ url: OFFICIAL_URL });
+  if (!r || !r.ok || !r.userId) return null;
+  const session = { userId: r.userId, csrf: r.csrf, cookie: r.cookie || '' };
+  await call('adopt', session);
+  if (v) { if (keep) await v.save(JSON.stringify(session), SESSION_KEY); else await v.clear(SESSION_KEY); }
+  return load();
+}
+
 export async function canRemember() { const v = vault(); try { return !!v && !!(await v.available()); } catch { return false; } }
 async function remember(c) {
   if (!(await canRemember())) return false;
@@ -71,9 +89,13 @@ export async function recall() {
 }
 
 // ---------- login through Mashov's own site (the Windows app): SMS, the Ministry's unified login, … ----------
-export const officialAvailable = () => !!globalThis.alumaMashov;
+const nativeLogin = () => { const C = globalThis.Capacitor; return C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.MashovLogin; };
+export const OFFICIAL_URL = 'https://web.mashov.info/students/login';
+const SESSION_KEY = 'aluma-mashov-session';
+export const officialAvailable = () => !!globalThis.alumaMashov || !!nativeLogin();
 // silent: on app start, the session kept encrypted by the app ("stay signed in") – { expired: true } if Mashov ended it
 export async function officialLogin({ keep = false, silent = false } = {}) {
+  if (!globalThis.alumaMashov) return androidOfficial({ keep, silent });
   const r = await globalThis.alumaMashov.officialLogin({ keep, silent });
   if (!r || !r.ok) { if (r && r.expired) throw Object.assign(new Error('משוב סיים את ההתחברות – התחברו שוב.'), { expired: true }); return null; }
   return load();
@@ -82,6 +104,8 @@ export async function officialLogin({ keep = false, silent = false } = {}) {
 export async function logout() {
   await forget();                                 // logging out also deletes a saved login
   if (globalThis.alumaMashov) { try { await globalThis.alumaMashov.forget(); } catch { /* ignore */ } }   // and what Mashov's page kept
+  const n = nativeLogin(), v = vault();
+  if (n) { try { await n.clear(); } catch { /* ignore */ } if (v) await v.clear(SESSION_KEY); }                    // Android: Mashov's cookies and the kept session
   try { await call('logout', {}); } catch { /* the server may be closed already */ }
   Object.assign(LIVE, { source: null, calSource: null, profile: null, courses: [], grades: [], assignments: [], announcements: [], events: null, attendance: null, errors: [], fetchedAt: null });
 }
