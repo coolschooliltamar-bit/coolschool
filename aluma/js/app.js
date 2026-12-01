@@ -223,7 +223,8 @@ function mashovLoginHTML() {
         <div class="mfield"><label for="muser">שם משתמש</label><input id="muser" name="username" autocomplete="username" required></div>
         <div class="mfield"><label for="mpass">סיסמה</label>
           <div class="mpass"><input id="mpass" name="password" type="password" autocomplete="current-password" required>
-            <button type="button" class="mpass-eye" id="mpasseye" aria-label="הצגת הסיסמה" aria-pressed="false" title="הצגת הסיסמה">${icon('eye', 18)}</button></div></div>
+            <button type="button" class="mpass-eye" id="mpasseye" aria-label="הצגת הסיסמה" aria-pressed="false" title="הצגת הסיסמה">${icon('eye', 18)}</button></div>
+          <button type="button" class="btn link mforgot" id="mforgot">שכחתי סיסמה</button></div>
       </div>
       <div class="mopts">
         <label class="mopt"><input type="checkbox" name="ai" ${aiOn ? 'checked' : ''}><span><b>Gemini כשהמנוע המהיר לא מבין</b><small>השאלה והנתונים הרלוונטיים נשלחים ל-Google. אפשר לכבות בהגדרות.</small></span></label>
@@ -244,6 +245,22 @@ function bindMashovLogin() {
   bindSchoolSearch(f);
   const eye = document.getElementById('mpasseye'), pw = document.getElementById('mpass');
   eye.onclick = () => { const show = pw.type === 'password'; pw.type = show ? 'text' : 'password'; eye.setAttribute('aria-pressed', String(show)); eye.setAttribute('aria-label', show ? 'הסתרת הסיסמה' : 'הצגת הסיסמה'); eye.classList.toggle('on', show); };
+  // forgot password: Mashov resets it on its own site. In the apps the official login screen opens (after the reset,
+  // logging in there brings the user straight into Aluma); in the browser version Mashov's site opens in a new tab.
+  document.getElementById('mforgot').onclick = async () => {
+    const msg = document.getElementById('mmsg');
+    if (!MashovLive.officialAvailable()) {
+      window.open(MashovLive.OFFICIAL_URL, '_blank', 'noopener');
+      msg.innerHTML = '<p class="hint">נפתח האתר של משוב. לחצו שם על <b>"שכחתי סיסמה"</b> ופעלו לפי ההוראות. אחרי שתקבלו סיסמה חדשה, חזרו לכאן והתחברו איתה.</p>';
+      return;
+    }
+    const keep = !!(f.querySelector('[name=keep]') || {}).checked;
+    msg.innerHTML = '<p class="hint">נפתח האתר של משוב. לחצו שם על <b>"שכחתי סיסמה"</b>, ואחרי האיפוס התחברו שם – החלון ייסגר לבד ותיכנסו לאלומה.</p>';
+    try {
+      const prof = await MashovLive.officialLogin({ keep, hint: 'לחצו כאן על "שכחתי סיסמה" ופעלו לפי ההוראות של משוב. אחרי האיפוס התחברו, והמסך ייסגר לבד.' });
+      if (prof) await startLive(prof); else msg.innerHTML = '<p class="hint">חלון משוב נסגר. אם קיבלתם סיסמה חדשה, התחברו איתה כאן.</p>';
+    } catch (e) { msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  };
   const off = document.getElementById('mofficial');
   if (off) off.onclick = async () => {
     const msg = document.getElementById('mmsg'), keep = !!(f.querySelector('[name=keep]') || {}).checked;

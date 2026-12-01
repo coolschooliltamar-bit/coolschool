@@ -64,7 +64,7 @@ function vault() {
 }
 // Android: Mashov's page in the native login screen (with the SMS code read after the user allows it);
 // "stay signed in" keeps only that session, in the Android Keystore – checked with Mashov on the next start
-async function androidOfficial({ keep, silent }) {
+async function androidOfficial({ keep, silent, hint }) {
   const v = vault();
   if (silent) {
     const s = v ? await v.load(SESSION_KEY) : null; if (!s) return null;
@@ -72,10 +72,11 @@ async function androidOfficial({ keep, silent }) {
     catch { await v.clear(SESSION_KEY); throw Object.assign(new Error('משוב סיים את ההתחברות – התחברו שוב.'), { expired: true }); }
     return load();
   }
-  const r = await nativeLogin().open({ url: OFFICIAL_URL });
+  const r = await nativeLogin().open(hint ? { url: OFFICIAL_URL, hint } : { url: OFFICIAL_URL });
   if (!r || !r.ok || !r.userId) return null;
   const session = { userId: r.userId, csrf: r.csrf, cookie: r.cookie || '' };
   await call('adopt', session);
+  try { await call('verify'); } catch { throw new Error('ההתחברות במשוב לא הושלמה. נסו שוב, ובסיום פתחו בדף של משוב את עמוד הציונים.'); }
   if (v) { if (keep) await v.save(JSON.stringify(session), SESSION_KEY); else await v.clear(SESSION_KEY); }
   return load();
 }
@@ -97,8 +98,8 @@ export const OFFICIAL_URL = 'https://web.mashov.info/students/login';
 const SESSION_KEY = 'aluma-mashov-session';
 export const officialAvailable = () => !!globalThis.alumaMashov || !!nativeLogin();
 // silent: on app start, the session kept encrypted by the app ("stay signed in") – { expired: true } if Mashov ended it
-export async function officialLogin({ keep = false, silent = false } = {}) {
-  if (!globalThis.alumaMashov) return androidOfficial({ keep, silent });
+export async function officialLogin({ keep = false, silent = false, hint = '' } = {}) {
+  if (!globalThis.alumaMashov) return androidOfficial({ keep, silent, hint });
   const r = await globalThis.alumaMashov.officialLogin({ keep, silent });
   if (!r || !r.ok) { if (r && r.expired) throw Object.assign(new Error('משוב סיים את ההתחברות – התחברו שוב.'), { expired: true }); return null; }
   return load();

@@ -22,6 +22,7 @@ public class MashovLoginPlugin extends Plugin {
     public void open(PluginCall call) {
         Intent i = new Intent(getContext(), MashovLoginActivity.class);
         i.putExtra("url", call.getString("url", "https://web.mashov.info/students/login"));
+        if (call.getString("hint") != null) i.putExtra("hint", call.getString("hint"));
         startActivityForResult(call, i, "loginResult");
     }
 
