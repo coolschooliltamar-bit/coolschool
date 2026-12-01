@@ -5,7 +5,7 @@ const { routeQuestion, answer } = await import('../js/engine.js');
 const { buildContext } = await import('../js/auth.js');
 const { SUBJECTS } = await import('../js/data.js');
 const all = process.argv.includes('--all');
-const sets = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+const sets = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'];
 const subjIn = q => SUBJECTS.find(s => s.aliases.some(a => q.replace(/[״"׳']/g, '').includes(a.replace(/[״"׳']/g, ''))));
 const RULES = [
   ['end time asked, start time given', (q, a) => /(מסיימ|גומר|נגמר|עד מתי)/.test(q) && /מתחילים/.test(a)],
