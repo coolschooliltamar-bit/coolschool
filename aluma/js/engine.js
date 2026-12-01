@@ -655,16 +655,43 @@ function teacherRoute(ctx, t, intent) {
       const list = names.length > 3 ? `${names.length} תלמידים` : names.length === 1 ? `**${names[0]}**` : `**${names.slice(0, -1).join(', ')}** ו**${names[names.length - 1]}**`;
       return reply(`הכי הרבה ${word} ב${r.className} ב-${days} הימים האחרונים: ${list} (${r.rows[0].count}${names.length > 1 ? ' לכל אחד' : ''}).`, { cards: [{ type: 'list', title: `${word} – ${r.className}`, rows: r.rows.slice(0, 5).map(x => [x.name, String(x.count)]) }] });
     }
+    // "כמה איחורים היו השבוע בכיתה" → the total, and how many students
+    // a named day ("מי נעדר ביום שני", "מי איחר אתמול") → that day only
+    let dayN = /אתמול/.test(t) ? -1 : findDay(t);
+    if (dayN != null && dayN > 0 && !/מחר/.test(t)) dayN -= 7;            // attendance is about the past: "ביום שני" = the last Monday
+    const oneDay = dayN != null && dayN <= 0 && /(היום|אתמול|יום |ב(ראשון|שני|שלישי|רביעי|חמישי))/.test(t) ? dayOffset(dayN) : null;
+    if (oneDay) {
+      const iso = `${oneDay.getFullYear()}-${String(oneDay.getMonth() + 1).padStart(2, '0')}-${String(oneDay.getDate()).padStart(2, '0')}`;
+      const r = T.classAttendance(ctx, { classId, threshold: 1, date: iso, status: late ? 'late' : 'absent' });
+      const label = dayN === 0 ? 'היום' : dayN === -1 ? 'אתמול' : `ביום ${dayName(oneDay)} (${fmtDate(oneDay)})`, nm = r.rows.map(x => x.name);
+      return reply(nm.length ? `${label} ${late ? 'איחרו' : 'נעדרו'} ב${r.className}: ${nm.length <= 4 ? nm.map(x => `**${x}**`).join(', ') : `${nm.length} תלמידים`}.` : `${label} אף אחד ב${r.className} לא ${late ? 'איחר' : 'נעדר'}.`, { cards: nm.length ? [{ type: 'list', title: `${word} – ${r.className}`, rows: r.rows.map(x => [x.name, `${x.count}`]) }] : [] });
+    }
+    const span = { 1: 'היום', 7: 'השבוע' }[days] || `ב-${days} הימים האחרונים`;
+    if (!num && /(^| )כמה /.test(t) && !/(^| )כמה תלמידים/.test(t)) {
+      const r = T.classAttendance(ctx, { classId, threshold: 1, days, status: late ? 'late' : 'absent' });
+      const total = r.rows.reduce((a, x) => a + x.count, 0), when = { 1: 'היום', 7: 'השבוע' }[days] || `ב-${days} הימים האחרונים`;
+      if (!total) return reply(`${when} אין ${word} ב${r.className}.`);
+      const one = late ? 'איחור אחד' : 'היעדרות אחת';
+      return reply(total === 1 ? `${when} ${late ? 'היה' : 'הייתה'} ב${r.className} ${one}.` : `${when} היו ב${r.className} **${total}** ${word}, של ${r.rows.length === 1 ? 'תלמיד אחד' : `${r.rows.length} תלמידים`}.`, { cards: [{ type: 'list', title: `${word} – ${r.className}`, rows: r.rows.map(x => [x.name, `${x.count}`]) }] });
+    }
     // "יותר מ-3" = 4 and up; "לפחות 3" / "3 ומעלה" / "3 היעדרויות" = 3 and up
-    const n = num ? (/(יותר מ|מעל)/.test(t) ? num + 1 : num) : 3;
+    // no number: for today / this week everyone counts ("מי איחר היום"); for a month, 3 and up
+    const n = num ? (/(יותר מ|מעל)/.test(t) ? num + 1 : num) : days <= 7 || /(^| )כמה תלמידים/.test(t) ? 1 : 3;
     const r = T.classAttendance(ctx, { classId, threshold: n, days, status: late ? 'late' : 'absent' });
-    if (late) return reply(r.rows.length ? `ב${r.className}, ${r.rows.length} תלמידים עם ${n} איחורים ומעלה ב-${days} הימים האחרונים:` : `אין ב${r.className} תלמידים עם ${n} איחורים ומעלה ב-${days} הימים האחרונים.`, { cards: r.rows.length ? [{ type: 'list', title: `איחורים – ${r.className}`, rows: r.rows.map(x => [x.name, String(x.count)]) }] : [] });
-    return reply(r.rows.length ? `ב${r.className}, ${r.rows.length} תלמידים עם ${n} היעדרויות ומעלה ב-30 הימים האחרונים:` : `אין ב${r.className} תלמידים עם ${n} היעדרויות ומעלה.`, { cards: r.rows.length ? [{ type: 'list', title: `היעדרויות – ${r.className}`, rows: r.rows.map(x => [x.name, `${x.count}`]) }] : [] });
+    const cards = r.rows.length ? [{ type: 'list', title: `${word} – ${r.className}`, rows: r.rows.map(x => [x.name, `${x.count}`]) }] : [];
+    const names = r.rows.map(x => x.name), list = names.length === 1 ? `**${names[0]}**` : names.length <= 4 ? `**${names.slice(0, -1).join(', ')}** ו**${names[names.length - 1]}**` : `${names.length} תלמידים`;
+    if (n === 1) {   // "מי איחר היום" / "כמה תלמידים נעדרו השבוע"
+      const verb = late ? (names.length === 1 ? 'איחר/ה' : 'איחרו') : (names.length === 1 ? 'נעדר/ה' : 'נעדרו');
+      return reply(names.length ? `${span} ${verb} ב${r.className}: ${list}${names.length > 4 ? '' : names.length > 1 ? ` (${names.length} תלמידים)` : ''}.` : `${span} אף אחד ב${r.className} לא ${late ? 'איחר' : 'נעדר'}.${emoji(ctx, ' 👍')}`, { cards });
+    }
+    return reply(r.rows.length ? `ב${r.className}, ${r.rows.length === 1 ? 'תלמיד אחד' : `${r.rows.length} תלמידים`} עם ${n} ${word} ומעלה ${span}:` : `אין ב${r.className} תלמידים עם ${n} ${word} ומעלה ${span}.`, { cards });
   }
   if (intent === 'class_exam' || (!intent && /(ממוצע|מבחן)/.test(t))) {
     const r = T.classSummary(ctx, { classId, subject });
     if (!r.exam) return reply('אין מבחנים במערכת.');
-    return reply(`במבחן האחרון ב${subjectName(r.subject)} ב${r.className} ("${r.exam.title}"): ממוצע **${r.exam.avg}**, טווח ${r.exam.min}–${r.exam.max}, ${r.exam.n} נבחנים.`, { cards: [{ type: 'stat', label: `ממוצע – ${r.className}`, value: r.exam.avg, source: 'משוב', fetchedAt: NOW.toISOString() }] });
+    const lowQ = /(הכי נמוך|הנמוך ביותר)/.test(t), highQ = /(הכי גבוה|הגבוה ביותר)/.test(t);
+    const lead = lowQ ? `הציון הכי נמוך במבחן האחרון ב${subjectName(r.subject)} ב${r.className}: **${r.exam.min}** ` : highQ ? `הציון הכי גבוה במבחן האחרון ב${subjectName(r.subject)} ב${r.className}: **${r.exam.max}** ` : '';
+    return reply(lead ? `${lead}("${r.exam.title}", ממוצע ${r.exam.avg}, ${r.exam.n} נבחנים).` : `במבחן האחרון ב${subjectName(r.subject)} ב${r.className} ("${r.exam.title}"): ממוצע **${r.exam.avg}**, טווח ${r.exam.min}–${r.exam.max}, ${r.exam.n} נבחנים.`, { cards: [{ type: 'stat', label: `ממוצע – ${r.className}`, value: r.exam.avg, source: 'משוב', fetchedAt: NOW.toISOString() }] });
   }
   if (intent === 'class_missing' || (!intent && /(לא הגיש|הגישו|הגשות|מטלה|עבודה)/.test(t))) {
     const r = T.classSummary(ctx, { classId, subject });
@@ -691,7 +718,8 @@ answer.safety = (ctx, raw) => /(להתאבד|לפגוע בעצמי|רוצה למ
 // another word ("אלמה" is not "למה", "השלמה" is not "למה")
 const COMPLEX_WORDS = 'למה מדוע איך כיצד איפה לאן תסביר הסבר תסבירי תכנן תתכנני רעיון רעיונות תיצור תיצרי צור צרי תנסח תכתוב תכתבי תשלח תשלחי נסחי כתבי השווי השוואה ההבדל תעזרי תעזור עזרה תמליצי תמליץ המלצה המלצות דעתך תסכמי תסכם סכמי קובץ מסמך drive מסלול כרטיסיות כרטיסייה כרטיסים פרויקט פרוייקט כדאי תפתרי תפתור תכיני תכין טיפים טיפ לשפר להתכונן דורש דורשת לדחות לעשות אומר אם הפסקה ההפסקה הפסקות צלצול הצלצול עלה עלתה ירד ירדה השתפר השתפרה השתפרתי התקדמתי התדרדר';
 const COMPLEX_SET = new Set(COMPLEX_WORDS.split(' '));
-const COMPLEX = { test: t => t.split(/\s+/).some(w => COMPLEX_SET.has(w) || (w.length > 3 && /^[ושהבלכמ]/.test(w) && COMPLEX_SET.has(w.slice(1)))) };
+const TWO_TOPICS = /(מבחן|בוחן|הגשה|מטל|ציון|ציונים|חיסור|איחור|שיעור|עבודה) או (ה)?(מבחן|בוחן|הגשה|מטל|ציון|ציונים|חיסור|איחור|שיעור|עבודה)/;
+const COMPLEX = { test: t => TWO_TOPICS.test(t) || /(חופשי|חופשית|חלון|חלונות|פנוי|פנויה)/.test(t) || t.split(/\s+/).some(w => COMPLEX_SET.has(w) || (w.length > 3 && /^[ושהבלכמ]/.test(w) && COMPLEX_SET.has(w.slice(1)))) };
 // everyday phrasings of simple questions → the template the fast engine knows ("איך הלך לי במבחן" = "מה קיבלתי במבחן")
 const PHRASES = [
   [/(^| )איך (יצא|הלך) (ה)?מבחן (ל|ב)?(ה)?כיתה /g, '$1מה הממוצע של הכיתה במבחן '],
@@ -713,8 +741,13 @@ const PHRASES = [
   [/(^| )(הפסדתי|פיספסתי) /g, '$1פספסתי '], [/(^| )(הפסיד|פיספס) /g, '$1פספס '], [/(^| )(גומרת|גומר|גומרים|מסיימים) /g, '$1מסיימת '],
   [/(^| )באיזה (כיתה|כתה) (יש לי|יש|ה?שיעור) /g, '$1באיזה חדר $3 '],
   [/(^| )(עבודות|מטלות) ש?לא (הגיש|הגישה|הגשתי|הגשנו) /g, '$1מטלות שלא הוגשו '],
+  [/(^| )(מטלות|עבודות|מטלה|עבודה) (ש|שכבר )?(עבר|עברו|עבר להן|עבר לה|עבר להם) (ה)?(תאריך|מועד|זמן)( שלה| שלהן| שלהם| ההגשה)? /g, '$1מטלות באיחור '],   // "מטלות שעבר להן התאריך" = late
   [/(^| )(כמה|מי) (חסרים|חסרות|חסר) (ב|ל)?(ה)?(הגשה|הגשות|מטלה) /g, '$1$2 לא הגישו '],
   [/(^| )(מחסיר|מחסירה|מחסירים) /g, '$1מחסר '],
+  [/(^| )הכי קשה לי /g, '$1הכי חלש '], [/(^| )לפי (ה)?ציונים /g, '$1'],
+  [/(^| )(ל|עד )?סוף (ה)?שבוע /g, '$1השבוע '],
+  [/(^| )של שניהם /g, '$1של הילדים '], [/(^| )לשניהם /g, '$1לילדים '],
+  [/(^| )(יותר |פחות )?מ(שתיים|שניים|פעמיים) /g, '$1$2מ 2 '], [/(^| )(יותר |פחות )?מ(שלוש|שלושה) /g, '$1$2מ 3 '], [/(^| )(יותר |פחות )?מ(ארבע|ארבעה) /g, '$1$2מ 4 '], [/(^| )(יותר |פחות )?מ(חמש|חמישה) /g, '$1$2מ 5 '],
   [/(^| )([בל]?)(ז|ח|ט|י|יא|יב) (\d)(?= )/g, '$1$2$3$4'], [/(^| )(היי|הי|אהלן|שלום) (?=[^ ]+ [^ ]+)/g, '$1'],
 ];
 function applyPhrases(s) { let t = ' ' + s.replace(/([?!.,:;])/g, ' $1 ') + ' '; for (let i = 0; i < 2; i++) for (const [re, to] of PHRASES) t = t.replace(re, to); return t.replace(/\s+([?!.,:;])/g, '$1').replace(/\s+/g, ' ').trim(); }
@@ -737,10 +770,10 @@ const VOCAB = {
   thanks: W('תודה רבה אוקיי אוקי סבבה מעולה יופי אחלה הבנתי לך'),
   weekly: W('מצב המצב סיכום שבועי שלומו שלומה שלום בלימודים לימודים בבית הספר ספר'),
   not_connected: W('היעדרות היעדרויות נוכחות איחור איחורים חיסורים חיסרתי נעדרתי מערכת שעות שיעורים שיעור יש מחר היום לוז'),
-  inbox: W('הגיע הגיעו הגיעה בהודעות כתבו שלחו לי מה ההורים הודעות תיבה פניות חדשות הודעה בתיבת לא קראתי נקראו שלא הורים מהורים מההורים תלמידים מתלמידים כמה'),
-  class_attendance: W('מחסר הכי פעמים לפחות ומעלה היעדרויות היעדרות נוכחות חיסורים חיסר חיסרו חסר נעדר נעדרו מאחר מאחרת מאחרים איחורים איחר איחרו מעל יותר מ תלמידים תלמיד מי עם הכי הרבה בכיתה הכיתה כיתה שלי'),
-  class_exam: W('ממוצע מבחן אחרון האחרון במבחן הכיתה כיתה בכיתה מה של איך הלך הלכה היה'),
-  class_missing: W('בזמן התרגיל תרגיל הדף דף לא הגיש הגישה הגישו הגשות מי עוד עדיין את המטלה מטלה תלמידים עבודה העבודה האחרונה אחרונה כמה'),
+  inbox: W('משהו הגיע הגיעו הגיעה בהודעות כתבו שלחו לי מה ההורים הודעות תיבה פניות חדשות הודעה בתיבת לא קראתי נקראו שלא הורים מהורים מההורים תלמידים מתלמידים כמה'),
+  class_attendance: W('היו השבוע היום החודש מחסר הכי פעמים לפחות ומעלה היעדרויות היעדרות נוכחות חיסורים חיסר חיסרו חסר נעדר נעדרו מאחר מאחרת מאחרים איחורים איחר איחרו מעל יותר מ תלמידים תלמיד מי עם הכי הרבה בכיתה הכיתה כיתה שלי'),
+  class_exam: W('הציון ציון הכי נמוך גבוה ממוצע מבחן אחרון האחרון במבחן הכיתה כיתה בכיתה מה של איך הלך הלכה היה'),
+  class_missing: W('מתוך בזמן התרגיל תרגיל הדף דף לא הגיש הגישה הגישו הגשות מי עוד עדיין את המטלה מטלה תלמידים עבודה העבודה האחרונה אחרונה כמה'),
 };
 // words that are never learned as "simple" – they change what a question means
 const NEVER_LEARN = W('לא אל למה איך כדי אם צריך צריכה עצוב עצובה לחוץ לחוצה מפחד מפחדת הוגן הוגנת לשפר טיפים זה אומר דורש דורשת לעשות לדחות עזרה תעזרי מרגיש מרגישה כועס כועסת קשה');
@@ -943,6 +976,7 @@ export function keywordIntent(ctx, t) {
     if (/(היעדר|נוכחות|חיסור|חיסר|נעדר|מאחר|איחור|איחר|מחסר)/.test(t) && cls) return 'class_attendance';
     if (/(ממוצע|מבחן)/.test(t) && cls) return 'class_exam';
     if (/(לא הגיש|הגישו|הגשות|לא הגישה|לא הגישו)/.test(t) && cls) return 'class_missing';
+    if (/(כתבו|שלחו|פנו|כתב|שלח|פנה)/.test(t) && /(הורים|ההורים|הורה|תלמידים)/.test(t)) return 'inbox';
     return null;
   }
   if (!ctx.allowedStudentIds.length) return null;

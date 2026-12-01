@@ -195,11 +195,12 @@ export function classSummary(ctx, { classId, subject }) {
   };
 }
 
-export function classAttendance(ctx, { classId, days = 30, threshold = 3, status = 'absent' }) {
+export function classAttendance(ctx, { classId, days = 30, threshold = 3, status = 'absent', date = null }) {
   if (ctx.homeroom !== classId) throw new Forbidden('נתוני נוכחות של כל הכיתה זמינים רק למחנך/ת.');
   const studs = STUDENTS.filter(s => s.classId === classId);
   const from = dayOffset(-days);
-  const rows = studs.map(s => ({ name: s.name, count: ATTENDANCE.filter(a => a.studentId === s.id && a.status === status && new Date(a.date) >= from).length }))
+  const on = a => (date ? String(a.date).slice(0, 10) === date : new Date(a.date) >= from);   // date: one day ("מי נעדר ביום שני")
+  const rows = studs.map(s => ({ name: s.name, count: ATTENDANCE.filter(a => a.studentId === s.id && a.status === status && on(a)).length }))
     .filter(r => r.count >= threshold).sort((a, b) => b.count - a.count);
   audit(ctx.userId, 'class_attendance', { classId });
   return { className: CLASSES.find(c => c.id === classId).name, rows, threshold, days, status };
