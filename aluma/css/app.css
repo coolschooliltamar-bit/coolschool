@@ -1088,3 +1088,23 @@ button.top-brand { background: none; border: 0; padding: 0; font: inherit; font-
   .comp-row .send { order: 4; }
   .comp-row .vlang, .comp-row .mic { margin-inline-start: 0; }
 }
+
+/* admin login: one centered card */
+.admin-login { min-height: calc(100% - 40px); display: grid; place-items: center; padding: 24px 0; }
+.al-card { width: min(420px, 100%); background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 30px 26px 22px; box-shadow: 0 12px 40px rgba(16,24,40,.10); text-align: center; }
+:root[data-theme="dark"] .al-card { box-shadow: 0 12px 40px rgba(0,0,0,.35); }
+.al-icon { width: 60px; height: 60px; margin: 0 auto 12px; border-radius: 18px; display: grid; place-items: center; color: var(--gold); background: var(--gold-soft); }
+.al-card h2 { margin: 0 0 6px; font-size: 22px; }
+.al-card .hint { margin: 0 0 18px; }
+.al-card form { display: flex; flex-direction: column; gap: 8px; text-align: right; }
+.al-card label { font-size: 13px; color: var(--ink2); font-weight: 600; }
+.al-field { position: relative; }
+.al-field input { width: 100%; padding: 12px 14px; padding-inline-start: 46px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--ink); font-size: 16px; }
+.al-field input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold-soft); }
+.al-eye { position: absolute; inset-inline-start: 6px; top: 50%; transform: translateY(-50%); width: 34px; height: 34px; border: 0; border-radius: 8px; background: none; color: var(--ink2); display: grid; place-items: center; cursor: pointer; }
+.al-eye.on { color: var(--gold); }
+.al-go { margin-top: 8px; padding: 12px; font-size: 16px; border-radius: 12px; }
+.al-foot { margin: 16px 0 0; font-size: 12px; color: var(--mute); display: flex; align-items: center; justify-content: center; gap: 6px; }
+.al-card.shake { animation: alshake .4s; }
+@keyframes alshake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+@media (prefers-reduced-motion: reduce) { .al-card.shake { animation: none; } }

@@ -64,13 +64,16 @@ export default {
           if (!ok) return json({ error: { message: who ? 'הגעת למכסת השאלות היומית.' : 'מכסת ההדגמה היומית נגמרה. התחברו עם Google כדי להמשיך.' } }, 429);
         }
         const body = isGen ? await req.text() : undefined;
-        // a teacher's short video (inline, for a lesson summary) may be up to ~20MB; everything else stays small.
-        // A video request counts as VIDEO_COST calls of the daily limits.
-        const video = body && body.length > 400_000 && /"inlineData"\s*:\s*\{\s*"mimeType"\s*:\s*"video\/[\w.+-]+"/.test(body.slice(0, 4000));
-        if (body && body.length > (video ? 20_000_000 : 400_000)) return json({ error: { message: 'Request too large' } }, 413);
-        if (video) {
+        // a file sent inline (a short video for a lesson summary, a photo, a scanned PDF) may be up to ~20MB; a request
+        // with text only (incl. the text of a long document) up to 2MB. A video counts as VIDEO_COST calls of the daily
+        // limits, a photo / PDF as 2.
+        const at = body && body.length > 400_000 ? body.indexOf('"inlineData"') : -1;
+        const media = at >= 0 ? (body.slice(at, at + 200).match(/"mimeType"\s*:\s*"(video|image|application\/pdf)/) || [])[1] : null;
+        const video = media === 'video';
+        if (body && body.length > (media ? 20_000_000 : 2_000_000)) return json({ error: { message: 'Request too large' } }, 413);
+        if (media) {
           const ip = req.headers.get('CF-Connecting-IP') || 'unknown';
-          for (let i = 1; i < VIDEO_COST; i++) {
+          for (let i = 1; i < (video ? VIDEO_COST : 2); i++) {
             const ok = who ? await take(env, `u:${who.sub}`, LIMITS.user) : await take(env, `ip:${ip}`, LIMITS.demoIp);
             if (!ok) return json({ error: { message: 'הגעת למכסה היומית – אי אפשר לסכם עוד סרטונים היום.' } }, 429);
           }
@@ -216,7 +219,7 @@ export default {
       }
 
       // ---------- roles (developer / admin) ----------
-      if (url.pathname.startsWith('/admin/') || url.pathname === '/roles/me') {   // incl. /admin/auto
+      if (url.pathname.startsWith('/admin/') || url.pathname === '/roles/me') {   // incl. /admin/auto, /admin/password
         if (req.method !== 'POST') return json({ error: { message: 'Not found' } }, 404);
         return await rolesRoute(url, req, env, json, who);
       }
@@ -468,7 +471,8 @@ async function rolesRoute(url, req, env, json, who) {
     let by = null;
     if (secret && sameText(secret, env.ADMIN_PASSWORD)) by = 'master';
     else if (secret.length >= 8) {
-      const row = await env.DB.prepare("SELECT idh FROM roles WHERE code_h = ? AND role = 'admin'").bind(await hmac(env, 'code|' + secret.toUpperCase())).first();
+      // an admin's personal code (as given), or the personal password the admin set in the admin page
+      const row = await env.DB.prepare("SELECT idh FROM roles WHERE code_h IN (?, ?) AND role = 'admin'").bind(await hmac(env, 'code|' + secret.toUpperCase()), await hmac(env, 'pw|' + secret)).first();
       if (row) by = row.idh;
     }
     if (!by) return json({ admin: false });
@@ -481,6 +485,16 @@ async function rolesRoute(url, req, env, json, who) {
   if (url.pathname === '/admin/roles') {
     const rows = (await env.DB.prepare('SELECT idh, kind, hint, role, updated_at FROM roles ORDER BY updated_at DESC LIMIT 500').all()).results || [];
     return json({ roles: rows.map(r => ({ ...r, me: r.idh === adm.by })), master: adm.by === 'master' });
+  }
+  // an admin sets a personal password (instead of the code they were given). The main password is the ADMIN_PASSWORD secret.
+  if (url.pathname === '/admin/password') {
+    if (adm.by === 'master') return json({ error: { message: 'הסיסמה הראשית נקבעת ב-Cloudflare (ADMIN_PASSWORD). אפשר להגדיר כאן סיסמה אישית רק למנהל.' } }, 400);
+    const pw = String(b.password || '');
+    if (pw.length < 8 || pw.length > 100) return json({ error: { message: 'הסיסמה צריכה להיות באורך 8 תווים לפחות.' } }, 400);
+    if (sameText(pw, env.ADMIN_PASSWORD)) return json({ error: { message: 'בחרו סיסמה אחרת.' } }, 400);
+    await env.DB.prepare("UPDATE roles SET code_h = ?, updated_at = ? WHERE idh = ? AND role = 'admin'").bind(await hmac(env, 'pw|' + pw), new Date().toISOString(), adm.by).run();
+    await audit(env, 'admin:' + adm.by.slice(0, 16), 'admin_password_set');
+    return json({ ok: true });
   }
   if (url.pathname === '/admin/set') {
     const role = String(b.role || '');
