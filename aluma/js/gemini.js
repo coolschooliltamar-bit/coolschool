@@ -255,12 +255,12 @@ function grounded(text, toolJson, question) {
 
 // The whole answer has a hard deadline: if Google is busy, the app answers locally instead of waiting (ו).
 export const ANSWER_DEADLINE_MS = 18000;
-export async function geminiAnswer(ctx, question, { activeStudentId, history = [], onStep, deadlineMs = ANSWER_DEADLINE_MS } = {}) {
+export async function geminiAnswer(ctx, question, { activeStudentId, history = [], onStep, deadlineMs = ANSWER_DEADLINE_MS, fileParts = [] } = {}) {
   const until = Date.now() + deadlineMs;
   let model = await pickModel();
   const contents = [];
   for (const m of history.slice(-10)) contents.push({ role: m.who === 'me' ? 'user' : 'model', parts: [{ text: m.who === 'me' ? m.text : m.res.text }] });
-  contents.push({ role: 'user', parts: [{ text: question }] });
+  contents.push({ role: 'user', parts: [...fileParts, { text: question }] });   // fileParts: a photo / scanned PDF the user attached
   const tools = declarations(ctx);
   const allCards = {}; let toolJson = ''; const used = [];
   db().stats.questions++; save(); audit(ctx.userId, 'question', {});
@@ -278,7 +278,7 @@ export async function geminiAnswer(ctx, question, { activeStudentId, history = [
     if (!calls.length) {
       const text = fixForeign(parts.map(p => p.text || '').join('').trim()) || 'לא מצאתי תשובה.';
       const cards = Object.values(allCards).flat();
-      if (!grounded(text, toolJson, question)) return { text: 'הנה הנתונים כפי שהם במערכת:', cards, chips: [], model, toolsUsed: used };
+      if (!fileParts.length && !grounded(text, toolJson, question)) return { text: 'הנה הנתונים כפי שהם במערכת:', cards, chips: [], model, toolsUsed: used };
       return { text: text.replace(/^#+\s*/gm, ''), cards, chips: [], model, toolsUsed: used };
     }
     contents.push(cand.content);                     // keep the model turn exactly (incl. any thought signatures)

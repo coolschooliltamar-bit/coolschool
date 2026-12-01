@@ -20,7 +20,28 @@ const loaded = {};
 const loadScript = src => loaded[src] || (loaded[src] = new Promise((ok, bad) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => bad(new Error('טעינת הספרייה נכשלה')); document.head.appendChild(s); }));
 
 // ---------- uploaded files → plain text (stays in the browser) ----------
-export const MAX_FILE_MB = 8;
+export const MAX_FILE_MB = 50;      // a document whose text Aluma reads (PDF / Word / text)
+export const MAX_INLINE_MB = 14;    // a photo or a scanned PDF that Gemini reads itself (the request may be up to ~20MB)
+const MB = 1024 * 1024;
+const isImage = (name, type) => /^image\//.test(type || '') || /\.(jpe?g|png|webp|gif|heic|heif)$/.test(name || '');
+const b64 = file => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = rej; r.readAsDataURL(file); });
+// a file attached to a question: its text, and – for a photo or a scanned PDF – the file itself for Gemini
+export async function readAttachment(file, { ai = false } = {}) {
+  const name = (file.name || '').toLowerCase(), type = file.type || '';
+  if (isImage(name, type)) {
+    if (!ai) throw new Error('כדי לקרוא תמונה צריך את עזרת ה-AI (Gemini).');
+    if (file.size > MAX_INLINE_MB * MB) throw new Error(`התמונה גדולה מדי (עד ${MAX_INLINE_MB}MB).`);
+    const mime = type || (/\.png$/.test(name) ? 'image/png' : /\.webp$/.test(name) ? 'image/webp' : /\.hei[cf]$/.test(name) ? 'image/heic' : 'image/jpeg');
+    return { name: file.name || 'תמונה', text: '', inline: { mimeType: mime, data: await b64(file) } };
+  }
+  const pdf = /\.pdf$/.test(name) || type === 'application/pdf';
+  let text = '';
+  try { text = await fileToText(file); }
+  catch (e) { if (!(pdf && ai && file.size <= MAX_INLINE_MB * MB)) throw e; }   // a PDF the text reader cannot open: Gemini reads it
+  // a scanned PDF has (almost) no text – Gemini reads the pages itself
+  if (pdf && text.replace(/\s/g, '').length < 200 && ai && file.size <= MAX_INLINE_MB * MB) return { name: file.name, text, inline: { mimeType: 'application/pdf', data: await b64(file) } };
+  return { name: file.name, text };
+}
 export async function fileToText(file) {
   if (file.size > MAX_FILE_MB * 1024 * 1024) throw new Error(`הקובץ גדול מדי (עד ${MAX_FILE_MB}MB).`);
   // phones often give a file without its extension (e.g. "document" or "msf:1234"), so the type and the first bytes count too
@@ -29,21 +50,21 @@ export async function fileToText(file) {
   const isPdf = /\.pdf$/.test(name) || type === 'application/pdf' || (head[0] === 0x25 && head[1] === 0x50 && head[2] === 0x44 && head[3] === 0x46);
   const isZip = head[0] === 0x50 && head[1] === 0x4B;
   const isDocx = /\.docx$/.test(name) || type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' || (isZip && !/\.(xlsx|pptx|zip)$/.test(name));
-  if (!isPdf && !isDocx && (/\.(txt|md|csv)$/.test(name) || type.startsWith('text/') || !type)) return (await file.text()).slice(0, 60000);
+  if (!isPdf && !isDocx && (/\.(txt|md|csv)$/.test(name) || type.startsWith('text/') || !type)) return (await file.text()).slice(0, 200000);
   if (isPdf) {
     await loadScript(VENDOR + 'pdf.min.js');
     window.pdfjsLib.GlobalWorkerOptions.workerSrc = VENDOR + 'pdf.worker.min.js';
     const doc = await window.pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
     let out = '';
     for (let i = 1; i <= Math.min(doc.numPages, 30); i++) { const c = await (await doc.getPage(i)).getTextContent(); out += c.items.map(x => x.str).join(' ') + '\n'; }
-    return out.slice(0, 60000);
+    return out.slice(0, 200000);
   }
   if (isDocx) {
     await loadScript(VENDOR + 'mammoth.browser.min.js');
     const { value } = await window.mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
-    return value.slice(0, 60000);
+    return value.slice(0, 200000);
   }
-  throw new Error('אפשר להעלות קובץ טקסט, PDF או Word (docx).');
+  throw new Error('אפשר להעלות קובץ טקסט, PDF, Word (docx) או תמונה.');
 }
 
 // ---------- level of the student and of the class ----------

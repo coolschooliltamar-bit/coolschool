@@ -47,3 +47,4 @@ const withToken = async (path, body) => {
 };
 export const list = () => withToken('/admin/roles');
 export const set = body => withToken('/admin/set', body);
+export const setPassword = password => withToken('/admin/password', { password });
