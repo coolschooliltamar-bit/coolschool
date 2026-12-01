@@ -23,7 +23,7 @@ for (const [uid, rows] of Object.entries(EVAL)) {
       if (good) {
         const a = answer(ctx, q, { activeStudentId: ctx.allowedStudentIds[0], intent: r.intent, routed: r.t });
         ans = (a.text || '').replace(/\s+/g, ' ');
-        if (/לא בטוחה שהבנתי|משהו השתבש/.test(ans)) good = false; else fastGot++;
+        if (/לא בטוחה שהבנתי|משהו השתבש|^אפשר לשאול אותי על/.test(ans)) good = false; else fastGot++;   // a generic menu is not an answer
       }
     }
     if (good) ok++; else fails.push(`${uid.padEnd(7)} ${want.padEnd(16)} ${q}  →  ${r.intent || r.why}${ans ? '  | ' + ans.slice(0, 90) : ''}`);
