@@ -28,6 +28,10 @@ const OUT = process.argv[2] || '.';
   ok(/grade/i.test(ans), 'an English question is answered in English (by Gemini): ' + ans.slice(0, 50));
   ok(p.gem.length && JSON.stringify(p.gem[0].systemInstruction).includes('אנגלית'), 'Gemini is told to answer in the language of the question');
   ok(await p.locator('.msg.me .bubble').last().getAttribute('dir') === 'auto', 'English text is shown left-to-right');
+  // phone menu: choosing a page closes it
+  await p.click('#burger'); await p.waitForTimeout(300); ok(await p.evaluate(() => document.body.classList.contains('side-open')), 'phone: the menu opens');
+  await p.locator('#side [data-go], #side .newchat, #side [data-conv]').first().click(); await p.waitForTimeout(300);
+  ok(!(await p.evaluate(() => document.body.classList.contains('side-open'))), 'phone: choosing a page closes the menu');
   ok(!p.errs.length, 'no page errors ' + p.errs.join(' | '));
   // without Gemini (no server): simple English → the fast engine, answered in Hebrew with a note
   const n = await page({ viewport: { width: 1200, height: 900 } }, '');

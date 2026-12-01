@@ -244,7 +244,7 @@ function liveContext(profile) {
   return { userId: id, role: 'student', live: true, user: { id, name: profile.name, email: profile.email, gender: null }, allowedStudentIds: [id], classIds: [],
     scopes: { grades: true, assignments: true, schedule: true, attendance: true, messages: true, send: true } };
 }
-function go(v) { view = v; persistSession(); render(); window.scrollTo(0, 0); const m = document.querySelector('.main'); if (m) m.scrollTop = 0; }
+function go(v) { view = v; document.body.classList.remove('side-open'); persistSession(); render(); window.scrollTo(0, 0); const m = document.querySelector('.main'); if (m) m.scrollTop = 0; }
 
 function sidebar() {
   const item = (on, ic, label, extra = '', attrs = '') => `<button class="nav ${on ? 'on' : ''}" ${attrs}>${icon(ic)}<span class="lb">${label}</span>${extra}</button>`;
