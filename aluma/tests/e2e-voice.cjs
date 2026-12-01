@@ -1,0 +1,39 @@
+// The microphone and English (server mocked). Usage: node aluma/tests/e2e-voice.cjs <screenshot dir> (needs python3 -m http.server 8765)
+const { chromium, devices } = require('playwright');
+const OUT = process.argv[2] || '.';
+(async () => {
+  const b = await chromium.launch(); let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
+  // a fake speech recognition: says the sentence in the chosen language
+  const fakeSR = () => { window.SpeechRecognition = class { constructor() { this.lang = ''; } start() { window.__srLang = this.lang;
+    const say = this.lang === 'en-US' ? 'what are my grades in math' : 'מה יש לי מחר';
+    setTimeout(() => this.onresult && this.onresult({ results: [Object.assign([{ transcript: say }], { isFinal: true })] }), 200);
+    setTimeout(() => this.onend && this.onend(), 300); } stop() {} }; };
+  const page = async (opts, gem) => { const c = await b.newContext(opts); await c.addInitScript(fakeSR); const p = await c.newPage();
+    const errs = []; p.on('pageerror', e => errs.push(e.message)); p.errs = errs; p.gem = [];
+    await p.route('https://aluma.aluma-school.workers.dev/**', async r => { const u = r.request().url();
+      if (u.includes(':generateContent')) { p.gem.push(JSON.parse(r.request().postData())); return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ candidates: [{ content: { parts: [{ text: gem }] } }] }) }); }
+      if (/\/v1beta\/models(\?|$)/.test(u)) return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ models: [{ name: 'models/gemini-2.5-flash', supportedGenerationMethods: ['generateContent'] }] }) });
+      return r.fulfill({ status: 404, body: '{}' }); }); return p; };
+  const p = await page({ ...devices['Pixel 7'] }, 'Here are your latest math grades.');
+  await p.goto('http://localhost:8765/aluma-demo/?demo=student'); await p.waitForSelector('#q');
+  ok(await p.locator('#qmic').count() === 1, 'phone: a microphone button in the message box');
+  await p.click('#qmic'); await p.waitForTimeout(600);
+  ok(await p.inputValue('#q') === 'מה יש לי מחר' && await p.evaluate(() => window.__srLang) === 'he-IL', 'speaking Hebrew fills the box (nothing sent yet)');
+  ok(await p.locator('.msg.me').count() === 0, 'nothing is sent before pressing send');
+  await p.fill('#q', ''); await p.click('#vlang'); await p.click('#qmic'); await p.waitForTimeout(600);
+  ok(await p.inputValue('#q') === 'what are my grades in math' && await p.evaluate(() => window.__srLang) === 'en-US', 'the language button switches to English');
+  await p.screenshot({ path: OUT + '/voice-phone.png' });
+  await p.press('#q', 'Enter'); await p.waitForTimeout(2500);
+  const ans = await p.locator('.msg.ai .ai-text').last().innerText();
+  ok(/grade/i.test(ans), 'an English question is answered in English (by Gemini): ' + ans.slice(0, 50));
+  ok(p.gem.length && JSON.stringify(p.gem[0].systemInstruction).includes('אנגלית'), 'Gemini is told to answer in the language of the question');
+  ok(await p.locator('.msg.me .bubble').last().getAttribute('dir') === 'auto', 'English text is shown left-to-right');
+  ok(!p.errs.length, 'no page errors ' + p.errs.join(' | '));
+  // without Gemini (no server): simple English → the fast engine, answered in Hebrew with a note
+  const n = await page({ viewport: { width: 1200, height: 900 } }, '');
+  await n.addInitScript(() => { window.ALUMA_TEST_NO_AI = true; });
+  await n.goto('http://localhost:8765/aluma-demo/?demo=student'); await n.waitForSelector('#q');
+  const EN = await n.evaluate(async () => { const m = await import('./js/english.js'); return [m.toHebrew('what are my grades in math'), m.toHebrew('homework due tomorrow'), m.toHebrew('how many absences do I have'), m.toHebrew('when is the next english test')]; });
+  ok(EN[0] === 'מה הציונים שלי במתמטיקה' && EN[1].startsWith('מה יש להגיש') && EN[2].startsWith('כמה חיסורים') && EN[3].startsWith('מתי המבחן הבא באנגלית'), 'simple English → Hebrew for the fast engine: ' + EN.join(' | '));
+  await b.close(); console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
+})();

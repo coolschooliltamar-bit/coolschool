@@ -19,6 +19,8 @@ import * as QT from './qtypes.js';
 import * as Rem from './reminders.js';
 import * as Roles from './roles.js';
 import * as J from './justify.js';
+import * as EN from './english.js';
+import * as Voice from './voice.js';
 import { DEMO_LOGOUT_BUTTON } from './config.js';
 
 const $app = document.getElementById('app');
@@ -539,7 +541,7 @@ function renderChat() {
       <div id="attach" class="attach"></div>
       <div id="toolchip" class="toolchip-row">${activeTool && toolById(activeTool) ? `<span class="toolchip">${icon(toolById(activeTool).icon, 15)} ${esc(toolById(activeTool).name)}<button type="button" class="att-x" id="toolx" aria-label="ביטול הכלי">✕</button></span>` : ''}</div>
       <textarea id="q" rows="1" placeholder="${esc(activeTool && toolById(activeTool) ? toolById(activeTool).ai : 'שאלו את אלומה…')}" ${noKids ? 'disabled' : ''}></textarea>
-      <div class="comp-row">${['student', 'teacher'].includes(ctx.role) ? `<label class="clip" title="צירוף קובץ (TXT, PDF, Word)" aria-label="צירוף קובץ">${icon('clip', 17)}<input type="file" id="qfile" class="file-in" accept=".txt,.md,.csv,.pdf,.docx,text/plain,text/markdown,text/csv,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label>` : ''}${ctx.live && G.hasService('drive') ? `<button type="button" class="clip" id="qdrive" title="צירוף קובץ מ-Google Drive" aria-label="צירוף קובץ מ-Google Drive">${icon('drive', 17)}</button>` : ''}<span class="comp-hint">${icon('database', 14)} ${ctx.live ? `מחוברת: Google Classroom (${G.LIVE.courses.length} כיתות)${G.hasService('calendar') ? ' · Calendar' : ''}${G.hasService('drive') ? ' · Drive' : ''}${G.hasService('gmail') ? ' · Gmail' : ''}` : 'מחוברת: משוב · Classroom (נתוני דמה)'}</span><button class="send" aria-label="שליחה">${icon('send', 18)}</button></div></form>
+      <div class="comp-row">${['student', 'teacher'].includes(ctx.role) ? `<label class="clip" title="צירוף קובץ (TXT, PDF, Word)" aria-label="צירוף קובץ">${icon('clip', 17)}<input type="file" id="qfile" class="file-in" accept=".txt,.md,.csv,.pdf,.docx,text/plain,text/markdown,text/csv,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label>` : ''}${ctx.live && G.hasService('drive') ? `<button type="button" class="clip" id="qdrive" title="צירוף קובץ מ-Google Drive" aria-label="צירוף קובץ מ-Google Drive">${icon('drive', 17)}</button>` : ''}<span class="comp-hint">${icon('database', 14)} ${ctx.live ? `מחוברת: Google Classroom (${G.LIVE.courses.length} כיתות)${G.hasService('calendar') ? ' · Calendar' : ''}${G.hasService('drive') ? ' · Drive' : ''}${G.hasService('gmail') ? ' · Gmail' : ''}` : 'מחוברת: משוב · Classroom (נתוני דמה)'}</span>${Voice.available() ? `${Voice.live() ? `<button type="button" class="vlang" id="vlang" title="שפת ההקלטה" aria-label="שפת ההקלטה">${Voice.lang() === 'en-US' ? 'EN' : 'עב'}</button>` : ''}<button type="button" class="clip mic" id="qmic" title="הקלטה" aria-label="הקלטה" aria-pressed="false">${icon('mic', 17)}</button>` : ''}<button class="send" aria-label="שליחה">${icon('send', 18)}</button></div></form>
       <div class="disclaimer"><span class="d-long">אלומה עלולה לטעות. כל נתון מוצג עם המקור שלו, ושום הודעה לא נשלחת בלי אישור.</span><span class="d-short">אלומה עלולה לטעות – כל נתון מוצג עם המקור שלו.</span></div></div>`;
   const sub = noKids ? 'כדי להתחיל, קשרו את הילד/ה בעזרת קוד מבית הספר בהגדרות.' : ctx.role === 'parent' ? `מה תרצו לדעת על ${esc(firstNameOf(nameOf(activeStudentId)))}?` : '';
   const rems = ['student', 'parent'].includes(ctx.role) ? Rem.active(ctx).slice(0, 3) : [];
@@ -568,6 +570,7 @@ function renderChat() {
     try { attachment = { name: f.name, text: await S.fileToText(f) }; showAttachment(); q.focus(); }
     catch (err) { attachment = null; box.innerHTML = `<span class="att err">${esc(err.message)}</span>`; }
   };
+  bindMic(q, grow);
   const qd = document.getElementById('qdrive');
   if (qd) { G.preloadPicker(); qd.onclick = async () => {
     const box = document.getElementById('attach');
@@ -588,11 +591,11 @@ const scrollDown = () => { const m = document.querySelector('.main'); if (m && m
 
 function userMsg(text) {
   const d = document.createElement('div'); d.className = 'msg me';
-  d.innerHTML = `<div class="bubble">${esc(text)}</div>`; return d;
+  d.innerHTML = `<div class="bubble" dir="auto">${esc(text)}</div>`; return d;
 }
 function aiMsg(res, withChips) {
   const d = document.createElement('div'); d.className = 'msg ai';
-  d.innerHTML = `<div class="ai-av">${mark(28)}</div><div class="ai-body"><div class="ai-name">אלומה${res.fast ? ' <span class="fast-tag" title="שאלה פשוטה – נענתה מיד במנוע המהיר, בלי מודל שפה">⚡ תשובה מהירה</span>' : ''}</div><div class="ai-text">${md(res.text)}</div>
+  d.innerHTML = `<div class="ai-av">${mark(28)}</div><div class="ai-body"><div class="ai-name">אלומה${res.fast ? ' <span class="fast-tag" title="שאלה פשוטה – נענתה מיד במנוע המהיר, בלי מודל שפה">⚡ תשובה מהירה</span>' : ''}</div><div class="ai-text" dir="auto">${md(res.text)}</div>
     ${res.cards.length ? `<div class="cards">${res.cards.map(cardHTML).join('')}</div>` : ''}
     ${res.note ? `<div class="ai-note">${esc(res.note)}</div>` : ''}
     ${withChips && (res.chips.length || res.fast) ? `<div class="chips">${res.fast && res.q ? `<button class="chip full" data-full="1">${icon('sparkle', 14)} לא מה ששאלתי – תשובה מלאה</button>` : ''}${res.chips.map(c => `<button class="chip">${esc(c)}</button>`).join('')}</div>` : ''}</div>`;
@@ -639,6 +642,24 @@ async function createInChat(c, text, file) {
     return { text: txt, chips: [], cards: [{ type: 'tool', tool: ctx.role === 'teacher' ? 'tpaths' : p.kind === 'cards' ? 'cards' : 'path', pathId: p.id, icon: p.kind === 'cards' ? '🃏' : '🧩', title: p.title, desc: `${subjectName(p.subject)} · רמה ${p.level}${p.source === 'gemini' ? ' · נוצר ב-Gemini' : ''}`, cta: 'פתיחה' }] };
   } catch (e) { return { text: e.message, cards: [], chips: [] }; }
 }
+// ---------------- the microphone (voice.js) ----------------
+let stopMic = null;
+function bindMic(q, grow) {
+  const mic = document.getElementById('qmic'), vl = document.getElementById('vlang'); if (!mic) return;
+  if (vl) vl.onclick = () => { const en = Voice.lang() !== 'en-US'; Voice.setLang(en ? 'en-US' : 'he-IL'); vl.textContent = en ? 'EN' : 'עב'; live.textContent = en ? 'Recording in English' : 'הקלטה בעברית'; };
+  const set = on => { mic.classList.toggle('rec', on); mic.setAttribute('aria-pressed', String(on)); mic.innerHTML = icon(on ? 'stop' : 'mic', 17); mic.title = on ? 'עצירת ההקלטה' : 'הקלטה'; };
+  mic.onclick = () => {
+    if (stopMic) { stopMic(); return; }
+    const before = q.value ? q.value.replace(/\s*$/, ' ') : '';
+    const box = document.getElementById('attach');
+    set(true); live.textContent = 'מקליטה…';
+    stopMic = Voice.start({
+      onText: (t, fin, state) => { if (state === 'writing') { box.innerHTML = '<span class="att">כותבת את מה שאמרת…</span>'; return; } q.value = before + t; grow(); if (fin) { box.innerHTML = ''; q.focus(); } },
+      onEnd: () => { stopMic = null; set(false); if (box.textContent.includes('כותבת')) box.innerHTML = ''; },
+      onError: m => { box.innerHTML = `<span class="att err">${esc(m)}</span>`; },
+    });
+  };
+}
 function showAttachment() {
   const box = document.getElementById('attach'); if (!box) return;
   box.innerHTML = attachment ? `<span class="att">${icon('clip', 14)} ${esc(attachment.name)} <button type="button" class="att-x" aria-label="הסרת הקובץ">✕</button></span>` : '';
@@ -674,11 +695,16 @@ async function ask(text, { full = false } = {}) {
   const tool = !quick && activeTool ? activeTool : null; if (activeTool) { activeTool = null; const tc = document.getElementById('toolchip'); if (tc) tc.innerHTML = ''; const qq = document.getElementById('q'); if (qq) qq.placeholder = 'שאלו את אלומה…'; }
   const toolKind = { path: 'מסלול', tpaths: 'מסלול', cards: 'כרטיסיות', tcards: 'כרטיסיות' }[tool];
   const create = toolKind ? S.parseCreate(ctx, `תבני ${toolKind} ${text}`) : !quick && !tool && ['student', 'teacher'].includes(ctx.role) ? S.parseCreate(ctx, text) : null;
+  // English: with Gemini → Gemini answers in English; without → simple questions become the Hebrew the fast engine knows
+  const english = !quick && !file && !tool && EN.isEnglish(text);
+  const enHe = english && !AI.enabled() ? EN.toHebrew(text) : null;
   const just = !quick && !file && !tool && J.isJustifyRequest(ctx, text);
   const mreq = !quick && !file && !tool && !just ? (J.isCatalog(ctx, text) ? 'catalog' : J.requestKind(ctx, text)) : null;   // other requests in Mashov
-  const routed = quick || file || full || just || mreq ? null : routeQuestion(ctx, text);
+  const routed = quick || file || full || just || mreq || (english && AI.enabled()) ? null : routeQuestion(ctx, enHe || text);
   const fastIntent = quick ? 'safety' : routed ? routed.intent : null;
-  if (just) {
+  if (english && !AI.enabled() && !enHe) {
+    res = { text: EN.NOT_UNDERSTOOD, cards: [], chips: ['my grades', 'homework due tomorrow', 'my schedule tomorrow'] };
+  } else if (just) {
     res = J.justifyAnswer(ctx, text, ctx.role === 'parent' ? activeStudentId : ctx.userId);
   } else if (mreq) {
     res = mreq === 'catalog' ? J.catalogAnswer(ctx) : J.requestAnswer(ctx, mreq, text, ctx.role === 'parent' ? activeStudentId : ctx.userId);
@@ -716,7 +742,8 @@ async function ask(text, { full = false } = {}) {
         note: e.deadline ? 'Gemini עמוס כרגע אצל Google, אז ענתה המנוע המהיר של אלומה. אפשר לשאול שוב בעוד רגע לתשובה מלאה.' : `Gemini לא זמין (${e.message}) – ענה המנוע המהיר של אלומה.` };
     }
   } else {
-    res = answer(ctx, text, { activeStudentId, intent: fastIntent && fastIntent !== 'safety' ? fastIntent : undefined, routed: routed && routed.t });
+    res = answer(ctx, enHe || text, { activeStudentId, intent: fastIntent && fastIntent !== 'safety' ? fastIntent : undefined, routed: routed && routed.t });
+    if (enHe) res = { ...res, note: [res.note, EN.NO_AI_NOTE].filter(Boolean).join(' ') };
     if (fastIntent && fastIntent !== 'safety' && AI.enabled()) res = { ...res, fast: true, q: text };
     // warm phrasing (js/warm.js): the fast engine already has the answer; Gemini rewords it while the steps run,
     // and the answer is shown only once – warm if Gemini made it in time, the plain one if Gemini is busy or slow
