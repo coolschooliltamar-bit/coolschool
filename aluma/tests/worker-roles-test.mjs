@@ -1,0 +1,68 @@
+// Roles on the server (aluma/server/worker.js): the admin password / admin codes, developer and admin roles,
+// and that no e-mail or ID number is stored. Usage: node --no-warnings aluma/tests/worker-roles-test.mjs
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
+const W = new URL('../server/', import.meta.url).pathname;
+const sql = new DatabaseSync(':memory:'); sql.exec(readFileSync(W + 'schema.sql', 'utf8'));
+const stmt = q => { const st = sql.prepare(q); let args = []; const o = {
+  bind(...a) { args = a; return o; },
+  async first() { return st.get(...args) ?? null; },
+  async all() { return { results: st.all(...args) }; },
+  async run() { const r = /^\s*(SELECT|INSERT[\s\S]*RETURNING)/i.test(q) ? st.all(...args) : st.run(...args); return { meta: { changes: r.changes ?? 0 } }; } }; return o; };
+const DB = { prepare: stmt, async batch(list) { for (const s of list) await s.run(); } };
+const AZP = '1054746371715-vpsff7knc52n61rmhgrgotf0ag3t90u2.apps.googleusercontent.com';
+globalThis.fetch = async u => { u = String(u);
+  if (u.includes('tokeninfo')) {
+    if (u.includes('tA')) return new Response(JSON.stringify({ sub: 'subA', azp: AZP, email: 'Teacher.One@Gmail.com', email_verified: 'true' }));
+    if (u.includes('tB')) return new Response(JSON.stringify({ sub: 'subB', azp: AZP, email: 'other@gmail.com', email_verified: 'true' }));
+    return new Response('{}', { status: 400 });
+  }
+  throw new Error('unexpected fetch ' + u); };
+const worker = (await import(W + 'worker.js')).default;
+const env = { DB, GEMINI_API_KEY: 'k', ADMIN_PASSWORD: 'open-sesame-123' };
+const call = async (path, body, { tok, admin, ip = '1.2.3.4' } = {}) => { const h = { Origin: 'https://coolschooliltamar-bit.github.io', 'Content-Type': 'application/json', 'CF-Connecting-IP': ip };
+  if (tok) h.Authorization = 'Bearer ' + tok; if (admin) h['X-Aluma-Admin'] = admin;
+  const r = await worker.fetch(new Request('https://w' + path, { method: 'POST', headers: h, body: JSON.stringify(body || {}) }), env); return { s: r.status, j: await r.json() }; };
+let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
+
+ok((await call('/admin/login', { secret: 'wrong-password' })).j.admin === false, 'a wrong password is not admin');
+ok((await call('/admin/roles')).s === 401, 'the role list needs an admin token');
+const L = (await call('/admin/login', { secret: 'open-sesame-123' })).j;
+ok(L.admin && L.master && L.token, 'the ADMIN_PASSWORD gives an admin token');
+const A = { admin: L.token };
+ok((await call('/admin/roles', {}, { admin: L.token.replace(/.$/, c => (c === 'a' ? 'b' : 'a')) })).s === 401, 'a changed token is refused');
+
+ok((await call('/admin/set', { kind: 'd', id: 'u-noa', role: 'dev' }, A)).j.ok, 'set a demo user as developer');
+ok((await call('/roles/me', { id: 'd:u-noa' })).j.role === 'dev', 'the demo user gets the developer role');
+ok((await call('/roles/me', { id: 'd:u-avi' })).j.role === 'user', 'others stay regular');
+ok((await call('/admin/set', { kind: 'm', id: '123456789', role: 'dev' }, A)).s === 400, 'a wrong ID number (check digit) is refused');
+ok((await call('/admin/set', { kind: 'm', id: '000000018', role: 'dev' }, A)).j.ok, 'an ID number can be given a role');
+ok((await call('/roles/me', { id: 'm:000000018' })).j.role === 'dev', 'the Mashov account gets its role');
+
+const G = (await call('/admin/set', { kind: 'g', id: 'teacher.one@gmail.com', role: 'admin' }, A)).j;
+ok(G.ok && /^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(G.code || ''), 'making an admin creates a personal code, shown once');
+ok((await call('/roles/me', {}, { tok: 'tA' })).j.role === 'admin', 'a Google account is found by its e-mail (checked by the server)');
+ok((await call('/roles/me', { id: 'g:teacher.one@gmail.com' }, { tok: 'tB' })).j.role === 'user', 'a Google user cannot claim another e-mail');
+ok((await call('/roles/me', { id: 'g:teacher.one@gmail.com' })).j.role === 'user', 'a visitor cannot claim a Google e-mail');
+
+const L2 = (await call('/admin/login', { secret: G.code.toLowerCase() })).j;
+ok(L2.admin && !L2.master, 'the personal code opens the admin panel');
+const A2 = { admin: L2.token };
+const list = (await call('/admin/roles', {}, A2)).j.roles;
+ok(list.length === 3 && list.some(r => r.me && r.role === 'admin'), 'the admin sees the list and is marked "me"');
+ok((await call('/admin/set', { kind: 'd', id: 'u-rina', role: 'admin' }, A2)).j.code, 'an admin can make another admin');
+const me = list.find(r => r.me);
+ok((await call('/admin/set', { idh: me.idh, role: 'dev' }, A2)).s === 400, 'an admin cannot remove their own admin role');
+ok((await call('/admin/set', { idh: me.idh, role: 'admin', newCode: true }, A)).j.code, 'the master can give an admin a new code');
+ok((await call('/admin/roles', {}, A2)).s === 200, 'the token stays valid after a new code (it is a session)');
+ok((await call('/admin/login', { secret: G.code })).j.admin === false, 'the old code stops working');
+await call('/admin/set', { idh: me.idh, role: 'user' }, A);
+ok((await call('/admin/roles', {}, A2)).s === 401, 'removing the admin role ends their admin session');
+ok((await call('/roles/me', {}, { tok: 'tA' })).j.role === 'user', 'and the account is regular again');
+
+const dump = JSON.stringify(sql.prepare('SELECT * FROM roles').all()) + JSON.stringify(sql.prepare('SELECT * FROM audit_log').all());
+ok(!/teacher\.one|000000018|open-sesame|[A-Z2-9]{4}-[A-Z2-9]{4}/.test(dump), 'no e-mail, ID number, password or code is stored');
+let n = 0; for (let i = 0; i < 31; i++) if ((await call('/admin/login', { secret: 'guess' + i }, { ip: '9.9.9.9' })).s === 429) n++;
+ok(n >= 1, 'password guessing is limited per network');
+ok((await worker.fetch(new Request('https://w/admin/login', { method: 'POST', headers: { Origin: 'https://coolschooliltamar-bit.github.io' }, body: '{}' }), { DB, GEMINI_API_KEY: 'k' })).status === 503, 'without ADMIN_PASSWORD the panel is off');
+console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

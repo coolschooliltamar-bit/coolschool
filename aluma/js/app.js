@@ -19,6 +19,7 @@ import * as QT from './qtypes.js';
 import * as Rem from './reminders.js';
 import * as MashovLive from './mashov-live.js';
 import * as Charts from './charts.js';
+import * as Roles from './roles.js';
 import { DEMO_LOGOUT_BUTTON } from './config.js';
 
 const $app = document.getElementById('app');
@@ -82,7 +83,7 @@ function boot() {
   else if (ctx.role === 'student') activeStudentId = ctx.userId;
   view = s.view === 'lesson' ? 'path' : (s.view || (ctx.role === 'school_admin' ? 'dash' : 'chat'));
   activeConvId = s.convId || null;
-  render(); startReminders(); Cloud.metric('visit');
+  render(); startReminders(); Cloud.metric('visit'); applyRole();
 }
 
 // staying signed in with Google: the saved session gives a new token, then the data is loaded again
@@ -117,7 +118,19 @@ async function resumeMashov() {
 async function startLive(prof) {
   ctx = liveContext(prof); activeStudentId = ctx.userId; activeConvId = null; view = 'chat';
   await Cloud.pull(ctx.userId);
-  audit(ctx.userId, 'login', {}); render(); startReminders(); Cloud.metric('visit');
+  audit(ctx.userId, 'login', {}); render(); startReminders(); Cloud.metric('visit'); applyRole();
+}
+// a developer / admin role from the server turns on the developer view; when it is removed, the view goes off again
+const ROLE_DEV = 'aluma-dev-by-role';
+async function applyRole() {
+  const c = ctx; if (!c) return;
+  const role = await Roles.myRole(c); if (!role || ctx !== c) return;
+  ctx.serverRole = role;
+  let byRole = false; try { byRole = localStorage.getItem(ROLE_DEV) === '1'; } catch { /* ignore */ }
+  if (role !== 'user' && !devOn()) { setDev(true); try { localStorage.setItem(ROLE_DEV, '1'); } catch { /* ignore */ } }
+  else if (role === 'user' && byRole) { setDev(false); try { localStorage.removeItem(ROLE_DEV); } catch { /* ignore */ } }
+  else return;
+  if (view === 'settings') render();
 }
 
 // ---------------- login (demo accounts) ----------------
@@ -361,7 +374,7 @@ function render() {
 function persistSession() { if (!ctx.live) setSession({ userId: ctx.userId, activeStudentId, view, convId: activeConvId }); }  // live Google sessions are never stored
 function liveContext(profile) {
   const id = 'g-' + profile.sub;
-  return { userId: id, role: 'student', live: true, mashov: MashovLive.ON && String(profile.sub).startsWith('mashov-'), user: { id, name: profile.name, email: profile.email, gender: null }, allowedStudentIds: [id], classIds: [],
+  return { userId: id, role: 'student', live: true, mashov: MashovLive.ON && String(profile.sub).startsWith('mashov-'), mashovId: MashovLive.ON && String(profile.sub).startsWith('mashov-') ? MashovLive.lastId : null, user: { id, name: profile.name, email: profile.email, gender: null }, allowedStudentIds: [id], classIds: [],
     scopes: { grades: true, assignments: true, schedule: true, attendance: true, messages: true, send: true } };
 }
 function go(v) { view = v; persistSession(); render(); window.scrollTo(0, 0); const m = document.querySelector('.main'); if (m) m.scrollTop = 0; }
@@ -661,7 +674,7 @@ function renderChat() {
       <div id="attach" class="attach"></div>
       <div id="toolchip" class="toolchip-row">${activeTool && toolById(activeTool) ? `<span class="toolchip">${icon(toolById(activeTool).icon, 15)} ${esc(toolById(activeTool).name)}<button type="button" class="att-x" id="toolx" aria-label="ביטול הכלי">✕</button></span>` : ''}</div>
       <textarea id="q" rows="1" placeholder="${esc(activeTool && toolById(activeTool) ? toolById(activeTool).ai : 'שאלו את אלומה…')}" ${noKids ? 'disabled' : ''}></textarea>
-      <div class="comp-row">${['student', 'teacher'].includes(ctx.role) ? `<label class="clip" title="צירוף קובץ (TXT, PDF, Word)" aria-label="צירוף קובץ">${icon('clip', 17)}<input type="file" id="qfile" hidden accept=".txt,.md,.pdf,.docx"></label>` : ''}${ctx.live && G.hasService('drive') ? `<button type="button" class="clip" id="qdrive" title="צירוף קובץ מ-Google Drive" aria-label="צירוף קובץ מ-Google Drive">${icon('drive', 17)}</button>` : ''}<span class="comp-hint">${icon('database', 14)} ${ctx.mashov ? `מחוברת: משוב (${G.LIVE.courses.length} מקצועות) · ${AI.enabled() ? 'עם Gemini' : 'בלי AI'}` : ctx.live ? `מחוברת: Google Classroom (${G.LIVE.courses.length} כיתות)${G.hasService('calendar') ? ' · Calendar' : ''}${G.hasService('drive') ? ' · Drive' : ''}${G.hasService('gmail') ? ' · Gmail' : ''}` : 'מחוברת: משוב · Classroom (נתוני דמה)'}</span><button class="send" aria-label="שליחה">${icon('send', 18)}</button></div></form>
+      <div class="comp-row">${['student', 'teacher'].includes(ctx.role) ? `<label class="clip" title="צירוף קובץ (TXT, PDF, Word)" aria-label="צירוף קובץ">${icon('clip', 17)}<input type="file" id="qfile" class="file-in" accept=".txt,.md,.csv,.pdf,.docx,text/plain,text/markdown,text/csv,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label>` : ''}${ctx.live && G.hasService('drive') ? `<button type="button" class="clip" id="qdrive" title="צירוף קובץ מ-Google Drive" aria-label="צירוף קובץ מ-Google Drive">${icon('drive', 17)}</button>` : ''}<span class="comp-hint">${icon('database', 14)} ${ctx.mashov ? `מחוברת: משוב (${G.LIVE.courses.length} מקצועות) · ${AI.enabled() ? 'עם Gemini' : 'בלי AI'}` : ctx.live ? `מחוברת: Google Classroom (${G.LIVE.courses.length} כיתות)${G.hasService('calendar') ? ' · Calendar' : ''}${G.hasService('drive') ? ' · Drive' : ''}${G.hasService('gmail') ? ' · Gmail' : ''}` : 'מחוברת: משוב · Classroom (נתוני דמה)'}</span><button class="send" aria-label="שליחה">${icon('send', 18)}</button></div></form>
       <div class="disclaimer"><span class="d-long">אלומה עלולה לטעות. כל נתון מוצג עם המקור שלו, ושום הודעה לא נשלחת בלי אישור.</span><span class="d-short">אלומה עלולה לטעות – כל נתון מוצג עם המקור שלו.</span></div></div>`;
   const sub = noKids ? 'כדי להתחיל, קשרו את הילד/ה בעזרת קוד מבית הספר בהגדרות.' : ctx.role === 'parent' ? `מה תרצו לדעת על ${esc(firstNameOf(nameOf(activeStudentId)))}?` : '';
   const rems = ['student', 'parent'].includes(ctx.role) ? Rem.active(ctx).slice(0, 3) : [];
@@ -670,12 +683,11 @@ function renderChat() {
     ${tr.length ? '' : `<section class="empty">
       <h1 class="hello">${mark(40)}<span>${esc(hello)}</span></h1>
       ${sub ? `<p>${sub}</p>` : ''}
-      ${composer}
       ${noKids ? '' : `<div class="suggest">${sugs.map(([q, d, i]) => `<button class="sug" data-q="${esc(q)}" title="${esc(d)}">${icon(i)}<span><b>${esc(q)}</b><small>${esc(d)}</small></span></button>`).join('')}</div>`}
       ${rems.length ? `<div class="rem-strip" role="status"><b>${icon('bell', 15)} לפני שתשאלו</b><div class="rem-row">${rems.map(x => `<div class="rem ${x.level}"><small>${REM_KIND[x.kind] || 'תזכורת'}</small><span>${esc(x.kind === 'late' ? x.text.replace('באיחור: ', '') : x.text)}</span></div>`).join('')}</div></div>` : ''}
     </section>`}
     <section class="chat" id="chat" aria-label="שיחה עם אלומה"></section>
-    ${tr.length ? composer : ''}
+    ${composer}
   </div>`;
   const chat = document.getElementById('chat');
   tr.forEach((m, i) => chat.appendChild(m.who === 'me' ? userMsg(m.text) : aiMsg(m.res, i === tr.length - 1)));
@@ -965,7 +977,8 @@ function mashovSettingsHTML() {
 function renderSettings() {
   const v = document.getElementById('view');
   const mem = db().memories[ctx.userId] || [];
-  let html = ctx.mashov ? mashovSettingsHTML() : ctx.live ? `<section class="panel"><h2>חיבורים</h2><table class="t"><tbody>
+  let html = Roles.token() ? adminPanelHTML() : '';
+  html += ctx.mashov ? mashovSettingsHTML() : ctx.live ? `<section class="panel"><h2>חיבורים</h2><table class="t"><tbody>
     <tr><td><b>Google Classroom</b><div class="hint">${esc(ctx.user.email || '')}</div></td><td>${G.LIVE.courses.length ? '<span class="tag ok">מחובר</span>' : '<span class="tag warn">מחובר, בלי כיתות</span>'}</td>
       <td>${G.LIVE.courses.filter(c => c.role === 'student').length} כיתות כתלמיד/ה · ${G.LIVE.courses.filter(c => c.role === 'teacher').length} כמורה · ${G.LIVE.assignments.length} מטלות · ${G.LIVE.grades.length} ציונים · עודכן ${G.LIVE.fetchedAt ? ago(G.LIVE.fetchedAt) : ''}</td></tr>
     <tr><td><b>משוב</b></td><td><span class="tag warn">לא מחובר</span></td><td>מערכת שעות, נוכחות וציוני מבחנים (Q-01)</td></tr></tbody></table>
@@ -997,6 +1010,7 @@ function renderSettings() {
   html += devOn() ? `<section class="panel"><h2>מנוע ה-AI</h2>
     ${AI.viaServer() ? `<p class="hint"><b>Gemini דרך השרת של אלומה</b> – לא צריך מפתח. המפתח שמור בשרת ולא מגיע לדפדפן.${ctx.live ? ' השיחות והזיכרונות שלך נשמרים בשרת ומסונכרנים בין מכשירים.' : ''}</p><p class="hint">בודקים עם מפתח משלכם? אפשר להדביק אותו כאן, והוא יחליף את השרת בדפדפן הזה בלבד.</p>` : ''}
     <p class="hint">${AI.enabled() ? `התשובות נוצרות ב-<b>Gemini</b>${AI.currentModel() ? ` (${esc(AI.currentModel())})` : ''}. ההרשאות עדיין נבדקות בכלים – Gemini רואה רק את מה שמותר לך.` : 'כרגע עונה מנוע מקומי פשוט. אפשר לחבר Gemini עם מפתח API.'}</p>
+    ${ctx.serverRole === 'admin' && !Roles.token() ? '<p class="hint">יש לך הרשאת מנהל: הקלידו את קוד המנהל שלך בשדה המפתח כדי לפתוח את פאנל הניהול.</p>' : ''}
     <form class="formrow" id="aiform"><label for="gkey">מפתח Gemini API</label><input type="password" id="gkey" autocomplete="off" placeholder="${AI.getKey() ? '•••••••• (שמור בדפדפן הזה)' : 'AIza…'}" style="flex:1;min-width:200px">
       <button class="btn primary">שמירה ובדיקה</button>${AI.getKey() ? '<button class="btn link" type="button" id="gkeydel">מחיקת המפתח</button>' : ''}</form><div id="aimsg"></div>
     <h3>למידה משותפת של המנוע המהיר</h3>
@@ -1058,6 +1072,11 @@ function renderSettings() {
   if (af) af.onsubmit = async e => {
     e.preventDefault(); const k = v.querySelector('#gkey').value.trim(); const msg = v.querySelector('#aimsg');
     if (!k) { msg.innerHTML = '<p class="err">הדביקו מפתח.</p>'; return; }
+    if (!/^AIza/.test(k)) {                       // not a Gemini key: maybe the admin password or an admin code
+      msg.innerHTML = '<p class="hint">בודקת…</p>';
+      try { if (await Roles.login(k)) { v.querySelector('#gkey').value = ''; renderSettings(); window.scrollTo(0, 0); const m = document.querySelector('.main'); if (m) m.scrollTop = 0; return; } }
+      catch { /* not configured / offline: treat it as a key */ }
+    }
     AI.setKey(k); msg.innerHTML = '<p class="hint">בודקת את המפתח…</p>';
     try { const m = await AI.test(t => { msg.innerHTML = `<p class="hint">${esc(t)}</p>`; }); msg.innerHTML = `<p class="sent">מחובר ✓ המודל: ${esc(m)}</p>`; setTimeout(render, 900); }
     catch (err) { AI.setKey(''); msg.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
@@ -1077,6 +1096,67 @@ function renderSettings() {
   if (lf) lf.onsubmit = e => { e.preventDefault(); linkWithCode(v.querySelector('#code').value); };
   const qf = v.querySelector('#quiet');
   if (qf) qf.onsubmit = e => { e.preventDefault(); db().settings[ctx.userId] = { ...(db().settings[ctx.userId] || {}), quietFrom: v.querySelector('#qf').value, quietTo: v.querySelector('#qt').value }; save(); qf.insertAdjacentHTML('beforeend', '<span class="sent">נשמר ✓</span>'); };
+  if (Roles.token()) bindAdminPanel(v);
+}
+
+// ---------------- admin panel (developer / admin roles) ----------------
+const ROLE_LABEL = { dev: 'מפתח', admin: 'מנהל', user: 'רגיל' };
+const KIND_LABEL = { g: 'Google', d: 'דמו', m: 'משוב (ת״ז)' };
+function adminPanelHTML() {
+  const t = Roles.token();
+  const demo = [...STUDENTS, ...PARENTS, ...TEACHERS, ...ADMINS];
+  return `<section class="panel admin-panel" id="adminpanel"><h2>פאנל ניהול</h2>
+    <p class="hint">${t.master ? 'נכנסת עם סיסמת הניהול הראשית.' : 'נכנסת עם קוד מנהל אישי.'} <b>מפתח</b> רואה את מצב המפתח (מפתח Gemini, המודל, הכלים). <b>מנהל</b> הוא כמו מפתח, ויכול גם לקבוע מפתחים ומנהלים. הכניסה לפאנל תקפה עד ${fmtTime(t.exp)} ובלשונית הזו בלבד.</p>
+    <form class="admin-add" id="roleform">
+      <label>סוג חשבון<select id="rkind"><option value="d">משתמש דמו</option><option value="g">מייל Google</option><option value="m">תעודת זהות (משוב)</option></select></label>
+      <label id="ridwrap">מי<select id="rdemo">${demo.map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select><input id="rid" type="text" hidden autocomplete="off" dir="ltr"></label>
+      <label>תפקיד<select id="rrole"><option value="dev">מפתח</option><option value="admin">מנהל</option><option value="user">רגיל (הסרת הרשאה)</option></select></label>
+      <button class="btn primary">שמירה</button>
+    </form>
+    <div id="rolemsg"></div>
+    <div id="rolelist"><p class="hint">טוענת…</p></div>
+    <p class="hint">בשרת נשמר רק גיבוב (hash) של המזהה ותווית מוסתרת – לא המייל ולא מספר תעודת הזהות. בחשבון Google השרת בודק את המייל בעצמו. בחשבונות דמו ומשוב התפקיד פותח רק את תצוגת המפתח; לפאנל הזה תמיד צריך סיסמה או קוד מנהל.</p>
+    <div class="btns"><button class="btn" id="adminout">יציאה מפאנל הניהול</button></div></section>`;
+}
+function bindAdminPanel(v) {
+  const kind = v.querySelector('#rkind'), demoSel = v.querySelector('#rdemo'), idIn = v.querySelector('#rid'), msg = v.querySelector('#rolemsg');
+  kind.onchange = () => { const d = kind.value === 'd'; demoSel.hidden = !d; idIn.hidden = d; idIn.value = '';
+    idIn.placeholder = kind.value === 'g' ? 'name@gmail.com' : '9 ספרות'; idIn.inputMode = kind.value === 'm' ? 'numeric' : 'email'; };
+  const showCode = (code, who) => { if (code) msg.innerHTML = `<div class="admin-code"><b>קוד המנהל של ${esc(who)}:</b> <code dir="ltr">${esc(code)}</code><small>הקוד מופיע פעם אחת בלבד. תנו אותו רק לאותו אדם – הוא מקליד אותו בשדה מפתח ה-Gemini כדי להיכנס לפאנל.</small></div>`; };
+  const load = async () => {
+    const box = v.querySelector('#rolelist'); if (!box) return;
+    try {
+      const { roles } = await Roles.list();
+      box.innerHTML = roles.length ? `<table class="t"><thead><tr><th>מי</th><th>סוג</th><th>תפקיד</th><th>עודכן</th><th></th></tr></thead><tbody>${roles.map(r => `<tr>
+        <td dir="auto">${esc(r.kind === 'd' ? nameOf(r.hint) : r.hint)}${r.me ? ' <span class="tag">את/ה</span>' : ''}</td><td>${KIND_LABEL[r.kind] || ''}</td>
+        <td><select data-rrole="${r.idh}" ${r.me ? 'disabled' : ''}>${['dev', 'admin', 'user'].map(x => `<option value="${x}" ${x === r.role ? 'selected' : ''}>${ROLE_LABEL[x]}</option>`).join('')}</select></td>
+        <td>${fmtDate(r.updated_at)}</td><td>${r.role === 'admin' ? `<button class="btn link" data-rcode="${r.idh}" data-rwho="${esc(r.kind === 'd' ? nameOf(r.hint) : r.hint)}">קוד חדש</button>` : ''}</td></tr>`).join('')}</tbody></table>`
+        : '<p class="hint">עוד אין מפתחים או מנהלים.</p>';
+      box.querySelectorAll('[data-rrole]').forEach(sel => sel.onchange = async () => {
+        if (sel.value === 'user' && !confirm('להסיר את ההרשאה?')) { load(); return; }
+        try { const d = await Roles.set({ idh: sel.dataset.rrole, role: sel.value }); msg.innerHTML = '<p class="sent">עודכן ✓</p>'; showCode(d.code, sel.closest('tr').cells[0].textContent.trim()); load(); }
+        catch (e) { msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; if (e.status === 401) renderSettings(); }
+      });
+      box.querySelectorAll('[data-rcode]').forEach(b => b.onclick = async () => {
+        if (!confirm('ליצור קוד חדש? הקוד הקודם יפסיק לעבוד.')) return;
+        try { const d = await Roles.set({ idh: b.dataset.rcode, role: 'admin', newCode: true }); showCode(d.code, b.dataset.rwho); }
+        catch (e) { msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+      });
+    } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; if (e.status === 401) setTimeout(renderSettings, 1500); }
+  };
+  v.querySelector('#roleform').onsubmit = async e => {
+    e.preventDefault();
+    const k = kind.value, id = k === 'd' ? demoSel.value : idIn.value.trim(), role = v.querySelector('#rrole').value;
+    if (!id) { msg.innerHTML = '<p class="err">מלאו מזהה.</p>'; return; }
+    try {
+      const d = await Roles.set({ kind: k, id, role });
+      msg.innerHTML = `<p class="sent">${role === 'user' ? 'ההרשאה הוסרה ✓' : `נשמר: ${ROLE_LABEL[role]} ✓`}</p>`;
+      showCode(d.code, k === 'd' ? nameOf(id) : id); idIn.value = ''; load();
+      if (k === 'd' && id === ctx.userId) applyRole();
+    } catch (err) { msg.innerHTML = `<p class="err">${esc(err.message)}</p>`; if (err.status === 401) setTimeout(renderSettings, 1500); }
+  };
+  v.querySelector('#adminout').onclick = () => { Roles.leave(); renderSettings(); };
+  load();
 }
 
 function linkWithCode(raw) {

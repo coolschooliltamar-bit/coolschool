@@ -38,8 +38,11 @@ export function schools() {
   return schoolsP || (schoolsP = call('schools').then(r => r.schools || []).catch(e => { schoolsP = null; throw e; }));
 }
 
+// the ID number the user signed in with (Mashov usernames are ID numbers) – kept in memory only, for the developer/admin role
+export let lastId = null;
 export async function login({ schoolId, year, username, password, studentId }, { remember: keep = false } = {}) {
   await call('login', { schoolId, year, username, password, studentId });
+  lastId = /^\d{5,9}$/.test(String(username || '').trim()) ? String(username).trim().padStart(9, '0') : null;
   if (keep) await remember({ schoolId, year, username, password, studentId }); else await forget();
   return load();
 }
@@ -102,6 +105,7 @@ export async function officialLogin({ keep = false, silent = false } = {}) {
 }
 
 export async function logout() {
+  lastId = null;
   await forget();                                 // logging out also deletes a saved login
   if (globalThis.alumaMashov) { try { await globalThis.alumaMashov.forget(); } catch { /* ignore */ } }   // and what Mashov's page kept
   const n = nativeLogin(), v = vault();

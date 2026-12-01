@@ -58,10 +58,12 @@ export function createApp(state, { mock = false, geminiProxy = GEMINI_PROXY } = 
   // Aluma's Gemini proxy (the API key stays there). Only the two Gemini calls Aluma uses are let through.
   app.use('/gemini', express.raw({ type: '*/*', limit: '2mb' }), async (req, res) => {
     const path = req.path;
-    const ok = (req.method === 'GET' && path === '/v1beta/models') || (req.method === 'POST' && /^\/v1beta\/models\/gemini-[\w.-]+:generateContent$/.test(path));
+    const ok = (req.method === 'GET' && path === '/v1beta/models') || (req.method === 'POST' && /^\/v1beta\/models\/gemini-[\w.-]+:generateContent$/.test(path))
+      || (req.method === 'POST' && /^\/(roles\/me|admin\/(login|roles|set))$/.test(path));   // developer/admin roles (Aluma's admin panel)
     if (!ok) return res.status(404).json({ error: { message: 'not allowed' } });
+    const admin = req.get('X-Aluma-Admin');
     try {
-      const r = await fetch(geminiProxy + path, { method: req.method, headers: { 'Content-Type': 'application/json', Origin: GEMINI_ORIGIN },
+      const r = await fetch(geminiProxy + path, { method: req.method, headers: { 'Content-Type': 'application/json', Origin: GEMINI_ORIGIN, ...(admin ? { 'X-Aluma-Admin': admin } : {}) },
         body: req.method === 'POST' ? req.body : undefined, signal: AbortSignal.timeout(60000) });
       res.status(r.status).type('application/json').send(Buffer.from(await r.arrayBuffer()));
     } catch (e) { res.status(502).json({ error: { message: `אין חיבור ל-Gemini (${e.name === 'TimeoutError' ? 'זמן' : e.message})` } }); }

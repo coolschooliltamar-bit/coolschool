@@ -38,6 +38,14 @@ async function nativeFetch(url, { method, headers, body, timeoutMs }) {
   const data = typeof r.data === 'string' ? (() => { try { return JSON.parse(r.data); } catch { return {}; } })() : r.data || {};
   return { ok: r.status >= 200 && r.status < 300, status: r.status, json: async () => data };
 }
+// a POST to Aluma's server (roles / admin panel) the same way Gemini goes: the local bridge in the Windows app,
+// the native HTTP layer in the phone app, a plain fetch on the site
+export async function serverPost(path, body, headers = {}) {
+  const url = PROXY + path, h = { 'Content-Type': 'application/json', ...APP_HEADERS, ...headers };
+  const r = nativeHttp() ? await nativeFetch(url, { method: 'POST', headers: h, body, timeoutMs: 15000 })
+    : await fetch(url, { method: 'POST', headers: h, body: JSON.stringify(body || {}) });
+  return { ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) };
+}
 async function call(path, body, timeoutMs = 15000) {   // a slow model is skipped quickly for the next one
   const url = `${useOwnKey() ? 'https://generativelanguage.googleapis.com' : PROXY}/v1beta/${path}`;
   const headers = { 'Content-Type': 'application/json', ...(useOwnKey() ? {} : APP_HEADERS) };
