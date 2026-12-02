@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html class="dark" dir="rtl" lang="he">
+<head>
+    <meta charset="utf-8"/>
+    <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+    <title>Cyber_OS // System Configuration Premium</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Noto+Sans+Hebrew:wght@300;400;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet"/>
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+
+    <script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "primary": "#25d1f4",
+                        "secondary": "#a855f7",
+                        "background-dark": "#0a0f12",
+                        "surface-dark": "#11181c",
+                        "card-dark": "#1a2126",
+                        "accent-red": "#ef4444",
+                        "accent-green": "#22c55e",
+                        "accent-orange": "#f97316"
+                    },
+                    fontFamily: {
+                        "display": ["Space Grotesk", "Noto Sans Hebrew", "sans-serif"],
+                        "sans": ["Noto Sans Hebrew", "sans-serif"],
+                        "mono": ["Fira Code", "monospace"],
+                    },
+                }
+            }
+        }
+    </script>
+
+    <style>
+        .setting-row:hover {
+            background: rgba(255, 255, 255, 0.02);
+        }
+        .toggle-checkbox:checked + .toggle-slot {
+            background-color: #25d1f4;
+        }
+        .toggle-checkbox:checked + .toggle-slot .toggle-dot {
+            transform: translateX(-1.25rem);
+        }
+        .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #25d1f4; border-radius: 10px; }
+        
+        @keyframes subtle-float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-5px); }
+        }
+        .float-icon { animation: subtle-float 4s ease-in-out infinite; }
+
+        .nav-link {
+            padding: 0.5rem 1.25rem;
+            border-radius: 0.75rem;
+            font-size: 0.875rem;
+            font-weight: 700;
+            color: #64748b;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            white-space: nowrap;
+        }
+        .nav-link:hover {
+            color: #ffffff;
+            background: rgba(255, 255, 255, 0.05);
+        }
+        .nav-link.active {
+            color: #25d1f4;
+            background: rgba(37, 209, 244, 0.1);
+            box-shadow: inset 0 0 10px rgba(37, 209, 244, 0.05);
+        }
+        [dir="rtl"] .nav-link {
+            font-family: 'Noto Sans Hebrew', sans-serif;
+        }
+
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        
+        .sidebar-btn.active {
+            background-color: rgba(37, 209, 244, 0.1);
+            color: #25d1f4;
+            border-color: rgba(37, 209, 244, 0.2);
+        }
+
+        /* מערכת נוטיפיקציות צפה */
+        #notification-toast {
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            transform: translateY(150%) translateX(50%);
+        }
+        #notification-toast.show {
+            transform: translateY(0) translateX(50%);
+        }
+    </style>
+</head>
+<body class="bg-background-dark text-slate-300 font-sans min-h-screen overflow-x-hidden relative">
+
+    <nav class="border-b border-white/5 bg-background-dark/80 backdrop-blur-md sticky top-0 z-[1000]">
+        <div class="max-w-[1800px] mx-auto px-6 h-20 flex items-center justify-between">
+            
+            <div class="flex items-center gap-8">
+                <a href="dashboard.html" class="flex items-center gap-3 group">
+                    <div class="size-10 bg-primary rounded-xl flex items-center justify-center shadow-[0_0_15px_rgba(37,209,244,0.4)] group-hover:rotate-6 transition-transform">
+                        <span class="material-symbols-outlined text-background-dark font-bold">terminal</span>
+                    </div>
+                    <div class="leading-none hidden sm:block">
+                        <span class="text-lg font-display font-black text-white tracking-tighter uppercase italic">Cyber_OS</span>
+                        <span class="block text-[9px] text-primary font-mono font-bold tracking-[0.2em]">v2.4.0_STABLE</span>
+                    </div>
+                </a>
+
+                <div class="hidden xl:flex items-center gap-1 bg-white/5 p-1 rounded-2xl border border-white/5">
+                    <a href="dashboard.html" class="nav-link">לוח בקרה</a>
+                    <a href="PvP_Arena.html" class="nav-link">זירה</a>
+                    <a href="Skill_tree.html" class="nav-link">מיומנויות</a>
+                    <a href="learning_modula.html" class="nav-link">מרכז למידה</a>
+                    <a href="community.html" class="nav-link">קהילה</a>
+                    <a href="missions.html" class="nav-link">משימות</a>
+                    <a href="leadbored.html" class="nav-link">דירוגים</a>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-6">
+                <div class="hidden md:flex relative group">
+                    <span class="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 text-sm">search</span>
+                    <input type="text" id="global-search-bar" placeholder="חיפוש מהיר... [/]" class="bg-surface-dark border border-white/10 rounded-xl py-2 pr-10 pl-4 text-xs text-white focus:outline-none focus:border-primary/50 w-48 transition-all"/>
+                </div>
+
+                <div class="hidden lg:flex items-center gap-4 px-4 py-2 bg-white/5 rounded-xl border border-white/5">
+                    <div class="text-left">
+                        <p class="text-[9px] text-slate-500 font-bold uppercase leading-none">Global_XP</p>
+                        <p id="nav-global-xp" class="text-xs font-mono text-primary font-bold">124,502</p>
+                    </div>
+                    <div class="h-6 w-[1px] bg-white/10"></div>
+                    <div class="text-left">
+                        <p class="text-[9px] text-slate-500 font-bold uppercase leading-none">Rank</p>
+                        <p id="nav-global-rank" class="text-xs font-mono text-secondary font-bold">#14</p>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <button onclick="triggerNotification('מערכת האבטחה פועלת כשורה. אין התראות חדשות.', 'success')" class="size-10 flex items-center justify-center rounded-xl bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-all relative">
+                        <span class="material-symbols-outlined text-xl">notifications</span>
+                        <span id="notif-badge" class="absolute top-2 right-2 size-2 bg-accent-red rounded-full border-2 border-background-dark"></span>
+                    </button>
+                    <a href="settings.html" class="size-10 flex items-center justify-center rounded-xl bg-white/10 text-primary border border-primary/20 transition-all">
+                        <span class="material-symbols-outlined text-xl">settings</span>
+                    </a>
+                </div>
+
+                <div class="flex items-center gap-3 pl-2 border-r border-white/10 mr-2">
+                    <div class="text-right hidden sm:block">
+                        <p id="nav-user-name" class="text-xs font-bold text-white italic leading-none">Admin_CyberX</p>
+                        <p id="nav-user-level" class="text-[10px] text-primary font-mono">Level 42</p>
+                    </div>
+                    <div class="size-10 rounded-lg bg-gradient-to-tr from-primary to-secondary p-[1px]">
+                        <div class="size-full bg-background-dark rounded-lg overflow-hidden border border-background-dark">
+                            <img id="nav-user-avatar" src="https://api.dicebear.com/7.x/avataaars/svg?seed=Admin" class="w-full h-full" alt="avatar"/>
+                        </div>
+                    </div>
+                </div>
+
+                <button class="xl:hidden size-10 flex items-center justify-center text-white" id="mobile-menu-btn" onclick="toggleMobileMenu()">
+                    <span class="material-symbols-outlined">menu</span>
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <div id="mobile-menu" class="hidden xl:hidden bg-surface-dark border-b border-white/5 p-4 flex flex-col gap-2 font-mono text-sm">
+        <a href="dashboard.html" class="p-3 hover:bg-white/5 rounded-xl text-slate-300">לוח בקרה</a>
+        <a href="PvP_Arena.html" class="p-3 hover:bg-white/5 rounded-xl text-slate-300">זירה</a>
+        <a href="Skill_tree.html" class="p-3 hover:bg-white/5 rounded-xl text-slate-300">מיומנויות</a>
+        <a href="learning_modula.html" class="p-3 hover:bg-white/5 rounded-xl text-slate-300">מרכז למידה</a>
+        <a href="community.html" class="p-3 hover:bg-white/5 rounded-xl text-slate-300">קהילה</a>
+        <a href="missions.html" class="p-3 hover:bg-white/5 rounded-xl text-slate-300">משימות</a>
+        <a href="leadbored.html" class="p-3 hover:bg-white/5 rounded-xl text-slate-300">דירוגים</a>
+    </div>
+
+    <header class="h-20 border-b border-white/5 bg-surface-dark/50 backdrop-blur-xl sticky top-20 z-[100] px-10 flex items-center justify-between">
+        <div class="flex items-center gap-4">
+            <a href="dashboard.html" class="size-10 flex items-center justify-center rounded-xl bg-white/5 hover:bg-white/10 transition-all text-slate-400 hover:text-white">
+                <span class="material-symbols-outlined italic">arrow_forward</span>
+            </a>
+            <div>
+                <h1 class="text-xl font-display font-black text-white italic tracking-tighter uppercase">System_Configuration</h1>
+                <p class="text-[10px] font-mono text-primary tracking-[0.2em]">NODE_ADMIN / ACCESS_LEVEL_05</p>
+            </div>
+        </div>
+        
+        <div class="flex items-center gap-4">
+            <button onclick="saveAllSettings()" class="px-6 py-2 bg-primary text-background-dark font-black text-xs rounded-lg hover:scale-105 transition-all shadow-[0_0_15px_rgba(37,209,244,0.3)]">שמור שינויים</button>
+        </div>
+    </header>
+
+    <div class="max-w-[1600px] mx-auto p-10 flex flex-col lg:flex-row gap-10">
+        
+        <nav class="w-full lg:w-72 flex flex-col gap-2">
+            <button id="btn-tab-profile" onclick="switchTab('profile')" class="sidebar-btn flex items-center gap-4 p-4 rounded-2xl hover:bg-white/5 text-slate-400 hover:text-white transition-all group active">
+                <span class="material-symbols-outlined group-hover:text-primary">person</span>
+                <span class="text-sm font-bold">פרופיל משתמש</span>
+            </button>
+            <button id="btn-tab-security" onclick="switchTab('security')" class="sidebar-btn flex items-center gap-4 p-4 rounded-2xl hover:bg-white/5 text-slate-400 hover:text-white transition-all group">
+                <span class="material-symbols-outlined group-hover:text-secondary">shield_lock</span>
+                <span class="text-sm font-bold">אבטחה ופרטיות</span>
+            </button>
+            <button id="btn-tab-display" onclick="switchTab('display')" class="sidebar-btn flex items-center gap-4 p-4 rounded-2xl hover:bg-white/5 text-slate-400 hover:text-white transition-all group">
+                <span class="material-symbols-outlined group-hover:text-primary">palette</span>
+                <span class="text-sm font-bold">ממשק ותצוגה</span>
+            </button>
+            <button id="btn-tab-api" onclick="switchTab('api')" class="sidebar-btn flex items-center gap-4 p-4 rounded-2xl hover:bg-white/5 text-slate-400 hover:text-white transition-all group">
+                <span class="material-symbols-outlined group-hover:text-accent-green">api</span>
+                <span class="text-sm font-bold">אינטגרציות ו-API</span>
+            </button>
+            <button id="btn-tab-notifications" onclick="switchTab('notifications')" class="sidebar-btn flex items-center gap-4 p-4 rounded-2xl hover:bg-white/5 text-slate-400 hover:text-white transition-all group">
+                <span class="material-symbols-outlined group-hover:text-accent-red">notifications_active</span>
+                <span class="text-sm font-bold">התראות</span>
+            </button>
+
+            <div class="mt-10 p-6 rounded-[2rem] bg-gradient-to-br from-surface-dark to-card-dark border border-white/5">
+                <div class="flex items-center gap-3 mb-4">
+                    <span class="material-symbols-outlined text-primary text-sm float-icon">info</span>
+                    <span class="text-[10px] font-black text-slate-500 uppercase tracking-widest italic">System_Status</span>
+                </div>
+                <div class="space-y-4">
+                    <div class="flex justify-between items-center">
+                        <span class="text-[10px] text-slate-600 font-mono">ENCRYPTION</span>
+                        <span class="text-[10px] text-accent-green font-bold">ACTIVE</span>
+                    </div>
+                    <div class="flex justify-between items-center">
+                        <span class="text-[10px] text-slate-600 font-mono">FIREWALL</span>
+                        <span id="firewall-status-label" class="text-[10px] text-accent-green font-bold">STRICT</span>
+                    </div>
+                </div>
+            </div>
+        </nav>
+
+        <main class="flex-1 space-y-10">
+            
+            <section id="tab-profile" class="tab-content active bg-surface-dark/30 rounded-[2.5rem] border border-white/5 p-10">
+                <div class="flex items-center gap-4 mb-10">
+                    <div class="size-12 bg-white/5 rounded-2xl flex items-center justify-center border border-white/10">
+                        <span class="material-symbols-outlined text-primary">manage_accounts</span>
+                    </div>
+                    <div>
+                        <h2 class="text-2xl font-display font-black text-white italic uppercase tracking-tighter">User_Profile</h2>
+                        <p class="text-xs text-slate-500">נהל את המידע האישי שלך ואת הדרך שבה אחרים רואים אותך</p>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    <div class="space-y-2">
+                        <label class="text-[10px] font-black text-slate-600 uppercase tracking-widest mr-2">שם משתמש (Public_Alias)</label>
+                        <input type="text" id="setting-username" value="Admin_CyberX" class="w-full bg-card-dark border border-white/5 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-primary/50 transition-all"/>
+                    </div>
+                    <div class="space-y-2">
+                        <label class="text-[10px] font-black text-slate-600 uppercase tracking-widest mr-2">כתובת אימייל (Encrypted)</label>
+                        <input type="email" id="setting-email" value="admin@cyber-os.io" class="w-full bg-card-dark border border-white/5 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-primary/50 transition-all"/>
+                    </div>
+                    <div class="md:col-span-2 space-y-2">
+                        <label class="text-[10px] font-black text-slate-600 uppercase tracking-widest mr-2">ביוגרפיה (System_Bio)</label>
+                        <textarea id="setting-bio" rows="3" class="w-full bg-card-dark border border-white/5 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-primary/50 transition-all resize-none">Senior Architect at Cyber_OS. Focused on kernel-level security and high-performance trading bots.</textarea>
+                    </div>
+                </div>
+
+                <div class="mt-10 pt-10 border-t border-white/5 flex items-center justify-between">
+                    <div class="flex items-center gap-6">
+                        <div class="size-20 bg-card-dark rounded-full border-4 border-background-dark relative group overflow-hidden">
+                            <img id="setting-avatar-preview" src="https://api.dicebear.com/7.x/avataaars/svg?seed=Admin" class="w-full h-full" alt="avatar"/>
+                            <div onclick="generateRandomAvatar()" class="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-all cursor-pointer">
+                                <span class="material-symbols-outlined text-white">edit</span>
+                            </div>
+                        </div>
+                        <div>
+                            <p class="text-sm font-bold text-white mb-1 italic">תמונת פרופיל דינמית</p>
+                            <p class="text-xs text-slate-500">לחץ על העריכה או על הכפתור הנגדי להחלפת Seed אקראי</p>
+                        </div>
+                    </div>
+                    <button onclick="generateRandomAvatar()" class="px-6 py-2 bg-white/5 hover:bg-white/10 text-white text-xs font-bold rounded-xl transition-all border border-white/5">החלף תמונה</button>
+                </div>
+            </section>
+
+            <section id="tab-security" class="tab-content bg-surface-dark/30 rounded-[2.5rem] border border-white/5 p-10 relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-l from-accent-red/50 via-transparent to-transparent"></div>
+                
+                <div class="flex items-center gap-4 mb-10">
+                    <div class="size-12 bg-accent-red/10 rounded-2xl flex items-center justify-center border border-accent-red/20">
+                        <span class="material-symbols-outlined text-accent-red">security</span>
+                    </div>
+                    <div>
+                        <h2 class="text-2xl font-display font-black text-white italic uppercase tracking-tighter">Security_Node</h2>
+                        <p class="text-xs text-slate-500">הגדרות אבטחה, אימות דו-שלבי וניהול סשנים</p>
+                    </div>
+                </div>
+
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between p-6 rounded-2xl setting-row transition-all border border-transparent hover:border-white/5">
+                        <div class="flex items-center gap-6">
+                            <span class="material-symbols-outlined text-slate-500">vibration</span>
+                            <div>
+                                <h4 class="text-sm font-bold text-white italic">אימות דו-שלבי (2FA)</h4>
+                                <p class="text-xs text-slate-500 mt-1">הוסף שכבת הגנה נוספת לחשבון שלך באמצעות אפליקציית אימות</p>
+                            </div>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" id="setting-2fa" class="sr-only toggle-checkbox" onchange="toggleSecurityFeature('2fa')">
+                            <div class="w-11 h-6 bg-slate-800 rounded-full toggle-slot transition-colors">
+                                <div class="toggle-dot absolute top-1 right-1 bg-white size-4 rounded-full transition-transform"></div>
+                            </div>
+                        </label>
+                    </div>
+
+                    <div class="flex items-center justify-between p-6 rounded-2xl setting-row transition-all border border-transparent hover:border-white/5">
+                        <div class="flex items-center gap-6">
+                            <span class="material-symbols-outlined text-slate-500">history_toggle_off</span>
+                            <div>
+                                <h4 class="text-sm font-bold text-white italic">התנתקות אוטומטית</h4>
+                                <p class="text-xs text-slate-500 mt-1">נתק את המערכת לאחר 15 דקות של חוסר פעילות</p>
+                            </div>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" id="setting-timeout" class="sr-only toggle-checkbox" onchange="toggleSecurityFeature('timeout')">
+                            <div class="w-11 h-6 bg-slate-800 rounded-full toggle-slot transition-colors">
+                                <div class="toggle-dot absolute top-1 right-1 bg-white size-4 rounded-full transition-transform"></div>
+                            </div>
+                        </label>
+                    </div>
+
+                    <div class="flex items-center justify-between p-6 rounded-2xl setting-row transition-all border border-transparent hover:border-white/5">
+                        <div class="flex items-center gap-6">
+                            <span class="material-symbols-outlined text-slate-500">key</span>
+                            <div>
+                                <h4 class="text-sm font-bold text-white italic">שינוי סיסמת הצפנה</h4>
+                                <p class="text-xs text-slate-500 mt-1">עדכן את הסיסמה שלך באופן קבוע לשמירה על סודיות</p>
+                            </div>
+                        </div>
+                        <button onclick="promptPasswordChange()" class="px-6 py-2 bg-white/5 hover:bg-white/10 text-white text-xs font-bold rounded-xl transition-all border border-white/5">עדכן</button>
+                    </div>
+                </div>
+
+                <div class="mt-10">
+                    <h3 class="text-[10px] font-black text-slate-600 uppercase tracking-widest mb-6 italic">// Active_Sessions</h3>
+                    <div class="bg-card-dark/50 rounded-2xl border border-white/5 divide-y divide-white/5">
+                        <div class="p-6 flex items-center justify-between">
+                            <div class="flex items-center gap-4">
+                                <span class="material-symbols-outlined text-primary">desktop_windows</span>
+                                <div>
+                                    <p class="text-xs font-bold text-white italic">Chrome on Windows 11 <span class="text-[9px] text-primary ml-2 uppercase font-mono">Current</span></p>
+                                    <p class="text-[10px] text-slate-500 mt-1 font-mono">IP: 192.168.1.44 • Tel Aviv, Israel</p>
+                                </div>
+                            </div>
+                            <span class="text-[9px] font-bold text-accent-green uppercase font-mono tracking-widest">מחובר כעת</span>
+                        </div>
+                        <div id="session-row-iphone" class="p-6 flex items-center justify-between transition-all duration-300">
+                            <div class="flex items-center gap-4">
+                                <span class="material-symbols-outlined text-slate-500">smartphone</span>
+                                <div>
+                                    <p class="text-xs font-bold text-white italic">iPhone 15 Pro</p>
+                                    <p class="text-[10px] text-slate-500 mt-1 font-mono">IP: 10.0.0.12 • Haifa, Israel</p>
+                                </div>
+                            </div>
+                            <button onclick="disconnectSession('session-row-iphone')" class="text-[10px] font-bold text-accent-red uppercase hover:underline">נתק</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="tab-display" class="tab-content bg-surface-dark/30 rounded-[2.5rem] border border-white/5 p-10">
+                <div class="flex items-center gap-4 mb-10">
+                    <div class="size-12 bg-white/5 rounded-2xl flex items-center justify-center border border-white/10">
+                        <span class="material-symbols-outlined text-primary">palette</span>
+                    </div>
+                    <div>
+                        <h2 class="text-2xl font-display font-black text-white italic uppercase tracking-tighter">Interface_Customization</h2>
+                        <p class="text-xs text-slate-500">התאם את חוויית התצוגה, המטריקס האנימטיבי וערכות הגוונים</p>
+                    </div>
+                </div>
+                <div class="space-y-6">
+                    <div class="flex items-center justify-between p-6 bg-card-dark/30 rounded-2xl border border-white/5">
+                        <div>
+                            <h4 class="text-sm font-bold text-white italic">אפקט רשת קווי (Grid Overlay)</h4>
+                            <p class="text-xs text-slate-500 mt-1">הצגת רשת האקרים טכנולוגית עדינה ברקע המערכת</p>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" id="setting-grid" checked class="sr-only toggle-checkbox" onchange="triggerNotification('הגדרת רשת הרקע עודכנה תשתקף בדף הבית.', 'info')">
+                            <div class="w-11 h-6 bg-slate-800 rounded-full toggle-slot transition-colors">
+                                <div class="toggle-dot absolute top-1 right-1 bg-white size-4 rounded-full transition-transform"></div>
+                            </div>
+                        </label>
+                    </div>
+                    <div class="flex items-center justify-between p-6 bg-card-dark/30 rounded-2xl border border-white/5">
+                        <div>
+                            <h4 class="text-sm font-bold text-white italic">מצב פיירוול מחמיר (Strict Firewall)</h4>
+                            <p class="text-xs text-slate-500 mt-1">מניעת זליגת נתוני סימולציה מחוץ לקובץ המקומי</p>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" id="setting-firewall-toggle" checked class="sr-only toggle-checkbox" onchange="changeFirewallStatus()">
+                            <div class="w-11 h-6 bg-slate-800 rounded-full toggle-slot transition-colors">
+                                <div class="toggle-dot absolute top-1 right-1 bg-white size-4 rounded-full transition-transform"></div>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+            </section>
+
+            <section id="tab-api" class="tab-content bg-surface-dark/30 rounded-[2.5rem] border border-white/5 p-10">
+                <div class="flex items-center gap-4 mb-10">
+                    <div class="size-12 bg-white/5 rounded-2xl flex items-center justify-center border border-white/10">
+                        <span class="material-symbols-outlined text-primary">api</span>
+                    </div>
+                    <div>
+                        <h2 class="text-2xl font-display font-black text-white italic uppercase tracking-tighter">API_Gateways</h2>
+                        <p class="text-xs text-slate-500">נהל מפתחות קצה עבור חיבור בוטים ואוטומציות לזירת הפריצה</p>
+                    </div>
+                </div>
+
+                <div class="space-y-6">
+                    <div id="api-keys-wrapper" class="space-y-4">
+                        <div class="p-4 bg-background-dark/50 rounded-2xl border border-white/5 flex justify-between items-center">
+                            <div>
+                                <span class="text-[10px] font-mono text-primary font-bold block mb-1">API_KEY_MAIN</span>
+                                <p class="text-[10px] font-mono text-slate-400">cyb_demo_51Mxx9930129a009fbcc332a</p>
+                            </div>
+                            <button onclick="copyToClipboard('cyb_demo_51Mxx9930129a009fbcc332a')" class="text-slate-500 hover:text-white transition-all">
+                                <span class="material-symbols-outlined text-sm">content_copy</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div onclick="generateNewApiKey()" class="flex items-center gap-4 p-4 hover:bg-white/5 rounded-xl transition-all cursor-pointer border border-dashed border-white/10 group">
+                        <div class="size-10 bg-white/5 rounded-lg flex items-center justify-center text-slate-600 group-hover:text-primary">
+                            <span class="material-symbols-outlined">add</span>
+                        </div>
+                        <span class="text-xs font-bold text-slate-500 italic">חבר מפתח חדש</span>
+                    </div>
+                </div>
+            </section>
+
+            <section id="tab-notifications" class="tab-content bg-surface-dark/30 rounded-[2.5rem] border border-white/5 p-10">
+                <div class="flex items-center gap-4 mb-10">
+                    <div class="size-12 bg-white/5 rounded-2xl flex items-center justify-center border border-white/10">
+                        <span class="material-symbols-outlined text-primary">notifications_active</span>
+                    </div>
+                    <div>
+                        <h2 class="text-2xl font-display font-black text-white italic uppercase tracking-tighter">Notification_Routing</h2>
+                        <p class="text-xs text-slate-500">קבע את ערוצי ההתראה בעת פריצה או קבלת דירוג חדש</p>
+                    </div>
+                </div>
+                <div class="space-y-4">
+                    <div class="flex items-center justify-between p-6 bg-card-dark/30 rounded-2xl border border-white/5">
+                        <div>
+                            <h4 class="text-sm font-bold text-white italic">צלילי מערכת טרמינליים</h4>
+                            <p class="text-xs text-slate-500 mt-1">השמע אפקטים קוליים בעת כתיבה והרצת פקודות אקספלויט</p>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" id="setting-sounds" checked class="sr-only toggle-checkbox" onchange="triggerNotification('הגדרת אפקטים קוליים עודכנה.', 'success')">
+                            <div class="w-11 h-6 bg-slate-800 rounded-full toggle-slot transition-colors">
+                                <div class="toggle-dot absolute top-1 right-1 bg-white size-4 rounded-full transition-transform"></div>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <aside class="w-full lg:w-80 space-y-8">
+            <div class="glass-card bg-surface-dark border border-white/5 rounded-[2.5rem] p-8">
+                <h3 class="text-xs font-black text-slate-500 uppercase tracking-[0.2em] mb-8 italic">// API_Integrations</h3>
+                
+                <div class="space-y-6" id="aside-api-box">
+                    <div class="p-4 bg-background-dark/50 rounded-2xl border border-white/5">
+                        <div class="flex items-center justify-between mb-4">
+                            <span class="text-[10px] font-mono text-primary font-bold">API_KEY_01</span>
+                            <span onclick="copyToClipboard('cyb_demo_51Mxxxxxxxxxxxxxxxxxxxxxxx')" class="material-symbols-outlined text-slate-600 text-sm cursor-pointer hover:text-white">content_copy</span>
+                        </div>
+                        <p class="text-[10px] font-mono text-slate-500 line-clamp-1">cyb_demo_51Mxxxxxxxxxxxxxxxxxxxxxxx</p>
+                    </div>
+
+                    <div onclick="switchTab('api')" class="flex items-center gap-4 p-4 hover:bg-white/5 rounded-xl transition-all cursor-pointer border border-dashed border-white/10 group">
+                        <div class="size-10 bg-white/5 rounded-lg flex items-center justify-center text-slate-600 group-hover:text-primary">
+                            <span class="material-symbols-outlined">add</span>
+                        </div>
+                        <span class="text-xs font-bold text-slate-500 italic">ניהול מפתחות</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="p-8 bg-accent-red/5 rounded-[2.5rem] border border-accent-red/10">
+                <div class="flex items-center gap-3 mb-4 text-accent-red">
+                    <span class="material-symbols-outlined text-sm font-bold">priority_high</span>
+                    <span class="text-xs font-black uppercase italic tracking-widest">אזור מסוכן</span>
+                </div>
+                <p class="text-[11px] text-slate-500 leading-relaxed mb-6 italic">
+                    מחיקת החשבון תסיר את כל ה-XP שצברת, את כל הפריטים בנשקייה ואת ההיסטוריה שלך בקהילה. פעולה זו אינה ניתנת לביטול.
+                </p>
+                <button onclick="destroyAccountPermanently()" class="w-full py-3 bg-accent-red/10 hover:bg-accent-red text-accent-red hover:text-white font-black text-[10px] rounded-xl transition-all border border-accent-red/20 uppercase tracking-widest">מחק חשבון לצמיתות</button>
+            </div>
+        </aside>
+    </div>
+
+    <footer class="mt-20 border-t border-white/5 bg-surface-dark/80 py-4 px-10 text-[10px] font-mono text-slate-600 flex justify-between items-center italic">
+        <div class="flex gap-6">
+            <span>CORE_VERSION: 2.4.0-stable</span>
+            <span id="sync-timestamp-footer">LAST_SYNC: 18.03.2024 16:22</span>
+        </div>
+        <div class="text-primary font-bold">
+            [ SECURE CONNECTION ESTABLISHED ]
+        </div>
+    </footer>
+
+    <div id="notification-toast" class="fixed bottom-6 right-1/2 translate-x-1/2 z-[5000] hidden bg-surface-dark border border-primary/40 px-6 py-4 rounded-xl shadow-[0_0_30px_rgba(37,209,244,0.2)] font-mono text-xs flex items-center gap-3">
+        <span id="toast-icon" class="material-symbols-outlined text-primary">info</span>
+        <span id="toast-message" class="text-white"></span>
+    </div>
+
+    <script>
+        // אתחול וסנכרון נתונים בטעינה
+        window.onload = function() {
+            loadAgentProfileData();
+            setupSearchShortcutListener();
+            updateLiveFooterTimestamp();
+        };
+
+        // 1. טעינת פרופיל ואימות נתונים מ-localStorage
+        function loadAgentProfileData() {
+            const savedName = localStorage.getItem('cyber_agent_name') || 'Admin_CyberX';
+            const savedEmail = localStorage.getItem('cyber_agent_email') || 'admin@cyber-os.io';
+            const savedBio = localStorage.getItem('cyber_agent_bio') || 'Senior Architect at Cyber_OS. Focused on kernel-level security and high-performance trading bots.';
+            const xp = parseInt(localStorage.getItem('cyber_agent_xp')) || 124502;
+            const rank = localStorage.getItem('cyber_agent_rank') || '#14';
+            
+            // חישוב הרמה המבוסס על ה-XP
+            const level = Math.floor(Math.sqrt(xp / 100)) || 42;
+
+            // עדכון השדות בטפסים
+            if(document.getElementById('setting-username')) document.getElementById('setting-username').value = savedName;
+            if(document.getElementById('setting-email')) document.getElementById('setting-email').value = savedEmail;
+            if(document.getElementById('setting-bio')) document.getElementById('setting-bio').value = savedBio;
+
+            // עדכון רכיבי הניווט העליון
+            if(document.getElementById('nav-user-name')) document.getElementById('nav-user-name').innerText = savedName;
+            if(document.getElementById('nav-global-xp')) document.getElementById('nav-global-xp').innerText = xp.toLocaleString();
+            if(document.getElementById('nav-global-rank')) document.getElementById('nav-global-rank').innerText = rank;
+            if(document.getElementById('nav-user-level')) document.getElementById('nav-user-level').innerText = `Level ${level}`;
+            
+            // עדכון תמונות אווטאר מבוססות Seed
+            const avatarUrl = `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(savedName)}`;
+            if(document.getElementById('nav-user-avatar')) document.getElementById('nav-user-avatar').src = avatarUrl;
+            if(document.getElementById('setting-avatar-preview')) document.getElementById('setting-avatar-preview').src = avatarUrl;
+
+            // טעינת מצבי טוגלים
+            document.getElementById('setting-2fa').checked = localStorage.getItem('cyber_setting_2fa') === 'true';
+            document.getElementById('setting-timeout').checked = localStorage.getItem('cyber_setting_timeout') === 'true';
+            
+            if(localStorage.getItem('cyber_setting_firewall') === 'false') {
+                document.getElementById('setting-firewall-toggle').checked = false;
+                document.getElementById('firewall-status-label').innerText = 'DISABLED';
+                document.getElementById('firewall-status-label').className = 'text-[10px] text-accent-red font-bold';
+            }
+        }
+
+        // 2. מנגנון שמירת שינויים כולל לכל הטאבים
+        function saveAllSettings() {
+            const username = document.getElementById('setting-username').value.trim();
+            const email = document.getElementById('setting-email').value.trim();
+            const bio = document.getElementById('setting-bio').value.trim();
+
+            if(!username) {
+                triggerNotification('[-] שגיאה: שם המשתמש אינו יכול להישאר ריק.', 'error');
+                return;
+            }
+
+            // שמירה לתוך ה-localStorage
+            localStorage.setItem('cyber_agent_name', username);
+            localStorage.setItem('cyber_agent_email', email);
+            localStorage.setItem('cyber_agent_bio', bio);
+
+            // סנכרון מיידי לחלק העליון של המסך
+            loadAgentProfileData();
+            
+            triggerNotification('[+] הנתונים נשמרו וסונכרנו בהצלחה מול שרת הליבה.', 'success');
+        }
+
+        // 3. החלפת כרטיסיות (Tab Switching Logic) בשמירה על העיצוב
+        function switchTab(tabId) {
+            // הסרת מחלקת אקטיב מכל הטאבים והכפתורים בצד
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.sidebar-btn').forEach(el => {
+                el.classList.remove('active', 'bg-primary/10', 'text-primary', 'border-primary/20');
+                el.classList.add('text-slate-400');
+            });
+
+            // הפעלת הטאב הנבחר
+            const targetTab = document.getElementById(`tab-${tabId}`);
+            const targetBtn = document.getElementById(`btn-tab-${tabId}`);
+            
+            if(targetTab && targetBtn) {
+                targetTab.classList.add('active');
+                targetBtn.classList.add('active', 'bg-primary/10', 'text-primary', 'border-primary/20');
+                targetBtn.classList.remove('text-slate-400');
+            }
+        }
+
+        // 4. החלפה והגרלת אווטאר אקראי
+        function generateRandomAvatar() {
+            const randomSeed = 'Agent_' + Math.floor(Math.random() * 9999);
+            document.getElementById('setting-username').value = randomSeed;
+            
+            const newUrl = `https://api.dicebear.com/7.x/avataaars/svg?seed=${randomSeed}`;
+            document.getElementById('setting-avatar-preview').src = newUrl;
+            
+            triggerNotification(`[+] הופק Seed תמונה חדש: ${randomSeed}. לחץ על שמור לאישור.`, 'info');
+        }
+
+        // 5. ניהול שינויי טוגלים ועדכון הגדרות אבטחה
+        function toggleSecurityFeature(type) {
+            if(type === '2fa') {
+                const isChecked = document.getElementById('setting-2fa').checked;
+                localStorage.setItem('cyber_setting_2fa', isChecked);
+                triggerNotification(isChecked ? '[+] אימות דו-שלבי מבוסס אפליקציה הופעל.' : '[-] אזהרה: אימות דו-שלבי בוטל.', isChecked ? 'success' : 'error');
+            } else if(type === 'timeout') {
+                const isChecked = document.getElementById('setting-timeout').checked;
+                localStorage.setItem('cyber_setting_timeout', isChecked);
+                triggerNotification(isChecked ? '[+] מנגנון ניתוק אוטומטי עקב חוסר פעילות הופעל.' : '[-] ניתוק אוטומטי מושבת.', 'info');
+            }
+        }
+
+        function changeFirewallStatus() {
+            const isChecked = document.getElementById('setting-firewall-toggle').checked;
+            localStorage.setItem('cyber_setting_firewall', isChecked);
+            
+            const label = document.getElementById('firewall-status-label');
+            if(isChecked) {
+                label.innerText = 'STRICT';
+                label.className = 'text-[10px] text-accent-green font-bold';
+                triggerNotification('[+] חומת האש הועברה למצב חסימה קשוח.', 'success');
+            } else {
+                label.innerText = 'DISABLED';
+                label.className = 'text-[10px] text-accent-red font-bold';
+                triggerNotification('[-] אזהרה: חומת האש מבוטלת לחלוטין.', 'error');
+            }
+        }
+
+        // 6. כפתור החלפת סיסמה מדויק
+        function promptPasswordChange() {
+            const currentPass = prompt('אנא הזן סיסמה נוכחית:');
+            if(currentPass) {
+                const newPass = prompt('אנא הזן סיסמת אקספלויט חדשה:');
+                if(newPass) {
+                    triggerNotification('[+] מפתחות ההצפנה והסיסמה עודכנו בהצלחה.', 'success');
+                }
+            }
+        }
+
+        // 7. ניתוק סשן מכשירים באופן דינמי
+        function disconnectSession(rowId) {
+            const row = document.getElementById(rowId);
+            if(row) {
+                row.style.opacity = '0';
+                setTimeout(() => {
+                    row.remove();
+                    triggerNotification('[+] הסשן של ה-iPhone 15 Pro נותק ונחסם.', 'info');
+                }, 300);
+            }
+        }
+
+        // 8. מחולל מפתחות API אקראיים בזמן אמת לשני המקומות במסך
+        function generateNewApiKey() {
+            const chars = 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+            let keySuffix = '';
+            for (let i = 0; i < 20; i++) {
+                keySuffix += chars[Math.floor(Math.random() * chars.length)];
+            }
+            const fullKey = 'cyb_demo_51Mxx' + keySuffix;
+
+            // הוספה לרשימה המרכזית בטאב API
+            const wrapper = document.getElementById('api-keys-wrapper');
+            const newKeyHtml = `
+                <div class="p-4 bg-background-dark/50 rounded-2xl border border-white/5 flex justify-between items-center animate-pulse">
+                    <div>
+                        <span class="text-[10px] font-mono text-secondary font-bold block mb-1">API_KEY_GENERATED</span>
+                        <p class="text-[10px] font-mono text-slate-400">${fullKey}</p>
+                    </div>
+                    <button onclick="copyToClipboard('${fullKey}')" class="text-slate-500 hover:text-white transition-all">
+                        <span class="material-symbols-outlined text-sm">content_copy</span>
+                    </button>
+                </div>`;
+            wrapper.insertAdjacentHTML('beforeend', newKeyHtml);
+
+            // עדכון תיבת הסטטוס הימנית המהירה בסיידבר
+            const asideBox = document.getElementById('aside-api-box');
+            const newAsideHtml = `
+                <div class="p-4 bg-background-dark/50 rounded-2xl border border-white/5">
+                    <div class="flex items-center justify-between mb-4">
+                        <span class="text-[10px] font-mono text-secondary font-bold">API_KEY_NEW</span>
+                        <span onclick="copyToClipboard('${fullKey}')" class="material-symbols-outlined text-slate-600 text-sm cursor-pointer hover:text-white">content_copy</span>
+                    </div>
+                    <p class="text-[10px] font-mono text-slate-500 line-clamp-1">${fullKey}</p>
+                </div>`;
+            asideBox.insertAdjacentHTML('afterbegin', newAsideHtml);
+
+            triggerNotification('[+] מפתח API חדש נוצר וחובר לזירת הבוטים.', 'success');
+        }
+
+        // 9. פונקציית העתקה ללוח
+        function copyToClipboard(text) {
+            navigator.clipboard.writeText(text).then(() => {
+                triggerNotification('[+] המפתח הועתק ללוח הזיכרון בהצלחה.', 'info');
+            });
+        }
+
+        // 10. הפעלת מובייל מניו
+        let isMobileMenuOpen = false;
+        function toggleMobileMenu() {
+            const menu = document.getElementById('mobile-menu');
+            isMobileMenuOpen = !isMobileMenuOpen;
+            if(isMobileMenuOpen) {
+                menu.classList.remove('hidden');
+            } else {
+                menu.classList.add('hidden');
+            }
+        }
+
+        // 11. מערכת התראות מובנית מעוצבת
+        function triggerNotification(message, type) {
+            const toast = document.getElementById('notification-toast');
+            const txt = document.getElementById('toast-message');
+            const icon = document.getElementById('toast-icon');
+
+            txt.innerText = message;
+            toast.classList.remove('hidden');
+            
+            if(type === 'success') {
+                icon.innerText = 'check_circle';
+                icon.className = 'material-symbols-outlined text-accent-green';
+            } else if(type === 'error') {
+                icon.innerText = 'report';
+                icon.className = 'material-symbols-outlined text-accent-red';
+            } else {
+                icon.innerText = 'info';
+                icon.className = 'material-symbols-outlined text-primary';
+            }
+
+            setTimeout(() => {
+                toast.classList.add('hidden');
+            }, 400);
+        }
+
+        // 12. פונקציית השמדת חשבון מהאזור המסוכן
+        function destroyAccountPermanently() {
+            const confirm1 = confirm('אזהרה חמורה! האם אתה בטוח שברצונך למחוק את חשבון הסוכן שלך לצמיתות?');
+            if(confirm1) {
+                const confirm2 = confirm('אישור סופי: פעולה זו תאפס את כל ה-XP וההתקדמות שלך ולא ניתן יהיה לשחזר אותה בשום צורה ברשת.');
+                if(confirm2) {
+                    localStorage.clear();
+                    alert('פרופיל הסוכן הושמד בהצלחה. מערכת Cyber_OS מאתחלת את עצמה.');
+                    window.location.href = 'dashboard.html';
+                }
+            }
+        }
+
+        // 13. הגדרת קיצור דרך למקלדת לחיפוש מהיר
+        function setupSearchShortcutListener() {
+            document.addEventListener('keydown', (e) => {
+                if (e.key === '/') {
+                    e.preventDefault();
+                    const searchBar = document.getElementById('global-search-bar');
+                    if(searchBar) searchBar.focus();
+                }
+            });
+        }
+
+        // 14. עדכון חותמת זמן בפוטר
+        function updateLiveFooterTimestamp() {
+            const footerTime = document.getElementById('sync-timestamp-footer');
+            if(footerTime) {
+                const now = new Date();
+                footerTime.innerText = `LAST_SYNC: ${now.toLocaleDateString('he-IL')} ${now.toLocaleTimeString('he-IL', {hour: '2-digit', minute:'2-digit'})}`;
+            }
+        }
+    </script>
+</body>
+</html>
