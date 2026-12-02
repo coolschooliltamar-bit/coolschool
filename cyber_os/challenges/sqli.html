@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cyber_OS · הזרקת SQL</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E🛡️%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="lab.css">
+<!-- התפריט והעיצוב המשותפים של אתר Cyber_OS -->
+<link rel="stylesheet" href="../assets/cyber-ui.css">
+<script src="../assets/cyber-ui.js"></script>
+<style>
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+  .login { background: #0b1222; border: 1px solid #22314d; border-radius: 14px; padding: 1.2rem; display: grid; gap: .6rem; }
+  .login h3 { text-align: center; color: var(--cyan); }
+  .login input { font-family: var(--mono); direction: ltr; }
+  .server { display: grid; gap: .6rem; align-content: start; }
+  .sql { direction: ltr; text-align: left; font-family: var(--mono); font-size: .9rem; background: #02040a; border: 1px solid #1b2944; border-radius: 10px; padding: .7rem .9rem; white-space: pre-wrap; word-break: break-all; color: #b8c7d9; }
+  .sql .kw { color: #c792ea; } .sql .str { color: #c3e88d; } .sql .inj { color: #000; background: var(--bad); border-radius: 3px; } .sql .cm { color: #546e7a; text-decoration: line-through; }
+  .result { border-radius: 10px; padding: .7rem .9rem; font-size: .95rem; }
+  .result.good { background: rgba(0, 255, 156, .1); border: 1px solid var(--neon); color: var(--neon); }
+  .result.bad { background: rgba(255, 77, 109, .08); border: 1px solid var(--bad); color: var(--bad); }
+  .result.err { background: rgba(255, 176, 32, .08); border: 1px solid var(--warn); color: var(--warn); }
+  .switch { display: flex; align-items: center; gap: .5rem; }
+  .opts { display: grid; gap: .4rem; }
+  .opt { text-align: start; font: inherit; color: var(--text); background: #070c17; border: 1px solid #22314d; border-radius: 10px; padding: .5rem .8rem; cursor: pointer; }
+  .opt.right { border-color: var(--neon); background: rgba(0, 255, 156, .1); }
+  .opt.wrong { border-color: var(--bad); }
+  @media (max-width: 760px) { .split { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div id="cx-nav"></div>
+<script src="lab.js"></script>
+<script>CyberLab.header('sqli');</script>
+<main>
+  <h1>💉 הזרקת SQL <span class="tag">// LEVEL 3</span></h1>
+  <p class="lead">לפניכם מסך התחברות (סימולציה בלבד, אין כאן שרת אמיתי). המתכנת בנה את השאילתה למסד הנתונים על ידי הדבקת מה שהמשתמש הקליד ישר לתוך הפקודה. המשימה: להיכנס כמנהל <b>בלי לדעת את הסיסמה</b>.</p>
+
+  <section class="panel learn">
+    <h2>📚 מה זה SQL ואיפה החור</h2>
+    <ul class="tips">
+      <li>SQL היא השפה שבה אתרים מדברים עם מסד הנתונים. השרת שואל: "תביא לי משתמש שהשם שלו X והסיסמה שלו Y".</li>
+      <li>הטקסט שלכם נכנס בין גרשיים <code>'...'</code>. מה קורה אם תקלידו גרש בעצמכם? הגרש <b>סוגר</b> את הטקסט, ומה שאחריו הופך לפקודה.</li>
+      <li>ב-SQL, <code>--</code> מתחיל הערה: כל מה שאחריו מתעלמים ממנו.</li>
+      <li>תסתכלו בחלון "מה השרת מריץ" בזמן שאתם מקלידים.</li>
+    </ul>
+  </section>
+
+  <section class="panel mission">
+    <div class="split">
+      <form class="login" id="form" autocomplete="off">
+        <h3>🏫 SchoolNet · כניסה</h3>
+        <label>שם משתמש <input type="text" id="u" spellcheck="false"></label>
+        <label>סיסמה <input type="text" id="p" spellcheck="false"></label>
+        <button class="btn" type="submit">התחברות</button>
+      </form>
+      <div class="server">
+        <div class="switch"><b>🖥️ מה השרת מריץ:</b></div>
+        <div class="sql" id="sql"></div>
+        <label class="switch small"><input type="checkbox" id="safe"> 🛡️ מצב מאובטח (Prepared Statements)</label>
+        <div class="result" id="result" style="display:none"></div>
+      </div>
+    </div>
+    <p class="muted small" style="margin-top:1rem">התחברות כמנהל: <span style="color:var(--warn)">+80 XP</span></p>
+  </section>
+
+  <section class="panel mission">
+    <h2>שאלת המגן <span style="color:var(--warn);font-size:.9rem">+60 XP</span></h2>
+    <p>פרצתם. עכשיו אתם בצוות ההגנה. מה הדרך <b>הנכונה</b> לתקן את החולשה?</p>
+    <div class="opts" id="quiz"></div>
+    <p class="small muted" id="quiz-why"></p>
+  </section>
+
+  <div class="done-banner">🏆 פרצתם ותיקנתם: בדיוק מה שבודקי חדירות (Pentesters) עושים.</div>
+
+  <section class="panel learn">
+    <h2>🛡️ למה זה חשוב</h2>
+    <ul class="tips">
+      <li>הזרקת SQL היא אחת החולשות המפורסמות ברשת. דרכה נגנבו מאגרים של מיליוני משתמשים.</li>
+      <li>התיקון: <b>Prepared Statements</b>. השאילתה נשלחת עם סימני <code>?</code>, והקלט נשלח בנפרד, כמידע בלבד, ולא כחלק מהפקודה.</li>
+      <li>להשתמש בזה רק במעבדות כמו זאת או באתרים שקיבלתם עליהם אישור בכתב. ניסיון על אתר אמיתי הוא עבירה פלילית.</li>
+    </ul>
+  </section>
+</main>
+<script>
+(function () {
+  var DB = [{ user: 'admin', pass: 'Zq!8#unknown#mK2', role: 'מנהל מערכת' }, { user: 'noa', pass: 'sunflower22', role: 'תלמידה' }];
+  var u = document.getElementById('u'), p = document.getElementById('p'), sql = document.getElementById('sql'), safe = document.getElementById('safe'), res = document.getElementById('result');
+
+  function esc(s) { return s.replace(/[<>&]/g, function (c) { return { '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]; }); }
+  function build() {
+    if (safe.checked) {
+      sql.innerHTML = '<span class="kw">SELECT</span> * <span class="kw">FROM</span> users <span class="kw">WHERE</span> username = ? <span class="kw">AND</span> password = ?;\n\n<span class="cm" style="text-decoration:none">-- params: [' + esc(JSON.stringify(u.value)) + ', ' + esc(JSON.stringify(p.value)) + ']</span>';
+      return;
+    }
+    var q = "SELECT * FROM users WHERE username = '" + u.value + "' AND password = '" + p.value + "';";
+    /* צביעה: מה שהמשתמש הכניס, ומה שהפך להערה */
+    var html = '<span class="kw">SELECT</span> * <span class="kw">FROM</span> users <span class="kw">WHERE</span> username = <span class="str">\'' + mark(u.value) + '\'</span> <span class="kw">AND</span> password = <span class="str">\'' + mark(p.value) + '\'</span>;';
+    var ci = html.indexOf('--');
+    if (ci >= 0) html = html.slice(0, ci) + '<span class="cm">' + html.slice(ci).replace(/<[^>]+>/g, '') + '</span>';
+    sql.innerHTML = html;
+    return q;
+  }
+  function mark(v) {
+    var e = esc(v);
+    return /'/.test(v) ? '<span class="inj">' + e + '</span>' : e;
+  }
+  function run(e) {
+    e.preventDefault();
+    var q = build();
+    res.style.display = '';
+    if (safe.checked) {
+      var hit = DB.filter(function (r) { return r.user === u.value && r.pass === p.value; })[0];
+      show(hit ? 'good' : 'bad', hit ? 'ברוכים הבאים ' + hit.user : '✘ שם משתמש או סיסמה שגויים. במצב המאובטח הגרשיים הם סתם תווים, וההזרקה לא עובדת.');
+      return;
+    }
+    var cut = q.split('--')[0].split('#')[0];
+    var where = cut.slice(cut.indexOf('WHERE') + 5);
+    var quotes = (cut.match(/'/g) || []).length;
+    var taut = /\bor\b\s*(['"]?)(\w+)\1\s*=\s*(['"]?)\2\3?/i.test(where) || /\bor\b\s+true\b/i.test(where);
+    var userOnly = !/AND password/i.test(cut);
+    var named = (cut.match(/username = '(\w+)'/) || [])[1];
+    if (taut && quotes % 2 === 0) {
+      return pwned(DB[0], 'התנאי OR ‎1=1 תמיד אמת, אז מסד הנתונים החזיר את כל המשתמשים, והאתר הכניס אתכם כראשון ברשימה: המנהל.');
+    }
+    if (userOnly && named) {
+      var r = DB.filter(function (x) { return x.user === named; })[0];
+      if (r) return pwned(r, 'ההערה -- מחקה את בדיקת הסיסמה. השרת בדק רק את שם המשתמש.');
+      return show('bad', '✘ אין משתמש בשם ' + esc(named) + '.');
+    }
+    if (quotes % 2 === 1) return show('err', '⚠ SQL syntax error: unclosed quotation mark.<br>שגיאה! הגרש שהקלדתם שבר את השאילתה. זה סימן שהאתר פגיע. עכשיו נסו לנצל את זה.');
+    var ok = DB.filter(function (x) { return x.user === u.value && x.pass === p.value; })[0];
+    show(ok ? 'good' : 'bad', ok ? 'ברוכים הבאים ' + ok.user + ' (' + ok.role + '). נכנסתם עם סיסמה אמיתית, אבל זה לא האתגר 😉' : '✘ שם משתמש או סיסמה שגויים.');
+  }
+  function pwned(row, why) {
+    if (row.user !== 'admin') return show('good', '🔓 נכנסתם כ-' + row.user + '! ' + why + ' עכשיו נסו את אותו טריק עם המנהל.');
+    show('good', '🔓 <b>ACCESS GRANTED: admin (' + row.role + ')</b><br>' + why);
+    CyberLab.award('sqli:bypass', 80);
+  }
+  function show(kind, html) { res.className = 'result ' + kind; res.innerHTML = html; }
+  [u, p].forEach(function (x) { x.addEventListener('input', build); });
+  safe.addEventListener('change', build);
+  document.getElementById('form').addEventListener('submit', run);
+  build();
+
+  var OPTS = [
+    ['לחסום את התו \' בצד הדפדפן עם JavaScript', 'תוקף יכול לעקוף בדיקות בדפדפן (זוכרים את הקונסולה?).'],
+    ['להשתמש ב-Prepared Statements עם פרמטרים', null],
+    ['להחביא את הודעות השגיאה', 'זה מקשה מעט, אבל החולשה עדיין שם (Blind SQL Injection).'],
+    ['לבקש מהמשתמשים לא להקליד גרשיים', 'תוקפים לא מקשיבים לבקשות 🙂']
+  ];
+  var quiz = document.getElementById('quiz'), why = document.getElementById('quiz-why');
+  OPTS.forEach(function (o, i) {
+    var b = CyberLab.el('button', { class: 'opt', type: 'button' }); b.textContent = o[0];
+    b.addEventListener('click', function () {
+      if (!o[1]) {
+        b.classList.add('right'); quiz.querySelectorAll('.opt').forEach(function (x) { x.disabled = true; });
+        why.textContent = '✔ נכון! הקלט נשלח בנפרד מהפקודה, ולכן אף פעם לא יורץ כקוד. סמנו "מצב מאובטח" ונסו שוב את ההזרקה.';
+        CyberLab.award('sqli:fix', 60);
+      } else { b.classList.add('wrong'); b.disabled = true; why.textContent = '✘ ' + o[1]; }
+    });
+    quiz.appendChild(b);
+  });
+  if (CyberLab.isSolved('sqli:fix')) { quiz.children[1].classList.add('right'); quiz.querySelectorAll('.opt').forEach(function (x) { x.disabled = true; }); }
+  CyberLab.setPageFlags(['sqli:bypass', 'sqli:fix']);
+})();
+</script>
+<script>
+/* השיעור שלפני המשימה */
+CyberLab.lesson('sqli', {
+  "slides": [
+    {
+      "title": "איך אתר מדבר עם מסד הנתונים",
+      "html": "<p>מאחורי כל אתר יש <b>מסד נתונים</b>: טבלה של משתמשים, ציונים, הודעות. האתר שואל אותו שאלות בשפה בשם <b>SQL</b>:</p><div class=\"demo mono\" style=\"direction:ltr;text-align:left\">SELECT * FROM users<br>WHERE username = 'noa' AND password = '1234';</div>"
+    },
+    {
+      "title": "מה קורה כשמדביקים קלט לתוך פקודה",
+      "html": "<p>מתכנת עצלן בונה את השאילתה ככה:</p><div class=\"demo mono\" style=\"direction:ltr;text-align:left\">\"... WHERE username = '\" + input + \"'\"</div><p>אם המשתמש מקליד גרש <code>'</code>, הוא <b>סוגר</b> את הטקסט, ומה שאחריו הופך לחלק מהפקודה! זאת <b>הזרקת SQL</b>.</p><p>ב-SQL, <code>--</code> הופך את שאר השורה להערה, ו-<code>OR 1=1</code> הוא תנאי שתמיד נכון.</p>"
+    },
+    {
+      "title": "התיקון",
+      "html": "<p class=\"big\">🛡️</p><p><b>Prepared Statements</b>: שולחים את הפקודה עם סימני שאלה, ואת הקלט בנפרד. מסד הנתונים יודע שהקלט הוא רק מידע, אף פעם לא פקודה.</p><div class=\"demo mono\" style=\"direction:ltr;text-align:left\">WHERE username = ? AND password = ?</div><p class=\"fact\">⚖️ מותר לנסות את זה רק במעבדות או באישור בכתב. על אתר אמיתי זאת עבירה פלילית.</p>"
+    }
+  ],
+  "check": {
+    "q": "למה התו ' (גרש) מסוכן בשדה שם משתמש פגיע?",
+    "opts": [
+      "הוא סוגר את הטקסט, ומה שאחריו רץ כפקודה",
+      "הוא מוחק את מסד הנתונים מיד",
+      "הוא לא מסוכן בכלל"
+    ],
+    "a": 0,
+    "why": "זה הבסיס של כל הזרקת SQL."
+  }
+});
+</script>
+</body>
+</html>

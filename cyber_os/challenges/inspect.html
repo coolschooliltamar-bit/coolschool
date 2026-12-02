@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cyber_OS · בלש ה-Inspect</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E🛡️%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="lab.css">
+<!-- התפריט והעיצוב המשותפים של אתר Cyber_OS -->
+<link rel="stylesheet" href="../assets/cyber-ui.css">
+<script src="../assets/cyber-ui.js"></script>
+<style>
+  .blackout { background: #000; color: #000; border-radius: 12px; padding: 1.4rem; font-size: 1.2rem; border: 1px solid #111; }
+  .blackout::selection, .blackout *::selection { background: #000; color: #000; }
+  .vault { display: inline-block; padding: .3rem .8rem; border: 1px dashed var(--pink); border-radius: 8px; color: var(--pink); font-family: var(--mono); }
+  /* דגל 5 מסתתר כאן, בתוך ה-CSS עצמו. בכלי המפתחים: לשונית Elements ← חלונית Styles */
+  .vault::after { content: " FLAG5=MATRIX"; font-size: 0; }
+  .steps li { margin: .3rem 0; }
+</style>
+</head>
+<body>
+<div id="cx-nav"></div>
+<script src="lab.js"></script>
+<script>CyberLab.header('inspect');</script>
+<main>
+  <h1>🕵️ בלש ה-Inspect <span class="tag">// LEVEL 1</span></h1>
+  <p class="lead">בדף הזה מוחבאים 5 דגלים (מילים באנגלית). הם לא נראים על המסך, אבל הדפדפן יודע עליהם הכול. הכלי שלכם: <b>Inspect</b> (כלי המפתחים).</p>
+
+  <section class="panel learn">
+    <h2>📚 איך פותחים את כלי המפתחים</h2>
+    <ul class="tips steps">
+      <li>לחיצה ימנית על כל מקום בדף ← <b>Inspect</b> / <b>בדיקה</b>.</li>
+      <li>או במקלדת: <kbd>F12</kbd>, או <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>I</kbd> (במק: <kbd>⌘</kbd>+<kbd>⌥</kbd>+<kbd>I</kbd>).</li>
+      <li>בלשונית <b>Elements</b> רואים את כל ה-HTML של הדף, גם חלקים שמוסתרים. לחיצה על אלמנט מציגה מימין את ה-CSS שלו (<b>Styles</b>).</li>
+      <li>טיפ: <kbd>Ctrl</kbd>+<kbd>F</kbd> בתוך לשונית Elements מחפש בתוך הקוד.</li>
+    </ul>
+  </section>
+
+  <section class="panel mission">
+    <h2>דגל 1: שחור על שחור</h2>
+    <p>במשבצת השחורה כתובה מילה. העין לא רואה אותה, אבל היא שם.</p>
+    <div class="blackout">קוד הגישה של הסוכן הוא: SHADOW</div>
+    <div id="f1"></div>
+  </section>
+
+  <!-- 👻 מצאת הערה נסתרת! הערות HTML לא מוצגות בדף, אבל כל מי שפותח את הקוד רואה אותן.
+       מתכנתים שוכחים פה לפעמים סיסמאות וכתובות פנימיות...
+       FLAG #2 = GHOST -->
+  <section class="panel mission">
+    <h2>דגל 2: מה שהמתכנת שכח</h2>
+    <p>מתכנתים כותבים הערות בתוך הקוד. הדפדפן לא מציג אותן, אבל הן נשלחות לכל מי שגולש לאתר. חפשו הערה ירוקה בלשונית Elements, ממש מעל הקופסה הזאת.</p>
+    <div id="f2"></div>
+  </section>
+
+  <section class="panel mission">
+    <h2>דגל 3: הכפתור המסתורי</h2>
+    <p>לכפתור הזה יש מאפיין (attribute) נוסף שלא מופיע על המסך. בדקו אותו.</p>
+    <button class="btn alt" type="button" id="mystery" data-agent-note="FLAG3=CIPHER">🔒 כפתור מסווג</button>
+    <div id="f3"></div>
+  </section>
+
+  <section class="panel mission">
+    <h2>דגל 4: האלמנט הבלתי נראה</h2>
+    <p>בקופסה הזאת יש אלמנט עם <code>display: none</code>. הוא לא תופס מקום בדף, אבל קיים ב-HTML.</p>
+    <p class="muted">כאן אין שום דבר מעניין. באמת. <span style="display:none">FLAG4=PHANTOM</span></p>
+    <div id="f4"></div>
+  </section>
+
+  <section class="panel mission">
+    <h2>דגל 5: הסוד ב-CSS</h2>
+    <p>טקסט יכול להגיע גם מקובץ העיצוב, דרך <code>::after</code>. לחצו על הכספת בלשונית Elements וחפשו בחלונית Styles.</p>
+    <p><span class="vault">VAULT_05</span></p>
+    <div id="f5"></div>
+  </section>
+
+  <div class="done-banner">🏆 כל 5 הדגלים נלכדו! עכשיו אתם יודעים: מה שנשלח לדפדפן, כל אחד יכול לראות.</div>
+
+  <section class="panel learn">
+    <h2>🛡️ מה למדנו על אבטחה?</h2>
+    <ul class="tips">
+      <li><b>הסתרה היא לא הגנה.</b> צבע שחור, <code>display:none</code> והערות HTML לא מסתירים מידע ממי שפותח את הקוד.</li>
+      <li>לעולם לא שומרים סיסמאות, מפתחות API או מידע רגיש בקוד שנשלח לדפדפן.</li>
+      <li>חוקרי אבטחה מתחילים כמעט תמיד מ-Inspect ו-View Source (<kbd>Ctrl</kbd>+<kbd>U</kbd>) כדי להבין איך אתר בנוי.</li>
+    </ul>
+  </section>
+</main>
+<script>
+  CyberLab.flag('#f1', { id: 'inspect:black', hash: 'b0s8e5c5dy', xp: 25, label: 'מה המילה במשבצת השחורה?', hint: 'נסו לסמן את הטקסט עם העכבר, או מצאו את ה-div עם class="blackout" בלשונית Elements.' });
+  CyberLab.flag('#f2', { id: 'inspect:comment', hash: 'iw0p3i02fi', xp: 25, label: 'מה כתוב בהערה הנסתרת?', hint: 'הערות HTML נראות כך: <!-- ... --> ומופיעות בירוק בלשונית Elements.' });
+  CyberLab.flag('#f3', { id: 'inspect:attr', hash: '22r2et5oy7d', xp: 25, label: 'מה המאפיין של הכפתור מסתיר?', hint: 'לחיצה ימנית על הכפתור ← Inspect. חפשו מאפיין שמתחיל ב-data-.' });
+  CyberLab.flag('#f4', { id: 'inspect:hidden', hash: '1vj2j5r7pwc', xp: 25, label: 'מה כתוב באלמנט המוסתר?', hint: 'חפשו בלשונית Elements את המילה display:none.' });
+  CyberLab.flag('#f5', { id: 'inspect:css', hash: '1lqitupqrv2', xp: 25, label: 'מה הדגל שמסתתר ב-CSS?', hint: 'בחרו את האלמנט VAULT_05, ובחלונית Styles חפשו את הכלל .vault::after ואת המאפיין content.' });
+  CyberLab.setPageFlags(['inspect:black', 'inspect:comment', 'inspect:attr', 'inspect:hidden', 'inspect:css']);
+  document.getElementById('mystery').addEventListener('click', function () { CyberLab.toast('🔒 הכפתור נעול. אולי Inspect יעזור?', true); });
+</script>
+<script>
+/* השיעור שלפני המשימה */
+CyberLab.lesson('inspect', {
+  "slides": [
+    {
+      "title": "מה הדפדפן באמת מקבל?",
+      "html": "<p>כל אתר שאתם רואים הוא בעצם שלושה סוגי קבצים שהדפדפן הוריד אליכם:</p><div class=\"two\"><div><b>HTML</b><br>השלד: כותרות, טקסט, כפתורים.</div><div><b>CSS</b><br>העיצוב: צבעים, גדלים, מה מוסתר ומה מוצג.</div><div><b>JavaScript</b><br>ההתנהגות: מה קורה כשלוחצים, בודקים או שומרים.</div></div><div class=\"demo mono\">&lt;p style=\"color:black\"&gt;סוד&lt;/p&gt;</div><p>הנקודה החשובה: <b>הכול כבר אצלכם במחשב</b>, גם מה שלא רואים על המסך.</p>"
+    },
+    {
+      "title": "הכלי של ההאקר: Inspect",
+      "html": "<p class=\"big\">🔍</p><p>בכל דפדפן יש \"כלי מפתחים\" (DevTools). פותחים אותם בלחיצה ימנית ← <b>Inspect</b>, או במקש <kbd>F12</kbd>.</p><ul><li><b>Elements</b>: כל ה-HTML של הדף, כולל דברים מוסתרים.</li><li><b>Styles</b>: ה-CSS של כל אלמנט. אפשר אפילו לשנות צבע ולראות מה קורה.</li><li><kbd>Ctrl</kbd>+<kbd>U</kbd>: קוד המקור המלא של הדף.</li></ul>"
+    },
+    {
+      "title": "5 דרכים להחביא טקסט (שלא באמת עובדות)",
+      "html": "<ol><li>צבע טקסט זהה לצבע הרקע (שחור על שחור).</li><li>הערת HTML: <code>&lt;!-- סוד --&gt;</code></li><li>מאפיין נסתר: <code>data-secret=\"...\"</code></li><li><code>display: none</code>: האלמנט קיים אבל לא מוצג.</li><li>טקסט שנוצר ב-CSS עם <code>::after</code>.</li></ol><p class=\"fact\">חוקרי אבטחה מוצאים ככה סיסמאות, מפתחות וכתובות סודיות שמתכנתים השאירו בקוד.</p>"
+    }
+  ],
+  "check": {
+    "q": "מתכנת צבע סיסמה בשחור על רקע שחור. היא מוגנת?",
+    "opts": [
+      "כן, אף אחד לא יכול לראות אותה",
+      "לא, היא נמצאת ב-HTML וכל אחד יכול לקרוא אותה ב-Inspect",
+      "רק אם האתר ב-https"
+    ],
+    "a": 1,
+    "why": "מה שנשלח לדפדפן, נמצא אצל המשתמש. הסתרה בעיצוב היא לא הגנה."
+  }
+});
+</script>
+</body>
+</html>
