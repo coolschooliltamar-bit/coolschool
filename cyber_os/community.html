@@ -4,34 +4,12 @@
     <meta charset="utf-8"/>
     <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
     <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script src="assets/cyber-theme.js"></script>
     <link rel="stylesheet" href="assets/cyber-ui.css"/>
     <script src="assets/cyber-ui.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Noto+Sans+Hebrew:wght@300;400;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet"/>
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
     
 
-    <script id="tailwind-config">
-        tailwind.config = {
-            darkMode: "class",
-            theme: {
-                extend: {
-                    colors: {
-                        "primary": "#25d1f4",
-                        "secondary": "#a855f7",
-                        "background-dark": "#0a1214",
-                        "surface-dark": "#101f22",
-                        "card-dark": "#161b22",
-                        "accent-green": "#10b981",
-                    },
-                    fontFamily: {
-                        "display": ["Space Grotesk", "Noto Sans Hebrew", "sans-serif"],
-                        "sans": ["Noto Sans Hebrew", "sans-serif"],
-                        "mono": ["Fira Code", "monospace"],
-                    },
-                }
-            }
-        }
-    </script>
     <style>
         .grid-bg {
             background-image: radial-gradient(circle at 2px 2px, rgba(37, 209, 244, 0.05) 1px, transparent 0);
@@ -118,30 +96,15 @@
 <body class="bg-background-dark text-slate-300 font-sans min-h-screen grid-bg">
 <div id="cx-nav"></div>
 
-    <header class="border-b border-white/5 glass-panel relative z-40 px-4 md:px-8 py-4">
-        <div class="max-w-[1800px] mx-auto flex items-center justify-between">
-            <div class="flex items-center gap-12">
-                <div class="flex items-center gap-4 group cursor-pointer">
-                    <div class="size-11 bg-gradient-to-tr from-primary to-secondary rounded-xl flex items-center justify-center rotate-3 group-hover:rotate-0 transition-transform">
-                        <span class="material-symbols-outlined text-background-dark font-bold text-2xl">groups</span>
-                    </div>
-                    <div class="leading-none">
-                        <h1 class="text-xl font-display font-black text-white tracking-tighter uppercase">Community_Hub</h1>
-                        <span class="text-[10px] text-primary font-mono font-bold uppercase tracking-[0.2em]">v2.4.0_Stable</span>
-                    </div>
-                </div>
-
-            <div class="flex items-center gap-4">
-                <div class="h-10 px-4 bg-surface-dark border border-white/5 rounded-xl flex items-center gap-3">
-                    <span class="size-2 rounded-full bg-accent-green animate-pulse"></span>
-                    <span class="text-xs font-mono text-slate-400">1,402 משתמשים מחוברים</span>
-                </div>
-                <button class="size-10 flex items-center justify-center rounded-xl bg-white/5 hover:bg-white/10 text-white transition-all">
-                    <span class="material-symbols-outlined">notifications</span>
-                </button>
-            </div>
-        </div>
-    </header>
+<section class="cx-pagehead " style="--cx-accent:#19e3b1">
+  <div class="cx-pagehead__ic"><span class="material-symbols-outlined" aria-hidden="true">groups</span></div>
+  <div class="cx-pagehead__txt">
+    <p class="cx-crumbs"><a href="index.html">Cyber_OS</a> / קהילה ודירוג</p>
+    <h1>קהילה</h1>
+    <p>צוותים, דיונים וסוכנים מובילים. הצטרף לצוות, שאל שאלות ועזור לאחרים.</p>
+  </div>
+  <div class="cx-pagehead__stats"><div class="cx-stat cx-stat--accent"><small>ה-XP שלך</small><b data-cx-bind="xp">0</b></div><div class="cx-stat "><small>רמה</small><b data-cx-bind="lvl">1</b></div><div class="cx-stat cx-stat--teal"><small>מחוברים עכשיו</small><b >1,402</b></div></div>
+</section>
 
     <main class="max-w-[1800px] mx-auto p-8 grid grid-cols-12 gap-8">
         

@@ -6,36 +6,11 @@
     <title>Cyber_OS | Virus_Archive_DeepDive</title>
     
     <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+    <script src="assets/cyber-theme.js"></script>
     <link rel="stylesheet" href="assets/cyber-ui.css"/>
     <script src="assets/cyber-ui.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Noto+Sans+Hebrew:wght@300;400;500;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet"/>
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght@100..700" rel="stylesheet"/>
     
-    <script id="tailwind-config">
-        tailwind.config = {
-            darkMode: "class",
-            theme: {
-                extend: {
-                    colors: {
-                        "primary": "#25d1f4",
-                        "secondary": "#a855f7",
-                        "background-dark": "#0a0f12",
-                        "surface-dark": "#12181b",
-                        "card-dark": "#1a2126",
-                        "accent-red": "#ef4444",
-                        "accent-green": "#22c55e",
-                        "accent-orange": "#f59e0b"
-                    },
-                    fontFamily: {
-                        "display": ["Space Grotesk", "Noto Sans Hebrew", "sans-serif"],
-                        "sans": ["Noto Sans Hebrew", "sans-serif"],
-                        "mono": ["Fira Code", "monospace"],
-                    },
-                }
-            }
-        }
-    </script>
-
     <style>
         /* עיצוב בר גלילה מותאם אישית למערכת הפעלה */
         ::-webkit-scrollbar { width: 4px; height: 4px; }
@@ -124,22 +99,15 @@
     <main class="max-w-[1800px] mx-auto p-6 lg:p-10">
         
         <header class="mb-10 space-y-6">
-            <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
-                <div>
-                    <h1 class="text-3xl font-display font-black text-white italic uppercase tracking-tighter glitch-text" data-text="MALWARE_EVOLUTION_ARCHIVE">MALWARE_EVOLUTION_ARCHIVE</h1>
-                    <p class="text-slate-500 mt-1 text-sm font-medium">מסד נתונים היסטורי מקיף ומעמיק של איומי הסייבר והנוזקות המשמעותיות ביותר בעולם הדיגיטלי.</p>
-                </div>
-                <div class="flex items-center gap-3 bg-card-dark/40 border border-white/5 p-2 rounded-2xl">
-                    <div class="px-4 text-center border-l border-white/5">
-                        <p class="text-[9px] font-mono text-slate-500 uppercase">Total_Threats_Logged</p>
-                        <p id="total-count" class="text-lg font-mono font-black text-primary">12</p>
-                    </div>
-                    <div class="px-4 text-center">
-                        <p class="text-[9px] font-mono text-slate-500 uppercase">Decryption_Status</p>
-                        <p class="text-lg font-mono font-black text-secondary">100% UNLOCKED</p>
-                    </div>
-                </div>
-            </div>
+<section class="cx-pagehead cx-pagehead--flush" style="--cx-accent:#ff4d6d">
+  <div class="cx-pagehead__ic"><span class="material-symbols-outlined" aria-hidden="true">coronavirus</span></div>
+  <div class="cx-pagehead__txt">
+    <p class="cx-crumbs"><a href="index.html">Cyber_OS</a> / אימון וזירות</p>
+    <h1>ארכיון וירוסים</h1>
+    <p>ההיסטוריה של הנוזקות המפורסמות בעולם: מי כתב אותן, איך התפשטו ומה למדנו מהן.</p>
+  </div>
+  <div class="cx-pagehead__stats"><div class="cx-stat cx-stat--accent"><small>וירוסים בארכיון</small><b id="total-count">12</b></div><div class="cx-stat cx-stat--teal"><small>פוענחו</small><b >100%</b></div></div>
+</section>
 
             <div class="grid grid-cols-1 lg:grid-cols-4 gap-4 bg-surface-dark/60 p-4 rounded-2xl border border-white/5">
                 <div class="relative">

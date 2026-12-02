@@ -110,13 +110,26 @@
       init.replace(/[<&]/g, '') + '</text></svg>';
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   }
+  // A neutral circuit-board picture for broken large images (banners, covers).
+  function banner() {
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 270" preserveAspectRatio="xMidYMid slice">' +
+      '<defs><linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0b1a22"/><stop offset="1" stop-color="#160f2a"/></linearGradient>' +
+      '<radialGradient id="r" cx=".75" cy=".3" r=".6"><stop offset="0" stop-color="#25d1f4" stop-opacity=".35"/><stop offset="1" stop-color="#25d1f4" stop-opacity="0"/></radialGradient></defs>' +
+      '<rect width="480" height="270" fill="url(#b)"/><rect width="480" height="270" fill="url(#r)"/>' +
+      '<g fill="none" stroke="#25d1f4" stroke-opacity=".35" stroke-width="1.5"><path d="M0 200h120l30-30h90l20 20h220"/><path d="M0 90h70l40 40h110l30-30h230"/><path d="M300 0v60l30 30v180"/><path d="M180 270v-50l-20-20V120"/></g>' +
+      '<g fill="#25d1f4"><circle cx="150" cy="170" r="4"/><circle cx="240" cy="170" r="4"/><circle cx="330" cy="90" r="4"/><circle cx="160" cy="120" r="4"/></g>' +
+      '<path d="M360 70l50 20v40c0 35-22 58-50 70-28-12-50-35-50-70V90z" fill="#25d1f4" fill-opacity=".12" stroke="#25d1f4" stroke-opacity=".7" stroke-width="2"/></svg>';
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  }
   // Any broken image (offline, blocked avatar service) gets a generated avatar.
   document.addEventListener('error', function (e) {
     var t = e.target;
     if (!t || t.tagName !== 'IMG' || t.dataset.cxFb) return;
     t.dataset.cxFb = '1';
-    var m = /seed=([^&]+)/.exec(t.getAttribute('src') || '');
-    t.src = avatar(m ? decodeURIComponent(m[1]) : (t.alt || 'x'));
+    var src = t.getAttribute('src') || '';
+    var m = /seed=([^&]+)/.exec(src);
+    var big = (t.clientWidth || t.width || 0) > 140 && !m;
+    t.src = big ? banner() : avatar(m ? decodeURIComponent(m[1]) : (t.alt || 'x'));
   }, true);
 
   /* ---------- Small DOM helpers ---------- */
@@ -253,13 +266,14 @@
     toasts.appendChild(t);
     setTimeout(function () { t.classList.add('is-out'); setTimeout(function () { t.remove(); }, 320); }, 2600);
   }
-  window.CyberUI = { toast: function (msg) { toast(icon('info') + '<span>' + esc(msg) + '</span>'); }, avatar: avatar, nav: NAV };
+  window.CyberUI = { toast: function (msg) { toast(icon('info') + '<span>' + esc(msg) + '</span>'); }, avatar: avatar, nav: NAV, stats: stats, levelOf: levelOf };
 
   var last = stats();
   function refresh() {
     var s = stats();
     var holder = document.getElementById('cx-user');
     if (holder && (!!s.name !== !!last.name || s.name !== last.name)) { holder.innerHTML = userHTML(); applyFx(); }
+    bind(s);
     var xpEl = document.getElementById('nav-global-xp');
     if (xpEl) xpEl.textContent = s.xp.toLocaleString();
     var bar = document.getElementById('cx-bar'); if (bar) bar.style.width = s.pct + '%';
@@ -275,6 +289,19 @@
     }
     last = s;
   }
+  // Any element with data-cx-bind="xp|lvl|title|name|class|next|pct|avatar" shows the real agent data.
+  function bind(s) {
+    var v = { xp: s.xp.toLocaleString(), lvl: String(s.lvl), title: s.title, name: s.name || 'אורח',
+      'class': CLASS_HE[s.cls] || s.cls, next: (s.to - s.xp).toLocaleString(), pct: Math.round(s.pct) + '%' };
+    var els = document.querySelectorAll('[data-cx-bind]');
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i], k = el.getAttribute('data-cx-bind');
+      if (k === 'avatar') { var seed = s.name || 'agent'; if (el.dataset.seed !== seed) { el.dataset.seed = seed; el.src = avatar(seed); } }
+      else if (k === 'pct') el.style.width = v.pct;
+      else if (v[k] != null && el.textContent !== v[k]) el.textContent = v[k];
+    }
+  }
+
   function levelUp(s) {
     var d = document.createElement('div');
     d.className = 'cx-lvlup'; d.setAttribute('role', 'status');
@@ -288,8 +315,8 @@
     var el = document.getElementById('cx-launchpad'); if (!el) return;
     var s = stats();
     var items = NAV.filter(function (n) { return n.href !== 'index.html'; });
-    el.innerHTML = '<div class="cx-launch__head"><div><h2>' + (s.name ? 'שלום, ' + esc(s.name) : 'מרכז המערכות') + '</h2>' +
-      '<p>כל המודולים של Cyber_OS במקום אחד. בחר לאן ממשיכים.</p></div>' +
+    el.innerHTML = '<div class="cx-launch__head"><div><h2>כל המודולים</h2>' +
+      '<p>אקדמיה, משימות, אימונים וקהילה. בחר לאן ממשיכים.</p></div>' +
       '<button class="cx-btn" type="button" data-cx="palette">' + icon('search') + '<span>חיפוש</span><span class="cx-kbd">' + (isMac ? '⌘K' : 'Ctrl K') + '</span></button></div>' +
       '<div class="cx-launch__grid">' + items.map(function (n) {
         return '<a class="cx-tile" href="' + url(n.href) + '"><span class="cx-tile__ic">' + icon(n.icon) + '</span>' +
@@ -382,6 +409,7 @@
     }, true);
 
     launchpad();
+    bind(stats());
     applyFx();
     window.addEventListener('storage', refresh);
     setInterval(refresh, 1200);

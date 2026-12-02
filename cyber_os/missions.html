@@ -5,38 +5,10 @@
     <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
     <title>Cyber_OS // Mission Control Hub Premium</title>
     <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script src="assets/cyber-theme.js"></script>
     <link rel="stylesheet" href="assets/cyber-ui.css"/>
     <script src="assets/cyber-ui.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Noto+Sans+Hebrew:wght@300;400;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet"/>
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
-
-    <script id="tailwind-config">
-        tailwind.config = {
-            darkMode: "class",
-            theme: {
-                extend: {
-                    colors: {
-                        "primary": "#25d1f4",
-                        "primary-glow": "rgba(37, 209, 244, 0.3)",
-                        "secondary": "#a855f7",
-                        "secondary-glow": "rgba(168, 85, 247, 0.3)",
-                        "background-dark": "#05080a",
-                        "surface-dark": "#0d131a",
-                        "card-dark": "#121921",
-                        "accent-orange": "#f97316",
-                        "accent-red": "#ef4444",
-                        "success": "#10b981",
-                        "terminal-green": "#39ff14"
-                    },
-                    fontFamily: {
-                        "display": ["Space Grotesk", "Noto Sans Hebrew", "sans-serif"],
-                        "sans": ["Noto Sans Hebrew", "sans-serif"],
-                        "mono": ["Fira Code", "monospace"],
-                    },
-                }
-            }
-        }
-    </script>
 
     <style>
         .neon-border {
@@ -112,6 +84,15 @@
     <canvas id="matrix-canvas" class="fixed inset-0 pointer-events-none opacity-[0.05] z-0"></canvas>
 
 
+<section class="cx-pagehead ">
+  <div class="cx-pagehead__ic"><span class="material-symbols-outlined" aria-hidden="true">assignment</span></div>
+  <div class="cx-pagehead__txt">
+    <p class="cx-crumbs"><a href="index.html">Cyber_OS</a> / ראשי</p>
+    <h1>משימות</h1>
+    <p>משימות יומיות שמתחלפות כל יום ומסלול חודשי של 60 משימות. כל משימה מוסיפה XP.</p>
+  </div>
+  <div class="cx-pagehead__stats"><div class="cx-stat cx-stat--accent"><small>ה-XP שלך</small><b data-cx-bind="xp">0</b></div><div class="cx-stat "><small>רמה</small><b data-cx-bind="lvl">1</b></div><div class="cx-stat "><small>לרמה הבאה</small><b data-cx-bind="next">0</b></div></div>
+</section>
     <main class="max-w-[1700px] mx-auto p-6 md:p-8 grid grid-cols-1 xl:grid-cols-12 gap-8 relative z-10">
         
         <section class="xl:col-span-4 space-y-6">
@@ -129,7 +110,7 @@
                         <circle cx="88" cy="88" r="76" stroke="currentColor" stroke-width="8" fill="transparent" stroke-dasharray="477.5" stroke-dashoffset="310" class="text-secondary transition-all duration-1000 drop-shadow-[0_0_8px_rgba(168,85,247,0.5)]"></circle>
                     </svg>
                     <div class="absolute inset-0 flex flex-col items-center justify-center">
-                        <span id="completion-rate-text" class="text-3xl font-display font-black text-white text-glow">0 / 61</span>
+                        <span id="completion-rate-text" dir="ltr" class="text-3xl font-display font-black text-white text-glow">0 / 61</span>
                         <span class="text-[9px] text-slate-500 uppercase font-mono tracking-widest mt-1">TASKS DONE</span>
                     </div>
                 </div>

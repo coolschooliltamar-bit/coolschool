@@ -5,45 +5,11 @@
     <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
     <title>CyberPath | Nexus Authenticated Sovereign OS</title>
     <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script src="assets/cyber-theme.js"></script>
     <link rel="stylesheet" href="assets/cyber-ui.css"/>
     <script src="assets/cyber-ui.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet"/>
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
     
-    <script id="tailwind-config">
-        tailwind.config = {
-            darkMode: "class",
-            theme: {
-                extend: {
-                    colors: {
-                        "galaxy-deep": "#04020d",
-                        "galaxy-core": "#0a061e",
-                        "galaxy-bright": "#160f3d",
-                        "glass-surface": "rgba(13, 8, 38, 0.45)",
-                        "glass-border": "rgba(0, 240, 255, 0.18)",
-                        "glass-border-purple": "rgba(187, 79, 255, 0.22)",
-                        "neon-cyan": "#00f0ff",
-                        "neon-purple": "#bc34fa",
-                        "neon-pink": "#ff2a85",
-                        "threat-crit": "#ff253a",
-                        "threat-warn": "#ffaa00",
-                        "data-stream": "#00b0ff",
-                        "text-main": "#e2e4f0",
-                        "text-muted": "#8a8fa3"
-                    },
-                    fontFamily: {
-                        "headline": ["Hanken Grotesk", "sans-serif"],
-                        "code": ["JetBrains Mono", "monospace"]
-                    },
-                    boxShadow: {
-                        "cyan-glow": "0 0 20px rgba(0, 240, 255, 0.25)",
-                        "purple-glow": "0 0 25px rgba(188, 52, 250, 0.2)",
-                        "pink-glow": "0 0 15px rgba(255, 42, 133, 0.3)"
-                    }
-                }
-            }
-        }
-    </script>
     
     <style>
         .material-symbols-outlined {
@@ -848,5 +814,20 @@
             }
         });
     </script>
+
+<script>
+/* Sentinel uses the same Cyber_OS agent: fill in the name and pick the stage from the real level. */
+(function () {
+  try {
+    var name = localStorage.getItem('cyber_agent_name');
+    var xp = parseInt(localStorage.getItem('cyber_agent_xp'), 10) || 0;
+    var lvl = Math.floor(Math.sqrt(xp / 100)) || 1;
+    var id = document.getElementById('user-identity');
+    if (name && id) id.value = name;
+    var stage = document.getElementById('user-level-select');
+    if (stage) stage.value = lvl >= 9 ? 'advanced' : lvl >= 4 ? 'intermediate' : 'beginner';
+  } catch (e) { /* storage unavailable */ }
+})();
+</script>
 </body>
 </html>

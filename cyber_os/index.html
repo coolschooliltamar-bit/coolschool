@@ -6,38 +6,11 @@
     <title>Cyber_OS | Core Enterprise Dashboard</title>
     
     <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script src="assets/cyber-theme.js"></script>
     <link rel="stylesheet" href="assets/cyber-ui.css"/>
     <script src="assets/cyber-ui.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Noto+Sans+Hebrew:wght@300;400;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet"/>
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght@100..700" rel="stylesheet"/>
     
-    <script id="tailwind-config">
-        tailwind.config = {
-            darkMode: "class",
-            theme: {
-                extend: {
-                    colors: {
-                        "primary": "#25d1f4",
-                        "secondary": "#a855f7",
-                        "background-dark": "#0a0f12",
-                        "surface-dark": "#12181b",
-                        "card-dark": "#1a2126",
-                        "accent-red": "#ef4444",
-                        "accent-green": "#22c55e",
-                        "cyber-blue": "#0ea5e9",
-                        "cyber-orange": "#f97316",
-                        "matrix-green": "#10b981"
-                    },
-                    fontFamily: {
-                        "display": ["Space Grotesk", "Noto Sans Hebrew", "sans-serif"],
-                        "sans": ["Noto Sans Hebrew", "sans-serif"],
-                        "mono": ["Fira Code", "monospace"],
-                    },
-                }
-            }
-        }
-    </script>
-
     <style>
         ::-webkit-scrollbar { width: 6px; height: 6px; }
         ::-webkit-scrollbar-track { background: #0a0f12; }
@@ -179,26 +152,21 @@
 
 
     <main class="max-w-[1700px] mx-auto p-4 sm:p-6 lg:p-10">
+        <section class="cx-pagehead cx-pagehead--flush">
+  <div class="cx-pagehead__ic"><span class="material-symbols-outlined" aria-hidden="true">space_dashboard</span></div>
+  <div class="cx-pagehead__txt">
+    <p class="cx-crumbs"><a href="index.html">Cyber_OS</a> / לוח בקרה</p>
+    <h1>שלום, <span data-cx-bind="name">סוכן</span></h1>
+    <p>מצב המערכת, ההתקדמות שלך וכל המודולים במקום אחד.</p>
+  </div>
+  <div class="cx-pagehead__stats"><div class="cx-stat cx-stat--accent"><small>ה-XP שלך</small><b data-cx-bind="xp">0</b></div><div class="cx-stat "><small>רמה</small><b data-cx-bind="lvl">1</b></div><div class="cx-stat cx-stat--purple"><small>דירוג אבטחה</small><b id="dashboard-user-level">RANK</b></div><div class="cx-stat "><small>לרמה הבאה</small><b data-cx-bind="next">0</b></div></div>
+</section>
         <section id="cx-launchpad" class="cx-launchpad" aria-label="כל המערכות"></section>
         <div class="grid grid-cols-12 gap-8">
             
             <div class="col-span-12 xl:col-span-8 space-y-8">
                 
-                <header class="flex flex-col md:flex-row md:items-end justify-between gap-4 bg-surface-dark/40 p-6 rounded-3xl border border-white/5">
-                    <div>
-                        <h1 class="text-3xl font-display font-black text-white italic uppercase tracking-tight">System_Control_Center</h1>
-                        <p class="text-slate-500 text-xs mt-1">ניטור בזמן אמת של סגמנטים אופרטיביים וארכיון הווירוסים הלאומי.</p>
-                    </div>
-                    <div class="flex items-center gap-3 bg-black/30 p-3 rounded-xl border border-white/5">
-                        <div class="text-right">
-                            <p class="text-[9px] text-slate-500 font-bold uppercase">Security Rating</p>
-                            <p id="dashboard-user-level" class="text-base font-display font-black text-secondary italic">FETCHING_RANK</p>
-                        </div>
-                        <div class="size-10 rounded-lg bg-secondary/10 flex items-center justify-center text-secondary border border-secondary/20">
-                            <span class="material-symbols-outlined text-lg">verified_user</span>
-                        </div>
-                    </div>
-                </header>
+
 
                 <div class="bg-surface-dark/50 rounded-[2rem] border border-white/5 p-6 relative overflow-hidden pulse-border">
                     <div class="flex items-center justify-between mb-8">

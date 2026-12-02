@@ -4,33 +4,13 @@
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
 <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script src="assets/cyber-theme.js"></script>
     <link rel="stylesheet" href="assets/cyber-ui.css"/>
     <script src="assets/cyber-ui.js"></script>
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&amp;display=swap" rel="stylesheet"/>
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
 
 
-<script id="tailwind-config">
-        tailwind.config = {
-            darkMode: "class",
-            theme: {
-                extend: {
-                    colors: {
-                        "primary": "#25d1f4",
-                        "background-light": "#f5f8f8",
-                        "background-dark": "#0a0f12",
-                        "accent-purple": "#1a122e",
-                        "card-dark": "#161b22",
-                    },
-                    fontFamily: {
-                        "display": ["Space Grotesk", "sans-serif"]
-                    },
-                    borderRadius: {"DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px"},
-                },
-            },
-        }
-    </script>
 <style>
         body {
             font-family: 'Space Grotesk', sans-serif;
@@ -102,26 +82,15 @@
 <body class="bg-background-light dark:bg-background-dark text-slate-900 dark:text-slate-100 min-h-screen">
 <div id="cx-nav"></div>
 <div class="relative flex min-h-screen w-full flex-col overflow-x-hidden">
-<header class="flex items-center justify-between border-b border-primary/20 bg-background-dark/80 backdrop-blur-md px-6 md:px-12 py-4 relative z-40">
-<div class="flex items-center gap-8">
-<div class="flex items-center gap-3 text-primary">
-<span class="material-symbols-outlined text-3xl">terminal</span>
-<h2 class="text-xl font-bold tracking-tight">TechArena</h2>
-</div>
-</div>
-<div class="flex items-center gap-4">
-<div class="relative hidden sm:block">
-<span class="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm">search</span>
-<input class="bg-card-dark border-none rounded-lg pr-10 pl-4 py-2 text-sm focus:ring-1 focus:ring-primary w-64 text-slate-100" placeholder="חיפוש שחקנים..." type="text"/>
-</div>
-<button class="p-2 hover:bg-primary/10 rounded-full text-slate-400">
-<span class="material-symbols-outlined">notifications</span>
-</button>
-<div class="size-10 rounded-full border-2 border-primary p-0.5 overflow-hidden">
-<img alt="User profile" class="w-full h-full object-cover rounded-full" data-alt="Avatar of current user Yossi Cohen" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBtXp3SXgVtZ7Dp-7Ge45If4XiiAGFJIbwHcT9-GA_q3RJuPkGeLCA-UBS9r98ya4eszWYk2yUThjVvwBwt685UP0vK9gm7Qi4lTmDnPwwpmhiGLoxwXyd-7ZJEoOx1HiRkkA8H2HR8OqKYbz7YsodJvDihRit3B0pdKEsr5yAp5k2bjrFHRPKTJOVAjZ8le4lYyHkbUKvv17yKJ6AR6lDBMBnBgiL2-xx6To1NtQiuuBRStyY1hhCKm4piOxVR2QjC5UnqXK1W1kBM"/>
-</div>
-</div>
-</header>
+<section class="cx-pagehead " style="--cx-accent:#fbbf24">
+  <div class="cx-pagehead__ic"><span class="material-symbols-outlined" aria-hidden="true">leaderboard</span></div>
+  <div class="cx-pagehead__txt">
+    <p class="cx-crumbs"><a href="index.html">Cyber_OS</a> / קהילה ודירוג</p>
+    <h1>דירוגים</h1>
+    <p>איפה אתה עומד מול שאר הסוכנים. הדירוג מתעדכן לפי ה-XP האמיתי שלך.</p>
+  </div>
+  <div class="cx-pagehead__stats"><div class="cx-stat cx-stat--accent"><small>ה-XP שלך</small><b data-cx-bind="xp">0</b></div><div class="cx-stat cx-stat--purple"><small>המקום שלך</small><b id="cx-lb-rank2">#–</b></div></div>
+</section>
 <main class="flex-1 max-w-7xl mx-auto w-full p-4 md:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
 <section class="lg:col-span-5 flex flex-col gap-6">
 <div class="flex items-center justify-between">
@@ -129,7 +98,7 @@
 <span class="material-symbols-outlined text-primary">leaderboard</span>
                         טופ 10 גלובלי
                     </h2>
-<span class="text-xs text-slate-500">עודכן לפני 5 דקות</span>
+<span class="text-xs text-slate-500">כולל אותך, לפי ה-XP האמיתי</span>
 </div>
 <div class="bg-card-dark/50 rounded-xl border border-slate-800 overflow-hidden">
 <table class="w-full text-right border-collapse">
@@ -253,24 +222,24 @@
 <div class="flex flex-col md:flex-row gap-6 items-start">
 <div class="relative">
 <div class="size-24 rounded-full border-4 border-primary/20 p-1">
-<img alt="Profile" class="w-full h-full object-cover rounded-full" data-alt="User profile main image" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDsQhwNo0UHCqmJeWL7lCilJdch_WBKq5zewkXiCZV60ciSQp3q_6-36A5lKVGwaJyAC6wpUt6YAAxQpcSMMVPN4x1eI2gdECk-02s-qzX__sV_6JX03wVzAXXT0twqgMY-MMK16l7xnNPvCdFz97Ohp4mRq_jQUcSt88vPKgTUw03NsIoUJCwht5tKmRxIT_h0L-EpREhbiJ9i4K9lLytXN15GNL_q25u74aeTjSYgekVk0x3DQ-J6FO9wSb_t3PmMjjM86xjRQpEx"/>
+<img alt="" class="w-full h-full object-cover rounded-full" data-cx-bind="avatar" src="assets/img/logo-128.webp"/>
 </div>
 <span class="absolute bottom-1 right-1 bg-green-500 size-4 rounded-full border-2 border-card-dark"></span>
 </div>
 <div class="flex-1">
 <div class="flex flex-wrap items-center gap-3 mb-1">
-<h1 class="text-2xl font-bold">יוסי כהן</h1>
-<span class="bg-primary/10 text-primary text-[10px] px-2 py-0.5 rounded uppercase font-bold tracking-widest border border-primary/20">PRO PLAYER</span>
+<h2 class="text-2xl font-bold" data-cx-bind="name">הסוכן שלך</h2>
+<span class="bg-primary/10 text-primary text-xs px-2 py-0.5 rounded font-bold border border-primary/20" data-cx-bind="title">טירון</span>
 </div>
-<p class="text-slate-400 text-sm mb-4">מומחה אבטחת מידע ופיתוח Full-stack | מצטרף מנובמבר 2023</p>
+<p class="text-slate-400 text-sm mb-4">התמחות: <span data-cx-bind="class">סוכן</span> · עוד <span class="font-mono text-primary" data-cx-bind="next">0</span> XP לרמה הבאה</p>
 <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
 <div class="bg-slate-900/50 p-3 rounded-lg border border-slate-800">
 <p class="text-slate-500 text-xs mb-1">רמה</p>
-<p class="text-lg font-bold text-slate-100">42</p>
+<p class="text-lg font-bold text-slate-100 font-mono" data-cx-bind="lvl">1</p>
 </div>
 <div class="bg-slate-900/50 p-3 rounded-lg border border-slate-800">
-<p class="text-slate-500 text-xs mb-1">ניצחונות</p>
-<p class="text-lg font-bold text-slate-100">124</p>
+<p class="text-slate-500 text-xs mb-1">XP</p>
+<p class="text-lg font-bold text-slate-100 font-mono" data-cx-bind="xp">0</p>
 </div>
 <div class="bg-slate-900/50 p-3 rounded-lg border border-slate-800">
 <p class="text-slate-500 text-xs mb-1">רצף</p>
@@ -278,7 +247,7 @@
 </div>
 <div class="bg-slate-900/50 p-3 rounded-lg border border-slate-800">
 <p class="text-slate-500 text-xs mb-1">דירוג עולמי</p>
-<p class="text-lg font-bold text-primary">#1</p>
+<p class="text-lg font-bold text-primary font-mono" id="cx-lb-rank">#–</p>
 </div>
 </div>
 </div>
@@ -413,4 +382,41 @@
 </div>
 </footer>
 </div>
+
+<script>
+/* Puts the signed-in agent into the top-10 table by their real XP (cyber_agent_xp). Read-only. */
+(function () {
+  function place() {
+    var tbody = document.querySelector('main table tbody'); if (!tbody || !window.CyberUI) return;
+    var s = CyberUI.stats(); if (!s.name) return;
+    var old = tbody.querySelector('.cx-me-row'); if (old) old.remove();
+    var rows = [].slice.call(tbody.rows);
+    var xpOf = function (r) { return parseInt(r.cells[2].textContent.replace(/[^0-9]/g, ''), 10) || 0; };
+    var pos = 1 + rows.filter(function (r) { return xpOf(r) > s.xp; }).length;
+    var tr = document.createElement('tr');
+    tr.className = 'cx-me-row transition-colors';
+    tr.innerHTML = '<td class="px-4 py-4 font-bold text-primary"></td><td class="px-4 py-4"><div class="flex items-center gap-3">' +
+      '<img alt="" class="size-8 rounded-full border border-primary/40"><span class="font-bold text-white"></span><span class="cx-you">את/ה</span></div></td>' +
+      '<td class="px-4 py-4 text-left font-mono text-primary font-bold"></td>';
+    tr.cells[0].textContent = pos;
+    tr.querySelector('img').src = CyberUI.avatar(s.name);
+    tr.querySelector('span').textContent = s.name;
+    tr.cells[2].textContent = s.xp.toLocaleString();
+    if (pos <= rows.length) tbody.insertBefore(tr, rows[pos - 1]); else tbody.appendChild(tr);
+    // renumber the rows after the agent
+    [].slice.call(tbody.rows).forEach(function (r, i) {
+      if (r === tr || i < pos - 1) return;
+      var c = r.cells[0], badge = c.querySelector('span');
+      (badge || c).textContent = i + 1;
+    });
+    ['cx-lb-rank', 'cx-lb-rank2'].forEach(function (id) { var r = document.getElementById(id); if (r) r.textContent = '#' + pos; });
+    tbody.dataset.cxXp = s.xp;
+  }
+  window.addEventListener('load', place);
+  setInterval(function () {
+    var t = document.querySelector('main table tbody');
+    if (t && window.CyberUI && String(CyberUI.stats().xp) !== t.dataset.cxXp) place();
+  }, 1500);
+})();
+</script>
 </body></html>

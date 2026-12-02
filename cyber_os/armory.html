@@ -4,9 +4,9 @@
     <meta charset="utf-8"/>
     <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
     <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script src="assets/cyber-theme.js"></script>
     <link rel="stylesheet" href="assets/cyber-ui.css"/>
     <script src="assets/cyber-ui.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Noto+Sans+Hebrew:wght@300;400;700&display=swap" rel="stylesheet"/>
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
 
 
@@ -58,28 +58,6 @@
     }
 </script>
 
-    <script id="tailwind-config">
-        tailwind.config = {
-            darkMode: "class",
-            theme: {
-                extend: {
-                    colors: {
-                        "primary": "#25d1f4",
-                        "secondary": "#a855f7",
-                        "background-dark": "#0a1214",
-                        "surface-dark": "#101f22",
-                        "card-dark": "#161b22",
-                        "accent-red": "#fa5f38",
-                    },
-                    fontFamily: {
-                        "display": ["Space Grotesk", "Noto Sans Hebrew", "sans-serif"],
-                        "sans": ["Noto Sans Hebrew", "sans-serif"],
-                        "mono": ["Fira Code", "monospace"],
-                    },
-                }
-            }
-        }
-    </script>
     <style>
         @keyframes pulse-glow {
             0%, 100% { opacity: 0.5; transform: scale(1); }
@@ -113,33 +91,15 @@
 
     
 
-    <nav class="relative z-40 border-b border-white/5 glass-panel px-4 md:px-6 py-4" aria-label="Cyber Store">
-        <div class="max-w-[1600px] mx-auto flex items-center justify-between">
-            <div class="flex items-center gap-8">
-                <div class="flex items-center gap-3">
-                    <div class="size-10 bg-primary rounded-xl flex items-center justify-center shadow-[0_0_20px_rgba(37,209,244,0.3)]">
-                        <span class="material-symbols-outlined text-background-dark font-bold">shield</span>
-                    </div>
-                    <span class="text-xl font-display font-bold text-white tracking-tight text-primary">CYBER_STORE</span>
-                </div>
-                <div class="hidden md:flex items-center gap-1">
-                    <a href="index.html" class="px-4 py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-white hover:bg-white/5 transition-all">דאשבורד</a>
-                    <a href="armory.html" aria-current="page" class="px-4 py-2 rounded-lg text-sm font-medium text-primary bg-primary/10">הנשקייה</a>
-                    <a href="community.html" class="px-4 py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-white hover:bg-white/5 transition-all">קהילה</a>
-                    <a href="settings.html" class="px-4 py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-white hover:bg-white/5 transition-all">הגדרות</a>
-                </div>
-            </div>
-            <div class="flex items-center gap-6">
-                <div class="flex flex-col items-end">
-                    <span class="text-[10px] text-slate-500 font-bold uppercase tracking-widest">מאזן XP</span>
-                    <span class="text-primary font-display font-bold">42,500 XP</span>
-                </div>
-                <div class="size-10 rounded-full border-2 border-primary/30 p-0.5">
-                    <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Admin" class="w-full h-full rounded-full bg-surface-dark" alt="avatar"/>
-                </div>
-            </div>
-        </div>
-    </nav>
+<section class="cx-pagehead " style="--cx-accent:#c08bff">
+  <div class="cx-pagehead__ic"><span class="material-symbols-outlined" aria-hidden="true">storefront</span></div>
+  <div class="cx-pagehead__txt">
+    <p class="cx-crumbs"><a href="index.html">Cyber_OS</a> / קהילה ודירוג</p>
+    <h1>נשקייה</h1>
+    <p>ערכות נושא, אווטארים וכלים לסוכן. הכול נקנה ב-XP שצברת במשימות ובאקדמיה.</p>
+  </div>
+  <div class="cx-pagehead__stats"><div class="cx-stat cx-stat--accent"><small>ה-XP שלך</small><b data-cx-bind="xp">0</b></div><div class="cx-stat cx-stat--purple"><small>דרגה</small><b data-cx-bind="title">טירון</b></div></div>
+</section>
 
     <main class="flex-1 flex overflow-hidden">
         <aside class="w-72 border-l border-white/5 bg-surface-dark/50 p-6 hidden lg:block overflow-y-auto">
@@ -183,7 +143,7 @@
             
             <div class="relative w-full h-64 rounded-3xl overflow-hidden mb-12 border border-white/5 group">
                 <div class="absolute inset-0 bg-gradient-to-r from-background-dark via-background-dark/40 to-transparent z-10"></div>
-                <img src="https://images.unsplash.com/photo-1614850523296-d8c1af93d400?auto=format&fit=crop&q=80&w=1200" class="absolute inset-0 w-full h-full object-cover opacity-50 group-hover:scale-105 transition-transform duration-700" alt="banner"/>
+                <img src="assets/img/hero.webp" alt="" class="absolute inset-0 w-full h-full object-cover opacity-50 group-hover:scale-105 transition-transform duration-700" alt="banner"/>
                 <div class="relative z-20 h-full flex flex-col justify-center p-12">
                     <span class="px-3 py-1 bg-primary text-background-dark text-[10px] font-bold rounded-full w-fit mb-4">מומלץ השבוע</span>
                     <h2 class="text-4xl font-display font-extrabold text-white mb-4">ערכת הקיץ: <span class="text-primary tracking-tighter">NEON STRIKE</span></h2>

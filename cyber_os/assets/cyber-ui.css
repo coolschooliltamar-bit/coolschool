@@ -286,3 +286,82 @@ body.cx-ready:not(.cx-dock-mode) .lab-top { top: var(--cx-nav-h); }
   .cx-tile { min-height: 112px; padding: 12px; }
   .cx-tile small { display: none; }
 }
+
+/* ---------- Page header (same on every page) ---------------------------- */
+.cx-pagehead {
+  --cx-accent: var(--cx-cyan);
+  position: relative; overflow: hidden; isolation: isolate;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 18px 22px;
+  max-width: 1760px; margin: 24px auto 8px; padding: 22px 24px; width: calc(100% - 32px);
+  border-radius: 22px; border: 1px solid var(--cx-line);
+  background:
+    radial-gradient(520px 220px at 100% 0%, color-mix(in srgb, var(--cx-accent) 16%, transparent), transparent 70%),
+    radial-gradient(420px 200px at 0% 100%, rgba(168, 85, 247, .10), transparent 70%),
+    linear-gradient(180deg, rgba(17, 26, 32, .9), rgba(10, 16, 20, .9));
+  font-family: var(--cx-font); direction: rtl; color: var(--cx-ink);
+  animation: cx-rise .5s var(--cx-ease) both;
+}
+.cx-pagehead::after { content: ""; position: absolute; inset: 0; z-index: -1; opacity: .5; pointer-events: none;
+  background-image: linear-gradient(rgba(37, 209, 244, .05) 1px, transparent 1px), linear-gradient(90deg, rgba(37, 209, 244, .05) 1px, transparent 1px);
+  background-size: 28px 28px; -webkit-mask-image: linear-gradient(90deg, #000, transparent 60%); mask-image: linear-gradient(90deg, #000, transparent 60%); }
+.cx-pagehead--flush { margin-top: 0; width: 100%; }
+.cx-pagehead__ic { display: grid; place-items: center; width: 58px; height: 58px; flex: none; border-radius: 17px;
+  color: var(--cx-accent); background: color-mix(in srgb, var(--cx-accent) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--cx-accent) 35%, transparent);
+  box-shadow: 0 0 30px color-mix(in srgb, var(--cx-accent) 20%, transparent); }
+.cx-pagehead__ic .material-symbols-outlined { font-size: 30px; }
+.cx-pagehead__txt { flex: 1 1 260px; min-width: 0; }
+.cx-crumbs { margin: 0 0 4px; font-size: 12.5px; color: var(--cx-ink-3); }
+.cx-crumbs a { color: var(--cx-ink-2); text-decoration: none; }
+.cx-crumbs a:hover { color: var(--cx-cyan); }
+.cx-pagehead h1 { margin: 0; font: 800 clamp(24px, 3.2vw, 34px)/1.1 var(--cx-font); color: #fff; letter-spacing: -.01em; text-wrap: balance; }
+.cx-pagehead__txt > p:last-child { margin: 6px 0 0; color: var(--cx-ink-2); font-size: 14.5px; line-height: 1.5; max-width: 70ch; }
+.cx-pagehead__stats { display: flex; flex-wrap: wrap; gap: 10px; }
+.cx-stat { min-width: 108px; padding: 10px 14px; border-radius: 14px; background: rgba(255, 255, 255, .035); border: 1px solid var(--cx-line); }
+.cx-stat small { display: block; font-size: 11.5px; color: var(--cx-ink-3); margin-bottom: 2px; white-space: nowrap; }
+.cx-stat b { display: block; font: 700 20px/1.2 var(--cx-mono); color: #fff; direction: ltr; text-align: right; white-space: nowrap; }
+.cx-stat--accent b { color: var(--cx-accent); }
+.cx-stat--purple b { color: #c08bff; }
+.cx-stat--teal b { color: var(--cx-teal); }
+.cx-pagehead__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 639px) {
+  .cx-pagehead { margin: 14px auto 4px; width: calc(100% - 20px); padding: 16px; gap: 14px; }
+  .cx-pagehead__ic { width: 46px; height: 46px; border-radius: 14px; }
+  .cx-pagehead__ic .material-symbols-outlined { font-size: 24px; }
+  .cx-pagehead__stats { width: 100%; }
+  .cx-stat { flex: 1 1 0; min-width: 0; padding: 8px 10px; }
+  .cx-stat b { font-size: 16px; }
+}
+
+/* "You" highlight for real-agent rows (leaderboard etc.) */
+.cx-me-row { background: linear-gradient(90deg, rgba(37, 209, 244, .14), rgba(168, 85, 247, .08)) !important; box-shadow: inset 3px 0 0 var(--cx-cyan); }
+.cx-you { display: inline-block; margin-inline-start: 6px; padding: 1px 7px; border-radius: 99px; font: 700 10px var(--cx-font); color: #04141a; background: var(--cx-cyan); vertical-align: middle; }
+
+/* ---------- One card language for the older pages ----------------------
+   Cards built from the shared Tailwind colours (bg-surface-dark / bg-card-dark
+   with a border and rounded corners) get the same light edge, depth and hover
+   on every page. Colours stay as each page set them. */
+body.cx-ready :is([class*="bg-surface-dark"], [class*="bg-card-dark"], .glass-panel, .cyber-glass-panel)[class*="rounded-"][class*="border"] {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, .035), rgba(255, 255, 255, 0) 45%);
+  border-color: var(--cx-line);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .04) inset, 0 18px 40px -22px rgba(0, 0, 0, .7);
+  transition: border-color .25s var(--cx-ease), box-shadow .25s var(--cx-ease), transform .25s var(--cx-ease);
+}
+body.cx-ready :is([class*="bg-surface-dark"], [class*="bg-card-dark"])[class*="rounded-"][class*="border"]:is([onclick], a, button):hover,
+body.cx-ready [class*="rounded-"][class*="border"][class*="group"][class*="cursor-pointer"]:hover {
+  border-color: var(--cx-line-strong);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .05) inset, 0 22px 50px -20px rgba(0, 0, 0, .75), 0 0 0 1px rgba(37, 209, 244, .12);
+  transform: translateY(-2px);
+}
+/* Inputs and selects look the same everywhere */
+body.cx-ready :is(input[type="text"], input[type="email"], input[type="password"], input[type="search"], input:not([type]), select, textarea):not(.cx-pal input) {
+  border-color: rgba(148, 197, 214, .16);
+  transition: border-color .2s, box-shadow .2s;
+}
+body.cx-ready :is(input, select, textarea):not(.cx-pal input):focus {
+  border-color: rgba(37, 209, 244, .6) !important;
+  box-shadow: 0 0 0 3px rgba(37, 209, 244, .15) !important;
+  outline: none;
+}
+/* Numbers that read left-to-right inside Hebrew text */
+body.cx-ready .font-mono { unicode-bidi: plaintext; }

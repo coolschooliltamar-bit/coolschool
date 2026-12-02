@@ -5,35 +5,10 @@
     <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
     <title>Cyber_OS // System Configuration Premium</title>
     <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script src="assets/cyber-theme.js"></script>
     <link rel="stylesheet" href="assets/cyber-ui.css"/>
     <script src="assets/cyber-ui.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Noto+Sans+Hebrew:wght@300;400;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet"/>
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
-
-    <script id="tailwind-config">
-        tailwind.config = {
-            darkMode: "class",
-            theme: {
-                extend: {
-                    colors: {
-                        "primary": "#25d1f4",
-                        "secondary": "#a855f7",
-                        "background-dark": "#0a0f12",
-                        "surface-dark": "#11181c",
-                        "card-dark": "#1a2126",
-                        "accent-red": "#ef4444",
-                        "accent-green": "#22c55e",
-                        "accent-orange": "#f97316"
-                    },
-                    fontFamily: {
-                        "display": ["Space Grotesk", "Noto Sans Hebrew", "sans-serif"],
-                        "sans": ["Noto Sans Hebrew", "sans-serif"],
-                        "mono": ["Fira Code", "monospace"],
-                    },
-                }
-            }
-        }
-    </script>
 
     <style>
         .setting-row:hover {
@@ -109,21 +84,16 @@
         <a href="leadbored.html" class="p-3 hover:bg-white/5 rounded-xl text-slate-300">דירוגים</a>
     </div>
 
-    <header class="h-20 border-b border-white/5 bg-surface-dark/50 backdrop-blur-xl sticky top-16 z-[100] px-4 md:px-10 flex items-center justify-between">
-        <div class="flex items-center gap-4">
-            <a href="index.html" class="size-10 flex items-center justify-center rounded-xl bg-white/5 hover:bg-white/10 transition-all text-slate-400 hover:text-white">
-                <span class="material-symbols-outlined italic">arrow_forward</span>
-            </a>
-            <div>
-                <h1 class="text-xl font-display font-black text-white italic tracking-tighter uppercase">System_Configuration</h1>
-                <p class="text-[10px] font-mono text-primary tracking-[0.2em]">NODE_ADMIN / ACCESS_LEVEL_05</p>
-            </div>
-        </div>
-        
-        <div class="flex items-center gap-4">
-            <button onclick="saveAllSettings()" class="px-6 py-2 bg-primary text-background-dark font-black text-xs rounded-lg hover:scale-105 transition-all shadow-[0_0_15px_rgba(37,209,244,0.3)]">שמור שינויים</button>
-        </div>
-    </header>
+<section class="cx-pagehead ">
+  <div class="cx-pagehead__ic"><span class="material-symbols-outlined" aria-hidden="true">settings</span></div>
+  <div class="cx-pagehead__txt">
+    <p class="cx-crumbs"><a href="index.html">Cyber_OS</a> / חשבון</p>
+    <h1>הגדרות</h1>
+    <p>הפרופיל שלך, אבטחה, תצוגה והתראות. השינויים נשמרים בדפדפן שלך.</p>
+  </div>
+  <div class="cx-pagehead__stats"><div class="cx-stat cx-stat--accent"><small>ה-XP שלך</small><b data-cx-bind="xp">0</b></div><div class="cx-stat cx-stat--purple"><small>דרגה</small><b data-cx-bind="title">טירון</b></div></div>
+  <div class="cx-pagehead__actions"><button onclick="saveAllSettings()" class="cx-btn cx-btn--primary" type="button"><span class="material-symbols-outlined" aria-hidden="true">save</span>שמירת שינויים</button></div>
+</section>
 
     <div class="max-w-[1600px] mx-auto p-10 flex flex-col lg:flex-row gap-10">
         
