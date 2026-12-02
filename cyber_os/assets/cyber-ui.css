@@ -277,3 +277,6 @@ html.cx-lowfx .scan-line, html.cx-lowfx .scanlines, html.cx-lowfx .scanline-effe
 .cx-tile__go { position: absolute; top: 16px; left: 16px; color: var(--cx-ink-3); transition: transform .25s var(--cx-ease), color .25s; }
 .cx-tile:hover .cx-tile__go { color: var(--cx-cyan); transform: translateX(-4px); }
 .cx-tile__tag { position: absolute; bottom: 14px; left: 16px; font: 600 10px var(--cx-mono); color: var(--cx-ink-3); }
+
+/* Academy pages (challenges/) keep their own sub-bar under the shared one */
+body.cx-ready:not(.cx-dock-mode) .lab-top { top: var(--cx-nav-h); }

@@ -20,8 +20,11 @@
   var NAV = [
     { href: 'index.html',           label: 'לוח בקרה',       icon: 'space_dashboard', group: 'main',     tab: true, hint: 'הבית שלך' },
     { href: 'missions.html',        label: 'משימות',         icon: 'assignment',      group: 'main',     tab: true, hint: 'משימות יומיות ושבועיות' },
-    { href: 'learning_modula.html', label: 'מרכז למידה',     icon: 'menu_book',       group: 'main',     tab: true, hint: 'שיעורים והסברים' },
+    { href: 'learning_modula.html', label: 'מרכז למידה',     icon: 'menu_book',       group: 'main', hint: 'שיעורים והסברים' },
     { href: 'Skill_tree.html',      label: 'עץ מיומנויות',   icon: 'account_tree',    group: 'main',     tab: true, hint: '130 שיעורים בחמישה מסלולים' },
+    { href: 'challenges/index.html',    label: 'אקדמיית סייבר',  icon: 'school',          group: 'academy',  tab: true, hint: 'אתגרים: Inspect, מורס, ASCII, פישינג ועוד' },
+    { href: 'challenges/practice.html', label: 'זירת אימונים',   icon: 'fitness_center',  group: 'academy',  hint: 'תרגול בלי סוף' },
+    { href: 'challenges/roadmap.html',  label: 'תוכנית לימודים', icon: 'map',             group: 'academy',  hint: 'מסלול לימודים לשלוש שנים' },
     { href: 'map.html',             label: 'ארכיון וירוסים', icon: 'coronavirus',     group: 'train',    hint: 'היסטוריה של נוזקות מפורסמות' },
     { href: 'prctice_virus.html',   label: 'מפת וירוסים',    icon: 'bug_report',      group: 'train',    hint: 'מסלול תרגול' },
     { href: 'PvP_arena.html',       label: 'זירת קרב',       icon: 'swords',          group: 'train',    hint: 'סימולטור שולחן עבודה' },
@@ -33,7 +36,7 @@
   ];
   var GROUPS = { main: 'ראשי', academy: 'אקדמיה', train: 'אימון וזירות', social: 'קהילה ודירוג', account: 'חשבון' };
   // Pages shown in the wide top bar (the rest are in the drawer / palette).
-  var TOP = ['index.html', 'missions.html', 'learning_modula.html', 'Skill_tree.html', 'map.html', 'PvP_arena.html', 'leadbored.html', 'community.html'];
+  var TOP = ['index.html', 'challenges/index.html', 'missions.html', 'learning_modula.html', 'Skill_tree.html', 'map.html', 'PvP_arena.html', 'leadbored.html', 'community.html'];
 
   /* ---------- Paths ---------- */
   var me = document.currentScript;
