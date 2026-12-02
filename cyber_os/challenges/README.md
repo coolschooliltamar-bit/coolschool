@@ -1,6 +1,8 @@
-# Cyber_OS · Challenge Lab (מעבדת אתגרים)
+# Cyber_OS · Cyber Academy (אקדמיית הסייבר)
 
-Twelve hands-on cyber puzzles in Hebrew (RTL), in the dark neon Cyber_OS style. Plain HTML, CSS and JavaScript: no server, no build step, no external files. Open `index.html` to start.
+Eighteen lessons and hands-on cyber challenges in Hebrew (RTL), in the dark neon Cyber_OS style. Plain HTML, CSS and JavaScript: no server, no build step, no external files. Open `index.html` to start.
+
+Every challenge starts with a short lesson (3 slides and a quick check question, +10 XP), then the hands-on mission, then a "what we learned about defence" summary. The home page is a learning path of 5 modules: foundations, cryptography, social engineering, web security, and defence and networks.
 
 | Page | Challenge | What students learn | Flags | XP |
 |---|---|---|---|---|
@@ -16,8 +18,14 @@ Twelve hands-on cyber puzzles in Hebrew (RTL), in the dark neon Cyber_OS style. 
 | `logs.html` | חוקר הלוגים | SOC work: find a brute-force attacker in an access log (grep, count by IP) | 3 | 150 |
 | `sqli.html` | הזרקת SQL | Simulated login with SQL injection (`' OR 1=1 --`, `admin'--`), then the fix | 2 | 140 |
 | `stego.html` | מסרים נסתרים | Acrostic, hidden capital letters, a word hidden in the red channel of an image | 3 | 135 |
+| `terminal.html` | טרמינל לינוקס | Simulated Linux shell: `ls -a`, `cat`, `/etc/passwd`, `chmod`, `grep` | 4 | 140 |
+| `ports.html` | סורק הפורטים | IPs and ports, a simulated `nmap` scan, closing risky ports in a firewall | 3 | 120 |
+| `hashing.html` | פיצוח גיבובים | SHA-256 calculator, dictionary attack on a leaked database, why salt matters | 3 | 120 |
+| `xss.html` | מתקפת XSS | Comment wall: HTML and script injection (simulated, nothing runs), then the fix | 3 | 130 |
+| `files.html` | קבצים מתחזים | Downloads folder: double extensions, `.scr`, `.bat`, `.lnk`, macro documents | 2 | 120 |
+| `vishing.html` | השיחה החשודה | Chat scenarios: WhatsApp code takeover and a fake bank call | 2 | 120 |
 
-Total: 40 flags, 1,610 XP.
+Total: 57 flags and 18 lessons, 2,540 XP, 7 ranks.
 
 ## How it works
 

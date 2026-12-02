@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cyber_OS · מתקפת XSS</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E🛡️%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="lab.css">
+<style>
+  .wall { background: #f4f6fb; color: #1f2430; border-radius: 14px; padding: 1rem 1.2rem; font-family: Arial, "Segoe UI", sans-serif; }
+  .wall h3 { color: #1f2430; margin: 0 0 .6rem; }
+  .cmt { background: #fff; border: 1px solid #e1e5ee; border-radius: 10px; padding: .6rem .8rem; margin-bottom: .5rem; }
+  .cmt .who { font-weight: 700; font-size: .85rem; color: #5b2bd6; }
+  .cmt .txt { margin-top: .2rem; overflow-wrap: anywhere; }
+  .compose { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .6rem; }
+  .compose input { flex: 1; min-width: 200px; background: #fff; color: #1f2430; border-color: #cfd6e4; font-family: var(--mono); direction: ltr; }
+  .alarm { display: none; border: 2px solid var(--bad); background: rgba(255, 77, 109, .12); color: #ffd1da; border-radius: 12px; padding: .8rem 1rem; margin-top: .8rem; animation: pulse 1s ease 2; }
+  .alarm.show { display: block; }
+  @keyframes pulse { 50% { box-shadow: 0 0 30px rgba(255, 77, 109, .6); } }
+  .src { direction: ltr; text-align: left; font-family: var(--mono); font-size: .85rem; background: #02040a; color: #b8c7d9; border-radius: 10px; padding: .6rem .8rem; white-space: pre-wrap; word-break: break-all; margin-top: .6rem; }
+  .src .inj { background: var(--bad); color: #000; border-radius: 3px; }
+  .mode { display: flex; gap: .5rem; align-items: center; margin-bottom: .6rem; }
+</style>
+</head>
+<body>
+<script src="lab.js"></script>
+<script>CyberLab.header('xss');</script>
+<main>
+  <h1>🧨 מתקפת XSS <span class="tag">// LEVEL 3</span></h1>
+  <p class="lead">לאתר בית הספר יש לוח תגובות. המתכנת מציג כל תגובה כמו שהיא, בלי לבדוק אותה. מה יקרה אם תגובה תכיל קוד? (סימולציה: שום קוד לא רץ באמת.)</p>
+
+  <section class="panel mission">
+    <h2>לוח התגובות</h2>
+    <label class="mode small"><input type="checkbox" id="safe"> 🛡️ מצב מאובטח (הקלט מוצג כטקסט בלבד)</label>
+    <div class="wall">
+      <h3>💬 מה דעתכם על הטיול השנתי?</h3>
+      <div id="cmts"></div>
+      <form class="compose" id="form">
+        <input type="text" id="in" placeholder="כתבו תגובה..." autocomplete="off" spellcheck="false" aria-label="תגובה">
+        <button class="btn alt" type="submit">פרסום</button>
+      </form>
+    </div>
+    <div class="src" id="src">&lt;!-- כך נראה ה-HTML שהשרת שולח לכל הגולשים --&gt;</div>
+    <div class="alarm" id="alarm"></div>
+    <p class="small muted" style="margin-top:.8rem">הזרקת HTML: <span style="color:var(--warn)">+30 XP</span> · הזרקת סקריפט: <span style="color:var(--warn)">+60 XP</span></p>
+  </section>
+
+  <section class="panel mission">
+    <h2>שאלת המגן <span style="color:var(--warn);font-size:.9rem">+40 XP</span></h2>
+    <p>איך המתכנת היה צריך להציג את התגובות?</p>
+    <div class="opts" id="quiz" style="display:grid;gap:.4rem"></div>
+    <p class="small muted" id="quiz-why"></p>
+  </section>
+
+  <div class="done-banner">🏆 הבנתם XSS, אחת החולשות הנפוצות ביותר ברשת!</div>
+
+  <section class="panel learn">
+    <h2>🛡️ למה XSS כל כך מסוכן?</h2>
+    <ul class="tips">
+      <li>הסקריפט רץ <b>אצל כל מי שצופה בדף</b>, בתוך החשבון שלו. הוא יכול לגנוב את עוגיית ההתחברות, לשלוח הודעות בשמו, או להפנות אותו לאתר פישינג.</li>
+      <li>ב-2005 תולעת XSS בשם Samy הוסיפה מיליון "חברים" ברשת MySpace בפחות מיום.</li>
+      <li>ההגנה: להציג קלט כטקסט (escaping), להשתמש ב-<code>textContent</code> ולא ב-<code>innerHTML</code>, ולהוסיף מדיניות CSP.</li>
+    </ul>
+  </section>
+</main>
+<script>
+(function () {
+  var cmts = [{ who: 'נועה', txt: 'היה מעולה! 🏞️' }, { who: 'עומר', txt: 'הכי טוב היה הקיאקים' }];
+  var box = document.getElementById('cmts'), safe = document.getElementById('safe'), src = document.getElementById('src'), alarm = document.getElementById('alarm');
+  function esc(s) { return s.replace(/[<>&"']/g, function (c) { return { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  var SCRIPTY = /<\s*script|\son\w+\s*=|javascript\s*:|<\s*iframe|<\s*svg[^>]*on/i;
+  /* במצב "לא מאובטח" מציגים HTML אמיתי, אבל מנקים כל דבר שיכול להריץ קוד */
+  function defang(html) {
+    var t = document.createElement('template');
+    t.innerHTML = html;
+    t.content.querySelectorAll('script,iframe,object,embed,link,meta,style,form').forEach(function (n) { n.remove(); });
+    t.content.querySelectorAll('*').forEach(function (n) {
+      Array.from(n.attributes).forEach(function (a) { if (/^on/i.test(a.name) || /javascript:/i.test(a.value) || a.name === 'src' || a.name === 'href') n.removeAttribute(a.name); });
+    });
+    return t.innerHTML;
+  }
+  function render() {
+    box.innerHTML = '';
+    cmts.forEach(function (c) {
+      var d = CyberLab.el('div', { class: 'cmt' }, '<div class="who"></div><div class="txt"></div>');
+      d.querySelector('.who').textContent = c.who;
+      if (safe.checked) d.querySelector('.txt').textContent = c.txt;
+      else d.querySelector('.txt').innerHTML = defang(c.txt);
+      box.appendChild(d);
+    });
+    src.innerHTML = '&lt;!-- כך נראה ה-HTML שהשרת שולח לכל הגולשים --&gt;\n' + cmts.map(function (c) {
+      var shown = safe.checked ? esc(esc(c.txt)) : (/[<>]/.test(c.txt) ? '<span class="inj">' + esc(c.txt) + '</span>' : esc(c.txt));
+      return '&lt;div class="cmt"&gt;' + shown + '&lt;/div&gt;';
+    }).join('\n');
+  }
+  document.getElementById('form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var v = document.getElementById('in').value.trim();
+    if (!v) return;
+    cmts.push({ who: 'אתם', txt: v });
+    document.getElementById('in').value = '';
+    alarm.classList.remove('show');
+    render();
+    if (safe.checked) {
+      if (/[<>]/.test(v)) CyberLab.toast('במצב מאובטח הקוד מוצג כטקסט ולא רץ 🛡️');
+      return;
+    }
+    if (SCRIPTY.test(v)) {
+      alarm.innerHTML = '🚨 <b>XSS!</b> אם האתר היה אמיתי, הקוד שהזרקתם היה רץ אצל <b>כל</b> מי שנכנס לדף. תוקף היה יכול לגנוב את עוגיות ההתחברות של כל התלמידים והמורים.';
+      alarm.classList.add('show');
+      CyberLab.award('xss:script', 60);
+    } else if (/<\s*(b|i|u|h[1-6]|mark|marquee|s|big|em|strong|font|img|div|span|p)\b/i.test(v)) {
+      CyberLab.toast('ה-HTML שלכם הוצג! הדף מריץ את הקלט כקוד.');
+      CyberLab.award('xss:html', 30);
+    }
+  });
+  safe.addEventListener('change', render);
+  render();
+
+  var OPTS = [['להציג את התגובה כטקסט בלבד (escaping / textContent)', null], ['לבקש מהתלמידים לא לכתוב קוד', 'תוקף לא מבקש רשות 🙂'], ['לחסום רק את המילה script', 'יש עשרות דרכים אחרות, למשל <img onerror=...>.'], ['להסתיר את לוח התגובות', 'זה לא מתקן את החולשה, רק מעלים את הפיצ׳ר.']];
+  var quiz = document.getElementById('quiz'), why = document.getElementById('quiz-why');
+  OPTS.forEach(function (o) {
+    var b = CyberLab.el('button', { class: 'opt', type: 'button' }); b.textContent = o[0];
+    b.addEventListener('click', function () {
+      if (!o[1]) { b.classList.add('right'); quiz.querySelectorAll('.opt').forEach(function (x) { x.disabled = true; }); why.textContent = '✔ נכון! סמנו "מצב מאובטח" ותראו שהקוד מוצג כטקסט ולא מתפרש.'; CyberLab.award('xss:fix', 40); }
+      else { b.classList.add('wrong'); b.disabled = true; why.textContent = '✘ ' + o[1]; }
+    });
+    quiz.appendChild(b);
+  });
+  if (CyberLab.isSolved('xss:fix')) { quiz.children[0].classList.add('right'); quiz.querySelectorAll('.opt').forEach(function (x) { x.disabled = true; }); }
+  CyberLab.setPageFlags(['xss:html', 'xss:script', 'xss:fix']);
+})();
+</script>
+<script>
+CyberLab.lesson('xss', {
+  slides: [
+    { title: 'כשהקלט הופך לקוד', html: '<p>אתר מציג תגובות של גולשים. מה אם מישהו כותב בתגובה <b>HTML</b>?</p><div class="demo mono" style="direction:ltr;text-align:left">&lt;b&gt;hello&lt;/b&gt;  →  <b>hello</b></div><p>אם הדפדפן מציג את זה מודגש, סימן שהאתר מתייחס לקלט כאל קוד. זאת <b>הזרקת HTML</b>.</p>' },
+    { title: 'XSS: Cross-Site Scripting', html: '<p>השלב הבא: להזריק <b>JavaScript</b>. למשל:</p><div class="demo mono" style="direction:ltr;text-align:left">&lt;script&gt;alert(1)&lt;/script&gt;<br>&lt;img src=x onerror="alert(1)"&gt;</div><p>הקוד נשמר באתר ורץ אצל <b>כל מי שצופה בדף</b>. הוא יכול לגנוב עוגיות התחברות, לשנות את הדף או לשלוח הודעות בשם הקורבן.</p>' },
+    { title: 'ההגנה', html: '<p class="big">🛡️</p><ul><li><b>Escaping</b>: להפוך <code>&lt;</code> ל-<code>&amp;lt;</code>, כך שהדפדפן מציג את התו ולא מפרש אותו.</li><li>ב-JavaScript: <code>textContent</code> במקום <code>innerHTML</code>.</li><li><b>CSP</b>: מדיניות שאומרת לדפדפן מאיפה מותר להריץ סקריפטים.</li></ul><p class="fact">XSS נמצא כבר שנים ברשימת 10 החולשות הנפוצות של OWASP.</p>' }
+  ],
+  check: { q: 'מה המטרה של תוקף ב-XSS?', opts: ['לגרום לקוד שלו לרוץ בדפדפן של גולשים אחרים', 'למחוק את השרת', 'להאט את האתר'], a: 0, why: 'XSS רץ בצד הלקוח, אצל הקורבנות.' }
+});
+</script>
+</body>
+</html>

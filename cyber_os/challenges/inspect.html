@@ -89,5 +89,34 @@
   CyberLab.setPageFlags(['inspect:black', 'inspect:comment', 'inspect:attr', 'inspect:hidden', 'inspect:css']);
   document.getElementById('mystery').addEventListener('click', function () { CyberLab.toast('🔒 הכפתור נעול. אולי Inspect יעזור?', true); });
 </script>
+<script>
+/* השיעור שלפני המשימה */
+CyberLab.lesson('inspect', {
+  "slides": [
+    {
+      "title": "מה הדפדפן באמת מקבל?",
+      "html": "<p>כל אתר שאתם רואים הוא בעצם שלושה סוגי קבצים שהדפדפן הוריד אליכם:</p><div class=\"two\"><div><b>HTML</b><br>השלד: כותרות, טקסט, כפתורים.</div><div><b>CSS</b><br>העיצוב: צבעים, גדלים, מה מוסתר ומה מוצג.</div><div><b>JavaScript</b><br>ההתנהגות: מה קורה כשלוחצים, בודקים או שומרים.</div></div><div class=\"demo mono\">&lt;p style=\"color:black\"&gt;סוד&lt;/p&gt;</div><p>הנקודה החשובה: <b>הכול כבר אצלכם במחשב</b>, גם מה שלא רואים על המסך.</p>"
+    },
+    {
+      "title": "הכלי של ההאקר: Inspect",
+      "html": "<p class=\"big\">🔍</p><p>בכל דפדפן יש \"כלי מפתחים\" (DevTools). פותחים אותם בלחיצה ימנית ← <b>Inspect</b>, או במקש <kbd>F12</kbd>.</p><ul><li><b>Elements</b>: כל ה-HTML של הדף, כולל דברים מוסתרים.</li><li><b>Styles</b>: ה-CSS של כל אלמנט. אפשר אפילו לשנות צבע ולראות מה קורה.</li><li><kbd>Ctrl</kbd>+<kbd>U</kbd>: קוד המקור המלא של הדף.</li></ul>"
+    },
+    {
+      "title": "5 דרכים להחביא טקסט (שלא באמת עובדות)",
+      "html": "<ol><li>צבע טקסט זהה לצבע הרקע (שחור על שחור).</li><li>הערת HTML: <code>&lt;!-- סוד --&gt;</code></li><li>מאפיין נסתר: <code>data-secret=\"...\"</code></li><li><code>display: none</code>: האלמנט קיים אבל לא מוצג.</li><li>טקסט שנוצר ב-CSS עם <code>::after</code>.</li></ol><p class=\"fact\">חוקרי אבטחה מוצאים ככה סיסמאות, מפתחות וכתובות סודיות שמתכנתים השאירו בקוד.</p>"
+    }
+  ],
+  "check": {
+    "q": "מתכנת צבע סיסמה בשחור על רקע שחור. היא מוגנת?",
+    "opts": [
+      "כן, אף אחד לא יכול לראות אותה",
+      "לא, היא נמצאת ב-HTML וכל אחד יכול לקרוא אותה ב-Inspect",
+      "רק אם האתר ב-https"
+    ],
+    "a": 1,
+    "why": "מה שנשלח לדפדפן, נמצא אצל המשתמש. הסתרה בעיצוב היא לא הגנה."
+  }
+});
+</script>
 </body>
 </html>

@@ -100,5 +100,34 @@
   CyberLab.setPageFlags(['storage:cookie', 'storage:local', 'storage:session', 'storage:admin']);
 })();
 </script>
+<script>
+/* השיעור שלפני המשימה */
+CyberLab.lesson('storage', {
+  "slides": [
+    {
+      "title": "האתר זוכר אתכם. איך?",
+      "html": "<p>כשאתם נכנסים לאתר והוא \"זוכר\" שהתחברתם או בחרתם ערכת נושא, הוא שומר מידע <b>אצלכם בדפדפן</b>:</p><div class=\"two\"><div>🍪 <b>Cookies</b><br>קטנות, נשלחות לשרת בכל בקשה. משמשות בעיקר לזיהוי התחברות.</div><div>🗄️ <b>localStorage</b><br>מחסן גדול יותר שנשאר גם אחרי סגירת הדפדפן.</div></div><p>יש גם <b>sessionStorage</b>, שנמחק כשסוגרים את הלשונית.</p>"
+    },
+    {
+      "title": "מי שולט במידע הזה?",
+      "html": "<p class=\"big\">🧑‍💻</p><p><b>אתם.</b> הכול נמצא על המחשב שלכם, ואפשר לקרוא ולשנות אותו בכלי המפתחים (לשונית <b>Application</b>) או בקונסולה.</p><div class=\"demo mono\">localStorage.getItem(\"role\")  →  \"student\"<br>localStorage.setItem(\"role\", \"admin\")</div>"
+    },
+    {
+      "title": "הכלל הכי חשוב בפיתוח מאובטח",
+      "html": "<p class=\"fact\" style=\"font-size:1.2rem\">לעולם לא סומכים על מה שמגיע מהמשתמש.</p><ul><li>אם אתר בודק \"האם אתה מנהל\" לפי ערך ששמור בדפדפן, כל אחד יכול להפוך למנהל.</li><li>עוגיית התחברות שנגנבה = כניסה לחשבון בלי סיסמה (Session Hijacking).</li><li>הגנה: בדיקת הרשאות בשרת, ועוגיות עם <code>HttpOnly</code> ו-<code>Secure</code>.</li></ul>"
+    }
+  ],
+  "check": {
+    "q": "איפה צריך לבדוק אם משתמש הוא מנהל?",
+    "opts": [
+      "ב-localStorage של המשתמש",
+      "בעוגייה שהמשתמש שולח",
+      "בשרת, שהמשתמש לא שולט בו"
+    ],
+    "a": 2,
+    "why": "כל מה שבדפדפן ניתן לשינוי בידי המשתמש."
+  }
+});
+</script>
 </body>
 </html>

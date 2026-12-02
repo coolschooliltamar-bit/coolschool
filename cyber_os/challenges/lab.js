@@ -10,28 +10,43 @@
 
   /* כל האתגרים במעבדה. xp = סך הנקודות שאפשר להרוויח באתגר. */
   var CHALLENGES = [
-    { id: 'inspect', flags: 5,  file: 'inspect.html',  icon: '🕵️', title: 'בלש ה-Inspect',        skill: 'DevTools · HTML · CSS',     level: 1, xp: 125, desc: 'מילים סודיות מסתתרות בדף: שחור על שחור, בתוך הערות HTML, במאפיינים ובקוד ה-CSS. פתחו את כלי המפתחים ומצאו את כולן.' },
-    { id: 'morse', flags: 3,    file: 'morse.html',    icon: '📡', title: 'סונאר מורס',           skill: 'אותות · קידוד',             level: 1, xp: 120, desc: 'הסונאר קולט צפצופים קצרים וארוכים. תרגמו את הצלילים לקוד מורס ואת קוד המורס למילים.' },
-    { id: 'ascii', flags: 4,    file: 'ascii.html',    icon: '🔢', title: 'צופן ASCII',           skill: 'קריפטוגרפיה',               level: 1, xp: 140, desc: 'הודעות שהוצפנו בהזזת ASCII (‎+3, ‎−5 ועוד). פענחו אותן ולמדו למה צופן כזה נשבר בשניות.' },
-    { id: 'phishing', flags: 4, file: 'phishing.html', icon: '🎣', title: 'צייד הפישינג',         skill: 'הנדסה חברתית',              level: 1, xp: 150, desc: 'תיבת דואר מלאה במיילים. חלקם אמיתיים וחלקם ניסיונות פישינג. סמנו רק את המזויפים.' },
-    { id: 'encoding', flags: 4, file: 'encoding.html', icon: '🧬', title: 'מפענח הקידודים',       skill: 'Binary · Hex · Base64',     level: 2, xp: 140, desc: 'בינארי, הקסדצימלי, Base64 ושרשרת של כמה קידודים יחד. קידוד הוא לא הצפנה, וכאן תבינו למה.' },
-    { id: 'storage', flags: 4,  file: 'storage.html',  icon: '🍪', title: 'בלש העוגיות',          skill: 'Cookies · localStorage',    level: 2, xp: 150, desc: 'האתר שמר סודות בעוגיות ובאחסון של הדפדפן. מצאו אותם, ואז הפכו את עצמכם למנהלים.' },
-    { id: 'password', flags: 4, file: 'password.html', icon: '🔐', title: 'מעבדת הסיסמאות',       skill: 'אבטחת חשבונות',             level: 1, xp: 110, desc: 'כמה זמן ייקח לפרוץ את הסיסמה שלכם? בחנו סיסמאות, זהו את החזקה ביותר ובנו סיסמה שאי אפשר לנחש.' },
-    { id: 'url', flags: 2,      file: 'url.html',      icon: '🔗', title: 'מזהה הקישורים המזויפים', skill: 'URL · דומיינים',          level: 2, xp: 120, desc: 'g00gle, paypa1 ותתי-דומיינים מטעים. החליטו אילו קישורים בטוחים ואילו מזויפים.' },
-    { id: 'console', flags: 2,  file: 'console.html',  icon: '💻', title: 'פריצת הקונסולה',       skill: 'JavaScript · Console',      level: 2, xp: 130, desc: 'כספת דיגיטלית נעולה. הקוד שלה מוסתר בדף, והדרך היחידה לפתוח אותה עוברת דרך הקונסולה.' },
-    { id: 'logs', flags: 3,     file: 'logs.html',     icon: '📜', title: 'חוקר הלוגים',          skill: 'Blue Team · SOC',           level: 3, xp: 150, desc: 'מישהו פרץ לשרת הלילה. חפשו בלוג הגישה את כתובת התוקף, את המשתמש שנפרץ ואת שעת החדירה.' },
-    { id: 'sqli', flags: 2,     file: 'sqli.html',     icon: '💉', title: 'הזרקת SQL',            skill: 'אבטחת Web',                 level: 3, xp: 140, desc: 'מסך התחברות בסימולציה שבנוי לא נכון. עקפו אותו עם הזרקת SQL ולמדו איך מתקנים את זה.' },
-    { id: 'stego', flags: 3,    file: 'stego.html',    icon: '🖼️', title: 'מסרים נסתרים',         skill: 'סטגנוגרפיה',               level: 3, xp: 135, desc: 'אקרוסטיכון, אותיות גדולות שמסתתרות בטקסט ותמונה שמחביאה מילה בפיקסלים כמעט זהים.' }
+    { id: 'inspect', module: 1, flags: 5,  file: 'inspect.html',  icon: '🕵️', title: 'בלש ה-Inspect',        skill: 'DevTools · HTML · CSS',     level: 1, xp: 125, desc: 'מילים סודיות מסתתרות בדף: שחור על שחור, בתוך הערות HTML, במאפיינים ובקוד ה-CSS. פתחו את כלי המפתחים ומצאו את כולן.' },
+    { id: 'morse', module: 2, flags: 3,    file: 'morse.html',    icon: '📡', title: 'סונאר מורס',           skill: 'אותות · קידוד',             level: 1, xp: 120, desc: 'הסונאר קולט צפצופים קצרים וארוכים. תרגמו את הצלילים לקוד מורס ואת קוד המורס למילים.' },
+    { id: 'ascii', module: 2, flags: 4,    file: 'ascii.html',    icon: '🔢', title: 'צופן ASCII',           skill: 'קריפטוגרפיה',               level: 1, xp: 140, desc: 'הודעות שהוצפנו בהזזת ASCII (‎+3, ‎−5 ועוד). פענחו אותן ולמדו למה צופן כזה נשבר בשניות.' },
+    { id: 'phishing', module: 3, flags: 4, file: 'phishing.html', icon: '🎣', title: 'צייד הפישינג',         skill: 'הנדסה חברתית',              level: 1, xp: 150, desc: 'תיבת דואר מלאה במיילים. חלקם אמיתיים וחלקם ניסיונות פישינג. סמנו רק את המזויפים.' },
+    { id: 'encoding', module: 1, flags: 4, file: 'encoding.html', icon: '🧬', title: 'מפענח הקידודים',       skill: 'Binary · Hex · Base64',     level: 2, xp: 140, desc: 'בינארי, הקסדצימלי, Base64 ושרשרת של כמה קידודים יחד. קידוד הוא לא הצפנה, וכאן תבינו למה.' },
+    { id: 'storage', module: 4, flags: 4,  file: 'storage.html',  icon: '🍪', title: 'בלש העוגיות',          skill: 'Cookies · localStorage',    level: 2, xp: 150, desc: 'האתר שמר סודות בעוגיות ובאחסון של הדפדפן. מצאו אותם, ואז הפכו את עצמכם למנהלים.' },
+    { id: 'password', module: 5, flags: 4, file: 'password.html', icon: '🔐', title: 'מעבדת הסיסמאות',       skill: 'אבטחת חשבונות',             level: 1, xp: 110, desc: 'כמה זמן ייקח לפרוץ את הסיסמה שלכם? בחנו סיסמאות, זהו את החזקה ביותר ובנו סיסמה שאי אפשר לנחש.' },
+    { id: 'url', module: 3, flags: 2,      file: 'url.html',      icon: '🔗', title: 'מזהה הקישורים המזויפים', skill: 'URL · דומיינים',          level: 2, xp: 120, desc: 'g00gle, paypa1 ותתי-דומיינים מטעים. החליטו אילו קישורים בטוחים ואילו מזויפים.' },
+    { id: 'console', module: 1, flags: 2,  file: 'console.html',  icon: '💻', title: 'פריצת הקונסולה',       skill: 'JavaScript · Console',      level: 2, xp: 130, desc: 'כספת דיגיטלית נעולה. הקוד שלה מוסתר בדף, והדרך היחידה לפתוח אותה עוברת דרך הקונסולה.' },
+    { id: 'logs', module: 5, flags: 3,     file: 'logs.html',     icon: '📜', title: 'חוקר הלוגים',          skill: 'Blue Team · SOC',           level: 3, xp: 150, desc: 'מישהו פרץ לשרת הלילה. חפשו בלוג הגישה את כתובת התוקף, את המשתמש שנפרץ ואת שעת החדירה.' },
+    { id: 'sqli', module: 4, flags: 2,     file: 'sqli.html',     icon: '💉', title: 'הזרקת SQL',            skill: 'אבטחת Web',                 level: 3, xp: 140, desc: 'מסך התחברות בסימולציה שבנוי לא נכון. עקפו אותו עם הזרקת SQL ולמדו איך מתקנים את זה.' },
+    { id: 'stego', module: 2, flags: 3,    file: 'stego.html',    icon: '🖼️', title: 'מסרים נסתרים',         skill: 'סטגנוגרפיה',               level: 3, xp: 135, desc: 'אקרוסטיכון, אותיות גדולות שמסתתרות בטקסט ותמונה שמחביאה מילה בפיקסלים כמעט זהים.' },
+    { id: 'terminal', module: 1, flags: 4, file: 'terminal.html', icon: '🐧', title: 'טרמינל לינוקס',         skill: 'Linux · Bash',              level: 1, xp: 140, desc: 'התחברתם לשרת לינוקס בלי עכבר ובלי חלונות. נווטו בפקודות, מצאו קבצים נסתרים, שנו הרשאות וחפשו בלוגים.' },
+    { id: 'ports', module: 5,    flags: 3, file: 'ports.html',    icon: '🌐', title: 'סורק הפורטים',          skill: 'רשתות · nmap · Firewall',   level: 2, xp: 120, desc: 'סרקו שרת, גלו אילו "דלתות" פתוחות בו, ואז סגרו את המסוכנות בחומת האש.' },
+    { id: 'hashing', module: 2,  flags: 3, file: 'hashing.html',  icon: '🧮', title: 'פיצוח גיבובים',         skill: 'Hash · SHA-256',            level: 3, xp: 120, desc: 'מאגר סיסמאות מגובבות דלף. הריצו התקפת מילון, גלו סיסמאות חלשות והבינו למה צריך מלח.' },
+    { id: 'xss', module: 4,      flags: 3, file: 'xss.html',      icon: '🧨', title: 'מתקפת XSS',             skill: 'אבטחת Web · JavaScript',    level: 3, xp: 130, desc: 'לוח תגובות שמציג כל קלט כקוד. הזריקו HTML וסקריפט (בסימולציה), ואז תקנו את החולשה.' },
+    { id: 'files', module: 3,    flags: 2, file: 'files.html',    icon: '📎', title: 'קבצים מתחזים',          skill: 'Malware · סיומות',          level: 2, xp: 120, desc: 'invoice.pdf.exe? תיקיית הורדות מלאה בקבצים. מחקו את התוכנות הזדוניות שמתחפשות למסמכים.' },
+    { id: 'vishing', module: 3,  flags: 2, file: 'vishing.html',  icon: '📞', title: 'השיחה החשודה',          skill: 'הנדסה חברתית',              level: 1, xp: 120, desc: 'חבר מבקש קוד בוואטסאפ, "הבנק" מתקשר באמצע הלילה. בחרו מה לענות ואל תיפלו בפח.' }
+  ];
+
+  /* מודולי הלימוד – הסדר שבו מומלץ לעבור את האתגרים */
+  var MODULES = [
+    { n: 1, title: 'יסודות: איך המחשב והדפדפן עובדים', icon: '🧱', desc: 'Inspect, טרמינל, קידודים וקונסולה. הכלים שכל איש סייבר משתמש בהם כל יום.' },
+    { n: 2, title: 'קריפטוגרפיה: סודות וצפנים', icon: '🔐', desc: 'ממורס וצופן קיסר ועד גיבובים וסטגנוגרפיה.' },
+    { n: 3, title: 'הנדסה חברתית: לפרוץ לאנשים', icon: '🎭', desc: 'פישינג, קישורים מזויפים, קבצים מתחזים והונאות טלפון.' },
+    { n: 4, title: 'אבטחת Web: לשבור ולתקן אתרים', icon: '🕸️', desc: 'עוגיות, הזרקת SQL ו-XSS: החולשות הנפוצות ביותר באינטרנט.' },
+    { n: 5, title: 'הגנה ורשתות: Blue Team', icon: '🛡️', desc: 'סיסמאות, סריקת פורטים, חומת אש וחקירת לוגים כמו ב-SOC.' }
   ];
 
   var RANKS = [
     { xp: 0,    name: 'טירון' },
-    { xp: 150,  name: 'צוער סייבר' },
-    { xp: 400,  name: 'חוקר' },
-    { xp: 700,  name: 'כובע לבן' },
-    { xp: 1000, name: 'מגן רשת' },
-    { xp: 1350, name: 'מומחה סייבר' },
-    { xp: 1600, name: 'אגדת סייבר' }
+    { xp: 200,  name: 'צוער סייבר' },
+    { xp: 500,  name: 'חוקר' },
+    { xp: 900,  name: 'כובע לבן' },
+    { xp: 1300, name: 'מגן רשת' },
+    { xp: 1800, name: 'מומחה סייבר' },
+    { xp: 2300, name: 'אגדת סייבר' }
   ];
 
   function load() {
@@ -101,10 +116,11 @@
   /* פס עליון. בדף אתגר מציג גם את שם האתגר. */
   function header(challengeId) {
     var c = byId(challengeId);
+    currentId = c ? c.id : null;
     var bar = el('header', { class: 'lab-top' });
     var hubHref = c ? 'index.html' : (window.CYBERLAB_HOME || null);
     bar.innerHTML =
-      '<a class="brand" href="' + (c ? 'index.html' : (hubHref || 'index.html')) + '">CYBER_OS://LAB</a>' +
+      '<a class="brand" href="' + (c ? 'index.html' : (hubHref || 'index.html')) + '">CYBER_OS://ACADEMY</a>' +
       (!c && hubHref ? '<a class="btn ghost" href="' + hubHref + '">← חזרה ל-Cyber_OS</a>' : '') +
       (c ? '<span class="crumb">/ ' + c.icon + ' ' + c.title + '</span>' : '') +
       '<span class="spacer"></span>' +
@@ -182,8 +198,102 @@
     return box;
   }
 
+
+  /* ===== שיעור לפני המשימה =====
+   * opts = { slides: [{ title, html }], check: { q, opts: [...], a, why } }
+   * עד שהשיעור הושלם, המשימות מוסתרות. השלמת השיעור: +10 XP.
+   */
+  var LESSON_XP = 10;
+  function lesson(challengeId, opts) {
+    var c = byId(challengeId), lid = 'lesson:' + challengeId;
+    var main = document.querySelector('main');
+    var wrap = el('section', { class: 'lesson-wrap', id: 'lesson' });
+    var steps = el('nav', { class: 'steps-bar', 'aria-label': 'שלבי האתגר' },
+      '<span data-step="1">📖 שיעור</span><i></i><span data-step="2">🎯 משימה</span><i></i><span data-step="3">🏆 סיכום</span>');
+    var total = opts.slides.length + 1, idx = 0;
+    wrap.innerHTML =
+      '<div class="lesson-head"><span class="lesson-kicker">שיעור · ' + (c ? c.skill : '') + '</span>' +
+      '<span class="lesson-count" aria-live="polite"></span></div>' +
+      '<div class="lesson-track"></div>' +
+      '<div class="lesson-nav">' +
+      '<button class="btn ghost" type="button" data-prev>→ הקודם</button>' +
+      '<span class="dots"></span>' +
+      '<button class="btn" type="button" data-next>הבא ←</button></div>' +
+      '<p class="lesson-skip small"><a href="#" data-skip>כבר מכירים? דלגו ישר למשימה</a> <span class="muted">(בלי ה-XP של השיעור)</span></p>';
+    var track = wrap.querySelector('.lesson-track'), dots = wrap.querySelector('.dots');
+    opts.slides.forEach(function (sl, i) {
+      track.appendChild(el('article', { class: 'slide' }, '<h2>' + sl.title + '</h2>' + sl.html));
+      dots.appendChild(el('i'));
+    });
+    var chk = opts.check;
+    var last = el('article', { class: 'slide check' }, '<h2>✅ בדיקת הבנה</h2><p class="q">' + chk.q + '</p><div class="opts"></div><p class="why small"></p>');
+    var optsBox = last.querySelector('.opts'), why = last.querySelector('.why');
+    chk.opts.forEach(function (o, i) {
+      var b = el('button', { class: 'opt', type: 'button' }); b.textContent = o;
+      b.addEventListener('click', function () {
+        if (i === chk.a) {
+          b.classList.add('right');
+          optsBox.querySelectorAll('.opt').forEach(function (x) { x.disabled = true; });
+          why.innerHTML = '<span class="ok">✔ נכון!</span> ' + (chk.why || '');
+          award(lid, LESSON_XP);
+          unlock(true);
+        } else { b.classList.add('wrong'); b.disabled = true; why.innerHTML = '<span class="no">✘ לא בדיוק. חזרו לשקופיות ונסו שוב.</span>'; }
+      });
+      optsBox.appendChild(b);
+    });
+    track.appendChild(last); dots.appendChild(el('i'));
+
+    function go(i) {
+      idx = Math.max(0, Math.min(total - 1, i));
+      track.querySelectorAll('.slide').forEach(function (s, j) { s.classList.toggle('on', j === idx); });
+      dots.querySelectorAll('i').forEach(function (d, j) { d.classList.toggle('on', j === idx); d.classList.toggle('seen', j < idx); });
+      wrap.querySelector('.lesson-count').textContent = (idx + 1) + ' / ' + total;
+      wrap.querySelector('[data-prev]').disabled = idx === 0;
+      var nx = wrap.querySelector('[data-next]');
+      nx.style.visibility = idx === total - 1 ? 'hidden' : '';
+    }
+    wrap.querySelector('[data-prev]').addEventListener('click', function () { go(idx - 1); });
+    wrap.querySelector('[data-next]').addEventListener('click', function () { go(idx + 1); });
+    wrap.addEventListener('keydown', function (e) {
+      if (e.target.tagName === 'INPUT') return;
+      if (e.key === 'ArrowLeft') go(idx + 1); else if (e.key === 'ArrowRight') go(idx - 1);
+    });
+    wrap.querySelector('[data-skip]').addEventListener('click', function (e) { e.preventDefault(); unlock(true); });
+
+    function unlock(scroll) {
+      document.body.classList.remove('lesson-pending');
+      wrap.classList.add('done');
+      setStep();
+      if (scroll) {
+        var first = document.querySelector('main .mission');
+        if (first) setTimeout(function () { first.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 250);
+      }
+    }
+    function setStep() {
+      var pending = document.body.classList.contains('lesson-pending');
+      var done = c && isDone(challengeId);
+      steps.querySelectorAll('span').forEach(function (sp) {
+        var n = +sp.dataset.step, cur = pending ? 1 : done ? 3 : 2;
+        sp.classList.toggle('cur', n === cur); sp.classList.toggle('past', n < cur);
+      });
+    }
+    window.addEventListener('cyberlab:xp', setStep);
+
+    var h1 = main.querySelector('h1'), lead = main.querySelector('.lead');
+    main.insertBefore(steps, h1);
+    (lead || h1).insertAdjacentElement('afterend', wrap);
+    wrap.insertAdjacentHTML('beforeend', '<button class="btn ghost small lesson-reopen" type="button">📖 לפתוח שוב את השיעור</button>');
+    wrap.querySelector('.lesson-reopen').addEventListener('click', function () { wrap.classList.remove('done'); go(0); });
+
+    var seen = load();
+    if (seen.flags[lid] || seen.flags[challengeId + ':skip'] || (c && progressOf(challengeId).flags > 0)) { wrap.classList.add('done'); }
+    else document.body.classList.add('lesson-pending');
+    go(0);
+    setStep();
+  }
+
   /* כמה דגלים יש בדף הנוכחי – כדי להציג "האתגר הושלם" */
-  var pageFlags = [];
+  var pageFlags = [], currentId = null;
   function setPageFlags(ids) { pageFlags = ids; checkComplete(); }
   function checkComplete() {
     var b = document.querySelector('.done-banner');
@@ -191,6 +301,14 @@
     var s = load();
     var all = pageFlags.every(function (id) { return s.flags[id]; });
     b.classList.toggle('show', all);
+    if (all && currentId && !b.querySelector('.next-link')) {
+      var order = [];
+      MODULES.forEach(function (m) { CHALLENGES.filter(function (c) { return c.module === m.n; }).sort(function (x, y) { return x.level - y.level; }).forEach(function (c) { order.push(c); }); });
+      var i = order.map(function (c) { return c.id; }).indexOf(currentId), nx = null;
+      for (var k = 1; k <= order.length && !nx; k++) { var cand = order[(i + k) % order.length]; if (!isDone(cand.id)) nx = cand; }
+      var links = el('div', { class: 'next-link' }, nx ? '<a class="btn" href="' + nx.file + '">לאתגר הבא: ' + nx.icon + ' ' + nx.title + ' ←</a>' : '<a class="btn" href="index.html">🏆 סיימתם הכול! חזרה לאקדמיה</a>');
+      b.appendChild(links);
+    }
   }
 
   function isDone(challengeId) {
@@ -209,8 +327,8 @@
   window.addEventListener('storage', function (e) { if (e.key === STORE_KEY) renderXp(); });
 
   window.CyberLab = {
-    CHALLENGES: CHALLENGES, RANKS: RANKS,
-    load: load, hash: hash, rankFor: rankFor, header: header, flag: flag, award: award,
+    CHALLENGES: CHALLENGES, RANKS: RANKS, MODULES: MODULES,
+    load: load, hash: hash, lesson: lesson, rankFor: rankFor, header: header, flag: flag, award: award,
     isSolved: isSolved, isDone: isDone, toast: toast, progressOf: progressOf, setPageFlags: setPageFlags,
     renderXp: renderXp, reset: reset, el: el
   };

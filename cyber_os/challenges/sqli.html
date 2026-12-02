@@ -162,5 +162,34 @@
   CyberLab.setPageFlags(['sqli:bypass', 'sqli:fix']);
 })();
 </script>
+<script>
+/* השיעור שלפני המשימה */
+CyberLab.lesson('sqli', {
+  "slides": [
+    {
+      "title": "איך אתר מדבר עם מסד הנתונים",
+      "html": "<p>מאחורי כל אתר יש <b>מסד נתונים</b>: טבלה של משתמשים, ציונים, הודעות. האתר שואל אותו שאלות בשפה בשם <b>SQL</b>:</p><div class=\"demo mono\" style=\"direction:ltr;text-align:left\">SELECT * FROM users<br>WHERE username = 'noa' AND password = '1234';</div>"
+    },
+    {
+      "title": "מה קורה כשמדביקים קלט לתוך פקודה",
+      "html": "<p>מתכנת עצלן בונה את השאילתה ככה:</p><div class=\"demo mono\" style=\"direction:ltr;text-align:left\">\"... WHERE username = '\" + input + \"'\"</div><p>אם המשתמש מקליד גרש <code>'</code>, הוא <b>סוגר</b> את הטקסט, ומה שאחריו הופך לחלק מהפקודה! זאת <b>הזרקת SQL</b>.</p><p>ב-SQL, <code>--</code> הופך את שאר השורה להערה, ו-<code>OR 1=1</code> הוא תנאי שתמיד נכון.</p>"
+    },
+    {
+      "title": "התיקון",
+      "html": "<p class=\"big\">🛡️</p><p><b>Prepared Statements</b>: שולחים את הפקודה עם סימני שאלה, ואת הקלט בנפרד. מסד הנתונים יודע שהקלט הוא רק מידע, אף פעם לא פקודה.</p><div class=\"demo mono\" style=\"direction:ltr;text-align:left\">WHERE username = ? AND password = ?</div><p class=\"fact\">⚖️ מותר לנסות את זה רק במעבדות או באישור בכתב. על אתר אמיתי זאת עבירה פלילית.</p>"
+    }
+  ],
+  "check": {
+    "q": "למה התו ' (גרש) מסוכן בשדה שם משתמש פגיע?",
+    "opts": [
+      "הוא סוגר את הטקסט, ומה שאחריו רץ כפקודה",
+      "הוא מוחק את מסד הנתונים מיד",
+      "הוא לא מסוכן בכלל"
+    ],
+    "a": 0,
+    "why": "זה הבסיס של כל הזרקת SQL."
+  }
+});
+</script>
 </body>
 </html>

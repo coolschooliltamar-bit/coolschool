@@ -138,5 +138,34 @@
   render();
 })();
 </script>
+<script>
+/* השיעור שלפני המשימה */
+CyberLab.lesson('url', {
+  "slides": [
+    {
+      "title": "קריאת כתובת אינטרנט",
+      "html": "<div class=\"demo mono\" style=\"direction:ltr;text-align:left\">https:// <span style=\"color:var(--muted)\">mail.</span><b style=\"color:var(--neon)\">school.org.il</b><span style=\"color:var(--warn)\">/login</span></div><ul><li><b>https://</b>: החיבור מוצפן.</li><li><b>mail.</b>: תת-דומיין. בעל האתר יכול להמציא כמה שהוא רוצה.</li><li><b>school.org.il</b>: הדומיין, החלק שקובע <b>מי הבעלים</b>.</li><li><b>/login</b>: הדף בתוך האתר.</li></ul>"
+    },
+    {
+      "title": "קוראים מהסוף להתחלה",
+      "html": "<p>הדומיין האמיתי הוא מה שבא <b>ממש לפני הסלאש הראשון</b>.</p><div class=\"demo mono\" style=\"direction:ltr;text-align:left\">paypal.com.secure-login.net/verify<br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;↑ owner: secure-login.net</div><p>כל מה שלפני זה, התוקף יכול לכתוב איך שבא לו.</p>"
+    },
+    {
+      "title": "מנעול זה לא תעודת יושר",
+      "html": "<p class=\"big\">🔒❓</p><p>המנעול (https) אומר רק שהחיבור <b>מוצפן</b>, כלומר אף אחד באמצע לא יכול לקרוא. הוא <b>לא</b> אומר שהאתר אמין. לאתרי פישינג יש מנעול בדיוק כמו לבנק.</p><p class=\"fact\">טריקים נפוצים: ספרות במקום אותיות (paypa1), rn במקום m, אותיות מאלפבית אחר שנראות זהות.</p>"
+    }
+  ],
+  "check": {
+    "q": "מי הבעלים של: https://apple.com.id-verify.co/login ?",
+    "opts": [
+      "apple.com",
+      "id-verify.co",
+      "login"
+    ],
+    "a": 1,
+    "why": "הדומיין האמיתי הוא החלק האחרון לפני הסלאש: id-verify.co."
+  }
+});
+</script>
 </body>
 </html>

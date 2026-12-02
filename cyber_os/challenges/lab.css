@@ -146,3 +146,64 @@ ul.tips li { margin: .25rem 0; }
   .xp-bar { width: 70px; }
 }
 input[type=range] { direction: ltr; }
+
+/* ===== steps bar ===== */
+.steps-bar { display: flex; align-items: center; gap: .5rem; margin: .2rem 0 .8rem; font-size: .88rem; color: var(--muted); flex-wrap: wrap; }
+.steps-bar span { padding: .2rem .7rem; border-radius: 99px; border: 1px solid #22314d; }
+.steps-bar span.past { color: var(--neon); border-color: rgba(0, 255, 156, .4); }
+.steps-bar span.cur { color: #00161a; background: var(--cyan); border-color: var(--cyan); box-shadow: 0 0 14px rgba(0, 229, 255, .5); font-weight: 600; }
+.steps-bar i { width: 22px; height: 1px; background: #2a3a55; }
+
+/* ===== lesson ===== */
+.lesson-wrap {
+  position: relative; margin: 1.2rem 0; padding: 1.2rem 1.4rem 1rem;
+  border-radius: 18px; border: 1px solid rgba(0, 229, 255, .4);
+  background: linear-gradient(160deg, rgba(0, 229, 255, .09), rgba(255, 43, 214, .05) 60%, rgba(12, 20, 36, .9)), var(--bg2);
+  box-shadow: 0 0 40px rgba(0, 229, 255, .12);
+}
+.lesson-head { display: flex; justify-content: space-between; align-items: center; }
+.lesson-kicker { color: var(--cyan); font-weight: 600; font-size: .9rem; }
+.lesson-count { font-family: var(--mono); color: var(--muted); font-size: .85rem; }
+.lesson-track { min-height: 210px; }
+.slide { display: none; animation: slideIn .35s ease; }
+.slide.on { display: block; }
+.slide h2 { color: #fff; font-size: 1.4rem; margin: .6rem 0; }
+.slide p, .slide li { font-size: 1.05rem; }
+.slide .big { font-size: 2.6rem; text-align: center; margin: .4rem 0; }
+.slide .demo { background: #02040a; border: 1px solid #1b2944; border-radius: 12px; padding: .8rem 1rem; margin: .7rem 0; }
+.slide .two { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+.slide .two > div { background: rgba(7, 12, 23, .7); border: 1px solid #1b2944; border-radius: 12px; padding: .7rem .9rem; }
+.slide .fact { border-inline-start: 3px solid var(--pink); padding-inline-start: .8rem; color: #f3d9ef; }
+@media (max-width: 600px) { .slide .two { grid-template-columns: 1fr; } }
+@keyframes slideIn { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: none; } }
+.slide.check .opts { display: grid; gap: .45rem; max-width: 620px; }
+.opt { text-align: start; font: inherit; color: var(--text); background: #070c17; border: 1px solid #22314d; border-radius: 10px; padding: .55rem .9rem; cursor: pointer; min-height: 44px; }
+.opt:hover:not(:disabled) { border-color: var(--cyan); }
+.opt.right { border-color: var(--neon); background: rgba(0, 255, 156, .12); }
+.opt.wrong { border-color: var(--bad); background: rgba(255, 77, 109, .08); }
+.opt:disabled { cursor: default; }
+.lesson-nav { display: flex; justify-content: space-between; align-items: center; margin-top: 1rem; }
+.lesson-nav .dots { display: flex; gap: .35rem; }
+.lesson-nav .dots i { width: 9px; height: 9px; border-radius: 50%; background: #22314d; transition: .2s; }
+.lesson-nav .dots i.seen { background: rgba(0, 255, 156, .5); }
+.lesson-nav .dots i.on { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); width: 22px; border-radius: 99px; }
+.lesson-skip { text-align: center; margin: .6rem 0 0; }
+.lesson-skip a { color: var(--muted); }
+.lesson-reopen { display: none; }
+.lesson-wrap.done { padding: .6rem 1rem; }
+.lesson-wrap.done > *:not(.lesson-reopen) { display: none; }
+.lesson-wrap.done .lesson-reopen { display: inline-block; }
+body.lesson-pending main > section:not(.lesson-wrap),
+body.lesson-pending main > .done-banner,
+body.lesson-pending main > .mail,
+body.lesson-pending main > .score { display: none !important; }
+
+/* nicer panels */
+.panel.mission { position: relative; }
+.panel.mission > h2::before { content: "🎯 "; }
+.panel:hover { border-color: rgba(0, 255, 156, .32); }
+.btn { min-height: 40px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+.done-banner .next-link { margin-top: .7rem; }
+.done-banner .next-link .btn { text-decoration: none; display: inline-block; }
