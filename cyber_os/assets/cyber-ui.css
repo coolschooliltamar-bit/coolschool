@@ -280,3 +280,9 @@ html.cx-lowfx .scan-line, html.cx-lowfx .scanlines, html.cx-lowfx .scanline-effe
 
 /* Academy pages (challenges/) keep their own sub-bar under the shared one */
 body.cx-ready:not(.cx-dock-mode) .lab-top { top: var(--cx-nav-h); }
+
+@media (max-width: 639px) {
+  .cx-launch__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .cx-tile { min-height: 112px; padding: 12px; }
+  .cx-tile small { display: none; }
+}
