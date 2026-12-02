@@ -33,6 +33,12 @@ Total: 57 flags and 18 lessons, 2,540 XP, 7 ranks.
 - **Pacing:** modules 2–5 of the academy and the harder training tracks unlock by rank (200 / 500 / 900 / 1300 XP). 13 ranks up to 14,000 XP. Daily goal (50 XP) and a day streak.
 - **3-year study plan** (`roadmap.html`): 20 units over three years (foundations, attack and defence, specialisation and CTF), each linked to academy challenges, training tracks and outside practice, with goals and a "done" tick (+25 XP).
 
+## Connection to Cyber_OS
+
+- Every XP point earned in the academy is also added to the agent's main XP (`cyber_agent_xp`), so it shows on the dashboard, leaderboard and armory.
+- Progress is marked in the skill tree (`cyber_os_skill_progress`): each challenge is one lesson (lesson + missions = 5 steps), and each training track fills 10 lessons (5 training levels per lesson) in the matching branch: computing foundations, information security, JavaScript, cryptography or penetration testing.
+- When an agent is signed in (`cyber_agent_name`), the top bar shows their name with a link back to the Cyber_OS home page (`../index.html`, or `window.CYBERLAB_HOME`).
+
 ## How it works
 
 - `lab.js` holds the list of challenges, ranks, XP and the flag form. Progress is saved in `localStorage` under `cyberos-lab` (`{ xp, flags, hints }`).

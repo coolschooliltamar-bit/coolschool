@@ -7,6 +7,8 @@
   'use strict';
 
   var STORE_KEY = 'cyberos-lab';
+  /* דף הבית של אתר Cyber_OS (האקדמיה יושבת בתיקייה challenges שבתוכו) */
+  var SITE_HOME = window.CYBERLAB_HOME || '../index.html';
 
   /* כל האתגרים במעבדה. xp = סך הנקודות שאפשר להרוויח באתגר. */
   var CHALLENGES = [
@@ -64,7 +66,63 @@
   var DAILY_GOAL = 50;
   function today() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   /* רצף ימים ויעד יומי: נספר בכל פעם שמרוויחים XP */
+  /* ===== חיבור לאתר Cyber_OS =====
+   * כל XP שנצבר באקדמיה נוסף גם ל-XP של הסוכן באתר הראשי (cyber_agent_xp),
+   * וההתקדמות מסומנת בעץ המיומנויות (cyber_os_skill_progress).
+   */
+  var MAIN_XP_KEY = 'cyber_agent_xp', SKILL_KEY = 'cyber_os_skill_progress';
+  function addMainXp(gain) {
+    try {
+      var cur = parseInt(localStorage.getItem(MAIN_XP_KEY), 10) || 0;
+      localStorage.setItem(MAIN_XP_KEY, cur + gain);
+    } catch (e) { /* storage unavailable */ }
+  }
+  function agentName() { try { return localStorage.getItem('cyber_agent_name') || ''; } catch (e) { return ''; } }
+
+  /* איזה שיעור בעץ המיומנויות מייצג כל אתגר וכל מסלול אימון.
+   * אתגר: שיעור אחד (5 שלבים = שיעור + משימות). מסלול אימון: 10 שיעורים, כל 5 שלבי אימון = שיעור. */
+  var SKILL_MAP = {
+    terminal: ['node_1', 1], ports: ['node_1', 2], encoding: ['node_1', 3],
+    phishing: ['node_3', 1], url: ['node_3', 2], vishing: ['node_3', 3], files: ['node_3', 4], password: ['node_3', 5], logs: ['node_3', 6], storage: ['node_3', 7],
+    inspect: ['node_5', 1], console: ['node_5', 2],
+    morse: ['node_6', 1], ascii: ['node_6', 2], hashing: ['node_6', 3], stego: ['node_6', 4],
+    sqli: ['node_7', 1], xss: ['node_7', 2]
+  };
+  var TRACK_MAP = {
+    bases: ['node_1', 11], ports: ['node_1', 21],
+    url: ['node_3', 11], sender: ['node_3', 21], logs: ['node_3', 31],
+    morse: ['node_6', 11], shift: ['node_6', 21], encoding: ['node_6', 31]
+  };
+  function syncSkillTree(s) {
+    try {
+      var tree = null, raw = localStorage.getItem(SKILL_KEY);
+      try { tree = raw ? JSON.parse(raw) : null; } catch (e) { tree = null; }
+      if (!tree || typeof tree !== 'object') tree = {};
+      for (var n = 1; n <= 7; n++) {
+        var id = 'node_' + n; tree[id] = tree[id] || {};
+        for (var i = 1; i <= 130; i++) if (!Array.isArray(tree[id][i])) tree[id][i] = [false, false, false, false, false];
+      }
+      function mark(node, lesson, steps) {
+        var arr = tree[node][lesson];
+        for (var k = 0; k < Math.min(5, steps); k++) arr[k] = true;
+      }
+      CHALLENGES.forEach(function (c) {
+        var m = SKILL_MAP[c.id]; if (!m) return;
+        var got = 0; for (var f in s.flags) if (f.indexOf(c.id + ':') === 0) got++;
+        var steps = (s.flags['lesson:' + c.id] ? 1 : 0) + Math.round(Math.min(got, c.flags) / c.flags * 4);
+        mark(m[0], m[1], steps);
+      });
+      var pr = s.practice || {};
+      Object.keys(TRACK_MAP).forEach(function (t) {
+        var lv = pr[t] ? pr[t].level - 1 : 0, m = TRACK_MAP[t];
+        for (var j = 0; j < 10; j++) mark(m[0], m[1] + j, Math.max(0, Math.min(5, lv - j * 5)));
+      });
+      localStorage.setItem(SKILL_KEY, JSON.stringify(tree));
+    } catch (e) { /* storage unavailable */ }
+  }
+
   function bump(s, gain) {
+    addMainXp(gain);
     var t = today();
     s.daily = s.daily && s.daily.date === t ? s.daily : { date: t, xp: 0 };
     s.daily.xp += gain;
@@ -97,6 +155,7 @@
 
   function save(s) {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) { /* storage unavailable */ }
+    syncSkillTree(s);
     window.dispatchEvent(new CustomEvent('cyberlab:xp', { detail: { xp: s.xp } }));
   }
 
@@ -157,12 +216,13 @@
     var c = byId(challengeId);
     currentId = c ? c.id : null;
     var bar = el('header', { class: 'lab-top' });
-    var hubHref = c ? 'index.html' : (window.CYBERLAB_HOME || null);
+    var hubHref = null;
     bar.innerHTML =
       '<a class="brand" href="' + (c ? 'index.html' : (hubHref || 'index.html')) + '">CYBER_OS://ACADEMY</a>' +
       (!c && hubHref ? '<a class="btn ghost" href="' + hubHref + '">← חזרה ל-Cyber_OS</a>' : '') +
       (c ? '<span class="crumb">/ ' + c.icon + ' ' + c.title + '</span>' : '') +
       '<span class="spacer"></span>' +
+      (agentName() ? '<a class="btn ghost" href="' + SITE_HOME + '" title="חזרה לאתר Cyber_OS">🛰️ ' + agentName().replace(/[<>&"]/g, '') + '</a>' : '') +
       '<span class="xp-chip" data-lab-xp></span>' +
       (c ? '<a class="btn ghost" href="index.html">כל האתגרים</a>' : '');
     document.body.insertBefore(bar, document.body.firstChild);
@@ -377,7 +437,7 @@
 
   window.CyberLab = {
     CHALLENGES: CHALLENGES, RANKS: RANKS, MODULES: MODULES,
-    load: load, save: save, hash: hash, lesson: lesson, gain: gain, streakOf: streakOf, moduleUnlocked: moduleUnlocked, MODULE_RANK: MODULE_RANK, rankFor: rankFor, header: header, flag: flag, award: award,
+    load: load, save: save, syncSkillTree: syncSkillTree, hash: hash, lesson: lesson, gain: gain, streakOf: streakOf, moduleUnlocked: moduleUnlocked, MODULE_RANK: MODULE_RANK, rankFor: rankFor, header: header, flag: flag, award: award,
     isSolved: isSolved, isDone: isDone, toast: toast, progressOf: progressOf, setPageFlags: setPageFlags,
     renderXp: renderXp, reset: reset, el: el
   };
