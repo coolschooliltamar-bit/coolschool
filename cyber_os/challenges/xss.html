@@ -6,6 +6,9 @@
 <title>Cyber_OS · מתקפת XSS</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E🛡️%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="lab.css">
+<!-- התפריט והעיצוב המשותפים של אתר Cyber_OS -->
+<link rel="stylesheet" href="../assets/cyber-ui.css">
+<script src="../assets/cyber-ui.js"></script>
 <style>
   .wall { background: #f4f6fb; color: #1f2430; border-radius: 14px; padding: 1rem 1.2rem; font-family: Arial, "Segoe UI", sans-serif; }
   .wall h3 { color: #1f2430; margin: 0 0 .6rem; }
@@ -23,6 +26,7 @@
 </style>
 </head>
 <body>
+<div id="cx-nav"></div>
 <script src="lab.js"></script>
 <script>CyberLab.header('xss');</script>
 <main>

@@ -77,6 +77,8 @@
       localStorage.setItem(MAIN_XP_KEY, cur + gain);
     } catch (e) { /* storage unavailable */ }
   }
+  /* כשהתפריט המשותף של האתר טעון והסוכן מחובר, הוא כבר מציג "+XP", אז לא מציגים פעמיים */
+  function sharedUiShowsXp() { return !!window.CyberUI && !!agentName(); }
   function agentName() { try { return localStorage.getItem('cyber_agent_name') || ''; } catch (e) { return ''; } }
 
   /* איזה שיעור בעץ המיומנויות מייצג כל אתגר וכל מסלול אימון.
@@ -146,7 +148,7 @@
   function gain(xp, msg) {
     var s = load();
     s.xp += xp; bump(s, xp); save(s); renderXp();
-    if (msg !== false) toast('+' + xp + ' XP' + (msg ? '  ' + msg : ''));
+    if (msg !== false && !sharedUiShowsXp()) toast('+' + xp + ' XP' + (msg ? '  ' + msg : ''));
     return xp;
   }
   /* מודול נפתח לפי דרגה */
@@ -243,7 +245,7 @@
     bump(s, gain);
     save(s);
     renderXp();
-    toast('+' + gain + ' XP  ✔ ' + 'דגל נלכד!');
+    toast(sharedUiShowsXp() ? '✔ דגל נלכד!' : '+' + gain + ' XP  ✔ ' + 'דגל נלכד!');
     checkComplete();
     return gain;
   }
