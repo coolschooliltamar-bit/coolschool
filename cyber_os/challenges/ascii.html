@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cyber_OS · צופן ASCII</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E🛡️%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="lab.css">
+<style>
+  .ascii-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 3px; direction: ltr; font-family: var(--mono); font-size: .82rem; max-height: 260px; overflow: auto; padding: 2px; }
+  .ascii-grid div { background: #070c17; border: 1px solid #1b2944; border-radius: 5px; text-align: center; padding: .15rem 0; cursor: default; }
+  .ascii-grid div b { color: var(--neon); display: block; font-size: 1rem; }
+  .ascii-grid div span { color: var(--muted); }
+  .ascii-grid div.hl { border-color: var(--pink); box-shadow: 0 0 10px rgba(255, 43, 214, .5); }
+  .tool { display: grid; gap: .6rem; }
+  .tool output { display: block; font-family: var(--mono); direction: ltr; text-align: left; background: #02040a; border: 1px solid #1b2944; border-radius: 10px; padding: .6rem .8rem; color: var(--cyan); min-height: 2.4em; white-space: pre-wrap; word-break: break-all; }
+  .shift-val { font-family: var(--mono); color: var(--warn); font-size: 1.3rem; min-width: 3ch; display: inline-block; text-align: center; }
+  input[type=range] { width: 220px; accent-color: var(--neon); }
+  .explain { direction: ltr; text-align: left; font-family: var(--mono); color: var(--muted); font-size: .9rem; }
+</style>
+</head>
+<body>
+<script src="lab.js"></script>
+<script>CyberLab.header('ascii');</script>
+<main>
+  <h1>🔢 צופן ASCII <span class="tag">// LEVEL 1</span></h1>
+  <p class="lead">במחשב כל תו הוא מספר. האות <code>A</code> היא 65, <code>B</code> היא 66, רווח הוא 32. אם מוסיפים לכל תו מספר קבוע, מקבלים צופן הזזה. האם תצליחו לפענח את ההודעות שיירטנו?</p>
+
+  <section class="panel learn">
+    <h2>📚 איך זה עובד</h2>
+    <p class="explain">H(72)+3 = K(75) &nbsp;|&nbsp; I(73)+3 = L(76) &nbsp;|&nbsp; " "(32)+3 = #(35)</p>
+    <p>כדי <b>לפענח</b> הודעה שהוצפנה ב-<code>+3</code>, מחסירים 3 מכל תו. העבירו את העכבר על תו בטבלה כדי לראות את המספר שלו.</p>
+    <div class="ascii-grid" id="ascii"></div>
+  </section>
+
+  <section class="panel mission">
+    <h2>הודעה 1: ASCII ‎+3</h2>
+    <p>ההודעה הוצפנה כך שלכל תו נוסף 3. פענחו אותה. (שימו לב: גם הרווח הוזז!)</p>
+    <div class="cipher">KHOOR#DJHQW</div>
+    <div id="f1"></div>
+  </section>
+
+  <section class="panel mission">
+    <h2>הודעה 2: ASCII ‎−5</h2>
+    <p>הפעם מכל תו הוחסר 5. אילו תווים מוזרים יצאו! מה ההודעה המקורית?</p>
+    <div class="cipher">adm`r\gg</div>
+    <div id="f2"></div>
+  </section>
+
+  <section class="panel mission">
+    <h2>הודעה 3: הזזה לא ידועה</h2>
+    <p>אנחנו לא יודעים בכמה הוזזה ההודעה. אבל יש רק כמה אפשרויות... תוקף אמיתי פשוט ינסה את כולן (<b>Brute Force</b>). השתמשו במכונת ההזזה למטה.</p>
+    <div class="cipher">hjjlzz'nyhu{lk</div>
+    <div id="f3"></div>
+  </section>
+
+  <section class="panel mission">
+    <h2>הודעה 4: רק מספרים</h2>
+    <p>הסוכן שלח את ההודעה כקודי ASCII עשרוניים. תרגמו כל מספר לתו.</p>
+    <div class="cipher">68 69 70 69 78 68</div>
+    <div id="f4"></div>
+  </section>
+
+  <section class="panel">
+    <h2>⚙️ מכונת ההזזה</h2>
+    <div class="tool">
+      <textarea id="in" placeholder="הדביקו כאן טקסט מוצפן"></textarea>
+      <div class="row">
+        <span>הזזה:</span>
+        <input type="range" id="shift" min="-15" max="15" value="0" aria-label="גודל ההזזה">
+        <span class="shift-val" id="shift-val">0</span>
+        <button class="btn ghost" type="button" id="brute">🔨 Brute Force: כל האפשרויות</button>
+        <button class="btn ghost" type="button" id="codes">🔢 מספרים ← תווים</button>
+      </div>
+      <output id="out"></output>
+    </div>
+  </section>
+
+  <div class="done-banner">🏆 כל ההודעות פוענחו! צפני הזזה נשברים בשניות.</div>
+
+  <section class="panel learn">
+    <h2>🛡️ למה צופן הזזה לא בטוח?</h2>
+    <ul class="tips">
+      <li>יש מעט מאוד מפתחות אפשריים, אז מחשב מנסה את כולם בפחות משנייה.</li>
+      <li>גם בלי לנסות: האות הנפוצה ביותר באנגלית היא <code>E</code>. התו הנפוץ ביותר בצופן הוא כנראה E מוזזת (<b>ניתוח תדירויות</b>).</li>
+      <li>היום משתמשים בהצפנות כמו <b>AES</b> עם מפתחות של 256 ביט: יותר אפשרויות ממספר האטומים ביקום.</li>
+      <li>יוליוס קיסר השתמש בצופן הזזה של 3 אותיות לפני 2,000 שנה. זה עבד, כי אויביו לא ידעו לקרוא.</li>
+    </ul>
+  </section>
+</main>
+<script>
+(function () {
+  CyberLab.flag('#f1', { id: 'ascii:plus3', hash: '1k63y7skp7h', xp: 25, label: 'מה ההודעה המקורית? (שתי מילים באנגלית)', placeholder: 'xxxxx xxxxx', hint: 'K פחות 3 זה H. התו # פחות 3 הוא רווח.' });
+  CyberLab.flag('#f2', { id: 'ascii:minus5', hash: '14fu4ihxg8b', xp: 30, label: 'מה ההודעה המקורית? (מילה אחת)', hint: 'הוסיפו 5 לכל תו. a הופכת ל-f. זה משהו שמגן על רשתות.' });
+  CyberLab.flag('#f3', { id: 'ascii:brute', hash: '29vkxb6suy9', xp: 45, label: 'מה ההודעה? (שתי מילים)', hint: 'לחצו על Brute Force וחפשו את השורה שנראית כמו אנגלית אמיתית. ההזזה היא בין 1 ל-10.' });
+  CyberLab.flag('#f4', { id: 'ascii:codes', hash: 'pktpowv9mk', xp: 40, label: 'מה המילה?', hint: '65 היא A, אז 68 היא D. השתמשו בכפתור "מספרים ← תווים".' });
+  CyberLab.setPageFlags(['ascii:plus3', 'ascii:minus5', 'ascii:brute', 'ascii:codes']);
+
+  var grid = document.getElementById('ascii');
+  for (var i = 32; i <= 126; i++) {
+    grid.appendChild(CyberLab.el('div', { title: 'קוד ' + i + ' | hex ' + i.toString(16) + ' | בינארי ' + i.toString(2).padStart(8, '0') }, '<b>' + (i === 32 ? '␣' : String.fromCharCode(i).replace(/[<>&]/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; })) + '</b><span>' + i + '</span>'));
+  }
+
+  var inp = document.getElementById('in'), sh = document.getElementById('shift'), out = document.getElementById('out');
+  function shift(s, k) { return Array.from(s).map(function (c) { return String.fromCharCode(c.charCodeAt(0) + k); }).join(''); }
+  function run() {
+    document.getElementById('shift-val').textContent = (sh.value > 0 ? '+' : '') + sh.value;
+    out.textContent = inp.value ? shift(inp.value, +sh.value) : '';
+  }
+  inp.addEventListener('input', run); sh.addEventListener('input', run);
+  document.getElementById('brute').addEventListener('click', function () {
+    if (!inp.value) { CyberLab.toast('הדביקו קודם טקסט מוצפן', true); return; }
+    var lines = [];
+    for (var k = -10; k <= 10; k++) if (k) lines.push((k > 0 ? '+' : '') + k + '\t' + shift(inp.value, k));
+    out.textContent = lines.join('\n');
+  });
+  document.getElementById('codes').addEventListener('click', function () {
+    var nums = inp.value.match(/\d+/g);
+    if (!nums) { CyberLab.toast('לא נמצאו מספרים', true); return; }
+    out.textContent = nums.map(function (n) { return String.fromCharCode(+n); }).join('');
+  });
+  document.querySelectorAll('.cipher').forEach(function (c) {
+    c.title = 'לחצו כדי להעתיק למכונת ההזזה';
+    c.style.cursor = 'pointer';
+    c.addEventListener('click', function () { inp.value = c.textContent; run(); inp.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+  });
+})();
+</script>
+</body>
+</html>

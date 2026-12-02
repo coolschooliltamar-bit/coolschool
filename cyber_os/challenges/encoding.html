@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cyber_OS · מפענח הקידודים</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E🛡️%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="lab.css">
+<style>
+  .ops { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .ops .btn { font-family: var(--mono); font-size: .85rem; padding: .35rem .7rem; }
+  .recipe { font-family: var(--mono); direction: ltr; text-align: left; color: var(--muted); font-size: .85rem; min-height: 1.3em; }
+  .recipe b { color: var(--pink); }
+  table.cmp { width: 100%; border-collapse: collapse; font-size: .92rem; }
+  table.cmp td, table.cmp th { border-bottom: 1px solid #1b2944; padding: .4rem .5rem; text-align: start; }
+  table.cmp th { color: var(--cyan); font-weight: 600; }
+  table.cmp td.mono { color: var(--neon); }
+</style>
+</head>
+<body>
+<script src="lab.js"></script>
+<script>CyberLab.header('encoding');</script>
+<main>
+  <h1>🧬 מפענח הקידודים <span class="tag">// LEVEL 2</span></h1>
+  <p class="lead">מחשבים מייצגים טקסט בהרבה צורות. האקרים צריכים לזהות קידוד במבט אחד: "זה נראה כמו Base64", "זה Hex". פענחו את ארבע ההודעות בעזרת מכונת הפענוח.</p>
+
+  <section class="panel learn">
+    <h2>📚 תעודת זהות של קידודים</h2>
+    <table class="cmp">
+      <tr><th>קידוד</th><th>איך מזהים</th><th>המילה Hi</th></tr>
+      <tr><td>בינארי (Binary)</td><td>רק 0 ו-1, בקבוצות של 8</td><td class="mono">01001000 01101001</td></tr>
+      <tr><td>הקסדצימלי (Hex)</td><td>ספרות 0–9 ואותיות a–f, זוגות</td><td class="mono">48 69</td></tr>
+      <tr><td>Base64</td><td>אותיות, ספרות, + ו-/, ולפעמים = בסוף</td><td class="mono">SGk=</td></tr>
+    </table>
+  </section>
+
+  <section class="panel mission">
+    <h2>הודעה 1: בינארי</h2>
+    <div class="cipher">01000010 01011001 01010100 01000101</div>
+    <div id="f1"></div>
+  </section>
+  <section class="panel mission">
+    <h2>הודעה 2: Hex</h2>
+    <div class="cipher">73 61 66 65</div>
+    <div id="f2"></div>
+  </section>
+  <section class="panel mission">
+    <h2>הודעה 3: Base64</h2>
+    <div class="cipher">c2VjdXJpdHk=</div>
+    <div id="f3"></div>
+  </section>
+  <section class="panel mission">
+    <h2>הודעה 4: שרשרת קידודים</h2>
+    <p>התוקף קידד את המילה פעמיים: קודם ל-Hex, ואחר כך את התוצאה ל-Base64. פענחו בסדר הפוך.</p>
+    <div class="cipher">NzI2ZjZmNzQ=</div>
+    <div id="f4"></div>
+  </section>
+
+  <section class="panel">
+    <h2>⚙️ מכונת הפענוח</h2>
+    <p class="small muted">לחצו על הודעה למעלה כדי להעתיק אותה לכאן, ואז הפעילו פעולות אחת אחרי השנייה.</p>
+    <textarea id="data" placeholder="טקסט מקודד"></textarea>
+    <div class="ops" style="margin:.6rem 0">
+      <button class="btn alt" data-op="fromBin" type="button">From Binary</button>
+      <button class="btn alt" data-op="fromHex" type="button">From Hex</button>
+      <button class="btn alt" data-op="fromB64" type="button">From Base64</button>
+      <button class="btn ghost" data-op="toBin" type="button">To Binary</button>
+      <button class="btn ghost" data-op="toHex" type="button">To Hex</button>
+      <button class="btn ghost" data-op="toB64" type="button">To Base64</button>
+      <button class="btn bad" data-op="undo" type="button">↶ ביטול</button>
+    </div>
+    <div class="recipe" id="recipe"></div>
+  </section>
+
+  <div class="done-banner">🏆 כל הקידודים פוענחו!</div>
+
+  <section class="panel learn">
+    <h2>🛡️ קידוד ≠ הצפנה</h2>
+    <ul class="tips">
+      <li><b>קידוד</b> (Encoding) רק משנה את הצורה. כל אחד יכול להחזיר אותו, אין מפתח.</li>
+      <li><b>הצפנה</b> (Encryption) דורשת מפתח סודי. בלי המפתח אי אפשר לקרוא.</li>
+      <li>טעות נפוצה: לשמור סיסמה ב-Base64 ולחשוב שהיא "מוצפנת". האקרים מזהים את זה מיד.</li>
+      <li>תוקפים משתמשים בשרשראות קידוד כדי להסתיר קוד זדוני מאנטי-וירוסים. אנליסטים פורמים אותן שכבה אחרי שכבה בדיוק כמו כאן.</li>
+    </ul>
+  </section>
+</main>
+<script>
+(function () {
+  CyberLab.flag('#f1', { id: 'encoding:bin', hash: '10kxi54gmsd', xp: 25, label: 'מה המילה?', hint: 'כל 8 ביטים הם תו אחד. 01000010 = 66 = B.' });
+  CyberLab.flag('#f2', { id: 'encoding:hex', hash: '24yqcfe61x9', xp: 30, label: 'מה המילה?', hint: 'בהקס, 61 הוא a ו-73 הוא s.' });
+  CyberLab.flag('#f3', { id: 'encoding:b64', hash: '1l4ajni2nlw', xp: 35, label: 'מה המילה?', hint: 'הסימן = בסוף הוא סימן היכר של Base64. לחצו From Base64.' });
+  CyberLab.flag('#f4', { id: 'encoding:chain', hash: 'qmczfs2pn3', xp: 50, label: 'מה המילה המקורית?', hint: 'קודם From Base64 (יוצא 726f6f74), ואז From Hex. זה שם המשתמש של מנהל העל בלינוקס.' });
+  CyberLab.setPageFlags(['encoding:bin', 'encoding:hex', 'encoding:b64', 'encoding:chain']);
+
+  var data = document.getElementById('data'), recipe = document.getElementById('recipe'), history = [], steps = [];
+  function bytesToStr(bytes) { try { return new TextDecoder().decode(new Uint8Array(bytes)); } catch (e) { return String.fromCharCode.apply(null, bytes); } }
+  function strToBytes(s) { return Array.from(new TextEncoder().encode(s)); }
+  var OPS = {
+    fromBin: function (s) { var b = s.replace(/[^01]/g, ''); if (!b || b.length % 8) throw 0; return bytesToStr(b.match(/.{8}/g).map(function (x) { return parseInt(x, 2); })); },
+    fromHex: function (s) { var h = s.replace(/0x|[^0-9a-f]/gi, ''); if (!h || h.length % 2) throw 0; return bytesToStr(h.match(/../g).map(function (x) { return parseInt(x, 16); })); },
+    fromB64: function (s) { var bin = atob(s.trim()); return bytesToStr(Array.from(bin).map(function (c) { return c.charCodeAt(0); })); },
+    toBin: function (s) { return strToBytes(s).map(function (b) { return b.toString(2).padStart(8, '0'); }).join(' '); },
+    toHex: function (s) { return strToBytes(s).map(function (b) { return b.toString(16).padStart(2, '0'); }).join(' '); },
+    toB64: function (s) { return btoa(String.fromCharCode.apply(null, strToBytes(s))); }
+  };
+  document.querySelectorAll('[data-op]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var op = b.dataset.op;
+      if (op === 'undo') { if (history.length) { data.value = history.pop(); steps.pop(); } }
+      else {
+        try { var r = OPS[op](data.value); history.push(data.value); steps.push(b.textContent); data.value = r; }
+        catch (e) { CyberLab.toast('הטקסט הזה לא נראה כמו ' + b.textContent.replace(/^(From|To) /, ''), true); }
+      }
+      recipe.innerHTML = steps.length ? 'Recipe: ' + steps.map(function (s) { return '<b>' + s + '</b>'; }).join(' → ') : '';
+    });
+  });
+  document.querySelectorAll('.cipher').forEach(function (c) {
+    c.style.cursor = 'pointer'; c.title = 'לחצו כדי להעתיק למכונת הפענוח';
+    c.addEventListener('click', function () { data.value = c.textContent; history = []; steps = []; recipe.innerHTML = ''; data.scrollIntoView({ behavior: 'smooth', block: 'center' }); });
+  });
+})();
+</script>
+</body>
+</html>

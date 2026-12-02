@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cyber_OS · מסרים נסתרים</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E🛡️%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="lab.css">
+<style>
+  .poem { font-size: 1.2rem; line-height: 2; background: #070c17; border-radius: 12px; padding: 1rem 1.4rem; border-inline-start: 3px solid var(--pink); }
+  .poem.reveal span:first-letter { color: var(--pink); font-weight: 700; text-shadow: 0 0 10px var(--pink); }
+  .para { direction: ltr; text-align: left; font-size: 1.1rem; background: #070c17; border-radius: 12px; padding: 1rem 1.4rem; font-family: Georgia, serif; }
+  canvas { width: 100%; max-width: 640px; display: block; margin: .6rem auto; border-radius: 10px; border: 1px solid #22314d; image-rendering: pixelated; }
+  .range-row { display: flex; gap: .7rem; align-items: center; flex-wrap: wrap; }
+  input[type=range] { width: 220px; accent-color: var(--pink); }
+  .val { font-family: var(--mono); color: var(--pink); }
+</style>
+</head>
+<body>
+<script src="lab.js"></script>
+<script>CyberLab.header('stego');</script>
+<main>
+  <h1>🖼️ מסרים נסתרים <span class="tag">// LEVEL 3</span></h1>
+  <p class="lead"><b>סטגנוגרפיה</b> היא האמנות של להחביא מסר בתוך משהו שנראה תמים: שיר, טקסט או תמונה. בהצפנה כולם יודעים שיש סוד. בסטגנוגרפיה אף אחד לא יודע שיש בכלל מה לחפש.</p>
+
+  <section class="panel mission">
+    <h2>מסר 1: השיר של הסוכן</h2>
+    <p>הסוכן שלח שיר תמים לגמרי. או שלא?</p>
+    <div class="poem" id="poem">
+      <span>סוד קטן מסתתר בין השורות,</span><br>
+      <span>יושב בשקט ומחכה לעין חדה.</span><br>
+      <span>יש מי שקורא רק את המילים,</span><br>
+      <span>בלשים אמיתיים מסתכלים על הצורה,</span><br>
+      <span>ראש כל שורה מספר את הסיפור.</span>
+    </div>
+    <div id="f1"></div>
+  </section>
+
+  <section class="panel mission">
+    <h2>מסר 2: האותיות הגדולות</h2>
+    <p>בהודעה הבאה, באנגלית, יש משהו מוזר באותיות.</p>
+    <div class="para">agents know a simple trutH: when you look closely, a sIngle letter can holD a secret. so reaD every word, kEep your eyes open, and Never stop asking questions.</div>
+    <div id="f2"></div>
+  </section>
+
+  <section class="panel mission">
+    <h2>מסר 3: התמונה החשודה</h2>
+    <p>התמונה נראית כמו רעש כהה. אבל חלק מהפיקסלים שונים מהשכנים שלהם בהבדל זעיר בצבע האדום, הבדל שהעין לא יכולה לראות. הגבירו את הניגודיות של הערוץ האדום.</p>
+    <canvas id="cv" width="320" height="120" aria-label="תמונה עם מסר נסתר"></canvas>
+    <div class="range-row">
+      <span>הגברת הערוץ האדום:</span>
+      <input type="range" id="amp" min="1" max="60" value="1" aria-label="הגברה">
+      <span class="val" id="amp-val">×1</span>
+    </div>
+    <div id="f3"></div>
+  </section>
+
+  <div class="done-banner">🏆 כל המסרים הנסתרים נחשפו!</div>
+
+  <section class="panel learn">
+    <h2>🛡️ איפה זה קורה במציאות?</h2>
+    <ul class="tips">
+      <li>תוכנות זדוניות מחביאות פקודות בתוך תמונות שנראות רגילות, כדי לעבור ליד מערכות הגנה.</li>
+      <li>השיטה הנפוצה נקראת <b>LSB</b>: משנים את הביט האחרון בצבע של כל פיקסל. התמונה נראית זהה לחלוטין.</li>
+      <li>מדפסות רבות מוסיפות לכל דף נקודות צהובות זעירות עם מספר סידורי ותאריך, ככה אפשר לדעת מאיזו מדפסת הודפס מסמך.</li>
+    </ul>
+  </section>
+</main>
+<script>
+(function () {
+  CyberLab.flag('#f1', { id: 'stego:acrostic', hash: 'kqp6sabb7c', xp: 40, label: 'מה המילה הנסתרת? (בעברית)', placeholder: 'מילה', hint: 'השורה האחרונה בשיר היא הרמז. קראו את האות הראשונה של כל שורה.', onSolve: function () { document.getElementById('poem').classList.add('reveal'); } });
+  CyberLab.flag('#f2', { id: 'stego:caps', hash: '17k74wkpb1q', xp: 45, label: 'מה המילה הנסתרת?', hint: 'כל הטקסט באותיות קטנות, חוץ משש אותיות. אספו אותן לפי הסדר.' });
+  CyberLab.flag('#f3', { id: 'stego:pixels', hash: '1n3jzsle4br', xp: 50, label: 'איזו מילה מסתתרת בתמונה?', hint: 'גררו את המחוון עד הסוף ימינה (×60).' });
+  CyberLab.setPageFlags(['stego:acrostic', 'stego:caps', 'stego:pixels']);
+  if (CyberLab.isSolved('stego:acrostic')) document.getElementById('poem').classList.add('reveal');
+
+  /* מציירים את המילה בהפרש של 2 בערוץ האדום מעל רעש בערוצים הירוק והכחול */
+  var cv = document.getElementById('cv'), ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
+  var mask = document.createElement('canvas'); mask.width = W; mask.height = H;
+  var m = mask.getContext('2d');
+  m.fillStyle = '#000'; m.fillRect(0, 0, W, H);
+  m.fillStyle = '#fff'; m.font = 'bold 72px Arial, sans-serif'; m.textAlign = 'center'; m.textBaseline = 'middle';
+  m.fillText(atob('UElYRUw='), W / 2, H / 2 + 4);
+  var md = m.getImageData(0, 0, W, H).data;
+  var base = ctx.createImageData(W, H), seed = 99;
+  function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+  for (var i = 0; i < W * H; i++) {
+    var on = md[i * 4] > 128;
+    base.data[i * 4] = 30 + (on ? 2 : 0);
+    base.data[i * 4 + 1] = 28 + Math.floor(rnd() * 22);
+    base.data[i * 4 + 2] = 40 + Math.floor(rnd() * 26);
+    base.data[i * 4 + 3] = 255;
+  }
+  function draw(k) {
+    var img = ctx.createImageData(W, H);
+    for (var i = 0; i < base.data.length; i += 4) {
+      var r = base.data[i];
+      img.data[i] = Math.min(255, 30 + (r - 30) * (k === 1 ? 1 : k * 4));
+      img.data[i + 1] = k > 1 ? base.data[i + 1] / Math.min(k, 4) : base.data[i + 1];
+      img.data[i + 2] = k > 1 ? base.data[i + 2] / Math.min(k, 4) : base.data[i + 2];
+      img.data[i + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+  var amp = document.getElementById('amp');
+  amp.addEventListener('input', function () { document.getElementById('amp-val').textContent = '×' + amp.value; draw(+amp.value); });
+  draw(1);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cyber_OS · בלש העוגיות</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E🛡️%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="lab.css">
+<style>
+  .admin { display: none; border: 2px solid var(--pink); border-radius: 14px; padding: 1rem 1.2rem; background: rgba(255, 43, 214, .08); box-shadow: 0 0 30px rgba(255, 43, 214, .3); }
+  .admin.show { display: block; }
+  .admin h2 { color: var(--pink); }
+  .role { font-family: var(--mono); color: var(--warn); }
+  .warn-box { border: 1px solid var(--warn); color: var(--warn); border-radius: 10px; padding: .6rem .9rem; display: none; }
+  .warn-box.show { display: block; }
+</style>
+</head>
+<body>
+<script src="lab.js"></script>
+<script>CyberLab.header('storage');</script>
+<main>
+  <h1>🍪 בלש העוגיות <span class="tag">// LEVEL 2</span></h1>
+  <p class="lead">ברגע שנכנסתם לדף, האתר שמר בדפדפן שלכם כמה דברים. כל אתר יכול לשמור מידע אצלכם, וכל משתמש יכול לקרוא אותו ולשנות אותו. בואו נראה מה נשמר.</p>
+  <p>המשתמש המחובר: <b>agent_07</b> · הרשאה: <span class="role" id="role"></span></p>
+  <div class="warn-box" id="cookie-warn">⚠️ הדפדפן חוסם עוגיות כשהדף נפתח כקובץ מקומי (file://). כדי לפתור את דגל 1, פתחו את המעבדה דרך האתר (למשל GitHub Pages) או שרת מקומי.</div>
+
+  <section class="panel learn">
+    <h2>📚 איפה רואים את זה</h2>
+    <ul class="tips">
+      <li>פתחו את כלי המפתחים (<kbd>F12</kbd>) ← לשונית <b>Application</b> (בפיירפוקס: <b>Storage</b>).</li>
+      <li>בצד יש <b>Cookies</b>, <b>Local Storage</b> ו-<b>Session Storage</b>. לחצו על כל אחד ובחרו את כתובת האתר.</li>
+      <li>אפשר גם בקונסולה: <code>document.cookie</code>, <code>localStorage</code>, <code>sessionStorage</code>.</li>
+    </ul>
+  </section>
+
+  <section class="panel mission">
+    <h2>דגל 1: העוגייה</h2>
+    <p>האתר שמר עוגייה (Cookie) בשם <code>vault_code</code>. מה הערך שלה?</p>
+    <div id="f1"></div>
+  </section>
+  <section class="panel mission">
+    <h2>דגל 2: האחסון המקומי</h2>
+    <p>ב-Local Storage יש מפתח שהשם שלו מתחיל ב-<code>cyberlab-hidden</code>. מה הערך?</p>
+    <div id="f2"></div>
+  </section>
+  <section class="panel mission">
+    <h2>דגל 3: אחסון זמני</h2>
+    <p>ב-Session Storage נשמרה סיסמה זמנית. מידע כזה נמחק כשסוגרים את הלשונית. מה היא?</p>
+    <div id="f3"></div>
+  </section>
+  <section class="panel mission">
+    <h2>דגל 4: הפכו את עצמכם למנהלים</h2>
+    <p>האתר בודק אם אתם מנהלים לפי ערך ששמור <b>אצלכם בדפדפן</b>. מצאו ב-Local Storage את ההרשאה שלכם, שנו אותה ל-<code>admin</code>, ורעננו את הדף (<kbd>F5</kbd>).</p>
+    <div class="admin" id="admin">
+      <h2>🛠️ לוח ניהול: גישה מלאה</h2>
+      <p>ברוכים הבאים, מנהלים. קוד הניהול הסודי: <b class="mono" id="admin-code"></b></p>
+      <p class="small">מצאתם חולשה אמיתית: האתר סמך על מידע שהמשתמש שולט בו.</p>
+    </div>
+    <div id="f4"></div>
+  </section>
+
+  <div class="done-banner">🏆 כל הסודות נמצאו, ואפילו הפכתם למנהלים!</div>
+
+  <section class="panel learn">
+    <h2>🛡️ מה למדנו?</h2>
+    <ul class="tips">
+      <li><b>לעולם לא סומכים על הלקוח.</b> כל מה ששמור בדפדפן, המשתמש יכול לשנות. הרשאות נבדקות רק בשרת.</li>
+      <li>עוגיות התחברות (Session Cookies) הן כמו מפתח לחשבון. מי שגונב אותן נכנס בלי סיסמה. לכן מסמנים אותן <code>HttpOnly</code> ו-<code>Secure</code>.</li>
+      <li>לא שומרים סיסמאות ב-localStorage. כל סקריפט בדף יכול לקרוא אותו, כולל קוד זדוני (XSS).</li>
+    </ul>
+  </section>
+</main>
+<script>
+(function () {
+  /* הסודות נשמרים בדפדפן כשהדף נטען */
+  var d = function (s) { return atob(s); };
+  try {
+    document.cookie = 'vault_code=' + d('NzMxOQ==') + '; path=/; SameSite=Lax';
+    document.cookie = 'theme=neon; path=/; SameSite=Lax';
+    if (document.cookie.indexOf('vault_code') < 0) document.getElementById('cookie-warn').classList.add('show');
+  } catch (e) { document.getElementById('cookie-warn').classList.add('show'); }
+  try {
+    localStorage.setItem('cyberlab-hidden-key', d('QkxVRS1URUFN'));
+    if (!localStorage.getItem('cyberlab-role')) localStorage.setItem('cyberlab-role', 'student');
+    sessionStorage.setItem('temp_pass', d('U0VTU0lPTi1Y'));
+  } catch (e) { /* storage unavailable */ }
+
+  var role = 'student';
+  try { role = (localStorage.getItem('cyberlab-role') || 'student').trim().toLowerCase(); } catch (e) { /* ignore */ }
+  document.getElementById('role').textContent = role;
+  if (role === 'admin') {
+    document.getElementById('admin').classList.add('show');
+    document.getElementById('admin-code').textContent = d('QURNSU4tT1ZFUlJJREU=');
+  }
+
+  CyberLab.flag('#f1', { id: 'storage:cookie', hash: '2gazuhewggr', xp: 30, label: 'הערך של vault_code:', placeholder: '????', hint: 'Application ← Cookies ← כתובת האתר. או הקלידו בקונסולה: document.cookie' });
+  CyberLab.flag('#f2', { id: 'storage:local', hash: 'twci9shc1o', xp: 35, label: 'הערך של המפתח הנסתר:', hint: 'בקונסולה: localStorage.getItem("cyberlab-hidden-key")' });
+  CyberLab.flag('#f3', { id: 'storage:session', hash: '19tufxcavxf', xp: 35, label: 'הסיסמה הזמנית:', hint: 'Application ← Session Storage. המפתח נקרא temp_pass.' });
+  CyberLab.flag('#f4', { id: 'storage:admin', hash: '1wiwfl42y1t', xp: 50, label: 'קוד הניהול מתוך לוח הניהול:', hint: 'בקונסולה: localStorage.setItem("cyberlab-role", "admin") ואז רעננו את הדף.' });
+  CyberLab.setPageFlags(['storage:cookie', 'storage:local', 'storage:session', 'storage:admin']);
+})();
+</script>
+</body>
+</html>

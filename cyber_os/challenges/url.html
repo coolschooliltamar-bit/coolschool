@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cyber_OS · מזהה הקישורים המזויפים</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E🛡️%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="lab.css">
+<style>
+  .anatomy { direction: ltr; text-align: left; font-family: var(--mono); font-size: 1.05rem; background: #02040a; border-radius: 10px; padding: .8rem 1rem; overflow-x: auto; white-space: nowrap; }
+  .anatomy span { padding: 0 .1rem; border-radius: 4px; }
+  .a-proto { color: #8ab4f8; } .a-sub { color: var(--muted); } .a-dom { color: #000; background: var(--neon); font-weight: 700; } .a-path { color: var(--warn); }
+  .legend { display: flex; flex-wrap: wrap; gap: 1rem; font-size: .88rem; margin-top: .5rem; }
+  .url-row { display: grid; grid-template-columns: 1fr auto; gap: .6rem; align-items: center; padding: .7rem 0; border-bottom: 1px solid #1b2944; }
+  .url-row:last-child { border-bottom: 0; }
+  .url { direction: ltr; text-align: left; font-family: var(--mono); background: #070c17; border: 1px solid #22314d; border-radius: 8px; padding: .4rem .7rem; overflow-x: auto; white-space: nowrap; }
+  .url::before { content: "🔒 "; }
+  .url.http::before { content: "⚠ "; }
+  .url-row .btns { display: flex; gap: .4rem; }
+  .url-row .fb { grid-column: 1 / -1; font-size: .9rem; display: none; }
+  .url-row .fb.show { display: block; }
+  .url-row.correct .url { border-color: var(--neon); }
+  .url-row.correct .btns { opacity: .5; pointer-events: none; }
+  .tabs { display: flex; gap: .5rem; margin-bottom: .6rem; }
+  .tabs .btn[aria-pressed="true"] { background: var(--cyan); color: #00161a; }
+  @media (max-width: 600px) { .url-row { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<script src="lab.js"></script>
+<script>CyberLab.header('url');</script>
+<main>
+  <h1>🔗 מזהה הקישורים המזויפים <span class="tag">// LEVEL 2</span></h1>
+  <p class="lead">התוקף לא צריך לפרוץ לבנק. מספיק שתגיעו לאתר שנראה כמו הבנק ותקלידו את הסיסמה. כל העניין הוא לקרוא כתובת נכון.</p>
+
+  <section class="panel learn">
+    <h2>📚 האנטומיה של כתובת</h2>
+    <div class="anatomy"><span class="a-proto">https://</span><span class="a-sub">accounts.</span><span class="a-dom">google.com</span><span class="a-path">/signin?next=mail</span></div>
+    <div class="legend"><span class="a-proto">פרוטוקול</span><span class="a-sub">תת-דומיין (כל אחד יכול להמציא)</span><span class="a-dom" style="padding:0 .3rem">הדומיין האמיתי: מי שולט באתר</span><span class="a-path">נתיב</span></div>
+    <ul class="tips">
+      <li>הדומיין האמיתי הוא <b>שני החלקים האחרונים</b> לפני הסלאש הראשון (או שלושה, ב-<code>.co.il</code>/<code>.co.uk</code>).</li>
+      <li><code>google.com.evil.ru</code> שייך ל-<code>evil.ru</code>, לא לגוגל!</li>
+      <li>כל מה שלפני <code>@</code> בכתובת מתעלמים ממנו. הדפדפן הולך למה שאחרי.</li>
+    </ul>
+  </section>
+
+  <section class="panel mission">
+    <div class="tabs" role="group" aria-label="סבבים">
+      <button class="btn alt" type="button" data-round="0" aria-pressed="true">סבב 1 · בסיסי</button>
+      <button class="btn alt" type="button" data-round="1" aria-pressed="false">סבב 2 · ערמומי</button>
+    </div>
+    <p class="muted small" id="round-info"></p>
+    <div id="rows"></div>
+  </section>
+
+  <div class="done-banner">🏆 שני הסבבים הושלמו. אי אפשר לעבוד עליכם עם קישור!</div>
+
+  <section class="panel learn">
+    <h2>🛡️ טריקים שתוקפים משתמשים בהם</h2>
+    <ul class="tips">
+      <li><b>Typosquatting:</b> טעות הקלדה קטנה: <code>gooogle</code>, <code>paypa1</code>, <code>rn</code> במקום <code>m</code>.</li>
+      <li><b>Homograph:</b> אותיות מאלפבית אחר שנראות זהות (а קירילית מול a לטינית). הדפדפן מציג לפעמים <code>xn--</code>.</li>
+      <li><b>תת-דומיין מטעה:</b> <code>paypal.com.secure-login.net</code>.</li>
+      <li><b>מנעול 🔒 (https) לא אומר שהאתר אמין.</b> הוא רק אומר שהחיבור מוצפן. גם לאתרי פישינג יש מנעול.</li>
+    </ul>
+  </section>
+</main>
+<script>
+(function () {
+  var ROUNDS = [
+    [
+      { url: 'https://www.google.com/search?q=cyber', safe: true, dom: 'google.com', why: 'הדומיין הוא google.com. זה גוגל.' },
+      { url: 'http://g00gle-login.com/account', safe: false, dom: 'g00gle-login.com', why: 'אפסים במקום O, ובלי https. הדומיין g00gle-login.com לא שייך לגוגל.' },
+      { url: 'https://paypa1.com/signin', safe: false, dom: 'paypa1.com', why: 'הספרה 1 במקום האות l. Typosquatting קלאסי.' },
+      { url: 'https://he.wikipedia.org/wiki/קוד_מורס', safe: true, dom: 'wikipedia.org', why: 'he. הוא תת-דומיין של wikipedia.org, האתר האמיתי.' },
+      { url: 'https://accounts.google.com.secure-login.ru/verify', safe: false, dom: 'secure-login.ru', why: 'הדומיין האמיתי הוא secure-login.ru. כל ה-"accounts.google.com" שלפניו הוא רק תת-דומיין שהתוקף המציא.' }
+    ],
+    [
+      { url: 'https://login.microsoftonline.com/', safe: true, dom: 'microsoftonline.com', why: 'נראה מוזר, אבל microsoftonline.com הוא דומיין ההתחברות הרשמי של מיקרוסופט. תמיד בודקים, לא רק "מרגישים".' },
+      { url: 'https://secure-update-apple.com/id', safe: false, dom: 'secure-update-apple.com', why: 'המילה apple מופיעה, אבל הדומיין הוא secure-update-apple.com, שכל אחד יכול לקנות. הדומיין של אפל הוא apple.com.' },
+      { url: 'https://аpple.com/account', safe: false, dom: 'аpple.com', why: 'Homograph: האות הראשונה היא а קירילית! הכתובת האמיתית היא xn--pple-43d.com. נסו להעתיק לתוך שורת הכתובת ותראו.' },
+      { url: 'https://www.mybank.co.il@203.0.113.9/login', safe: false, dom: '203.0.113.9', why: 'כל מה שלפני @ הוא "שם משתמש" שהדפדפן מתעלם ממנו. האתר האמיתי הוא כתובת IP: 203.0.113.9.' },
+      { url: 'https://github.com/torvalds/linux', safe: true, dom: 'github.com', why: 'הדומיין github.com, והנתיב הוא רק שם של פרויקט.' },
+      { url: 'https://www.arnazon.com/deals', safe: false, dom: 'arnazon.com', why: 'r ו-n צמודות (rn) נראות כמו m. זה arnazon ולא amazon.' }
+    ]
+  ];
+  var IDS = ['url:r1', 'url:r2'], XP = 60;
+  var answered = {}, cur = 0, rows = document.getElementById('rows');
+
+  function anatomy(u, dom) {
+    var i = u.indexOf(dom);
+    var proto = u.match(/^https?:\/\//)[0];
+    if (i < 0) return u;
+    return '<span class="a-proto">' + proto + '</span><span class="a-sub">' + u.slice(proto.length, i) + '</span><span class="a-dom">' + dom + '</span><span class="a-path">' + u.slice(i + dom.length) + '</span>';
+  }
+  function render() {
+    var R = ROUNDS[cur], done = CyberLab.isSolved(IDS[cur]);
+    document.getElementById('round-info').textContent = done ? '✔ הסבב הזה הושלם (+' + XP + ' XP).' : 'החליטו לכל קישור: בטוח או מזויף. צריך לענות נכון על כולם כדי לקבל ' + XP + ' XP.';
+    rows.innerHTML = '';
+    R.forEach(function (item, i) {
+      var key = cur + ':' + i;
+      var row = CyberLab.el('div', { class: 'url-row' + (answered[key] || done ? ' correct' : '') });
+      row.innerHTML = '<div class="url' + (/^http:/.test(item.url) ? ' http' : '') + '"></div>' +
+        '<div class="btns"><button class="btn" type="button" data-v="1">✔ בטוח</button><button class="btn bad" type="button" data-v="0">✘ מזויף</button></div>' +
+        '<div class="fb' + (answered[key] || done ? ' show' : '') + '"></div>';
+      row.querySelector('.url').textContent = item.url;
+      var fb = row.querySelector('.fb');
+      if (answered[key] || done) { row.querySelector('.url').innerHTML = anatomy(item.url, item.dom); fb.innerHTML = '<span class="ok">' + (item.safe ? '✔ בטוח. ' : '✘ מזויף. ') + '</span>' + item.why; }
+      row.querySelectorAll('.btns .btn').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var says = b.dataset.v === '1';
+          if (says === item.safe) {
+            answered[key] = true;
+            check();
+            render();
+          } else {
+            fb.classList.add('show');
+            fb.innerHTML = '<span class="no">✘ לא בדיוק. הסתכלו שוב על הדומיין האמיתי.</span>';
+            CyberLab.toast('נסו שוב', true);
+          }
+        });
+      });
+      rows.appendChild(row);
+    });
+  }
+  function check() {
+    var all = ROUNDS[cur].every(function (_, i) { return answered[cur + ':' + i]; });
+    if (all && !CyberLab.isSolved(IDS[cur])) CyberLab.award(IDS[cur], XP);
+  }
+  document.querySelectorAll('.tabs .btn').forEach(function (b) {
+    b.addEventListener('click', function () {
+      cur = +b.dataset.round;
+      document.querySelectorAll('.tabs .btn').forEach(function (x) { x.setAttribute('aria-pressed', x === b); });
+      render();
+    });
+  });
+  CyberLab.setPageFlags(IDS);
+  render();
+})();
+</script>
+</body>
+</html>

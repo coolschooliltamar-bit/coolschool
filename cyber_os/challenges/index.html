@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cyber_OS · מעבדת אתגרים</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E🛡️%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="lab.css">
+<style>
+  .hero { display: grid; grid-template-columns: 1fr auto; gap: 1rem; align-items: end; }
+  .stats { display: flex; gap: .8rem; flex-wrap: wrap; }
+  .stat { border: 1px solid var(--line); border-radius: 12px; padding: .5rem .9rem; min-width: 110px; background: var(--panel); }
+  .stat b { display: block; font-family: var(--mono); font-size: 1.4rem; color: var(--neon); }
+  .stat span { color: var(--muted); font-size: .85rem; }
+  .filters { display: flex; gap: .4rem; flex-wrap: wrap; margin: 1.2rem 0 .4rem; }
+  .filters .btn[aria-pressed="true"] { background: var(--cyan); color: #00161a; border-color: var(--cyan); }
+  .card {
+    position: relative; display: flex; flex-direction: column; gap: .4rem;
+    text-decoration: none; color: inherit;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+    padding: 1rem 1.1rem 1.1rem; transition: .18s; overflow: hidden;
+  }
+  .card::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(135deg, rgba(0, 229, 255, .12), transparent 45%);
+    opacity: 0; transition: .18s;
+  }
+  .card:hover, .card:focus-visible { transform: translateY(-3px); border-color: var(--cyan); box-shadow: 0 0 22px rgba(0, 229, 255, .25); outline: none; }
+  .card:hover::before { opacity: 1; }
+  .card .icon { font-size: 2rem; line-height: 1; }
+  .card h3 { margin: 0; font-size: 1.1rem; }
+  .card p { margin: 0; color: var(--muted); font-size: .9rem; flex: 1; }
+  .card .meta { display: flex; justify-content: space-between; align-items: center; font-family: var(--mono); font-size: .8rem; }
+  .card .skill { color: var(--cyan); }
+  .card .lvl { color: var(--warn); }
+  .card .prog { height: 5px; background: #13203a; border-radius: 99px; overflow: hidden; }
+  .card .prog i { display: block; height: 100%; background: linear-gradient(90deg, var(--neon), var(--cyan)); }
+  .card.done { border-color: rgba(0, 255, 156, .6); }
+  .card.done::after {
+    content: "✔ הושלם"; position: absolute; top: .8rem; inset-inline-end: .8rem;
+    font-size: .75rem; font-family: var(--sans); color: #001a10; background: var(--neon);
+    padding: .05rem .5rem; border-radius: 99px;
+  }
+  .typing { font-family: var(--mono); color: var(--neon); direction: ltr; text-align: right; min-height: 1.4em; }
+  .typing::after { content: "▌"; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  @media (max-width: 700px) { .hero { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<script src="lab.js"></script>
+<script>CyberLab.header();</script>
+<main>
+  <section class="hero">
+    <div>
+      <div class="typing" id="typing"></div>
+      <h1>מעבדת האתגרים <span class="tag">// CTF</span></h1>
+      <p class="lead">אתגרים שמלמדים איך האקרים חושבים ואיך מגינים מפניהם: כלי מפתחים, צפנים, פישינג, לוגים ועוד. כל דגל שתמצאו מוסיף XP. רמז זמין תמיד, אבל הוא חוצה את הנקודות.</p>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="st-xp">0</b><span>XP במעבדה</span></div>
+      <div class="stat"><b id="st-done">0/0</b><span>אתגרים שהושלמו</span></div>
+      <div class="stat"><b id="st-flags">0</b><span>דגלים נלכדו</span></div>
+    </div>
+  </section>
+
+  <div class="filters" role="group" aria-label="סינון לפי רמה">
+    <button class="btn alt" aria-pressed="true" data-lvl="0">הכול</button>
+    <button class="btn alt" aria-pressed="false" data-lvl="1">רמה 1 · מתחילים</button>
+    <button class="btn alt" aria-pressed="false" data-lvl="2">רמה 2 · מתקדמים</button>
+    <button class="btn alt" aria-pressed="false" data-lvl="3">רמה 3 · מומחים</button>
+  </div>
+
+  <div class="grid" id="cards"></div>
+
+  <section class="panel learn">
+    <h2>⚖️ כללי האתיקה של האקר</h2>
+    <ul class="tips">
+      <li>כל מה שכאן הוא סימולציה בתוך הדפדפן שלכם. מותר לפרוץ רק מערכות שקיבלתם עליהן אישור מפורש.</li>
+      <li>האקרים טובים (כובעים לבנים) משתמשים בידע כדי למצוא חולשות לפני הרעים, ומדווחים עליהן לבעלי המערכת.</li>
+      <li>היחידות המובילות וחברות הסייבר מחפשות סקרנות, סבלנות ויכולת לפרק בעיה לחלקים. זה בדיוק מה שמתרגלים כאן.</li>
+    </ul>
+    <button class="btn bad" id="reset" type="button">איפוס התקדמות המעבדה</button>
+  </section>
+</main>
+<script>
+(function () {
+  var C = CyberLab.CHALLENGES, cards = document.getElementById('cards'), filter = 0;
+  function render() {
+    var s = CyberLab.load(), done = 0;
+    cards.innerHTML = '';
+    C.forEach(function (c) {
+      var p = CyberLab.progressOf(c.id);
+      var max = c.xp, pct = Math.min(100, Math.round(p.xp / max * 100));
+      var finished = CyberLab.isDone(c.id);
+      if (finished) done++;
+      if (filter && c.level !== filter) return;
+      var a = CyberLab.el('a', { class: 'card' + (finished ? ' done' : ''), href: c.file });
+      a.innerHTML =
+        '<div class="icon" aria-hidden="true">' + c.icon + '</div>' +
+        '<h3>' + c.title + '</h3>' +
+        '<p>' + c.desc + '</p>' +
+        '<div class="meta"><span class="skill">' + c.skill + '</span><span class="lvl">' + '★'.repeat(c.level) + '☆'.repeat(3 - c.level) + '</span></div>' +
+        '<div class="meta"><span>' + p.xp + ' / ' + max + ' XP</span><span>' + p.flags + ' דגלים</span></div>' +
+        '<div class="prog"><i style="width:' + pct + '%"></i></div>';
+      cards.appendChild(a);
+    });
+    document.getElementById('st-xp').textContent = s.xp;
+    document.getElementById('st-done').textContent = done + '/' + C.length;
+    document.getElementById('st-flags').textContent = Object.keys(s.flags).length;
+  }
+  document.querySelectorAll('.filters .btn').forEach(function (b) {
+    b.addEventListener('click', function () {
+      filter = +b.dataset.lvl;
+      document.querySelectorAll('.filters .btn').forEach(function (x) { x.setAttribute('aria-pressed', x === b); });
+      render();
+    });
+  });
+  document.getElementById('reset').addEventListener('click', function () {
+    if (document.getElementById('reset').dataset.armed) { CyberLab.reset(); render(); this.textContent = 'איפוס התקדמות המעבדה'; delete this.dataset.armed; return; }
+    this.dataset.armed = '1'; this.textContent = 'בטוחים? לחצו שוב כדי למחוק את כל ה-XP של המעבדה';
+  });
+  render();
+
+  var lines = ['> connecting to cyber_os lab...', '> 12 challenges loaded', '> good luck, agent_'], li = 0, ci = 0, t = document.getElementById('typing');
+  (function type() {
+    if (li >= lines.length) return;
+    t.textContent = lines[li].slice(0, ++ci);
+    if (ci >= lines[li].length) { li++; ci = 0; setTimeout(type, li < lines.length ? 900 : 0); }
+    else setTimeout(type, 35);
+  })();
+})();
+</script>
+</body>
+</html>
