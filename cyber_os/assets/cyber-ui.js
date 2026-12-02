@@ -325,6 +325,8 @@
       var header = document.createElement('header');
       header.className = 'cx-nav'; header.id = 'cx-nav'; header.innerHTML = navHTML();
       if (host) host.replaceWith(header); else body.insertBefore(header, body.firstChild);
+      // Keep the shared bar first even if a page script later prepends its own bar.
+      window.addEventListener('load', function () { if (body.firstElementChild !== header) body.insertBefore(header, body.firstChild); });
       document.getElementById('cx-user').innerHTML = userHTML();
 
       var tabs = document.createElement('nav');
