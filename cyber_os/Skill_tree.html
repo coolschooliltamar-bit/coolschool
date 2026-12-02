@@ -8,6 +8,9 @@
     <script src="assets/cyber-theme.js"></script>
     <link rel="stylesheet" href="assets/cyber-ui.css"/>
     <script src="assets/cyber-ui.js"></script>
+    <link rel="stylesheet" href="assets/lesson-player.css"/>
+    <script src="assets/lesson-player.js"></script>
+    <script src="assets/skill-lessons.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
     
     <style>
@@ -114,7 +117,7 @@
                 <div class="w-full bg-background-dark h-1.5 rounded-full overflow-hidden">
                     <div id="bar-node-1" class="bg-primary h-full w-0 transition-all duration-500 shadow-[0_0_8px_#25d1f4]"></div>
                 </div>
-                <p id="lock-status-notice" class="text-[10px] text-accent-red font-mono pt-1">🔒 דרוש 50% (65 שיעורים) לפתיחת הענפים הבאים</p>
+                <p id="lock-status-notice" class="text-[10px] text-accent-red font-mono pt-1">🔒 השלם 3 שיעורים מלאים לפתיחת הענפים הבאים</p>
             </div>
 
             <div class="p-3.5 rounded-xl bg-white/5 border border-white/5 space-y-2">
@@ -201,7 +204,7 @@
                 </div>
                 <div class="absolute -bottom-12 left-1/2 -translate-x-1/2 text-center whitespace-nowrap">
                     <p id="title-node-2" class="text-slate-400 font-bold text-sm transition-colors group-hover:text-white">2. פיתוח תוכנה</p>
-                    <p id="lbl-node-2" class="text-[10px] text-accent-red font-mono mt-0.5 font-bold">נעול • דרוש 50% בשורש</p>
+                    <p id="lbl-node-2" class="text-[10px] text-accent-red font-mono mt-0.5 font-bold">נעול • דרוש 3 שיעורים בשורש</p>
                 </div>
             </div>
 
@@ -211,7 +214,7 @@
                 </div>
                 <div class="absolute -bottom-12 left-1/2 -translate-x-1/2 text-center whitespace-nowrap">
                     <p id="title-node-3" class="text-slate-400 font-bold text-sm transition-colors group-hover:text-white">3. אבטחת מידע</p>
-                    <p id="lbl-node-3" class="text-[10px] text-accent-red font-mono mt-0.5 font-bold">נעול • דרוש 50% בשורש</p>
+                    <p id="lbl-node-3" class="text-[10px] text-accent-red font-mono mt-0.5 font-bold">נעול • דרוש 3 שיעורים בשורש</p>
                 </div>
             </div>
 
@@ -261,7 +264,7 @@
                 </div>
                 <div class="absolute -bottom-12 left-1/2 -translate-x-1/2 text-center whitespace-nowrap">
                     <p class="text-slate-600 font-black text-xs uppercase tracking-widest">סעיף קצה נעול גלובלית</p>
-                    <p class="text-[10px] text-slate-700 font-mono mt-0.5 font-bold">דרוש השלמת 80% מכל 7 האזורים</p>
+                    <p class="text-[10px] text-slate-700 font-mono mt-0.5 font-bold">דרוש 10 שיעורים מלאים בכל 7 הענפים</p>
                 </div>
             </div>
 
@@ -269,10 +272,10 @@
     </section>
 </main>
 
-<div id="topic-modal" class="fixed inset-0 bg-background-dark/95 backdrop-blur-md z-[2000] hidden flex items-center justify-center p-4">
-    <div class="bg-surface-dark border border-primary/20 rounded-2xl w-full max-w-6xl h-[85vh] flex flex-col overflow-hidden shadow-2xl shadow-primary/5 glass-panel-modal">
+<div id="topic-modal" class="fixed inset-0 bg-background-dark/95 backdrop-blur-md z-[2000] hidden flex items-center justify-center p-2 md:p-4">
+    <div class="bg-surface-dark border border-primary/20 rounded-2xl w-full max-w-6xl h-[94vh] md:h-[85vh] flex flex-col overflow-hidden shadow-2xl shadow-primary/5 glass-panel-modal">
         
-        <div class="p-6 border-b border-white/5 bg-background-dark/50 flex justify-between items-center">
+        <div class="p-4 md:p-6 border-b border-white/5 bg-background-dark/50 flex justify-between items-center gap-3">
             <div class="flex items-center gap-4">
                 <div id="modal-icon-container" class="size-12 rounded-xl bg-primary/10 border border-primary/30 flex items-center justify-center text-primary shadow-[0_0_15px_rgba(37,209,244,0.15)]">
                     <span id="modal-topic-icon" class="material-symbols-outlined text-2xl">layers</span>
@@ -287,9 +290,9 @@
             </button>
         </div>
 
-        <div class="flex-1 flex overflow-hidden">
+        <div class="flex-1 flex flex-col md:flex-row overflow-hidden min-h-0">
             
-            <div class="w-80 border-l border-white/5 overflow-y-auto custom-scrollbar p-4 space-y-2 bg-background-dark/30">
+            <div class="w-full md:w-80 max-h-44 md:max-h-none shrink-0 border-b md:border-b-0 md:border-l border-white/5 overflow-y-auto custom-scrollbar p-3 md:p-4 space-y-2 bg-background-dark/30">
                 <div class="text-[10px] font-bold text-slate-500 uppercase tracking-wider pb-2 border-b border-white/5 px-2 flex justify-between items-center">
                     <span>ניווט בשיעורים (1 - 130)</span>
                     <span class="text-[9px] bg-white/5 text-slate-400 px-1.5 py-0.5 rounded">INDEX_MAPPED</span>
@@ -298,7 +301,7 @@
                     </div>
             </div>
 
-            <div class="flex-1 overflow-y-auto custom-scrollbar p-8 flex flex-col gap-6 bg-background-dark/50">
+            <div class="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-4 md:p-8 flex flex-col gap-4 md:gap-6 bg-background-dark/50">
                 <div class="flex justify-between items-start border-b border-white/5 pb-4">
                     <div>
                         <span id="lesson-badge" class="text-[10px] font-mono font-bold bg-primary/10 text-primary border border-primary/20 px-2 py-0.5 rounded uppercase">LESSON_ID</span>
@@ -312,78 +315,78 @@
 
                 <div class="grid grid-cols-1 gap-4" id="steps-cards-wrapper">
                     
-                    <div class="p-5 rounded-xl border border-white/5 bg-white/5 hover:border-primary/20 transition-all flex justify-between items-start gap-4">
+                    <div class="p-5 rounded-xl border border-white/5 bg-white/5 hover:border-primary/20 transition-all flex flex-wrap sm:flex-nowrap justify-between items-center sm:items-start gap-3 sm:gap-4">
                         <div class="flex gap-4">
                             <div class="size-10 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 shrink-0 shadow-sm">
                                 <span class="material-symbols-outlined text-xl">menu_book</span>
                             </div>
                             <div>
                                 <h4 class="text-sm font-bold text-white tracking-tight">חלק 1: הסבר תיאורטי ומבנה ארכיטקטורה</h4>
-                                <p class="text-xs text-slate-400 mt-1 leading-relaxed">סקירה מעמיקה של הפרוטוקול, התיאוריה הלוגית, והמכניקה ההנדסית של הנושא. קריאת חומרי רקע ומסמכי Whitepapers מובנים.</p>
+                                <p class="text-xs text-slate-400 mt-1 leading-relaxed">כרטיסי הסבר קצרים עם שאלת בדיקה אחרי כל רעיון. בסגנון Duolingo: מסבירים, שואלים, ממשיכים.</p>
                             </div>
                         </div>
                         <button onclick="toggleStepCompleted(0)" id="btn-step-0" class="px-4 py-2 rounded-lg bg-white/5 hover:bg-primary hover:text-background-dark border border-white/10 text-xs font-bold transition-all whitespace-nowrap shadow-sm">
-                            סמן כהושלם
+                            התחל ▶
                         </button>
                     </div>
 
-                    <div class="p-5 rounded-xl border border-white/5 bg-white/5 hover:border-primary/20 transition-all flex justify-between items-start gap-4">
+                    <div class="p-5 rounded-xl border border-white/5 bg-white/5 hover:border-primary/20 transition-all flex flex-wrap sm:flex-nowrap justify-between items-center sm:items-start gap-3 sm:gap-4">
                         <div class="flex gap-4">
                             <div class="size-10 rounded-lg bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 shrink-0 shadow-sm">
                                 <span class="material-symbols-outlined text-xl">code</span>
                             </div>
                             <div>
                                 <h4 class="text-sm font-bold text-white tracking-tight">חלק 2: תרגול כתיבת קוד חי אינטראקטיבי</h4>
-                                <p class="text-xs text-slate-400 mt-1 leading-relaxed">מימוש מעשי של הקוד במהדר (Compiler) הפנימי של המערכת, פתרון באגים לוגיים, כתיבת פונקציות בדיקה ואימות קלט אקטיבי.</p>
+                                <p class="text-xs text-slate-400 mt-1 leading-relaxed">מה הקוד ידפיס? בנה פקודה מאריחים, השלם ערך חסר. תרגילים מתחלפים בכל ניסיון.</p>
                             </div>
                         </div>
                         <button onclick="toggleStepCompleted(1)" id="btn-step-1" class="px-4 py-2 rounded-lg bg-white/5 hover:bg-primary hover:text-background-dark border border-white/10 text-xs font-bold transition-all whitespace-nowrap shadow-sm">
-                            סמן כהושלם
+                            התחל ▶
                         </button>
                     </div>
 
-                    <div class="p-5 rounded-xl border border-white/5 bg-white/5 hover:border-primary/20 transition-all flex justify-between items-start gap-4">
+                    <div class="p-5 rounded-xl border border-white/5 bg-white/5 hover:border-primary/20 transition-all flex flex-wrap sm:flex-nowrap justify-between items-center sm:items-start gap-3 sm:gap-4">
                         <div class="flex gap-4">
                             <div class="size-10 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0 shadow-sm">
                                 <span class="material-symbols-outlined text-xl">biotech</span>
                             </div>
                             <div>
                                 <h4 class="text-sm font-bold text-white tracking-tight">חלק 3: מעבדה מעשית ועמדת סימולציה אקטיבית</h4>
-                                <p class="text-xs text-slate-400 mt-1 leading-relaxed">הרצת תרחיש תקיפה או הגנה על שרתים מדומים בסביבת Sandbox מבודדת לחלוטין. ניתוח פאקטים ברשת וקריאת פלטים חיים.</p>
+                                <p class="text-xs text-slate-400 mt-1 leading-relaxed">סימולטור בסגנון Brilliant: מדליקים ביטים, מגדירים הרשאות, מנהלים חומת אש, מריצים קוד ובודקים אותו.</p>
                             </div>
                         </div>
                         <button onclick="toggleStepCompleted(2)" id="btn-step-2" class="px-4 py-2 rounded-lg bg-white/5 hover:bg-primary hover:text-background-dark border border-white/10 text-xs font-bold transition-all whitespace-nowrap shadow-sm">
-                            סמן כהושלם
+                            התחל ▶
                         </button>
                     </div>
 
-                    <div class="p-5 rounded-xl border border-white/5 bg-white/5 hover:border-primary/20 transition-all flex justify-between items-start gap-4">
+                    <div class="p-5 rounded-xl border border-white/5 bg-white/5 hover:border-primary/20 transition-all flex flex-wrap sm:flex-nowrap justify-between items-center sm:items-start gap-3 sm:gap-4">
                         <div class="flex gap-4">
                             <div class="size-10 rounded-lg bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400 shrink-0 shadow-sm">
                                 <span class="material-symbols-outlined text-xl">lightbulb</span>
                             </div>
                             <div>
                                 <h4 class="text-sm font-bold text-white tracking-tight">חלק 4: טיפ מומחה אבטחה והרחבה לעולם האמיתי</h4>
-                                <p class="text-xs text-slate-400 mt-1 leading-relaxed">טכניקות ייעול מתקדמות מהשטח, קיצורי דרך הנדסיים, שימוש בכלים מקצועיים בתעשייה ומניעת פגיעויות נפוצות בקוד ייצור.</p>
+                                <p class="text-xs text-slate-400 mt-1 leading-relaxed">טיפ ממומחה ותרחישים מהשטח: מה היית עושה במצב אמיתי בארגון?</p>
                             </div>
                         </div>
                         <button onclick="toggleStepCompleted(3)" id="btn-step-3" class="px-4 py-2 rounded-lg bg-white/5 hover:bg-primary hover:text-background-dark border border-white/10 text-xs font-bold transition-all whitespace-nowrap shadow-sm">
-                            סמן כהושלם
+                            התחל ▶
                         </button>
                     </div>
 
-                    <div class="p-5 rounded-xl border border-white/5 bg-white/5 hover:border-primary/20 transition-all flex justify-between items-start gap-4">
+                    <div class="p-5 rounded-xl border border-white/5 bg-white/5 hover:border-primary/20 transition-all flex flex-wrap sm:flex-nowrap justify-between items-center sm:items-start gap-3 sm:gap-4">
                         <div class="flex gap-4">
                             <div class="size-10 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0 shadow-sm">
                                 <span class="material-symbols-outlined text-xl">quiz</span>
                             </div>
                             <div>
                                 <h4 class="text-sm font-bold text-white tracking-tight">חלק 5: מבחן מסכם והערכת ביצועי סוכן</h4>
-                                <p class="text-xs text-slate-400 mt-1 leading-relaxed">מבחן אמריקאי אינטנסיבי הכולל ניתוח פלטי מערכת, הבנת דוחות סימולציה ומענה על שאלות קצה לקבלת נקודות ה-XP של השיעור.</p>
+                                <p class="text-xs text-slate-400 mt-1 leading-relaxed">מבחן מעורב עם 3 לבבות. טעות מורידה לב והשאלה חוזרת בסוף. מושלם = בונוס XP.</p>
                             </div>
                         </div>
                         <button onclick="toggleStepCompleted(4)" id="btn-step-4" class="px-4 py-2 rounded-lg bg-white/5 hover:bg-primary hover:text-background-dark border border-white/10 text-xs font-bold transition-all whitespace-nowrap shadow-sm">
-                            סמן כהושלם
+                            התחל ▶
                         </button>
                     </div>
 
@@ -395,6 +398,10 @@
 </div>
 
 <script>
+    // תנאי פתיחה: מספר שיעורים מלאים (5/5 חלקים) בענף הקודם
+    const UNLOCK_ROOT = 3, UNLOCK_BRANCH = 3, UNLOCK_FINAL = 10;
+    function lockedMsg(msg) { if (window.CyberUI && CyberUI.toast) CyberUI.toast(msg, "warn"); else alert(msg); }
+
     // 1. הגדרת בסיס הנתונים הסטטי של 7 ענפי המפתח בעץ והתכונות המטא-דאטה שלהם
     const skillTreeData = {
         node_1: {
@@ -552,24 +559,24 @@
 
         // לוגיקת קביעת מצבי נעילה (Cascading Unlock Business Logic)
         const node1Percent = nodesCompletionStats["node_1"].percentage;
-        const isNode2And3Unlocked = node1Percent >= 50; // תנאי: 50% מהשורש
+        const isNode2And3Unlocked = nodesCompletionStats["node_1"].lessonsCompleted >= UNLOCK_ROOT; // תנאי: שיעורים מלאים בשורש
 
         // עדכון סטטוס קודקוד 2 ו-3
-        updateNodeLockState("node_2", isNode2And3Unlocked, nodesCompletionStats["node_2"].lessonsCompleted, "נעול • דרוש 50% בשורש 1");
-        updateNodeLockState("node_3", isNode2And3Unlocked, nodesCompletionStats["node_3"].lessonsCompleted, "נעול • דרוש 50% בשורש 1");
+        updateNodeLockState("node_2", isNode2And3Unlocked, nodesCompletionStats["node_2"].lessonsCompleted, `נעול • דרוש ${UNLOCK_ROOT} שיעורים בשורש`);
+        updateNodeLockState("node_3", isNode2And3Unlocked, nodesCompletionStats["node_3"].lessonsCompleted, `נעול • דרוש ${UNLOCK_ROOT} שיעורים בשורש`);
 
         // עדכון סטטוס קו המוליך משורש 1 ל-2 ו-3
         updateSVGPathColor("line-1-2", isNode2And3Unlocked ? (nodesCompletionStats["node_2"].percentage > 0 ? "#a855f7" : "#25d1f4") : "#ef4444", isNode2And3Unlocked);
         updateSVGPathColor("line-1-3", isNode2And3Unlocked ? (nodesCompletionStats["node_3"].percentage > 0 ? "#22c55e" : "#25d1f4") : "#ef4444", isNode2And3Unlocked);
 
         // עדכון סטטוס קודקודים משניים 4, 5, 6, 7
-        const isNode4And5Unlocked = isNode2And3Unlocked && (nodesCompletionStats["node_2"].percentage >= 40);
-        const isNode6And7Unlocked = isNode2And3Unlocked && (nodesCompletionStats["node_3"].percentage >= 40);
+        const isNode4And5Unlocked = isNode2And3Unlocked && (nodesCompletionStats["node_2"].lessonsCompleted >= UNLOCK_BRANCH);
+        const isNode6And7Unlocked = isNode2And3Unlocked && (nodesCompletionStats["node_3"].lessonsCompleted >= UNLOCK_BRANCH);
 
-        updateNodeLockState("node_4", isNode4And5Unlocked, nodesCompletionStats["node_4"].lessonsCompleted, isNode2And3Unlocked ? "נעול • דרוש 40% בפיתוח תוכנה" : "🔒 נעול גלובלית");
-        updateNodeLockState("node_5", isNode4And5Unlocked, nodesCompletionStats["node_5"].lessonsCompleted, isNode2And3Unlocked ? "נעול • דרוש 40% בפיתוח תוכנה" : "🔒 נעול גלובלית");
-        updateNodeLockState("node_6", isNode6And7Unlocked, nodesCompletionStats["node_6"].lessonsCompleted, isNode2And3Unlocked ? "נעול • דרוש 40% באבטחת מידע" : "🔒 נעול גלובלית");
-        updateNodeLockState("node_7", isNode6And7Unlocked, nodesCompletionStats["node_7"].lessonsCompleted, isNode2And3Unlocked ? "נעול • דרוש 40% באבטחת מידע" : "🔒 נעול גלובלית");
+        updateNodeLockState("node_4", isNode4And5Unlocked, nodesCompletionStats["node_4"].lessonsCompleted, isNode2And3Unlocked ? `נעול • דרוש ${UNLOCK_BRANCH} שיעורים בפיתוח תוכנה` : "🔒 נעול גלובלית");
+        updateNodeLockState("node_5", isNode4And5Unlocked, nodesCompletionStats["node_5"].lessonsCompleted, isNode2And3Unlocked ? `נעול • דרוש ${UNLOCK_BRANCH} שיעורים בפיתוח תוכנה` : "🔒 נעול גלובלית");
+        updateNodeLockState("node_6", isNode6And7Unlocked, nodesCompletionStats["node_6"].lessonsCompleted, isNode2And3Unlocked ? `נעול • דרוש ${UNLOCK_BRANCH} שיעורים באבטחת מידע` : "🔒 נעול גלובלית");
+        updateNodeLockState("node_7", isNode6And7Unlocked, nodesCompletionStats["node_7"].lessonsCompleted, isNode2And3Unlocked ? `נעול • דרוש ${UNLOCK_BRANCH} שיעורים באבטחת מידע` : "🔒 נעול גלובלית");
 
         // עדכון קווי רשת פנימיים
         updateSVGPathColor("line-2-4", isNode4And5Unlocked ? "#25d1f4" : "#334155", isNode4And5Unlocked);
@@ -580,7 +587,7 @@
         // חישוב פתיחת שלב קצה גלובלי (Final Node Apex Apex)
         let totalNodesPassed80 = 0;
         Object.keys(skillTreeData).forEach(nId => {
-            if (nodesCompletionStats[nId].percentage >= 80) totalNodesPassed80++;
+            if (nodesCompletionStats[nId].lessonsCompleted >= UNLOCK_FINAL) totalNodesPassed80++;
         });
 
         const isFinalUnlocked = totalNodesPassed80 === 7;
@@ -593,7 +600,7 @@
                 finalCard.className = "absolute top-[330px] right-[100px] opacity-100 grayscale-0 transition-all duration-700 cursor-pointer animate-bounce shadow-2xl";
                 finalWrapper.className = "size-24 rounded-full border-4 border-solid border-emerald-500 flex items-center justify-center bg-emerald-950/70 shadow-[0_0_25px_rgba(34,197,94,0.6)] text-emerald-400";
                 finalIcon.innerText = "workspace_premium";
-                finalCard.onclick = () => alert("ACCESS GRANTED: ברוך הבא למעבדת הקוונטום הקיצונית של Cyber_OS. כל הכבוד, סוכן על!");
+                finalCard.onclick = () => (window.CyberUI && CyberUI.toast ? CyberUI.toast("ACCESS GRANTED: ברוך הבא למעבדת הקוונטום של Cyber_OS. כל הכבוד, סוכן על!", "success") : alert("ACCESS GRANTED"));
             } else {
                 finalCard.className = "absolute top-[330px] right-[100px] opacity-25 grayscale transition-all duration-700";
                 finalWrapper.className = "size-24 rounded-full border-4 border-dashed border-slate-800 flex items-center justify-center bg-slate-900/40 shadow-inner";
@@ -611,11 +618,11 @@
         // עדכון התראות קטנות בסיידבר
         const notice1 = document.getElementById("lock-status-notice");
         if (notice1) {
-            if (node1Percent >= 50) {
+            if (isNode2And3Unlocked) {
                 notice1.innerText = "✅ דרישת שורש הושגה! הענפים נפתחו.";
                 notice1.className = "text-[10px] text-accent-green font-mono pt-1";
             } else {
-                notice1.innerText = `🔒 דרוש 50% בשורש (חסר עוד ${Math.ceil(50 - node1Percent)}%)`;
+                notice1.innerText = `🔒 השלם ${UNLOCK_ROOT} שיעורים מלאים (חסרים עוד ${UNLOCK_ROOT - nodesCompletionStats["node_1"].lessonsCompleted})`;
                 notice1.className = "text-[10px] text-accent-red font-mono pt-1";
             }
         }
@@ -625,11 +632,11 @@
             if (!isNode2And3Unlocked) {
                 notice2.innerText = "נעול עקב תלות בשורש 1";
                 notice2.className = "text-[10px] text-slate-500 font-mono pt-0.5";
-            } else if (nodesCompletionStats["node_2"].percentage < 40) {
-                notice2.innerText = `🔒 פתוח. דרוש 40% לפתיחת תתי-ענפים 4 ו-5 (${Math.round(nodesCompletionStats["node_2"].percentage)}%/40%)`;
+            } else if (!isNode4And5Unlocked) {
+                notice2.innerText = `🔓 פתוח. ${nodesCompletionStats["node_2"].lessonsCompleted}/${UNLOCK_BRANCH} שיעורים לפתיחת 4 ו-5`;
                 notice2.className = "text-[10px] text-purple-400 font-mono pt-0.5";
             } else {
-                notice2.innerText = "✅ הושג יעד 40% לתתי-ענפים!";
+                notice2.innerText = "✅ תתי-ענפים 4 ו-5 פתוחים!";
                 notice2.className = "text-[10px] text-accent-green font-mono pt-0.5";
             }
         }
@@ -639,11 +646,11 @@
             if (!isNode2And3Unlocked) {
                 notice3.innerText = "נעול עקב תלות בשורש 1";
                 notice3.className = "text-[10px] text-slate-500 font-mono pt-0.5";
-            } else if (nodesCompletionStats["node_3"].percentage < 40) {
-                notice3.innerText = `🔒 פתוח. דרוש 40% לפתיחת תתי-ענפים 6 ו-7 (${Math.round(nodesCompletionStats["node_3"].percentage)}%/40%)`;
+            } else if (!isNode6And7Unlocked) {
+                notice3.innerText = `🔓 פתוח. ${nodesCompletionStats["node_3"].lessonsCompleted}/${UNLOCK_BRANCH} שיעורים לפתיחת 6 ו-7`;
                 notice3.className = "text-[10px] text-accent-green font-mono pt-0.5";
             } else {
-                notice3.innerText = "✅ הושג יעד 40% לתתי-ענפים!";
+                notice3.innerText = "✅ תתי-ענפים 6 ו-7 פתוחים!";
                 notice3.className = "text-[10px] text-accent-green font-mono pt-0.5";
             }
         }
@@ -727,18 +734,17 @@
     function openTopicModal(topicId) {
         // מניעת כניסה לקודקודים נעולים
         if (topicId !== "node_1") {
-            const node1Percent = countCompletedLessonsForNode("node_1") / 130 * 100;
-            if (node1Percent < 50) {
+            if (countCompletedLessonsForNode("node_1") < UNLOCK_ROOT) {
                 logToTerminal(`Access denied to [${skillTreeData[topicId].title}]. Root module dependency missing.`, "error");
-                alert("🔒 גישה חסומה! עליך להגיע ל-50% התקדמות לפחות בפרק 'יסודות המחשוב' כדי לפתוח ענף זה.");
+                lockedMsg(`🔒 הענף נעול. השלם ${UNLOCK_ROOT} שיעורים מלאים ב'יסודות המחשוב' כדי לפתוח אותו.`);
                 return;
             }
-            if ((topicId === "node_4" || topicId === "node_5") && (countCompletedLessonsForNode("node_2") / 130 * 100 < 40)) {
-                alert("🔒 גישה חסומה! עליך להגיע ל-40% התקדמות בפרק 'פיתוח תוכנה'.");
+            if ((topicId === "node_4" || topicId === "node_5") && (countCompletedLessonsForNode("node_2") < UNLOCK_BRANCH)) {
+                lockedMsg(`🔒 הענף נעול. השלם ${UNLOCK_BRANCH} שיעורים מלאים ב'פיתוח תוכנה'.`);
                 return;
             }
-            if ((topicId === "node_6" || topicId === "node_7") && (countCompletedLessonsForNode("node_3") / 130 * 100 < 40)) {
-                alert("🔒 גישה חסומה! עליך להגיע ל-40% התקדמות בפרק 'אבטחת מידע'.");
+            if ((topicId === "node_6" || topicId === "node_7") && (countCompletedLessonsForNode("node_3") < UNLOCK_BRANCH)) {
+                lockedMsg(`🔒 הענף נעול. השלם ${UNLOCK_BRANCH} שיעורים מלאים ב'אבטחת מידע'.`);
                 return;
             }
         }
@@ -787,7 +793,7 @@
             if (i <= topicData.baseLessonsNames.length) {
                 lessonTitle = `${i}. ${topicData.baseLessonsNames[i - 1]}`;
             } else {
-                lessonTitle = `${i}. מחקר מעשי וטכניקות מתקדמות_${i}`;
+                lessonTitle = `${i}. ${topicData.baseLessonsNames[(i - 1) % 10]} · רמה ${Math.ceil(i / 10)}`;
             }
 
             const btn = document.createElement("button");
@@ -841,7 +847,7 @@
         if (activeLessonIndex <= topicData.baseLessonsNames.length) {
             titleStr = topicData.baseLessonsNames[activeLessonIndex - 1];
         } else {
-            titleStr = `מחקר מעשי וטכניקות קצה מסוג קוונטום - קטע קוד ${activeLessonIndex}`;
+            titleStr = `${topicData.baseLessonsNames[(activeLessonIndex - 1) % 10]} · רמה ${Math.ceil(activeLessonIndex / 10)}`;
         }
 
         document.getElementById("lesson-badge").innerText = `${activeTopicId.toUpperCase()}_L${activeLessonIndex}`;
@@ -857,40 +863,56 @@
             if (!btn) continue;
 
             if (steps[s]) {
-                btn.innerText = "הושלם ✓";
-                btn.className = "px-4 py-2 rounded-lg bg-accent-green text-background-dark text-xs font-bold transition-all whitespace-nowrap shadow-md";
+                btn.innerText = "✓ תרגל שוב";
+                btn.title = "החלק הושלם. אפשר לתרגל שוב עם שאלות חדשות (בלי XP נוסף)";
+                btn.className = "px-4 py-2 rounded-lg bg-accent-green/15 text-accent-green border border-accent-green/40 hover:bg-accent-green hover:text-background-dark text-xs font-bold transition-all whitespace-nowrap shadow-md";
             } else {
-                btn.innerText = "סמן כהושלם";
-                btn.className = "px-4 py-2 rounded-lg bg-white/5 hover:bg-primary hover:text-background-dark border border-white/10 text-xs font-bold transition-all whitespace-nowrap shadow-sm";
+                btn.innerText = "התחל ▶";
+                btn.title = "פתח תרגול אינטראקטיבי · +" + STEP_XP + " XP";
+                btn.className = "px-4 py-2 rounded-lg bg-primary text-background-dark hover:brightness-110 text-xs font-black transition-all whitespace-nowrap shadow-sm";
             }
         }
     }
 
-    // 11. פונקציה לשינוי וסימון של שלב (תת-משימה) כהושלם או לא הושלם בשיעור הפעיל
+    // 11. פתיחת תרגול אינטראקטיבי לחלק בשיעור (בסגנון Duolingo / Brilliant).
+    // סיום מוצלח מסמן את החלק כהושלם ומוסיף XP אמיתי לסוכן (רק בפעם הראשונה).
+    const STEP_XP = 20;
     function toggleStepCompleted(stepIndex) {
         if (!activeTopicId || !activeLessonIndex) return;
-
-        const currentSteps = userProgress[activeTopicId][activeLessonIndex];
-        currentSteps[stepIndex] = !currentSteps[stepIndex]; // היפוך מצב בוליאני
-        
-        userProgress[activeTopicId][activeLessonIndex] = currentSteps;
-        saveProgressToStorage();
-
-        // עדכון קל של נקודות גלובליות בצורה פיקטיבית ויפה בחווית המשתמש
-        if(currentSteps[stepIndex]) {
-            const xpCounter = document.getElementById("global-xp-counter");
-            if (xpCounter) {
-                const currentXp = parseInt(xpCounter.innerText.replace(/,/g, '')) || 0;
-                xpCounter.innerText = (currentXp + 250).toLocaleString();
+        if (!window.LessonPlayer || !window.SkillLessons) return;
+        const topicId = activeTopicId, lessonIdx = activeLessonIndex;
+        const topicData = skillTreeData[topicId];
+        const lesson = SkillLessons.build(topicId, lessonIdx, stepIndex);
+        if (!lesson) return;
+        const already = !!(userProgress[topicId][lessonIdx] || [])[stepIndex];
+        const baseName = topicData.baseLessonsNames[(lessonIdx - 1) % 10];
+        LessonPlayer.open({
+            title: baseName + (lesson.level > 1 ? " · רמה " + lesson.level : ""),
+            kicker: "חלק " + (stepIndex + 1) + " · " + lesson.part.name,
+            xp: already ? 0 : STEP_XP,
+            hearts: lesson.hearts,
+            exercises: lesson.exercises,
+            retry: () => toggleStepCompleted(stepIndex),
+            onFinish: (r) => {
+                if (!r.passed) { logToTerminal(`Session [${topicId}_L${lessonIdx}_S${stepIndex + 1}] failed. Out of hearts, retry available.`, "warn"); return; }
+                const steps = userProgress[topicId][lessonIdx] || [false, false, false, false, false];
+                steps[stepIndex] = true;
+                userProgress[topicId][lessonIdx] = steps;
+                saveProgressToStorage();
+                if (r.xp > 0) {
+                    const cur = parseInt(localStorage.getItem("cyber_agent_xp"), 10) || 0;
+                    localStorage.setItem("cyber_agent_xp", String(cur + r.xp));
+                    const xpCounter = document.getElementById("global-xp-counter");
+                    if (xpCounter) xpCounter.innerText = (cur + r.xp).toLocaleString();
+                    logToTerminal(`Agent gained +${r.xp} XP from [${topicId}_L${lessonIdx}_S${stepIndex + 1}] · accuracy ${r.accuracy}%.`, "success");
+                } else {
+                    logToTerminal(`Practice run on [${topicId}_L${lessonIdx}_S${stepIndex + 1}] · accuracy ${r.accuracy}%.`, "info");
+                }
+                if (steps.every(Boolean) && window.CyberUI && CyberUI.toast) CyberUI.toast("שיעור " + lessonIdx + " הושלם: " + baseName, "success");
+                if (activeTopicId === topicId && activeLessonIndex === lessonIdx) { renderActiveLessonDetails(); renderLessonsList(); }
+                recalculateAllTreeMechanics();
             }
-            logToTerminal(`Agent gained +250 XP from [${activeTopicId}_L${activeLessonIndex}_S${stepIndex+1}].`, "success");
-        }
-
-        // רינדור מחדש של המצבים המקומיים במודל
-        renderActiveLessonDetails();
-        
-        // עדכון נקודתי של הכפתור ברשימה הימנית מבלי לרנדר מחדש את כל ה-130 כדי לשמור על ביצועים מהירים
-        renderLessonsList();
+        });
     }
 
     // 12. אתחול המערכת עם טעינת הדף
