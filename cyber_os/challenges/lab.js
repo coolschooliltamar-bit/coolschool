@@ -46,7 +46,12 @@
     { xp: 900,  name: 'כובע לבן' },
     { xp: 1300, name: 'מגן רשת' },
     { xp: 1800, name: 'מומחה סייבר' },
-    { xp: 2300, name: 'אגדת סייבר' }
+    { xp: 2300, name: 'צייד באגים' },
+    { xp: 3500, name: 'חוקר איומים' },
+    { xp: 5000, name: 'מפצח צפנים' },
+    { xp: 7500, name: 'אדריכל הגנה' },
+    { xp: 10500, name: 'מאסטר CTF' },
+    { xp: 14000, name: 'אגדת סייבר' }
   ];
 
   function load() {
@@ -56,6 +61,40 @@
     } catch (e) { /* storage unavailable */ }
     return { xp: 0, flags: {}, hints: {} };
   }
+  var DAILY_GOAL = 50;
+  function today() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  /* רצף ימים ויעד יומי: נספר בכל פעם שמרוויחים XP */
+  function bump(s, gain) {
+    var t = today();
+    s.daily = s.daily && s.daily.date === t ? s.daily : { date: t, xp: 0 };
+    s.daily.xp += gain;
+    s.streak = s.streak || { last: null, days: 0 };
+    if (s.streak.last !== t) {
+      var y = new Date(); y.setDate(y.getDate() - 1);
+      var ys = y.getFullYear() + '-' + String(y.getMonth() + 1).padStart(2, '0') + '-' + String(y.getDate()).padStart(2, '0');
+      s.streak.days = s.streak.last === ys ? s.streak.days + 1 : 1;
+      s.streak.last = t;
+    }
+  }
+  function streakOf(s) {
+    s = s || load();
+    var st = s.streak || { days: 0, last: null }, t = today();
+    var y = new Date(); y.setDate(y.getDate() - 1);
+    var ys = y.getFullYear() + '-' + String(y.getMonth() + 1).padStart(2, '0') + '-' + String(y.getDate()).padStart(2, '0');
+    var alive = st.last === t || st.last === ys;
+    return { days: alive ? st.days : 0, todayXp: s.daily && s.daily.date === t ? s.daily.xp : 0, goal: DAILY_GOAL };
+  }
+  /* XP שלא קשור לדגל (תרגול) */
+  function gain(xp, msg) {
+    var s = load();
+    s.xp += xp; bump(s, xp); save(s); renderXp();
+    if (msg !== false) toast('+' + xp + ' XP' + (msg ? '  ' + msg : ''));
+    return xp;
+  }
+  /* מודול נפתח לפי דרגה */
+  var MODULE_RANK = { 1: 0, 2: 200, 3: 500, 4: 900, 5: 1300 };
+  function moduleUnlocked(n, xp) { return (xp == null ? load().xp : xp) >= (MODULE_RANK[n] || 0); }
+
   function save(s) {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(s)); } catch (e) { /* storage unavailable */ }
     window.dispatchEvent(new CustomEvent('cyberlab:xp', { detail: { xp: s.xp } }));
@@ -141,6 +180,7 @@
     var gain = s.hints[flagId] ? Math.ceil(xp / 2) : xp;
     s.flags[flagId] = { at: Date.now(), xp: gain };
     s.xp += gain;
+    bump(s, gain);
     save(s);
     renderXp();
     toast('+' + gain + ' XP  ✔ ' + 'דגל נלכד!');
@@ -207,6 +247,15 @@
   function lesson(challengeId, opts) {
     var c = byId(challengeId), lid = 'lesson:' + challengeId;
     var main = document.querySelector('main');
+    if (c && !moduleUnlocked(c.module) && !progressOf(challengeId).flags) {
+      var need = MODULE_RANK[c.module], rk = RANKS.filter(function (r) { return r.xp <= need; }).pop();
+      document.body.classList.add('lesson-pending');
+      var lockBox = el('section', { class: 'lesson-wrap locked-box' },
+        '<p class="big">🔒</p><h2>המודול הזה עדיין נעול</h2><p>הוא נפתח בדרגה <b>' + rk.name + '</b> (' + need + ' XP). יש לכם כרגע ' + load().xp + ' XP.</p>' +
+        '<p>אספו XP באתגרים של המודולים הקודמים או ב<a href="practice.html">זירת האימונים</a>.</p><a class="btn" href="index.html">חזרה לאקדמיה</a>');
+      (main.querySelector('.lead') || main.querySelector('h1')).insertAdjacentElement('afterend', lockBox);
+      return;
+    }
     var wrap = el('section', { class: 'lesson-wrap', id: 'lesson' });
     var steps = el('nav', { class: 'steps-bar', 'aria-label': 'שלבי האתגר' },
       '<span data-step="1">📖 שיעור</span><i></i><span data-step="2">🎯 משימה</span><i></i><span data-step="3">🏆 סיכום</span>');
@@ -328,7 +377,7 @@
 
   window.CyberLab = {
     CHALLENGES: CHALLENGES, RANKS: RANKS, MODULES: MODULES,
-    load: load, hash: hash, lesson: lesson, rankFor: rankFor, header: header, flag: flag, award: award,
+    load: load, save: save, hash: hash, lesson: lesson, gain: gain, streakOf: streakOf, moduleUnlocked: moduleUnlocked, MODULE_RANK: MODULE_RANK, rankFor: rankFor, header: header, flag: flag, award: award,
     isSolved: isSolved, isDone: isDone, toast: toast, progressOf: progressOf, setPageFlags: setPageFlags,
     renderXp: renderXp, reset: reset, el: el
   };

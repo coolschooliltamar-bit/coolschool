@@ -207,3 +207,5 @@ body.lesson-pending main > .score { display: none !important; }
 
 .done-banner .next-link { margin-top: .7rem; }
 .done-banner .next-link .btn { text-decoration: none; display: inline-block; }
+.locked-box { text-align: center; }
+.locked-box .big { font-size: 3rem; margin: 0; }

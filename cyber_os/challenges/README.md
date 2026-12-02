@@ -27,6 +27,12 @@ Every challenge starts with a short lesson (3 slides and a quick check question,
 
 Total: 57 flags and 18 lessons, 2,540 XP, 7 ranks.
 
+## Built for months and years, not days
+
+- **Training arena** (`practice.html`, `practice.js`): 8 tracks (Morse, shift ciphers, encodings, number bases, fake links, fake senders, ports, log forensics), 50 levels each, every 10th level a "boss". Every puzzle is generated fresh, so practice never runs out.
+- **Pacing:** modules 2–5 of the academy and the harder training tracks unlock by rank (200 / 500 / 900 / 1300 XP). 13 ranks up to 14,000 XP. Daily goal (50 XP) and a day streak.
+- **3-year study plan** (`roadmap.html`): 20 units over three years (foundations, attack and defence, specialisation and CTF), each linked to academy challenges, training tracks and outside practice, with goals and a "done" tick (+25 XP).
+
 ## How it works
 
 - `lab.js` holds the list of challenges, ranks, XP and the flag form. Progress is saved in `localStorage` under `cyberos-lab` (`{ xp, flags, hints }`).
