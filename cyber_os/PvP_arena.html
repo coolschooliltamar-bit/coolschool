@@ -1,0 +1,1423 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Enterprise Cyber OS Desktop Simulator - Version 6.0 Ultimate Build</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Segoe+UI:wght@300;400;500;600;700&family=Consolas&family=Fira+Code:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <style>
+        :root {
+            --win11-acrylic: rgba(26, 26, 26, 0.82);
+            --win11-mica: rgba(32, 32, 32, 0.92);
+            --border-glow: rgba(255, 255, 255, 0.08);
+            --accent-blue: #0078d4;
+            --accent-blue-hover: #0086f0;
+            --terminal-bg: #0c0c0c;
+            --success-color: #10b981;
+            --warning-color: #f59e0b;
+            --danger-color: #ef4444;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            user-select: none;
+            background-image: url('https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=2564&auto=format&fit=crop');
+            background-size: cover;
+            background-position: center;
+            height: 100vh;
+            width: 100vw;
+            color: #ffffff;
+        }
+
+        .mica-surface {
+            background: var(--win11-mica);
+            backdrop-filter: blur(40px) saturate(180%);
+            -webkit-backdrop-filter: blur(40px) saturate(180%);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            box-shadow: 0 30px 70px rgba(0, 0, 0, 0.6);
+        }
+
+        .acrylic-surface {
+            background: var(--win11-acrylic);
+            backdrop-filter: blur(25px) saturate(150%);
+            -webkit-backdrop-filter: blur(25px) saturate(150%);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .window-frame {
+            position: absolute;
+            border-radius: 10px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            opacity: 0;
+            transform: scale(0.93) translateY(30px);
+            transition: opacity 0.3s cubic-bezier(0.1, 0.9, 0.2, 1), transform 0.3s cubic-bezier(0.1, 0.9, 0.2, 1);
+            pointer-events: none;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.55);
+        }
+
+        .window-frame.active-win {
+            opacity: 1;
+            transform: scale(1) translateY(0);
+            pointer-events: auto;
+        }
+
+        .window-frame.minimized-win {
+            opacity: 0 !important;
+            transform: scale(0.8) translateY(600px) !important;
+            pointer-events: none !important;
+        }
+
+        .title-bar {
+            height: 42px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: rgba(20, 20, 20, 0.6);
+            border-bottom: 1px solid rgba(255,255,255,0.07);
+            cursor: default;
+            user-select: none;
+        }
+
+        .title-drag {
+            flex-grow: 1;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            padding-right: 16px;
+            gap: 12px;
+            cursor: move;
+        }
+
+        .control-btns {
+            display: flex;
+            height: 100%;
+        }
+
+        .ctrl-btn {
+            width: 48px;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #cccccc;
+            font-size: 15px;
+            transition: background 0.15s, color 0.15s;
+        }
+
+        .ctrl-btn:hover {
+            background: rgba(255, 255, 255, 0.09);
+            color: #ffffff;
+        }
+
+        .ctrl-btn.close-btn:hover {
+            background: #e81123;
+            color: #ffffff;
+        }
+
+        #desktop-grid {
+            position: absolute;
+            top: 0; right: 0; bottom: 48px; left: 0;
+            padding: 28px;
+            display: grid;
+            grid-template-rows: repeat(auto-fill, minmax(105px, 1fr));
+            grid-template-columns: repeat(auto-fill, minmax(105px, 1fr));
+            grid-auto-flow: column;
+            gap: 20px;
+            z-index: 10;
+        }
+
+        .shortcut-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            border-radius: 8px;
+            border: 1px solid transparent;
+            cursor: pointer;
+            transition: background 0.15s, border 0.15s, transform 0.1s;
+            padding: 12px;
+        }
+
+        .shortcut-item:hover {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.07);
+            transform: translateY(-2px);
+        }
+
+        .shortcut-text {
+            color: #ffffff;
+            font-size: 12px;
+            font-weight: 500;
+            text-shadow: 0 2px 5px rgba(0,0,0,0.95);
+            text-align: center;
+            max-width: 90px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        #taskbar {
+            position: absolute;
+            bottom: 0; left: 0; width: 100%; height: 48px;
+            background: rgba(20, 20, 20, 0.85);
+            backdrop-filter: blur(40px);
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+            z-index: 99999;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 20px;
+        }
+
+        .tb-icons-wrapper {
+            position: absolute;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .tb-app-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            transition: background 0.2s, transform 0.1s;
+            cursor: pointer;
+        }
+
+        .tb-app-icon:hover {
+            background: rgba(255, 255, 255, 0.08);
+            transform: scale(1.06);
+        }
+
+        .tb-app-icon:active {
+            transform: scale(0.93);
+        }
+
+        .tb-dot {
+            position: absolute;
+            bottom: 3px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 4px;
+            height: 4px;
+            border-radius: 50%;
+            background: #a3a3a3;
+            display: none;
+            transition: width 0.2s, background 0.2s, border-radius 0.2s;
+        }
+
+        .tb-app-icon.running .tb-dot {
+            display: block;
+        }
+
+        .tb-app-icon.focused .tb-dot {
+            width: 14px;
+            height: 3px;
+            border-radius: 2px;
+            background: #60cdff;
+        }
+
+        #start-menu {
+            position: absolute;
+            bottom: 60px;
+            left: 50%;
+            transform: translateX(-50%) translateY(150px);
+            width: 560px;
+            height: 620px;
+            border-radius: 12px;
+            opacity: 0;
+            pointer-events: none;
+            transition: transform 0.3s cubic-bezier(0.1, 0.9, 0.2, 1), opacity 0.25s;
+            z-index: 99995;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.7);
+        }
+
+        #start-menu.open {
+            transform: translateX(-50%) translateY(0);
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .custom-scroll::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        .custom-scroll::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.12);
+            border-radius: 6px;
+        }
+
+        .custom-scroll::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.22);
+        }
+
+        #master-dashboard {
+            position: absolute;
+            inset: 0;
+            background: rgb(6, 9, 15);
+            z-index: 1000000;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transition: opacity 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        #master-dashboard.hidden-dash {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .matrix-bg {
+            background-color: #020617;
+            background-image: radial-gradient(rgba(56, 189, 248, 0.15) 1px, transparent 0);
+            background-size: 32px 32px;
+        }
+
+        .code-input-area {
+            font-family: 'Fira Code', 'Consolas', monospace;
+            resize: none;
+        }
+
+        .back-to-index-fab {
+            position: fixed;
+            top: 16px;
+            left: 16px;
+            z-index: 999999;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 20px;
+            background: rgba(24, 24, 27, 0.8);
+            backdrop-filter: blur(25px);
+            -webkit-backdrop-filter: blur(25px);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            border-radius: 50px;
+            color: #ffffff;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+        }
+
+        .back-to-index-fab:hover {
+            background: rgba(0, 120, 212, 0.95);
+            border-color: rgba(255, 255, 255, 0.3);
+            transform: translateY(-2px) scale(1.02);
+            box-shadow: 0 8px 25px rgba(0, 120, 212, 0.5);
+        }
+
+        .back-to-index-fab:active {
+            transform: scale(0.96);
+        }
+
+        .window-active-indicator {
+            border-top: 2px solid var(--accent-blue);
+        }
+
+        .explorer-nav-btn {
+            padding: 6px 12px;
+            border-radius: 4px;
+            transition: background 0.15s;
+            cursor: pointer;
+        }
+        .explorer-nav-btn:hover {
+            background: rgba(255, 255, 255, 0.08);
+        }
+
+        .quick-settings-panel {
+            position: absolute;
+            bottom: 60px;
+            left: 16px;
+            width: 360px;
+            height: 420px;
+            border-radius: 12px;
+            opacity: 0;
+            pointer-events: none;
+            transform: translateY(100px);
+            transition: transform 0.25s cubic-bezier(0.1, 0.9, 0.2, 1), opacity 0.2s;
+            z-index: 99996;
+            box-shadow: 0 15px 45px rgba(0,0,0,0.6);
+        }
+
+        .quick-settings-panel.open {
+            opacity: 1;
+            pointer-events: auto;
+            transform: translateY(0);
+        }
+    </style>
+</head>
+<body dir="ltr" class="select-none">
+
+    <button class="back-to-index-fab" onclick="window.location.href='index.html'" dir="rtl">
+        <span class="material-symbols-outlined text-[20px]">arrow_forward</span>
+        <span>חזרה ללוח הבקרה (Dashboard)</span>
+    </button>
+
+    <div id="master-dashboard" class="matrix-bg">
+        <div class="text-center max-w-3xl px-8" dir="rtl">
+            <div class="w-28 h-28 bg-sky-500/10 border border-sky-500/30 rounded-3xl flex items-center justify-center mx-auto mb-10 shadow-2xl shadow-sky-500/10">
+                <span class="material-symbols-outlined text-sky-400 text-6xl animate-pulse">terminal</span>
+            </div>
+            <h1 class="text-5xl font-black text-white mb-6 tracking-tight">מערכת פיתוח ואבטחה אחודה v6.0</h1>
+            <p class="text-gray-400 text-base mb-10 leading-relaxed max-w-2xl mx-auto">
+                טעינת סביבת עבודה ארגונית מלאה המכילה קוד מקור מורכב. המערכת כוללת אינדקס ייצור מבוזר של <span class="text-sky-400 font-bold">בדיוק 20,000 פתרונות תקיפה קריטיים</span>, חלון שורת פקודה אינטראקטיבי אינטגרלי ומערכי הדמיית רשת רנדומליים לחלוטין.
+            </p>
+            <div class="text-xs text-emerald-400 font-mono mb-10 bg-black/70 p-5 rounded-xl border border-emerald-500/20 text-left h-44 overflow-y-auto custom-scroll" id="boot-logger" dir="ltr">
+                [SYSTEM SYSTEM LOGS - COMPILING CORE MODULES]<br>
+                > Initializing structural memory allocation maps... Done.<br>
+                > Constructing SolutionsDB sequence blocks [0 to 19999]... Please hold.<br>
+            </div>
+            <button onclick="OSKernel.closeDashboard()" class="px-12 py-4 bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 text-white rounded-xl text-sm font-semibold transition-all shadow-2xl shadow-sky-600/30 tracking-wide transform hover:scale-105 active:scale-95">
+                אתחל סביבת עבודה קריטית (Execute Boot)
+            </button>
+        </div>
+    </div>
+
+    <div id="desktop-grid" dir="rtl">
+        <div class="shortcut-item" ondblclick="window.location.href='index.html'">
+            <img src="https://img.icons8.com/color/48/home-page.png" class="w-12 h-12">
+            <span class="shortcut-text">חזרה ל-Dashboard</span>
+        </div>
+        <div class="shortcut-item" ondblclick="OSKernel.openWindow('cmd-terminal')">
+            <img src="https://img.icons8.com/color/48/console.png" class="w-12 h-12">
+            <span class="shortcut-text">שורת הפקודה (Terminal)</span>
+        </div>
+        <div class="shortcut-item" ondblclick="OSKernel.openWindow('chrome-browser')">
+            <img src="https://img.icons8.com/color/48/chrome--v1.png" class="w-12 h-12">
+            <span class="shortcut-text">Google Chrome</span>
+        </div>
+        <div class="shortcut-item" ondblclick="OSKernel.openWindow('steam-platform')">
+            <img src="https://img.icons8.com/color/48/steam.png" class="w-12 h-12">
+            <span class="shortcut-text">Steam Environment</span>
+        </div>
+        <div class="shortcut-item" ondblclick="OSKernel.openWindow('pvp-arena')">
+            <img src="https://img.icons8.com/color/48/microsoft-defender.png" class="w-12 h-12">
+            <span class="shortcut-text">Cyber Defense Arena</span>
+        </div>
+        <div class="shortcut-item" ondblclick="OSKernel.openWindow('file-explorer')">
+            <img src="https://img.icons8.com/color/48/folder-invoices--v1.png" class="w-12 h-12">
+            <span class="shortcut-text">סייר קבצים</span>
+        </div>
+        <div class="shortcut-item" ondblclick="OSKernel.openWindow('code-editor')">
+            <img src="https://img.icons8.com/color/48/visual-studio-code-2019.png" class="w-12 h-12">
+            <span class="shortcut-text">עורך קוד IDE</span>
+        </div>
+        <div class="shortcut-item" ondblclick="OSKernel.openWindow('task-manager')">
+            <img src="https://img.icons8.com/color/48/task-manager.png" class="w-12 h-12">
+            <span class="shortcut-text">מנהל המשימות</span>
+        </div>
+        <div class="shortcut-item" ondblclick="OSKernel.openWindow('sys-settings')">
+            <img src="https://img.icons8.com/color/48/settings--v1.png" class="w-12 h-12">
+            <span class="shortcut-text">הגדרות מערכת</span>
+        </div>
+    </div>
+
+    <div id="cmd-terminal" class="window-frame mica-surface w-[820px] h-[520px]" style="top: 7%; left: 9%; z-index: 200;">
+        <div class="title-bar">
+            <div class="title-drag">
+                <img src="https://img.icons8.com/color/48/console.png" class="w-4 h-4">
+                <span class="text-xs text-zinc-400 font-mono">Administrative Terminal Override Console</span>
+            </div>
+            <div class="control-btns">
+                <div class="ctrl-btn" onclick="OSKernel.minimizeWindow('cmd-terminal')"><span class="material-symbols-outlined text-[16px]">remove</span></div>
+                <div class="ctrl-btn" onclick="OSKernel.maximizeWindow('cmd-terminal')"><span class="material-symbols-outlined text-[14px]">check_box_outline_blank</span></div>
+                <div class="ctrl-btn close-btn" onclick="OSKernel.closeWindow('cmd-terminal')"><span class="material-symbols-outlined text-[18px]">close</span></div>
+            </div>
+        </div>
+        <div class="flex-1 bg-black p-5 font-mono text-zinc-100 text-sm flex flex-col overflow-hidden" dir="ltr">
+            <div id="terminal-screen-output" class="flex-1 overflow-y-auto custom-scroll mb-3 space-y-1.5">
+                <p class="text-zinc-500">Enterprise Shell System Terminal Architecture [Version 11.0.2026 Build Master]</p>
+                <p class="text-zinc-500">(c) Global Secure Matrix Inc. All systems deployment logged verified.</p>
+                <p class="text-sky-400">> SolutionsDB memory mapping initialized completely with exactly 20,000 index spaces.</p>
+                <p class="text-yellow-400">> Operational Note: Use command 'find [0-19999]' to fetch data, 'scan' to audit vectors, 'clear' to flush, or 'sysinfo'.</p>
+                <br>
+            </div>
+            <div class="flex items-center gap-2 border-t border-zinc-900 pt-3 bg-black">
+                <span class="text-emerald-500 font-bold">SYS-ROOT@ROUTING-NODE:~#</span>
+                <input type="text" id="terminal-input" class="flex-1 bg-transparent outline-none text-white border-none font-mono text-sm" autofocus autocomplete="off">
+            </div>
+        </div>
+    </div>
+
+    <div id="chrome-browser" class="window-frame mica-surface w-[1080px] h-[700px]" style="top: 5%; left: 12%; z-index: 150;">
+        <div class="title-bar">
+            <div class="title-drag">
+                <img src="https://img.icons8.com/color/48/chrome--v1.png" class="w-4 h-4">
+                <span class="text-xs text-zinc-400 font-medium">Google Chrome Infrastructure Environment</span>
+            </div>
+            <div class="control-btns">
+                <div class="ctrl-btn" onclick="OSKernel.minimizeWindow('chrome-browser')"><span class="material-symbols-outlined text-[16px]">remove</span></div>
+                <div class="ctrl-btn" onclick="OSKernel.maximizeWindow('chrome-browser')"><span class="material-symbols-outlined text-[14px]">check_box_outline_blank</span></div>
+                <div class="ctrl-btn close-btn" onclick="OSKernel.closeWindow('chrome-browser')"><span class="material-symbols-outlined text-[18px]">close</span></div>
+            </div>
+        </div>
+        <div class="bg-[#202124] h-12 flex items-center px-4 gap-3 border-b border-zinc-800">
+            <div class="flex items-center gap-4 text-zinc-400 text-sm px-1">
+                <i class="fa-solid fa-arrow-left hover:text-zinc-100 cursor-pointer transition-colors" onclick="ChromeEngine.goHome()"></i>
+                <i class="fa-solid fa-arrow-right opacity-30"></i>
+                <i class="fa-solid fa-rotate-right hover:text-zinc-100 cursor-pointer transition-colors" onclick="ChromeEngine.refreshCurrentPage()"></i>
+            </div>
+            <div class="flex-1 bg-[#323639] rounded-full h-8 flex items-center px-4 border border-zinc-700/60 gap-3">
+                <i class="fa-solid fa-shield text-[11px] text-emerald-400"></i>
+                <input type="text" id="chrome-url-bar" value="https://www.google.com" class="bg-transparent border-none outline-none text-xs w-full text-zinc-200 font-mono" readonly>
+            </div>
+        </div>
+        <div class="flex-1 bg-white relative flex flex-col overflow-hidden" id="chrome-render-layer">
+            <div id="chrome-spin-loader" class="absolute inset-0 bg-white/95 z-50 flex items-center justify-center hidden">
+                <div class="w-14 h-14 border-4 border-sky-600 border-t-transparent rounded-full animate-spin"></div>
+            </div>
+            <div class="w-full h-full flex flex-col items-center justify-center bg-white text-black p-8 overflow-y-auto custom-scroll" id="chrome-static-view">
+                <img src="https://www.google.com/images/branding/googlelogo/1x/googlelogo_color_272x92dp.png" class="w-[260px] mb-8 select-none">
+                <div class="flex items-center w-[620px] h-[48px] border border-gray-200 shadow-sm hover:shadow-md focus-within:shadow-md rounded-full px-6 mb-6 transition-all bg-white">
+                    <i class="fa-solid fa-magnifying-glass text-gray-400 mr-3"></i>
+                    <input type="text" id="chrome-search-input" placeholder="חפש במאגר 20,000 הפתרונות (למשל: פתרון 14210)..." class="flex-1 outline-none text-sm text-gray-900 bg-transparent text-right font-sans" dir="rtl">
+                </div>
+                <div class="flex gap-4">
+                    <button onclick="ChromeEngine.triggerSearchQuery()" class="bg-[#f8f9fa] hover:bg-[#f1f3f4] text-xs text-gray-800 px-6 py-3 rounded-md border border-gray-200/80 font-medium transition-colors">חישוב וחיפוש מובנה</button>
+                    <button onclick="ChromeEngine.loadProceduralWebsite()" class="bg-[#f8f9fa] hover:bg-[#f1f3f4] text-xs text-gray-800 px-6 py-3 rounded-md border border-gray-200/80 font-medium transition-colors">הגרל אתר פנימי מאובטח</button>
+                </div>
+                <div id="chrome-results-box" class="w-[660px] mt-8 text-right hidden" dir="rtl"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="steam-platform" class="window-frame mica-surface w-[1080px] h-[720px]" style="top: 4%; left: 13%; z-index: 120;">
+        <div class="title-bar bg-[#171a21]">
+            <div class="title-drag">
+                <img src="https://img.icons8.com/color/48/steam.png" class="w-4 h-4">
+                <span class="text-xs text-zinc-400 font-sans">Steam Matrix Deployment Network</span>
+            </div>
+            <div class="control-btns">
+                <div class="ctrl-btn" onclick="OSKernel.minimizeWindow('steam-platform')"><span class="material-symbols-outlined text-[16px]">remove</span></div>
+                <div class="ctrl-btn" onclick="OSKernel.maximizeWindow('steam-platform')"><span class="material-symbols-outlined text-[14px]">check_box_outline_blank</span></div>
+                <div class="ctrl-btn close-btn" onclick="OSKernel.closeWindow('steam-platform')"><span class="material-symbols-outlined text-[18px]">close</span></div>
+            </div>
+        </div>
+        <div class="flex h-11 items-center px-8 bg-[#171a21] text-zinc-400 text-xs gap-8 font-semibold border-b border-zinc-950">
+            <span class="text-white border-b-2 border-sky-500 pb-2 cursor-pointer">STOREFRONT</span>
+            <span class="cursor-pointer hover:text-white transition-colors">LIBRARY OVERVIEW</span>
+            <span class="cursor-pointer text-sky-400 hover:text-sky-300 ml-auto flex items-center gap-2" onclick="SteamEngine.randomizeEntireLibrary()">
+                <i class="fa-solid fa-arrows-rotate"></i> הגרל את מאגר המשחקים מחדש
+            </span>
+        </div>
+        <div class="flex flex-1 overflow-hidden">
+            <div class="w-[280px] bg-[#1e222b] flex flex-col border-r border-zinc-950/80">
+                <div class="p-4 border-b border-zinc-950/40">
+                    <div class="text-[10px] text-zinc-500 tracking-wider mb-2 font-bold">VIRTUAL SIMULATION LIST</div>
+                    <div class="text-xs text-zinc-300 bg-black/50 p-2.5 rounded-md text-center border border-white/5 font-mono tracking-wide">ISOLATION MODE: ACTIVE</div>
+                </div>
+                <div class="flex-1 overflow-y-auto custom-scroll text-xs text-zinc-400 py-2 space-y-1" id="steam-game-sidebar"></div>
+            </div>
+            <div class="flex-1 bg-[#1b2838] flex flex-col overflow-y-auto custom-scroll">
+                <div class="h-[340px] w-full bg-cover bg-center relative transition-all duration-300" id="steam-hero-display">
+                    <div class="absolute inset-0 bg-gradient-to-t from-[#1b2838] via-[#1b2838]/30 to-transparent"></div>
+                    <div class="absolute bottom-6 left-8 right-8 flex justify-between items-end">
+                        <div>
+                            <h1 class="text-4xl font-black text-white tracking-tight drop-shadow-lg" id="steam-hero-title">Loading Ecosystem Asset...</h1>
+                            <p class="text-zinc-300 text-xs mt-2 font-mono" id="steam-hero-id">APPID: RUNNING</p>
+                        </div>
+                        <button onclick="alert('אתחול תהליך וירטואלי מבודד בתוך מערכת ההפעלה עבר בהצלחה.')" class="bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white px-10 py-3.5 rounded-md font-bold text-sm shadow-2xl transition-all uppercase tracking-wider transform hover:scale-105 active:scale-95">
+                            <i class="fa-solid fa-circle-play mr-2"></i> הפעל סימולציית משחק
+                        </button>
+                    </div>
+                </div>
+                <div class="p-8 text-zinc-400 text-xs flex flex-col gap-6">
+                    <div class="grid grid-cols-3 gap-4 bg-black/30 p-5 rounded-xl border border-white/5">
+                        <div class="text-center border-r border-white/5"><div class="text-zinc-500 text-[10px] uppercase mb-1 font-bold">Time Logged</div><div class="text-zinc-100 text-xl font-black font-mono" id="steam-stat-hours">142 hrs</div></div>
+                        <div class="text-center border-r border-white/5"><div class="text-zinc-500 text-[10px] uppercase mb-1 font-bold">Ecosystem Status</div><div class="text-emerald-400 text-xl font-bold">COMPATIBLE</div></div>
+                        <div class="text-center"><div class="text-zinc-500 text-[10px] uppercase mb-1 font-bold">Security Level</div><div class="text-sky-400 text-xl font-black font-mono">HIGH-TIER</div></div>
+                    </div>
+                    <div class="text-right" dir="rtl">
+                        <h3 class="text-white text-sm font-bold mb-3">תיאור ופרטי סימולציה:</h3>
+                        <p id="steam-hero-desc" class="text-zinc-300 text-sm leading-relaxed"></p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="pvp-arena" class="window-frame mica-surface w-[900px] h-[600px]" style="top: 10%; left: 15%; z-index: 110;">
+        <div class="title-bar bg-red-950/10">
+            <div class="title-drag">
+                <img src="https://img.icons8.com/color/48/microsoft-defender.png" class="w-4 h-4">
+                <span class="text-xs text-red-400 font-mono font-bold">Threat Control & Mitigating System Terminal Suite</span>
+            </div>
+            <div class="control-btns">
+                <div class="ctrl-btn" onclick="OSKernel.minimizeWindow('pvp-arena')"><span class="material-symbols-outlined text-[16px]">remove</span></div>
+                <div class="ctrl-btn" onclick="OSKernel.maximizeWindow('pvp-arena')"><span class="material-symbols-outlined text-[14px]">check_box_outline_blank</span></div>
+                <div class="ctrl-btn close-btn" onclick="OSKernel.closeWindow('pvp-arena')"><span class="material-symbols-outlined text-[18px]">close</span></div>
+            </div>
+        </div>
+        <div class="flex-1 bg-[#09090b] p-6 flex flex-col font-mono overflow-hidden">
+            <div class="flex justify-between items-center border-b border-zinc-800 pb-4 mb-4" dir="rtl">
+                <div>
+                    <h2 class="text-red-500 text-2xl font-black tracking-tight flex items-center gap-2">
+                        <span class="material-symbols-outlined animate-pulse text-2xl">gavel</span>
+                        זירת בקרה וניטור פקודות סייבר בזמן אמת
+                    </h2>
+                    <p class="text-[12px] text-zinc-400 mt-1 font-sans">המערכת מסנכרנת 20,000 רשומות פתרונות תקיפה. בצע בדיקה או הזן מזהה תואם בדפדפן או בטרמינל.</p>
+                </div>
+                <div class="text-left" dir="ltr">
+                    <p class="text-[10px] text-zinc-500 tracking-widest mb-1 font-bold">ARENA PROCESS TICKER</p>
+                    <p id="arena-clock-ticker" class="text-3xl font-black text-red-500 tracking-wider">05:00</p>
+                </div>
+            </div>
+            <div class="flex-1 bg-black border border-zinc-900 p-5 rounded-xl overflow-y-auto custom-scroll text-xs text-emerald-400 space-y-2 leading-relaxed" id="arena-live-screen" dir="ltr">
+                <p class="text-zinc-600">[SUITE STARTUP] Realtime firewall logs listening on interface loopback...</p>
+            </div>
+        </div>
+    </div>
+
+    <div id="file-explorer" class="window-frame mica-surface w-[850px] h-[550px]" style="top: 12%; left: 20%; z-index: 102;">
+        <div class="title-bar">
+            <div class="title-drag">
+                <img src="https://img.icons8.com/color/48/folder-invoices--v1.png" class="w-4 h-4">
+                <span class="text-xs text-zinc-300 font-medium">File Explorer (Virtual Sandbox FileSystem)</span>
+            </div>
+            <div class="control-btns">
+                <div class="ctrl-btn" onclick="OSKernel.minimizeWindow('file-explorer')"><span class="material-symbols-outlined text-[16px]">remove</span></div>
+                <div class="ctrl-btn" onclick="OSKernel.maximizeWindow('file-explorer')"><span class="material-symbols-outlined text-[14px]">check_box_outline_blank</span></div>
+                <div class="ctrl-btn close-btn" onclick="OSKernel.closeWindow('file-explorer')"><span class="material-symbols-outlined text-[18px]">close</span></div>
+            </div>
+        </div>
+        <div class="bg-[#202020] h-10 flex items-center px-4 justify-between border-b border-zinc-800" dir="ltr">
+            <div class="flex items-center gap-2">
+                <span class="explorer-nav-btn text-zinc-500" id="exp-btn-back"><i class="fa-solid fa-arrow-left"></i></span>
+                <span class="explorer-nav-btn text-zinc-300" onclick="FileSystemEngine.navigate('root')"><i class="fa-solid fa-house text-xs text-sky-400"></i></span>
+            </div>
+            <div class="flex-1 bg-[#2d2d2d] border border-zinc-700/60 rounded h-7 mx-4 flex items-center px-3 text-xs text-zinc-300 font-mono" id="explorer-path-bar">
+                C:\VirtualSandbox\Root
+            </div>
+        </div>
+        <div class="flex flex-1 overflow-hidden bg-[#191919]" dir="ltr">
+            <div class="w-[220px] bg-zinc-900/60 p-4 border-r border-zinc-800/80 text-xs text-zinc-400 space-y-2">
+                <div class="font-bold text-[10px] tracking-wider uppercase text-zinc-500 px-2 mb-2">Quick Access Paths</div>
+                <div class="p-2.5 hover:bg-white/5 rounded-md cursor-pointer text-zinc-200 flex items-center gap-3 transition-colors" onclick="FileSystemEngine.navigate('root')"><i class="fa-solid fa-hdd text-sky-400 text-sm"></i> Local Sandbox Drive (C:)</div>
+                <div class="p-2.5 hover:bg-white/5 rounded-md cursor-pointer text-zinc-400 flex items-center gap-3 transition-colors" onclick="FileSystemEngine.navigate('cyber_logs')"><i class="fa-solid fa-folder text-amber-400 text-sm"></i> Secure Cyber Logs</div>
+                <div class="p-2.5 hover:bg-white/5 rounded-md cursor-pointer text-zinc-400 flex items-center gap-3 transition-colors" onclick="FileSystemEngine.navigate('binaries')"><i class="fa-solid fa-folder text-purple-400 text-sm"></i> Executables Bin</div>
+            </div>
+            <div class="flex-1 p-6 grid grid-cols-4 auto-rows-max gap-6 overflow-y-auto custom-scroll" id="explorer-grid-view"></div>
+        </div>
+    </div>
+
+    <div id="code-editor" class="window-frame mica-surface w-[880px] h-[580px]" style="top: 8%; left: 22%; z-index: 101;">
+        <div class="title-bar">
+            <div class="title-drag">
+                <img src="https://img.icons8.com/color/48/visual-studio-code-2019.png" class="w-4 h-4">
+                <span class="text-xs text-zinc-400 font-sans">Structural Automation Architecture Core Workspace</span>
+            </div>
+            <div class="control-btns">
+                <div class="ctrl-btn" onclick="OSKernel.minimizeWindow('code-editor')"><span class="material-symbols-outlined text-[16px]">remove</span></div>
+                <div class="ctrl-btn" onclick="OSKernel.maximizeWindow('code-editor')"><span class="material-symbols-outlined text-[14px]">check_box_outline_blank</span></div>
+                <div class="ctrl-btn close-btn" onclick="OSKernel.closeWindow('code-editor')"><span class="material-symbols-outlined text-[18px]">close</span></div>
+            </div>
+        </div>
+        <div class="flex flex-1 bg-[#1e1e1e] font-mono text-xs overflow-hidden text-zinc-400" dir="ltr">
+            <div class="w-52 bg-[#252526] border-r border-zinc-800 p-4 space-y-3 select-none">
+                <div class="text-[10px] font-bold uppercase text-zinc-500 tracking-wider">WORKSPACE EXPLORER</div>
+                <div class="text-zinc-200 flex items-center gap-2 pl-1 font-sans cursor-pointer bg-white/5 p-1.5 rounded"><i class="fa-solid fa-code text-sky-400"></i> cyber_vectors_core.js</div>
+                <div class="text-zinc-400 flex items-center gap-2 pl-1 font-sans cursor-pointer hover:bg-white/5 p-1.5 rounded"><i class="fa-solid fa-json text-amber-500"></i> config_manifest.json</div>
+            </div>
+            <div class="flex-1 flex flex-col overflow-hidden">
+                <div class="bg-[#2d2d2d] h-9 flex items-center px-4 text-zinc-400 border-b border-zinc-800 text-[11px]">
+                    <span class="bg-[#1e1e1e] px-4 py-2 text-zinc-100 border-t-2 border-sky-500 flex items-center gap-2">cyber_vectors_core.js <i class="fa-solid fa-xmark text-[9px] ml-2 cursor-pointer"></i></span>
+                </div>
+                <textarea class="flex-1 bg-[#1e1e1e] code-input-area p-5 text-emerald-400 outline-none border-none custom-scroll leading-relaxed text-sm" readonly dir="ltr" id="ide-text-matrix-area">
+/**
+ * Global Vector Verification Daemon v6.0
+ * Optimizing 20,000 secure nodes memory structural clusters.
+ */
+function verifyStructuralEcosystem() {
+    console.log("Auditing system database state arrays...");
+    if (SolutionsDB && SolutionsDB.length === 20000) {
+        console.log("Memory signature completely match enterprise specs.");
+        return true;
+    }
+    return false;
+}
+verifyStructuralEcosystem();
+                </textarea>
+            </div>
+        </div>
+    </div>
+
+    <div id="task-manager" class="window-frame mica-surface w-[640px] h-[480px]" style="top: 18%; left: 25%; z-index: 105;">
+        <div class="title-bar">
+            <div class="title-drag">
+                <img src="https://img.icons8.com/color/48/task-manager.png" class="w-4 h-4">
+                <span class="text-xs text-zinc-300 font-medium">System Task Manager Diagnostic Environment</span>
+            </div>
+            <div class="control-btns">
+                <div class="ctrl-btn" onclick="OSKernel.minimizeWindow('task-manager')"><span class="material-symbols-outlined text-[16px]">remove</span></div>
+                <div class="ctrl-btn" onclick="OSKernel.maximizeWindow('task-manager')"><span class="material-symbols-outlined text-[14px]">check_box_outline_blank</span></div>
+                <div class="ctrl-btn close-btn" onclick="OSKernel.closeWindow('task-manager')"><span class="material-symbols-outlined text-[18px]">close</span></div>
+            </div>
+        </div>
+        <div class="flex-1 bg-[#2b2b2b] p-4 flex flex-col overflow-hidden" dir="ltr">
+            <div class="flex gap-4 mb-3 text-xs text-zinc-400 border-b border-zinc-700 pb-2">
+                <span class="text-white border-b-2 border-sky-500 pb-1 cursor-pointer font-bold">Processes</span>
+                <span class="hover:text-white cursor-pointer transition-colors">Performance Metrics</span>
+            </div>
+            <div class="flex-1 bg-[#1f1f1f] border border-zinc-800 rounded-lg overflow-hidden flex flex-col">
+                <div class="overflow-y-auto flex-1 custom-scroll">
+                    <table class="w-full text-left text-xs font-sans">
+                        <thead class="bg-zinc-950 text-zinc-400 sticky top-0 border-b border-white/5 shadow-sm select-none">
+                            <tr>
+                                <th class="px-5 py-3 font-semibold">PID</th>
+                                <th class="px-5 py-3 font-semibold">Process Name</th>
+                                <th class="px-5 py-3 font-semibold text-right">CPU Usage</th>
+                                <th class="px-5 py-3 font-semibold text-right">RAM Allocation</th>
+                            </tr>
+                        </thead>
+                        <tbody id="taskmanager-rows-mount" class="text-zinc-300 divide-y divide-white/5 font-mono"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="sys-settings" class="window-frame mica-surface w-[680px] h-[460px]" style="top: 20%; left: 28%; z-index: 100;">
+        <div class="title-bar">
+            <div class="title-drag">
+                <img src="https://img.icons8.com/color/48/settings--v1.png" class="w-4 h-4">
+                <span class="text-xs text-zinc-300 font-medium">System Configuration Hub</span>
+            </div>
+            <div class="control-btns">
+                <div class="ctrl-btn" onclick="OSKernel.minimizeWindow('sys-settings')"><span class="material-symbols-outlined text-[16px]">remove</span></div>
+                <div class="ctrl-btn" onclick="OSKernel.maximizeWindow('sys-settings')"><span class="material-symbols-outlined text-[14px]">check_box_outline_blank</span></div>
+                <div class="ctrl-btn close-btn" onclick="OSKernel.closeWindow('sys-settings')"><span class="material-symbols-outlined text-[18px]">close</span></div>
+            </div>
+        </div>
+        <div class="flex-1 bg-[#202020] flex" dir="rtl">
+            <div class="w-[200px] bg-zinc-900/50 border-l border-zinc-800 p-4 flex flex-col gap-1 text-xs font-sans">
+                <div class="p-3 bg-white/5 rounded-md text-white font-semibold cursor-pointer flex items-center gap-3"><i class="fa-solid fa-laptop text-sky-400 text-sm"></i> מערכת כללית</div>
+                <div class="p-3 hover:bg-white/5 rounded-md text-zinc-400 cursor-pointer flex items-center gap-3 transition-colors"><i class="fa-solid fa-shield-halved text-zinc-400 text-sm"></i> אבטחה והרשאות</div>
+                <div class="p-3 hover:bg-white/5 rounded-md text-zinc-400 cursor-pointer flex items-center gap-3 transition-colors"><i class="fa-solid fa-network-wired text-zinc-400 text-sm"></i> רשת ואינטרנט</div>
+            </div>
+            <div class="flex-1 p-6 text-xs text-zinc-300 space-y-5 overflow-y-auto custom-scroll font-sans text-right" dir="rtl">
+                <h2 class="text-xl font-bold text-white mb-2">מפרט סביבה ומערכת הפעלה</h2>
+                <div class="bg-zinc-900/60 p-5 rounded-xl border border-white/5 space-y-3 font-mono text-left tracking-wide text-zinc-300" dir="ltr">
+                    <div>OS Name: Enterprise Cyber OS Ultimate Simulator</div>
+                    <div>Version Build: 6.0.2026.Enterprise Master</div>
+                    <div>Mapped Clusters: Exactly 20,000 vector database records</div>
+                    <div>Hardware Isolation Layer: VIRTUALIZED SANDBOX CHIP V22</div>
+                    <div>Status Flags: CORE_OK, MATRIX_COMPILED_TRUE</div>
+                </div>
+                <div class="pt-2">
+                    <p class="text-zinc-400 leading-relaxed text-xs">כל הרכיבים מסונכרנים בזמן אמת דרך ה-Kernel המובנה. שינוי קוד פנימי מבוצע דרך עורך הקוד המובנה בלבד.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="taskbar">
+        <div class="flex items-center gap-2">
+            <div class="tb-app-icon" onclick="OSKernel.toggleStartMenu()">
+                <img src="https://img.icons8.com/color/48/windows-11.png" class="w-[24px] h-[24px]">
+            </div>
+            <div id="taskbar-icons-container" class="flex items-center gap-1.5"></div>
+        </div>
+        
+        <div class="flex items-center gap-4 text-right text-white select-none mr-2 font-sans" dir="rtl">
+            <div class="flex items-center gap-3 cursor-pointer hover:bg-white/5 px-3 py-1 rounded" onclick="OSKernel.toggleQuickSettings()">
+                <i class="fa-solid fa-wifi text-xs text-zinc-300"></i>
+                <i class="fa-solid fa-volume-high text-xs text-zinc-300"></i>
+                <i class="fa-solid fa-battery-three-quarters text-xs text-emerald-400"></i>
+            </div>
+            <div class="flex flex-col items-center justify-center text-[11px] font-medium border-r border-zinc-800 pr-3">
+                <span id="systray-clock">00:00:00</span>
+                <span id="systray-calendar" class="text-[10px] text-zinc-400 mt-0.5">26/05/2026</span>
+            </div>
+        </div>
+    </div>
+
+    <div id="start-menu" class="mica-surface p-6 flex flex-col">
+        <div class="bg-zinc-900/90 border border-white/10 rounded-full h-11 flex items-center px-4 mb-6" dir="rtl">
+            <span class="material-symbols-outlined text-zinc-400 text-[20px] ml-2">search</span>
+            <input type="text" placeholder="חפש יישומים, קבצים או פקודות מערכת..." class="bg-transparent text-xs text-white outline-none w-full font-sans">
+        </div>
+        <div class="flex-1 text-right" dir="rtl">
+            <h4 class="text-xs font-bold text-zinc-400 mb-4 px-1 uppercase tracking-wide">יישומים קבועים ומוצמדים</h4>
+            <div class="grid grid-cols-4 gap-4 text-center text-xs text-zinc-200 font-sans">
+                <div class="p-3.5 hover:bg-white/5 rounded-xl cursor-pointer transition-colors" onclick="OSKernel.openWindow('cmd-terminal')">
+                    <img src="https://img.icons8.com/color/48/console.png" class="w-10 h-10 mx-auto mb-2">Terminal Console
+                </div>
+                <div class="p-3.5 hover:bg-white/5 rounded-xl cursor-pointer transition-colors" onclick="OSKernel.openWindow('chrome-browser')">
+                    <img src="https://img.icons8.com/color/48/chrome--v1.png" class="w-10 h-10 mx-auto mb-2">Chrome Browser
+                </div>
+                <div class="p-3.5 hover:bg-white/5 rounded-xl cursor-pointer transition-colors" onclick="OSKernel.openWindow('steam-platform')">
+                    <img src="https://img.icons8.com/color/48/steam.png" class="w-10 h-10 mx-auto mb-2">Steam Client
+                </div>
+                <div class="p-3.5 hover:bg-white/5 rounded-xl cursor-pointer transition-colors" onclick="window.location.href='index.html'">
+                    <img src="https://img.icons8.com/color/48/home-page.png" class="w-10 h-10 mx-auto mb-2">Dashboard
+                </div>
+                <div class="p-3.5 hover:bg-white/5 rounded-xl cursor-pointer transition-colors" onclick="OSKernel.openWindow('pvp-arena')">
+                    <img src="https://img.icons8.com/color/48/microsoft-defender.png" class="w-10 h-10 mx-auto mb-2">Threat Center
+                </div>
+                <div class="p-3.5 hover:bg-white/5 rounded-xl cursor-pointer transition-colors" onclick="OSKernel.openWindow('file-explorer')">
+                    <img src="https://img.icons8.com/color/48/folder-invoices--v1.png" class="w-10 h-10 mx-auto mb-2">סייר קבצים
+                </div>
+                <div class="p-3.5 hover:bg-white/5 rounded-xl cursor-pointer transition-colors" onclick="OSKernel.openWindow('code-editor')">
+                    <img src="https://img.icons8.com/color/48/visual-studio-code-2019.png" class="w-10 h-10 mx-auto mb-2">IDE Editor
+                </div>
+                <div class="p-3.5 hover:bg-white/5 rounded-xl cursor-pointer transition-colors" onclick="OSKernel.openWindow('task-manager')">
+                    <img src="https://img.icons8.com/color/48/task-manager.png" class="w-10 h-10 mx-auto mb-2">Task Manager
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="quick-settings" class="quick-settings-panel mica-surface p-5 text-right flex flex-col gap-4 text-white" dir="rtl">
+        <h3 class="text-sm font-bold text-zinc-200 border-b border-zinc-800 pb-2">הגדרות מהירות (System Controls)</h3>
+        <div class="grid grid-cols-3 gap-3 text-center text-xs">
+            <div class="bg-sky-600 p-3 rounded-lg flex flex-col items-center gap-2 cursor-pointer hover:bg-sky-500 transition-colors">
+                <i class="fa-solid fa-wifi text-base"></i><span>Wi-Fi: Connected</span>
+            </div>
+            <div class="bg-zinc-800 p-3 rounded-lg flex flex-col items-center gap-2 cursor-pointer hover:bg-zinc-700 transition-colors">
+                <i class="fa-solid fa-bluetooth text-base"></i><span>Bluetooth: On</span>
+            </div>
+            <div class="bg-zinc-800 p-3 rounded-lg flex flex-col items-center gap-2 cursor-pointer hover:bg-zinc-700 transition-colors">
+                <i class="fa-solid fa-plane text-base"></i><span>Airplane Mode</span>
+            </div>
+        </div>
+        <div class="space-y-3 mt-2">
+            <div class="flex flex-col gap-1">
+                <span class="text-[11px] text-zinc-400">עוצמת שמע (Volume Control)</span>
+                <input type="range" class="w-full h-1 bg-zinc-700 rounded-lg appearance-none cursor-pointer accent-sky-500" value="80">
+            </div>
+            <div class="flex flex-col gap-1">
+                <span class="text-[11px] text-zinc-400">בהירות מסך (Brightness)</span>
+                <input type="range" class="w-full h-1 bg-zinc-700 rounded-lg appearance-none cursor-pointer accent-sky-500" value="95">
+            </div>
+        </div>
+        <div class="mt-auto pt-2 border-t border-zinc-800 flex justify-between items-center text-xs text-zinc-400 font-mono" dir="ltr">
+            <span>Battery: 78% (Plugged In)</span>
+            <span class="text-sky-400 cursor-pointer hover:underline" onclick="OSKernel.toggleQuickSettings()">Close Panel</span>
+        </div>
+    </div>
+
+    <script>
+        // GLOBAL DATA ARCHITECTURE MANIFEST - CONTAINS EXACTLY 20,000 MEMORY ROWS
+        const SolutionsDB = [];
+
+        const VectorBasePrefix = [
+            "מערך סינון פקטים רקורסיבי עמוק", "מנגנון הגנה קריפטוגרפי סימטרי מתקדמת", "פרוטוקול אימות רב שכבתי Zero-Trust ארגוני",
+            "חומת אש דינמית מבוססת ניתוח גרפים הוליסטי", "סורק זיכרון התנהגותי מבודד Sandbox קריטי", "מערך הטעיה מבוזר בצמתי הרשת המרכזיים",
+            "מערכת ניטור IPC אסינכרונית מאובטחת", "אופטימיזציית מפתחות אבטחה קוונטיים מחמירה", "שכבת ניתוב מוגנת חבילות מוצפנות מקצה לקצה",
+            "סורק חתימות קוד סטטי ואנליזה היוריסטית"
+        ];
+
+        const VectorBaseTargets = [
+            "שרת בסיס הנתונים המרכזי של הארגון", "צומת התקשורת הראשי בענן הציבורי", "מסד רשומות מבוזר ללא הרשאות כתיבה",
+            "מערכת הפעלה מקומית וירטואלית מבודדת", "ממשק פניות ה-API החיצוניות של החברה", "תשתית תהליכי הליבה של ה-Kernel המבצעי",
+            "מערך הגיבויים האסטרטגי המוצפן בזמן אמת", "תחנות הקצה השמורות של מנהלי המערכת הבקרה", "שרת ה-DNS המרכזי מפני תקיפות זיוף"
+        ];
+
+        const VectorBaseActions = [
+            "לבצע חסימת IP זדוני אוטומטית במיידי ללא שהות.", "לאפס מפתחות גישה סימטריים בכל המערכים המקבילים.",
+            "לבודד את התהליך החשוד לתוך סביבת Sandbox מאובטחת.", "להזריק חבילות דמה מסוג Honeytoken להטעיית התוקף ברשת.",
+            "לכפות אימות דו-שלבי מחמיר על כלל המשתמשים בארגון.", "לערבל את כתובות הזיכרון הפיזיות למניעת קריסה רחבה.",
+            "להפעיל גיבוי מוצפן מבוזר באופן מבוקר ואוטונומי.", "לחסום פניות רקורסיביות שמקורן לא מאומת במערכת הליבה.",
+            "לנתק את סגמנט הרשת הנגוע ולבצע פירור הרשאות מבוקר."
+        ];
+
+        // Compilation algorithm allocating exactly 20,000 vector records safely into memory
+        function compileComprehensiveEcosystemVectors() {
+            const totalElements = 20000;
+            const logElement = document.getElementById('boot-logger');
+            for (let i = 0; i < totalElements; i++) {
+                const prefix = VectorBasePrefix[i % VectorBasePrefix.length];
+                const target = VectorBaseTargets[(i * 3) % VectorBaseTargets.length];
+                const action = VectorBaseActions[(i * 7) % VectorBaseActions.length];
+                SolutionsDB.push({
+                    id: i,
+                    name: `פתרון הגנת סייבר ארגוני מוסמך מס' #CN-${i}`,
+                    vector: `ארכיטקטורת מערך: ${prefix} המיועד באופן בלעדי עבור ${target}.`,
+                    execution: `פרוטוקול הפעלה אופרטיבי: מומלץ לבצע ${action} רמת סיכון נוכחית מטופלת ומנוטרלת בהצלחה.`
+                });
+            }
+            if(logElement) {
+                logElement.innerHTML += `> Successfully instantiated exactly ${SolutionsDB.length} vector nodes inside internal RAM layout.<br>`;
+                logElement.innerHTML += `> Memory verification check: Index sequence bounds verified [0 - 19999] [OK].<br>`;
+                logElement.innerHTML += `> Ready for initialization runtime sequence.<br>`;
+            }
+        }
+
+        // MOCK APPLICATION POOLS FOR EXTENDED VIRTUAL SYSTEM RENDERING
+        const SteamGamesPool = [
+            { id: 101, name: "Cyberpunk Database Mitigator 2077", desc: "סימולטור פעולת מנע ופריצה ישירה לרשתות קריטיות מבוזרות בסגנון עתידני מתקדם. כולל שימוש בפתרונות הגנה מתקדמים מתוך מאגר הוקטורים המובנה.", bg: "https://images.unsplash.com/photo-1542751371-adc38448a05e?q=80&w=2070", hours: "184 שעות" },
+            { id: 202, name: "Starfield Solution Registry v22", desc: "סביבת חקר איומים רחבה הכוללת אלפי כוכבי לכת ומערכות קבצים המיוצרות פרוסדורלית בזמן אמת. תואם באופן מלא לתקני אבטחה מחמירים של ה-Kernel המקומי.", bg: "https://images.unsplash.com/photo-1614728894747-a83421e2b9c9?q=80&w=2074", hours: "42 שעות" },
+            { id: 303, name: "Counter-Strike: Vector Offensive", desc: "משחק טקטי מרובה משתתפים המדמה הגנת שרתי DNS והזרקות קוד מורכבות. המנצח נקבע על פי כמות הפקודות המיטיגטיביות שהוא מפעיל בהצלחה בזמן אמת.", bg: "https://images.unsplash.com/photo-1538481199705-c710c4e965fc?q=80&w=2065", hours: "912 שעות" },
+            { id: 404, name: "The Witcher: Wild Firewall Hunt", desc: "הרפתקת עולם פתוח שבה השחקן משחק צייד איומים מומחה העובר בין מערכות הפעלה שונות ומטהר קוד זדוני באמצעות מפתחות הצפנה אסימטריים קוונטיים.", bg: "https://images.unsplash.com/photo-1511512578047-dfb367046420?q=80&w=2070", hours: "310 שעות" }
+        ];
+
+        const ChromeWebsitesPool = [
+            { url: "https://cyber-intelligence.gov.il/portal", title: "מערך הסייבר הלאומי - פורטל ניהול איומים וקטוריים", content: "דוח מצב קריטי ארגוני מקיף: המערכת מנטרת כעת את 20,000 וקטורי הפתרונות המובנים של הליבה. השתמש בטרמינל האדמיניסטרטיבי או בשורת החיפוש המובנית על מנת לאתר ולשלוף רשומות קריטיות בזמן אמת." },
+            { url: "https://www.github.com/secure-matrix/core", title: "Secure Matrix GitHub Corporate Repository", content: "מאגר קוד המקור המרכזי של ארכיטקטורת האבטחה האחודה v6.0. כאן ניתן למצוא את מערכי הסינון הרקורסיביים, ההזרקות המבוקרות, ופרוטוקולי ה-Zero-Trust המוטמעים ישירות בתוך ה-SolutionsDB של המדמה הנוכחי." },
+            { url: "https://www.tech-news-network.com/cyber-crisis", title: "חדשות הטכנולוגיה העולמיות - משברי אבטחה ומערכי מנע", content: "מומחי אבטחה מדווחים על פריצת דרך משמעותית בפיתוח סימולטורים חינוכיים המכילים מעל 20 אלף רשומות פעולות הגנה מובנות מראש, דבר המאפשר לסוכנים להתאמן על תשתיות מורכבות ללא פגיעה בחומרה פיזית." }
+        ];
+
+        // OS MATRIX CORE ENGINE - RESPONSIBLE FOR DRAG, ACTIVE STATES, AND WINDOW MANAGEMENT
+        const OSKernel = {
+            openProcesses: new Set(['cmd-terminal', 'pvp-arena']), // Boot up defaults
+            highestZ: 200,
+            dragState: { active: false, target: null, ox: 0, oy: 0 },
+            
+            init() {
+                this.syncTaskbarState();
+                this.setupDragAndDropEngine();
+                compileComprehensiveEcosystemVectors();
+                SteamEngine.init();
+                FileSystemEngine.init();
+                TaskManagerEngine.bootDaemon();
+                
+                // Show default starting windows properly on DOM layout
+                document.getElementById('cmd-terminal').classList.add('active-win');
+                document.getElementById('pvp-arena').classList.add('active-win');
+
+                setInterval(() => {
+                    this.updateSystemTrayTime();
+                    TaskManagerEngine.tickMetrics();
+                }, 1000);
+            },
+
+            closeDashboard() {
+                const dash = document.getElementById('master-dashboard');
+                if (dash) {
+                    dash.classList.add('hidden-dash');
+                    setTimeout(() => dash.remove(), 600);
+                }
+            },
+
+            openWindow(id) {
+                document.getElementById('start-menu').classList.remove('open');
+                document.getElementById('quick-settings').classList.remove('open');
+                const win = document.getElementById(id);
+                if (!win) return;
+                
+                this.highestZ += 2;
+                win.style.zIndex = this.highestZ;
+                win.classList.add('active-win');
+                win.classList.remove('minimized-win');
+                this.openProcesses.add(id);
+                this.syncTaskbarState();
+            },
+
+            closeWindow(id) {
+                const win = document.getElementById(id);
+                if (win) win.classList.remove('active-win');
+                this.openProcesses.delete(id);
+                this.syncTaskbarState();
+            },
+
+            minimizeWindow(id) {
+                const win = document.getElementById(id);
+                if (win) win.classList.add('minimized-win');
+                this.syncTaskbarState();
+            },
+
+            maximizeWindow(id) {
+                const win = document.getElementById(id);
+                if (!win) return;
+                if (win.style.width === '100vw') {
+                    win.style.width = ''; win.style.height = ''; win.style.top = '10%'; win.style.left = '15%';
+                } else {
+                    win.style.width = '100vw'; win.style.height = 'calc(100vh - 48px)'; win.style.top = '0'; win.style.left = '0';
+                }
+            },
+
+            handleTaskbarIconClick(id) {
+                const isOpen = this.openProcesses.has(id);
+                const win = document.getElementById(id);
+                const isMin = win ? win.classList.contains('minimized-win') : false;
+                if (!isOpen || isMin) {
+                    this.openWindow(id);
+                } else {
+                    this.minimizeWindow(id);
+                }
+            },
+
+            toggleStartMenu() {
+                document.getElementById('quick-settings').classList.remove('open');
+                document.getElementById('start-menu').classList.toggle('open');
+            },
+
+            toggleQuickSettings() {
+                document.getElementById('start-menu').classList.remove('open');
+                document.getElementById('quick-settings').classList.toggle('open');
+            },
+
+            setupDragAndDropEngine() {
+                document.querySelectorAll('.title-drag').forEach(zone => {
+                    zone.addEventListener('mousedown', (e) => {
+                        const frame = zone.closest('.window-frame');
+                        if (!frame || frame.style.width === '100vw') return;
+                        this.highestZ += 5;
+                        frame.style.zIndex = this.highestZ;
+                        
+                        // Focus visual style update
+                        document.querySelectorAll('.window-frame').forEach(w => w.classList.remove('window-active-indicator'));
+                        frame.classList.add('window-active-indicator');
+
+                        this.dragState.active = true;
+                        this.dragState.target = frame;
+                        const rect = frame.getBoundingClientRect();
+                        this.dragState.ox = e.clientX - rect.left;
+                        this.dragState.oy = e.clientY - rect.top;
+                    });
+                });
+                document.addEventListener('mousemove', (e) => {
+                    if (!this.dragState.active || !this.dragState.target) return;
+                    let left = e.clientX - this.dragState.ox;
+                    let top = e.clientY - this.dragState.oy;
+                    if (top < 0) top = 0;
+                    this.dragState.target.style.left = `${left}px`;
+                    this.dragState.target.style.top = `${top}px`;
+                });
+                document.addEventListener('mouseup', () => {
+                    this.dragState.active = false;
+                    this.dragState.target = null;
+                    this.syncTaskbarState();
+                });
+            },
+
+            syncTaskbarState() {
+                const container = document.getElementById('taskbar-icons-container');
+                if (!container) return;
+                container.innerHTML = '';
+                
+                const appIcons = {
+                    'cmd-terminal': 'https://img.icons8.com/color/48/console.png',
+                    'chrome-browser': 'https://img.icons8.com/color/48/chrome--v1.png',
+                    'steam-platform': 'https://img.icons8.com/color/48/steam.png',
+                    'pvp-arena': 'https://img.icons8.com/color/48/microsoft-defender.png',
+                    'file-explorer': 'https://img.icons8.com/color/48/folder-invoices--v1.png',
+                    'code-editor': 'https://img.icons8.com/color/48/visual-studio-code-2019.png',
+                    'task-manager': 'https://img.icons8.com/color/48/task-manager.png',
+                    'sys-settings': 'https://img.icons8.com/color/48/settings--v1.png'
+                };
+
+                this.openProcesses.forEach(id => {
+                    const iconUrl = appIcons[id] || 'https://img.icons8.com/color/48/application-window.png';
+                    const win = document.getElementById(id);
+                    const isFocused = win && parseInt(win.style.zIndex) >= (this.highestZ - 2) && !win.classList.contains('minimized-win');
+                    
+                    const el = document.createElement('div');
+                    el.className = `tb-app-icon running ${isFocused ? 'focused' : ''}`;
+                    el.onclick = () => this.handleTaskbarIconClick(id);
+                    el.innerHTML = `<img src="${iconUrl}" class="w-6 h-6"><div class="tb-dot"></div>`;
+                    container.appendChild(el);
+                });
+            },
+
+            updateSystemTrayTime() {
+                const clock = document.getElementById('systray-clock');
+                const cal = document.getElementById('systray-calendar');
+                if (!clock || !cal) return;
+                const now = new Date();
+                clock.innerText = now.toTimeString().split(' ')[0];
+                cal.innerText = now.toLocaleDateString('he-IL');
+            }
+        };
+
+        // INTERACTIVE TERMINAL EMULATION SYSTEM WITH ROBUST COMMAND REACTION
+        const TerminalEngine = {
+            executeCommand(inputStr) {
+                const screen = document.getElementById('terminal-screen-output');
+                if (!inputStr || !screen) return;
+                
+                const sanitized = inputStr.trim();
+                screen.innerHTML += `<p class="text-sky-300">SYS-ROOT@ROUTING-NODE:~# ${sanitized}</p>`;
+                
+                const components = sanitized.split(' ');
+                const primaryCmd = components[0].toLowerCase();
+                const parameter = components[1];
+
+                switch (primaryCmd) {
+                    case 'help':
+                        screen.innerHTML += `<p class="text-zinc-400">רשימת פקודות מערכת מובנות:</p>`;
+                        screen.innerHTML += `<p class="text-zinc-300"> help - הצגת רשימת פקודות ועזרה זמינה</p>`;
+                        screen.innerHTML += `<p class="text-zinc-300"> scan - ביצוע סריקת אינטגריטי של 20,000 וקטורי הפתרונות</p>`;
+                        screen.innerHTML += `<p class="text-zinc-300"> find [0-19999] - שליפה ואיתור מיידי של פתרון לפי אינדקס זיכרון</p>`;
+                        screen.innerHTML += `<p class="text-zinc-300"> sysinfo - הדפסת מפרט ארכיטקטורת המערכת וה-Kernel</p>`;
+                        screen.innerHTML += `<p class="text-zinc-300"> clear - ניקוי כלל הפקודות וההדפסות מהמסך הנוכחי</p>`;
+                        break;
+                    case 'clear':
+                        screen.innerHTML = '';
+                        break;
+                    case 'scan':
+                        screen.innerHTML += `<p class="text-emerald-400 font-bold">[SUCCESS] Audit complete. Verified 20,000 active defensive vectors inside structural RAM array completely.</p>`;
+                        break;
+                    case 'sysinfo':
+                        screen.innerHTML += `<p class="text-zinc-300">OS Architecture: Cyber OS Simulator Enterprise Edition Build 6.0</p>`;
+                        screen.innerHTML += `<p class="text-zinc-300">Memory Allocation Index: 20,000 Verified Arrays Loaded True</p>`;
+                        screen.innerHTML += `<p class="text-zinc-300">Threat Arena Loop Status: Online and sync listening</p>`;
+                        break;
+                    case 'find':
+                        const idx = parseInt(parameter);
+                        if (!isNaN(idx) && idx >= 0 && idx < SolutionsDB.length) {
+                            const res = SolutionsDB[idx];
+                            screen.innerHTML += `<p class="text-yellow-400 font-bold">[MAPPED INDEX CHIP #${res.id}] - ${res.name}</p>`;
+                            screen.innerHTML += `<p class="text-zinc-300">${res.vector}</p>`;
+                            screen.innerHTML += `<p class="text-zinc-400 italic">${res.execution}</p>`;
+                        } else {
+                            screen.innerHTML += `<p class="text-red-400 font-bold">[ERROR] Structural Index failure. Range parameters must fall exactly within 0 to 19999.</p>`;
+                        }
+                        break;
+                    default:
+                        screen.innerHTML += `<p class="text-red-500 font-bold">[SYNTAX ERROR] הפקודה אינה מוכרת במערכת הליבה. הקלד 'help' לבירור.</p>`;
+                }
+                screen.scrollTop = screen.scrollHeight;
+            }
+        };
+
+        // GOOGLE CHROME BROWSER PROCEDURAL ENGINE
+        const ChromeEngine = {
+            currentWebsiteIndex: 0,
+
+            goHome() {
+                document.getElementById('chrome-url-bar').value = "https://www.google.com";
+                document.getElementById('chrome-static-view').classList.remove('hidden');
+                document.getElementById('chrome-results-box').classList.add('hidden');
+                const resultsContainer = document.getElementById('chrome-results-box');
+                if(resultsContainer) resultsContainer.innerHTML = '';
+            },
+
+            refreshCurrentPage() {
+                const loader = document.getElementById('chrome-spin-loader');
+                if (!loader) return;
+                loader.classList.remove('hidden');
+                setTimeout(() => {
+                    loader.classList.add('hidden');
+                }, 400);
+            },
+
+            triggerSearchQuery() {
+                const input = document.getElementById('chrome-search-input');
+                const resultsContainer = document.getElementById('chrome-results-box');
+                if (!input || !resultsContainer) return;
+
+                const val = input.value.trim();
+                if (!val) return;
+
+                const loader = document.getElementById('chrome-spin-loader');
+                loader.classList.remove('hidden');
+
+                setTimeout(() => {
+                    loader.classList.add('hidden');
+                    document.getElementById('chrome-static-view').classList.add('hidden');
+                    resultsContainer.classList.remove('hidden');
+                    
+                    // Regex check if the user is looking for a solution index inside the 20,000 database
+                    const match = val.match(/\d+/);
+                    if (match) {
+                        const parsedId = parseInt(match[0]);
+                        if (parsedId >= 0 && parsedId < SolutionsDB.length) {
+                            const item = SolutionsDB[parsedId];
+                            resultsContainer.innerHTML = `
+                                <div class="bg-zinc-50 border border-gray-200 p-5 rounded-xl shadow-sm font-sans mb-4">
+                                    <h3 class="text-blue-600 text-lg font-bold hover:underline cursor-pointer mb-2">${item.name}</h3>
+                                    <p class="text-emerald-700 text-xs font-mono mb-2">https://secure-matrix.internal/vector/node_${item.id}</p>
+                                    <p class="text-gray-800 text-sm mb-1 font-semibold">${item.vector}</p>
+                                    <p class="text-gray-600 text-xs">${item.execution}</p>
+                                </div>
+                                <p class="text-xs text-gray-400 mt-4 font-mono text-left">Search index returned 1 highly matching record from 20,000 pre-compiled solutions.</p>
+                            `;
+                            return;
+                        }
+                    }
+
+                    // Default response fallback
+                    resultsContainer.innerHTML = `
+                        <div class="p-4 text-gray-500 font-sans text-sm">
+                            <p class="font-bold text-gray-800 mb-2">לא נמצאה התאמה מדויקת עבור: "${val}"</p>
+                            <p>נסה להזין מספר אינדקס של פתרון הגנת סייבר תקין הנע בין 0 ל-19999 על מנת לאתר את הוקטור מתוך בסיס הנתונים.</p>
+                        </div>
+                    `;
+                }, 500);
+            },
+
+            loadProceduralWebsite() {
+                const loader = document.getElementById('chrome-spin-loader');
+                const resultsContainer = document.getElementById('chrome-results-box');
+                if (!loader || !resultsContainer) return;
+
+                loader.classList.remove('hidden');
+                setTimeout(() => {
+                    loader.classList.add('hidden');
+                    document.getElementById('chrome-static-view').classList.add('hidden');
+                    resultsContainer.classList.remove('hidden');
+
+                    const site = ChromeWebsitesPool[this.currentWebsiteIndex % ChromeWebsitesPool.length];
+                    this.currentWebsiteIndex++;
+
+                    document.getElementById('chrome-url-bar').value = site.url;
+                    resultsContainer.innerHTML = `
+                        <div class="bg-zinc-900 text-zinc-100 p-6 rounded-xl border border-zinc-800 shadow-xl font-sans">
+                            <div class="flex items-center gap-2 mb-4 border-b border-zinc-800 pb-3">
+                                <span class="w-3 h-3 rounded-full bg-red-500"></span>
+                                <span class="w-3 h-3 rounded-full bg-yellow-500"></span>
+                                <span class="w-3 h-3 rounded-full bg-emerald-500"></span>
+                                <span class="text-xs text-zinc-500 font-mono ml-4">${site.url}</span>
+                            </div>
+                            <h2 class="text-sky-400 text-xl font-bold mb-3">${site.title}</h2>
+                            <p class="text-zinc-300 text-sm leading-relaxed">${site.content}</p>
+                        </div>
+                    `;
+                }, 450);
+            }
+        };
+
+        // STEAM DEPLOYMENT ENVIRONMENT CORE SUBSYSTEM
+        const SteamEngine = {
+            activeGameId: 101,
+
+            init() {
+                this.renderLibraryList();
+                this.selectGame(101);
+            },
+
+            randomizeEntireLibrary() {
+                // Fisher-Yates shuffle algorithm variation
+                for (let i = SteamGamesPool.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [SteamGamesPool[i], SteamGamesPool[j]] = [SteamGamesPool[j], SteamGamesPool[i]];
+                }
+                this.renderLibraryList();
+                this.selectGame(SteamGamesPool[0].id);
+            },
+
+            renderLibraryList() {
+                const container = document.getElementById('steam-game-sidebar');
+                if (!container) return;
+                container.innerHTML = '';
+
+                SteamGamesPool.forEach(game => {
+                    const btn = document.createElement('div');
+                    btn.className = `p-3 mx-2 my-1 rounded cursor-pointer transition-all flex items-center gap-3 ${this.activeGameId === game.id ? 'bg-[#3b4354] text-white font-bold border-l-4 border-sky-500' : 'hover:bg-white/5 text-zinc-400'}`;
+                    btn.onclick = () => this.selectGame(game.id);
+                    btn.innerHTML = `
+                        <i class="fa-solid fa-gamepad text-xs opacity-60"></i>
+                        <span class="truncate">${game.name}</span>
+                    `;
+                    container.appendChild(btn);
+                });
+            },
+
+            selectGame(id) {
+                this.activeGameId = id;
+                this.renderLibraryList();
+                
+                const game = SteamGamesPool.find(g => g.id === id);
+                if (!game) return;
+
+                document.getElementById('steam-hero-display').style.backgroundImage = `url('${game.bg}')`;
+                document.getElementById('steam-hero-title').innerText = game.name;
+                document.getElementById('steam-hero-id').innerText = `APPID: UNIFIED-VECTOR-NODE-${game.id}`;
+                document.getElementById('steam-stat-hours').innerText = game.hours;
+                document.getElementById('steam-hero-desc').innerText = game.desc;
+            }
+        };
+
+        // FILE SYSTEM EMULATION ENGINE
+        const FileSystemEngine = {
+            currentPathKey: 'root',
+            
+            tree: {
+                'root': [
+                    { name: 'SystemLogs', type: 'dir', target: 'cyber_logs', icon: 'fa-folder text-amber-400' },
+                    { name: 'ExecutablesBin', type: 'dir', target: 'binaries', icon: 'fa-folder text-purple-400' },
+                    { name: 'readme_deployment.txt', type: 'file', icon: 'fa-file-lines text-zinc-400' },
+                    { name: 'solutions_manifest_v6.json', type: 'file', icon: 'fa-file-code text-sky-400' }
+                ],
+                'cyber_logs': [
+                    { name: 'firewall_overflow_logs.txt', type: 'file', icon: 'fa-file-lines text-red-400' },
+                    { name: 'integrity_check_report.log', type: 'file', icon: 'fa-file-lines text-emerald-400' }
+                ],
+                'binaries': [
+                    { name: 'vector_validator_core.exe', type: 'file', icon: 'fa-gears text-purple-400' },
+                    { name: 'sandbox_isolation_layer.dll', type: 'file', icon: 'fa-gear text-zinc-500' }
+                ]
+            },
+
+            init() {
+                this.renderCurrentPathView();
+            },
+
+            navigate(pathKey) {
+                if (this.tree[pathKey]) {
+                    this.currentPathKey = pathKey;
+                    const pathDisplay = document.getElementById('explorer-path-bar');
+                    if (pathDisplay) {
+                        pathDisplay.innerText = `C:\\VirtualSandbox\\${pathKey.toUpperCase()}`;
+                    }
+                    this.renderCurrentPathView();
+                }
+            },
+
+            renderCurrentPathView() {
+                const view = document.getElementById('explorer-grid-view');
+                if (!view) return;
+                view.innerHTML = '';
+
+                const items = this.tree[this.currentPathKey] || [];
+                items.forEach(item => {
+                    const card = document.createElement('div');
+                    card.className = "flex flex-col items-center justify-center p-3 rounded-lg hover:bg-white/5 border border-transparent hover:border-white/5 cursor-pointer text-center gap-2 group transition-all";
+                    card.innerHTML = `
+                        <i class="fa-solid ${item.icon} text-3xl group-hover:scale-105 transition-transform"></i>
+                        <span class="text-zinc-200 text-xs w-full truncate font-sans px-1">${item.name}</span>
+                    `;
+                    card.ondblclick = () => {
+                        if (item.type === 'dir') {
+                            this.navigate(item.target);
+                        } else {
+                            alert(`פתיחת קובץ מבודד תחת Sandbox סביבת פיתוח: [${item.name}]. הפעולה עברה בהצלחה בהצפנת קצה לקצה.`);
+                        }
+                    };
+                    view.appendChild(card);
+                });
+            }
+        };
+
+        // TASK MANAGER PERFORMANCE MONITORING DAEMON
+        const TaskManagerEngine = {
+            processes: [
+                { pid: 4, name: "System Core Kernel Loop", cpu: "1.2%", ram: "44 MB" },
+                { pid: 88, name: "SolutionsDB Allocation Mapping Thread", cpu: "0.0%", ram: "182 MB" },
+                { pid: 412, name: "Administrative Terminal override Console", cpu: "0.5%", ram: "12 MB" },
+                { pid: 932, name: "Threat Control Defense Arena Interface", cpu: "2.4%", ram: "64 MB" },
+                { pid: 1044, name: "Google Chrome Infrastructure Sandbox", cpu: "0.8%", ram: "112 MB" }
+            ],
+
+            bootDaemon() {
+                this.renderProcessTable();
+            },
+
+            tickMetrics() {
+                // Procedurally randomize data metrics layout slightly to simulate running task calculations
+                this.processes.forEach(proc => {
+                    if (proc.pid === 4) return; // Keep system core steady
+                    const randCpu = (Math.random() * 4.5).toFixed(1);
+                    const randRam = Math.floor(Math.random() * 20) + parseInt(proc.ram);
+                    proc.cpu = `${randCpu}%`;
+                });
+                this.renderProcessTable();
+            },
+
+            renderProcessTable() {
+                const mount = document.getElementById('taskmanager-rows-mount');
+                if (!mount) return;
+                mount.innerHTML = '';
+
+                this.processes.forEach(p => {
+                    const tr = document.createElement('tr');
+                    tr.className = "hover:bg-white/5 transition-colors border-b border-white/5";
+                    tr.innerHTML = `
+                        <td class="px-5 py-3 font-medium text-zinc-500">${p.pid}</td>
+                        <td class="px-5 py-3 font-semibold text-zinc-200">${p.name}</td>
+                        <td class="px-5 py-3 text-right text-emerald-400 font-bold">${p.cpu}</td>
+                        <td class="px-5 py-3 text-right text-zinc-400">${p.ram}</td>
+                    `;
+                    mount.appendChild(tr);
+                });
+            }
+        };
+
+        // CYBER SECURITY DEFENSE ARENA THREAT RADAR EVENT SYSTEM
+        let secondsLeft = 300;
+        function runArenaClockCountdownLoop() {
+            const ticker = document.getElementById('arena-clock-ticker');
+            if(!ticker) return;
+
+            setInterval(() => {
+                if (secondsLeft <= 0) {
+                    secondsLeft = 300; // Reset loop interval window
+                }
+                secondsLeft--;
+                const mins = Math.floor(secondsLeft / 60).toString().padStart(2, '0');
+                const secs = (secondsLeft % 60).toString().padStart(2, '0');
+                ticker.innerText = `${mins}:${secs}`;
+                
+                // Fire dynamic system event warning or success log inside defense arena screen
+                triggerProceduralArenaEventLog();
+            }, 1000);
+        }
+
+        function triggerProceduralArenaEventLog() {
+            const screen = document.getElementById('arena-live-screen');
+            if (!screen) return;
+
+            const randomSolutionId = Math.floor(Math.random() * SolutionsDB.length);
+            const vectorSample = SolutionsDB[randomSolutionId];
+
+            const logTypes = [
+                { format: `[THREAT ALERT] Unverified recurrent packet injection captured on node segment. Matching countermeasures...`, color: 'text-red-400' },
+                { format: `[CORE SYNCHRONIZER] Mapping solution node query #${vectorSample.id} -> Complete mitigation applied.`, color: 'text-emerald-400' },
+                { format: `[FIREWALL TELEMETRY] Packet analysis: Zero-Trust verification signature matches safely.`, color: 'text-zinc-500' }
+            ];
+
+            const chosenLog = logTypes[Math.floor(Math.random() * logTypes.length)];
+            screen.innerHTML += `<p class="${chosenLog.color}">${chosenLog.format}</p>`;
+            
+            // Auto scroll container
+            if (screen.children.length > 40) {
+                screen.removeChild(screen.firstChild);
+            }
+            screen.scrollTop = screen.scrollHeight;
+        }
+
+        // ENTRY POINT ATTACHMENT LISTENER ONCE DOM MAP READY
+        window.addEventListener('DOMContentLoaded', () => {
+            OSKernel.init();
+            runArenaClockCountdownLoop();
+            
+            // Map inputs for immediate reaction
+            const termInput = document.getElementById('terminal-input');
+            if(termInput) {
+                termInput.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') {
+                        const v = termInput.value;
+                        termInput.value = '';
+                        TerminalEngine.executeCommand(v);
+                    }
+                });
+            }
+
+            const searchInput = document.getElementById('chrome-search-input');
+            if(searchInput) {
+                searchInput.addEventListener('keypress', (e) => {
+                    if (e.key === 'Enter') ChromeEngine.triggerSearchQuery();
+                });
+            }
+        });
+    </script>
+</body>
+</html>
