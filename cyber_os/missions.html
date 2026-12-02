@@ -5,6 +5,8 @@
     <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
     <title>Cyber_OS // Mission Control Hub Premium</title>
     <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <link rel="stylesheet" href="assets/cyber-ui.css"/>
+    <script src="assets/cyber-ui.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Noto+Sans+Hebrew:wght@300;400;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet"/>
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
 
@@ -105,66 +107,10 @@
     </style>
 </head>
 <body class="bg-background-dark text-slate-300 font-sans min-h-screen crt-overlay overflow-x-hidden relative grid-bg">
+<div id="cx-nav"></div>
 
     <canvas id="matrix-canvas" class="fixed inset-0 pointer-events-none opacity-[0.05] z-0"></canvas>
 
-    <nav class="border-b border-white/5 bg-background-dark/80 backdrop-blur-md sticky top-0 z-[1000] scanline-effect">
-        <div class="max-w-[1800px] mx-auto px-6 h-20 flex items-center justify-between">
-            
-            <div class="flex items-center gap-8">
-                <a href="index.html" class="flex items-center gap-3 group">
-                    <div class="size-11 bg-primary rounded-xl flex items-center justify-center shadow-[0_0_20px_rgba(37,209,244,0.4)] group-hover:rotate-6 transition-transform">
-                        <span class="material-symbols-outlined text-background-dark font-bold text-xl">terminal</span>
-                    </div>
-                    <div class="leading-none">
-                        <span class="text-xl font-display font-black text-white tracking-tighter uppercase italic text-glow">Cyber_OS</span>
-                        <span class="block text-[9px] text-primary font-mono font-bold tracking-[0.2em]">v2.5.0_DATABASE_DRIVEN</span>
-                    </div>
-                </a>
-
-                <div class="hidden xl:flex items-center gap-1 bg-white/5 p-1 rounded-2xl border border-white/5">
-                    <a href="index.html" class="nav-link">לוח בקרה</a>
-                    <a href="PvP_Arena.html" class="nav-link">זירה</a>
-                    <a href="Skill_tree.html" class="nav-link">מיומנויות</a>
-                    <a href="learning_modula.html" class="nav-link">מרכז למידה</a>
-                    <a href="community.html" class="nav-link">קהילה</a>
-                    <a href="missions.html" class="nav-link active">משימות</a>
-                    <a href="leadbored.html" class="nav-link">דירוגים</a>
-                </div>
-            </div>
-
-            <div class="flex items-center gap-6">
-                <div class="hidden md:flex relative group">
-                    <span class="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 text-sm">search</span>
-                    <input type="text" id="mission-search-input" oninput="searchMissions()" placeholder="סינון משימות בזמן אמת... [/]" class="bg-surface-dark border border-white/10 rounded-xl py-2 pr-10 pl-4 text-xs text-white focus:outline-none focus:border-primary/50 w-64 transition-all font-mono"/>
-                </div>
-
-                <div class="hidden lg:flex items-center gap-4 px-4 py-2 bg-white/5 rounded-xl border border-white/5 font-mono">
-                    <div class="text-left">
-                        <p class="text-[9px] text-slate-500 font-bold uppercase leading-none">Global_XP</p>
-                        <p id="nav-global-xp" class="text-xs text-primary font-bold">124,502</p>
-                    </div>
-                    <div class="h-6 w-[1px] bg-white/10"></div>
-                    <div class="text-left">
-                        <p class="text-[9px] text-slate-500 font-bold uppercase leading-none">Rank</p>
-                        <p id="index-user-level" class="text-xs text-secondary font-bold">#14</p>
-                    </div>
-                </div>
-
-                <div class="flex items-center gap-3 pl-2 border-r border-white/10 mr-2">
-                    <div class="text-right hidden sm:block">
-                        <p id="nav-user-name" class="text-xs font-bold text-white italic leading-none">Admin_CyberX</p>
-                        <p id="nav-user-level" class="text-[10px] text-primary font-mono mt-1">Level 42</p>
-                    </div>
-                    <div class="size-10 rounded-lg bg-gradient-to-tr from-primary to-secondary p-[1px]">
-                        <div class="size-full bg-background-dark rounded-lg overflow-hidden border border-background-dark">
-                            <img id="nav-user-avatar" src="https://api.dicebear.com/7.x/avataaars/svg?seed=Admin" class="w-full h-full" alt="avatar"/>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </nav>
 
     <main class="max-w-[1700px] mx-auto p-6 md:p-8 grid grid-cols-1 xl:grid-cols-12 gap-8 relative z-10">
         
@@ -223,6 +169,11 @@
                     MONTHLY METRICS // חודשיות (60 משימות)
                 </button>
             </div>
+
+            <label class="relative block">
+                <span class="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 text-lg pointer-events-none">search</span>
+                <input type="text" id="mission-search-input" oninput="searchMissions()" placeholder="סינון משימות בזמן אמת... [/]" class="bg-surface-dark border border-white/10 rounded-xl py-3 pr-10 pl-4 text-sm text-white focus:outline-none focus:border-primary/50 w-full transition-all font-mono"/>
+            </label>
 
             <div id="dynamic-missions-grid" class="grid grid-cols-1 gap-4"></div>
         </section>

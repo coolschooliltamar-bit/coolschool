@@ -5,6 +5,8 @@
     <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
     <title>Cyber_OS - מערכת ניהול ועץ מיומנויות מתקדם</title>
     <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <link rel="stylesheet" href="assets/cyber-ui.css"/>
+    <script src="assets/cyber-ui.js"></script>
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Noto+Sans+Hebrew:wght@300;400;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet"/>
     <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
     
@@ -93,65 +95,13 @@
         }
     </script>
 </head>
-<body class="bg-background-dark font-display text-slate-100 antialiased overflow-hidden h-screen flex flex-col selection:bg-primary/30 scanline-effect">
+<body class="bg-background-dark font-display text-slate-100 antialiased lg:overflow-hidden lg:h-screen min-h-screen flex flex-col selection:bg-primary/30 scanline-effect">
+<div id="cx-nav"></div>
 
-<nav class="border-b border-white/5 bg-background-dark/80 backdrop-blur-md sticky top-0 z-[1000]">
-    <div class="max-w-[1800px] mx-auto px-6 h-20 flex items-center justify-between">
-        <div class="flex items-center gap-8">
-            <a href="dashboard.html" class="flex items-center gap-3 group">
-                <div class="size-10 bg-primary rounded-xl flex items-center justify-center shadow-[0_0_15px_rgba(37,209,244,0.4)] group-hover:rotate-6 transition-transform">
-                    <span class="material-symbols-outlined text-background-dark font-bold">terminal</span>
-                </div>
-                <div class="leading-none hidden sm:block">
-                    <span class="text-lg font-display font-black text-white tracking-tighter uppercase italic">Cyber_OS</span>
-                    <span class="block text-[9px] text-primary font-mono font-bold tracking-[0.2em]">v2.5.0_STABLE</span>
-                </div>
-            </a>
-            <div class="hidden xl:flex items-center gap-1 bg-white/5 p-1 rounded-2xl border border-white/5">
-                <a href="dashboard.html" class="px-5 py-2 rounded-xl text-sm font-bold text-slate-400 hover:text-white transition-all">לוח בקרה</a>
-                <a href="PvP_Arena.html" class="px-5 py-2 rounded-xl text-sm font-bold text-slate-400 hover:text-white transition-all">זירה</a>
-                <a href="Skill_tree.html" class="px-5 py-2 rounded-xl text-sm font-bold text-primary bg-primary/10 shadow-inner transition-all">מיומנויות</a>
-                <a href="learning_modula.html" class="px-5 py-2 rounded-xl text-sm font-bold text-slate-400 hover:text-white transition-all">מרכז למידה</a>
-                <a href="community.html" class="px-5 py-2 rounded-xl text-sm font-bold text-slate-400 hover:text-white transition-all">קהילה</a>
-                <a href="missions.html" class="px-5 py-2 rounded-xl text-sm font-bold text-slate-400 hover:text-white transition-all">משימות</a>
-                <a href="leadbored.html" class="px-5 py-2 rounded-xl text-sm font-bold text-slate-400 hover:text-white transition-all">דירוגים</a>
-            </div>
-        </div>
 
-        <div class="flex items-center gap-6">
-            <div class="hidden md:flex relative">
-                <span class="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 text-sm">search</span>
-                <input type="text" placeholder="חיפוש מהיר..." class="bg-surface-dark border border-white/10 rounded-xl py-2 pr-10 pl-4 text-xs text-white focus:outline-none focus:border-primary/50 w-48 transition-all"/>
-            </div>
-            <div class="hidden lg:flex items-center gap-4 px-4 py-2 bg-white/5 rounded-xl border border-white/5">
-                <div class="text-right">
-                    <p class="text-[9px] text-slate-500 font-bold uppercase leading-none">Global_XP</p>
-                    <p id="global-xp-counter" class="text-xs font-mono text-primary font-bold">124,502</p>
-                </div>
-                <div class="h-6 w-[1px] bg-white/10"></div>
-                <div class="text-right">
-                    <p class="text-[9px] text-slate-500 font-bold uppercase leading-none">Rank</p>
-                    <p class="text-xs font-mono text-secondary font-bold">#14</p>
-                </div>
-            </div>
-            <div class="flex items-center gap-3 pl-2 border-r border-white/10 mr-2">
-                <div class="text-right hidden sm:block">
-                    <p class="text-xs font-bold text-white italic leading-none">Admin_CyberX</p>
-                    <p id="global-level-indicator" class="text-[10px] text-primary font-mono">Level 42</p>
-                </div>
-                <div class="size-10 rounded-lg bg-gradient-to-tr from-primary to-secondary p-[1px]">
-                    <div class="size-full bg-background-dark rounded-lg overflow-hidden flex items-center justify-center">
-                        <span class="material-symbols-outlined text-primary">support_agent</span>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-</nav>
+<main class="flex flex-col lg:flex-row flex-1 lg:overflow-hidden relative">
 
-<main class="flex flex-1 overflow-hidden relative">
-
-    <aside class="w-80 glass-panel border-l border-primary/10 p-6 flex flex-col gap-5 z-40 overflow-y-auto custom-scrollbar">
+    <aside class="w-full lg:w-80 shrink-0 glass-panel border-b lg:border-b-0 lg:border-l border-primary/10 p-6 flex flex-col gap-5 z-40 overflow-y-auto custom-scrollbar">
         <div class="flex flex-col items-center text-center gap-3 border-b border-white/5 pb-5">
             <div class="relative">
                 <div class="size-20 rounded-full border-4 border-primary/30 p-1 shadow-lg shadow-primary/20">
@@ -947,8 +897,11 @@
 
         // עדכון קל של נקודות גלובליות בצורה פיקטיבית ויפה בחווית המשתמש
         if(currentSteps[stepIndex]) {
-            const currentXp = parseInt(document.getElementById("global-xp-counter").innerText.replace(/,/g, ''));
-            document.getElementById("global-xp-counter").innerText = (currentXp + 250).toLocaleString();
+            const xpCounter = document.getElementById("global-xp-counter");
+            if (xpCounter) {
+                const currentXp = parseInt(xpCounter.innerText.replace(/,/g, '')) || 0;
+                xpCounter.innerText = (currentXp + 250).toLocaleString();
+            }
             logToTerminal(`Agent gained +250 XP from [${activeTopicId}_L${activeLessonIndex}_S${stepIndex+1}].`, "success");
         }
 
