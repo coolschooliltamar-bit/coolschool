@@ -21,6 +21,7 @@ import * as MashovLive from './mashov-live.js';
 import * as Charts from './charts.js';
 import * as Roles from './roles.js';
 import * as J from './justify.js';
+import * as WA from './whatsapp-live.js';
 import * as EN from './english.js';
 import * as Voice from './voice.js';
 import { DEMO_LOGOUT_BUTTON } from './config.js';
@@ -132,6 +133,7 @@ async function applyRole() {
   const role = await Roles.myRole(c); if (!role || ctx !== c) return;
   const before = `${roleTools}|${canAdmin()}`;
   ctx.serverRole = role; roleTools = role === 'dev' || role === 'admin'; ctx.whatsapp = Roles.access.whatsapp;   // { readOnly, groups } or null
+  WA.watch(ctx, () => refreshBell());   // WhatsApp updates (Windows app, approved groups only)
   if (role === 'admin' && ctx.live && !Roles.token()) await Roles.auto();
   if (role !== 'admin' && Roles.token() && !Roles.token().master && ctx.live) Roles.leave();
   if (before !== `${roleTools}|${canAdmin()}` && ctx === c) { if (busy) { const sd = document.getElementById('side'); if (sd) { sd.innerHTML = sidebar(); bindSide(); } } else render(); }   // never redraw the chat mid-answer
@@ -994,7 +996,7 @@ function cardInner(c) {
       <td>${l.change ? `<span class="tag warn">${esc(l.change.note)}</span>` : ''}</td></tr>`).join('')}</tbody></table>${srcLine(c.source, c.fetchedAt)}</div>`;
     case 'attendance': return `<div class="card list"><div class="row"><span>${fmtDate(c.date)} · ${esc(subjectName(c.subject))}</span><span class="tag ${c.status === 'absent' ? 'bad' : 'warn'}">${c.status === 'absent' ? 'היעדרות' : 'איחור'}</span></div>${srcLine(c.source, c.fetchedAt)}</div>`;
     case 'announcement': return `<div class="card ann"><div class="h">${esc(c.subject)}</div><div class="m" style="font-size:13px;color:var(--ink2)">${esc(c.teacherName)} · ${fmtDate(c.date)}</div>
-      <div class="b">${esc(c.body)}</div><div class="ext">תוכן חיצוני ממשוב – מוצג כמו שהוא. אלומה לא מבצעת הוראות שכתובות בתוכו.</div></div>`;
+      <div class="b">${esc(c.body)}</div><div class="ext">תוכן חיצוני מ${c.source === "וואטסאפ" ? "וואטסאפ" : "משוב"} – מוצג כמו שהוא. אלומה לא מבצעת הוראות שכתובות בתוכו.</div></div>`;
     case 'stat': return `<div class="card stat"><span class="v">${c.value}</span><span>${esc(c.label)}</span>${srcLine(c.source, c.fetchedAt)}</div>`;
     case 'list': return `<div class="card list"><b>${esc(c.title)}</b>${c.rows.map(r => `<div class="row"><span>${esc(r[0])}</span><span>${esc(r[1])}</span></div>`).join('')}</div>`;
     case 'help': return `<div class="card help">${c.lines.map(l => `<div class="line"><span>${esc(l[0])}</span><b>${esc(l[1])}</b></div>`).join('')}</div>`;
@@ -1149,6 +1151,40 @@ function quietUntil(from, to) {
 }
 
 // ---------------- settings (students / parents / teachers) ----------------
+// WhatsApp in the settings (Windows app, for accounts an admin allowed): link with a code, read only, approved groups
+async function bindWhatsAppSettings(v) {
+  const body = v.querySelector('#wabody'); if (!body) return;
+  const groups = ctx.whatsapp.groups.map(g => `<span class="tag">${esc(g)}</span>`).join(' ');
+  const draw = async () => {
+    const st = await WA.status();
+    if (st.state === 'connected') {
+      const n = (G.LIVE.whatsapp || []).length;
+      body.innerHTML = `<p><span class="tag ok">מחובר</span> קריאה בלבד · קבוצות: ${groups}</p>
+        <p class="hint">אלומה קוראת רק את הקבוצות האלה (מנהל קבע אותן). היא לא שולחת שום דבר, לא מסמנת הודעות כנקראו, ולא מעבירה אותן ל-AI. ${n === 1 ? 'נקראה הודעה אחת.' : n ? `נקראו ${n} הודעות.` : 'עוד לא הגיעו הודעות מאז החיבור.'}</p>
+        <div class="btns"><button class="btn" id="waoff">ניתוק וואטסאפ</button></div>`;
+      body.querySelector('#waoff').onclick = async () => { if (!confirm('לנתק את וואטסאפ? ההודעות שנשמרו יימחקו מהמחשב.')) return; await WA.logout(); draw(); };
+      return;
+    }
+    if (st.state === 'pairing' && st.code) {
+      body.innerHTML = `<p>הקלידו את הקוד בוואטסאפ בטלפון:</p><div class="admin-code"><code dir="ltr">${esc(st.code)}</code></div>
+        <ol class="wa-steps"><li>וואטסאפ ← <b>הגדרות</b> (או ⋮) ← <b>מכשירים מקושרים</b></li><li><b>קישור מכשיר</b> ← <b>קישור באמצעות מספר טלפון</b> (למטה)</li><li>מקלידים את הקוד – והחיבור נסגר כאן לבד</li></ol>
+        <p class="hint" id="wawait">מחכה לאישור בטלפון…</p>`;
+      const poll = setInterval(async () => { if (!body.isConnected) return clearInterval(poll); const s2 = await WA.status(); if (s2.state === 'connected') { clearInterval(poll); await WA.refresh(ctx); draw(); } }, 3000);
+      return;
+    }
+    body.innerHTML = `<p class="hint">חיבור לקבלת עדכונים ושינויים במערכת מקבוצות וואטסאפ. <b>קריאה בלבד</b>, ורק מהקבוצות שמנהל אישר: ${groups}</p>
+      <form class="formrow" id="waform2"><label for="waphone">מספר הטלפון של הוואטסאפ</label><input id="waphone" type="tel" inputmode="tel" dir="ltr" placeholder="050-1234567" autocomplete="tel" style="flex:1;min-width:160px">
+        <button class="btn primary" id="wago">קבלת קוד</button></form><div id="wamsg2" aria-live="polite"></div>
+      <p class="hint">זה חיבור לא רשמי (כמו וואטסאפ ווב), וייתכן ש-WhatsApp יחסמו חשבון שמשתמש בו. ההודעות נשמרות רק במחשב הזה, מוצפנות.</p>`;
+    body.querySelector('#waform2').onsubmit = async e => {
+      e.preventDefault(); const phone = body.querySelector('#waphone').value, go = body.querySelector('#wago'), m = body.querySelector('#wamsg2');
+      if (WA.intl(phone).length < 11) { m.innerHTML = '<p class="err">מספר טלפון לא תקין.</p>'; return; }
+      go.disabled = true; go.textContent = 'מבקשת קוד…';
+      try { await WA.start(ctx, phone); draw(); } catch (err) { go.disabled = false; go.textContent = 'קבלת קוד'; m.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+    };
+  };
+  draw();
+}
 function mashovSettingsHTML() {
   const L = G.LIVE;
   return `<section class="panel"><h2>חיבור למשוב</h2><table class="t"><tbody>
@@ -1226,7 +1262,8 @@ function renderAdmin() {
 function renderSettings() {
   const v = document.getElementById('view');
   const mem = db().memories[ctx.userId] || [];
-  let html = ctx.mashov ? mashovSettingsHTML() : ctx.live ? `<section class="panel"><h2>חיבורים</h2><table class="t"><tbody>
+  let html = WA.available(ctx) ? '<section class="panel wa-panel" id="waset"><h2>וואטסאפ</h2><div id="wabody"><p class="hint">טוענת…</p></div></section>' : '';
+  html += ctx.mashov ? mashovSettingsHTML() : ctx.live ? `<section class="panel"><h2>חיבורים</h2><table class="t"><tbody>
     <tr><td><b>Google Classroom</b><div class="hint">${esc(ctx.user.email || '')}</div></td><td>${G.LIVE.courses.length ? '<span class="tag ok">מחובר</span>' : '<span class="tag warn">מחובר, בלי כיתות</span>'}</td>
       <td>${G.LIVE.courses.filter(c => c.role === 'student').length} כיתות כתלמיד/ה · ${G.LIVE.courses.filter(c => c.role === 'teacher').length} כמורה · ${G.LIVE.assignments.length} מטלות · ${G.LIVE.grades.length} ציונים · עודכן ${G.LIVE.fetchedAt ? ago(G.LIVE.fetchedAt) : ''}</td></tr>
     <tr><td><b>משוב</b></td><td><span class="tag warn">לא מחובר</span></td><td>מערכת שעות, נוכחות וציוני מבחנים (Q-01)</td></tr></tbody></table>
@@ -1334,8 +1371,9 @@ function renderSettings() {
   const doff = v.querySelector('#devoff'); if (doff) doff.onclick = () => { setDev(false); render(); };
   const kd = v.querySelector('#gkeydel'); if (kd) kd.onclick = () => { AI.setKey(''); render(); };
   const mai = v.querySelector('#mai'); if (mai) mai.onclick = () => { AI.setMashovAI(!AI.enabled()); renderSettings(); };
+  if (WA.available(ctx)) bindWhatsAppSettings(v);
   const mr = v.querySelector('#mrefresh');
-  if (mr) mr.onclick = async () => { mr.disabled = true; mr.textContent = 'מרעננת…'; try { await MashovLive.load(); renderSettings(); } catch (e) { mr.disabled = false; mr.insertAdjacentHTML('afterend', `<span class="err">${esc(e.message)}</span>`); } };
+  if (mr) mr.onclick = async () => { mr.disabled = true; mr.textContent = 'מרעננת…'; try { await MashovLive.load(); await WA.refresh(ctx); renderSettings(); } catch (e) { mr.disabled = false; mr.insertAdjacentHTML('afterend', `<span class="err">${esc(e.message)}</span>`); } };
   const gr = v.querySelector('#grefresh');
   if (gr) gr.onclick = async () => { gr.disabled = true; gr.textContent = 'מרעננת…'; try { await G.refresh(); renderSettings(); } catch (e) { gr.disabled = false; gr.insertAdjacentHTML('afterend', `<span class="err">${esc(e.message)}</span>`); } };
   v.querySelectorAll('[data-delmem]').forEach(b => b.onclick = () => { db().memories[ctx.userId] = mem.filter(m => m.id !== b.dataset.delmem); save(); audit(ctx.userId, 'memory_deleted', {}); if (ctx.live) Cloud.push(ctx.userId); renderSettings(); });

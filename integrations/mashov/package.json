@@ -13,9 +13,10 @@
     "check": "node test-mashov-pilot.mjs",
     "check:mock": "node test-mashov-pilot.mjs --mock",
     "shape": "node test-mashov-pilot.mjs --shape",
-    "test": "node --test test/unit.test.mjs"
+    "test": "node --test test/unit.test.mjs test/whatsapp.test.mjs"
   },
   "dependencies": {
+    "baileys": "7.0.1",
     "express": "^4.21.2"
   }
 }

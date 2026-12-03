@@ -1116,3 +1116,4 @@ button.top-brand { background: none; border: 0; padding: 0; font: inherit; font-
 .mic-help ol { text-align: right; margin: 8px 0 16px; padding-inline-start: 22px; line-height: 1.7; }
 .mic-help .btns { justify-content: center; }
 .confetti { position: fixed; inset: 0; z-index: 90; pointer-events: none; }
+.wa-steps { text-align: right; line-height: 1.8; padding-inline-start: 22px; }

@@ -227,6 +227,7 @@ function route(ctx, t, raw, activeStudentId, convo) {
   if (/(להגיש|הגשה|הגשות|מטלה|מטלות|עבודה|עבודות|שיעורי בית|(^|\s)שב(\s|$|\?))/.test(t)) return perStudent(ctx, studentIds, sid => assignmentsAnswer(ctx, sid, subject, t));
   if (/(הודע|כתב|כתבה|עדכון|עדכונים|מה חדש)/.test(t)) return perStudent(ctx, studentIds, sid => announcementsAnswer(ctx, sid, t));
   const day = findDay(t);
+  if (/(שינוי|שינויים|ביטול|מבוטל|בוטל|החלפה)/.test(t)) return perStudent(ctx, studentIds, sid => scheduleSmart(ctx, sid, t, findSubject(t)));   // changes (incl. WhatsApp groups)
   if (day != null || /(מערכת|שיעור|שיעורים|מתי|ללמוד מחר|יש לי)/.test(t)) return perStudent(ctx, studentIds, sid => scheduleAnswer(ctx, sid, day == null ? 0 : day));
   if (/(שלום|היי|הי|בוקר טוב|ערב טוב|מה את יודעת|עזרה|מה אפשר|מי את)/.test(t)) {
     return reply(`אני אלומה, עוזרת AI של בית הספר. אני יכולה לענות על ציונים, מטלות, מערכת שעות, נוכחות והודעות, ולנסח הודעה למורה.`, { chips: DEFAULT_CHIPS[ctx.role] });
@@ -278,14 +279,24 @@ function extremeGrade(ctx, sid, t) {
   return reply(`הציון ${low ? 'הכי נמוך' : 'הכי גבוה'} ${who}: **${g0.score}** ב${typeName(g0.type)} "${g0.title}" ב${subjectName(g0.subject)} (${fmtDate(g0.date)}).`, { cards: [{ ...g0, gtype: g0.type, type: 'grade' }] });
 }
 const nowHM = () => `${String(NOW.getHours()).padStart(2, '0')}:${String(NOW.getMinutes()).padStart(2, '0')}`;
+const scheduleChangesCard = found => ({ type: 'list', title: 'שינויים במערכת', rows: found.map(([d, date, l]) => [`${d === 0 ? 'היום' : d === 1 ? 'מחר' : 'יום ' + dayName(date)} · ${l.start} · ${subjectName(l.subject)}`, l.change.note]) });
 function scheduleSmart(ctx, sid, t, sub) {
   const day = findDay(t);
   const whose = ctx.role === 'parent' ? `ל${nameOf(sid)} ` : '';
   const live = l => !(l.change && l.change.kind === 'cancelled');
   if (/(שינוי|שינויים|ביטול|מבוטל|בוטל|החלפה)/.test(t)) {
     const found = []; for (let d = day ?? 0; d < (day ?? 0) + (day == null ? 7 : 1); d++) { const r = T.getSchedule(ctx, { studentId: sid, dayOffsetN: d }); if (r.data) r.data.filter(l => l.change).forEach(l => found.push([d, r.date, l])); }
+    // timetable changes written in the approved WhatsApp groups (the Windows app; read only)
+    const wa = (LIVE.whatsapp || []).filter(u => Date.now() - new Date(u.at) < 7 * 864e5 && /(מבוטל|ביטול|בוטל|לא יתקיים|לא תתקיים|שינוי|במקום|מוחלף|מחליף|עובר לחדר|מתחילים ב|מסיימים ב|יציאה מוקדמת)/.test(u.text));
+    const waCards = wa.slice(0, 4).map(u => ({ type: 'announcement', subject: `וואטסאפ – ${u.group}`, body: u.text, teacherName: u.from || u.group, date: u.at, source: 'וואטסאפ' }));
+    if (!found.length && wa.length) return reply(`במערכת עצמה אין ${whose}שינויים${day == null ? ' השבוע' : ''}, אבל בקבוצות בוואטסאפ נכתב על ${wa.length === 1 ? 'שינוי' : `${wa.length} שינויים`}:`, { cards: waCards });
     if (!found.length) return reply(`אין ${whose}שינויים במערכת${day == null ? ' השבוע' : ''}.${emoji(ctx, ' ✅')}`);
-    return reply(`יש ${whose}${found.length === 1 ? 'שינוי אחד' : `${found.length} שינויים`} במערכת:`, { cards: [{ type: 'list', title: 'שינויים במערכת', rows: found.map(([d, date, l]) => [`${d === 0 ? 'היום' : d === 1 ? 'מחר' : 'יום ' + dayName(date)} · ${l.start} · ${subjectName(l.subject)}`, l.change.note]) }] });
+    if (wa.length) {
+      const r0 = reply(`יש ${whose}${found.length === 1 ? 'שינוי אחד' : `${found.length} שינויים`} במערכת, ועוד ${wa.length === 1 ? 'הודעה אחת' : `${wa.length} הודעות`} על שינויים בוואטסאפ:`, {});
+      const rest = scheduleChangesCard(found);
+      return { ...r0, cards: [rest, ...waCards] };
+    }
+    return reply(`יש ${whose}${found.length === 1 ? 'שינוי אחד' : `${found.length} שינויים`} במערכת:`, { cards: [scheduleChangesCard(found)] });
   }
   // "איזה שיעור יש לי אחרי מתמטיקה" → the lesson right after that subject (today if it is still ahead, else its next day)
   const after = sub && /(^| )(אחרי|לאחר)( |$)/.test(t);

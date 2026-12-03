@@ -14,3 +14,11 @@ contextBridge.exposeInMainWorld('alumaMashov', {
   forget: () => ipcRenderer.invoke('mashov:forget'),
   micSettings: () => ipcRenderer.invoke('mic:settings'),   // Windows' microphone privacy page
 });
+
+// WhatsApp – read only, only the groups an admin approved (the page passes them; the app keeps nothing else)
+contextBridge.exposeInMainWorld('alumaWhatsApp', {
+  start: (phone, groups) => ipcRenderer.invoke('wa:start', { phone: String(phone || ''), groups: Array.isArray(groups) ? groups.map(String) : [] }),
+  status: () => ipcRenderer.invoke('wa:status'),
+  list: groups => ipcRenderer.invoke('wa:list', Array.isArray(groups) ? groups.map(String) : []),
+  logout: () => ipcRenderer.invoke('wa:logout'),
+});

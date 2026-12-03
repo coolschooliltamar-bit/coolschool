@@ -6,5 +6,5 @@
   "author": "Aluma team",
   "main": "main.cjs",
   "type": "commonjs",
-  "dependencies": { "express": "^4.21.2" }
+  "dependencies": { "express": "^4.21.2", "baileys": "7.0.1" }
 }

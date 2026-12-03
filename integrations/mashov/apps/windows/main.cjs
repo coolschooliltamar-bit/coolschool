@@ -133,6 +133,27 @@ async function start() {
     await session.fromPartition(PARTITION).clearStorageData();   // Mashov's window keeps nothing; a kept session is only in the encrypted file
     return r;
   });
+  // WhatsApp (read only, the groups an admin approved for this account): integrations/mashov/src/whatsapp.js
+  let wa = null;
+  const encFile = name => ({
+    load: () => { try { return safeStorage.decryptString(fs.readFileSync(path.join(app.getPath('userData'), name))); } catch { return null; } },
+    save: text => { if (encryptionOk()) fs.writeFileSync(path.join(app.getPath('userData'), name), safeStorage.encryptString(text), { mode: 0o600 }); },
+    clear: () => { try { fs.rmSync(path.join(app.getPath('userData'), name), { force: true }); } catch { /* none */ } },
+  });
+  const waGet = async () => {
+    if (wa) return wa;
+    if (!encryptionOk()) throw new Error('אין במחשב הזה הצפנה של מערכת ההפעלה, אז אי אפשר לשמור את החיבור לוואטסאפ.');
+    const [lib, mod] = await Promise.all([import('baileys'), import(pathToFileURL(path.join(__dirname, 'integrations', 'mashov', 'src', 'whatsapp.js')).href)]);
+    return (wa = mod.createWhatsApp({ lib, vault: encFile('wa-session.bin'), store: encFile('wa-updates.bin') }));
+  };
+  const groupsOk = g => Array.isArray(g) && g.length > 0 && g.length <= 20 && g.every(x => typeof x === 'string' && x.length <= 60);
+  ipcMain.handle('wa:start', async (e, o = {}) => {
+    if (!fromUs(e) || !groupsOk(o.groups)) return { error: 'אין קבוצות מאושרות.' };
+    try { return await (await waGet()).start({ phone: String(o.phone || '').replace(/\D/g, ''), groups: o.groups }); } catch (err) { return { error: err.message }; }
+  });
+  ipcMain.handle('wa:status', async e => (fromUs(e) && wa ? wa.status() : { state: 'off' }));
+  ipcMain.handle('wa:list', async (e, groups) => (fromUs(e) && wa && groupsOk(groups) ? wa.list(groups) : []));
+  ipcMain.handle('wa:logout', async e => { if (fromUs(e)) { try { await (await waGet()).logout(); } catch { /* none */ } } return true; });
   ipcMain.handle('mic:settings', e => { if (fromUs(e)) shell.openExternal('ms-settings:privacy-microphone'); return true; });
   ipcMain.handle('mashov:forget', async e => { if (fromUs(e)) { dropSession(); await session.fromPartition(PARTITION).clearStorageData(); } return true; });
   Menu.setApplicationMenu(null);
