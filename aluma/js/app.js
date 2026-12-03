@@ -1157,6 +1157,7 @@ async function bindWhatsAppSettings(v) {
   const groups = ctx.whatsapp.groups.map(g => `<span class="tag">${esc(g)}</span>`).join(' ');
   const draw = async () => {
     const st = await WA.status();
+    if (WA.mode() === 'notifications') return drawPhone(st);
     if (st.state === 'connected') {
       const n = (G.LIVE.whatsapp || []).length;
       body.innerHTML = `<p><span class="tag ok">מחובר</span> קריאה בלבד · קבוצות: ${groups}</p>
@@ -1182,6 +1183,27 @@ async function bindWhatsAppSettings(v) {
       go.disabled = true; go.textContent = 'מבקשת קוד…';
       try { await WA.start(ctx, phone); draw(); } catch (err) { go.disabled = false; go.textContent = 'קבלת קוד'; m.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
     };
+  };
+  // the phone: notification access instead of linking – nothing connects to WhatsApp
+  const drawPhone = async st => {
+    if (st.state === 'connected') {
+      await WA.refresh(ctx); const n = (G.LIVE.whatsapp || []).length;
+      body.innerHTML = `<p><span class="tag ok">פעיל</span> קריאה בלבד, מההתראות · קבוצות: ${groups}</p>
+        <p class="hint">אלומה קוראת רק התראות של וואטסאפ מהקבוצות האלה, גם כשהיא סגורה. היא לא מתחברת לוואטסאפ, לא שולחת, ולא מעבירה ל-AI. ${n === 1 ? 'נקראה הודעה אחת.' : n ? `נקראו ${n} הודעות.` : 'עוד לא הגיעו הודעות מאז ההפעלה.'}</p>
+        <p class="hint">אם התראות הקבוצה מושתקות בוואטסאפ, אלומה לא תראה את ההודעות שלה.</p>
+        <div class="btns"><button class="btn" id="waoff">כיבוי ומחיקת ההודעות</button></div>`;
+      body.querySelector('#waoff').onclick = async () => { if (!confirm('לכבות? ההודעות שנשמרו יימחקו, ובהגדרות שייפתחו מכבים את "גישה להתראות" לאלומה.')) return; await WA.logout(); draw(); };
+      return;
+    }
+    body.innerHTML = `<p class="hint">עדכונים ושינויים במערכת מקבוצות וואטסאפ – <b>קריאה בלבד, מההתראות</b>, ורק מהקבוצות שמנהל אישר: ${groups}</p>
+      <ol class="wa-steps"><li>לוחצים <b>"הפעלה"</b> – נפתח מסך "גישה להתראות"</li><li>מדליקים את <b>אלומה</b> ומאשרים</li><li>חוזרים לאלומה</li></ol>
+      <div class="btns"><button class="btn primary" id="waon">הפעלה</button></div>
+      <p class="hint">המתג אפור ולא נלחץ? באנדרואיד 13 ומעלה, לאפליקציה שלא מחנות Play: <button class="btn link" id="wainfo">פרטי האפליקציה</button> ← ⋮ (למעלה) ← <b>"הרשאה להגדרות מוגבלות"</b>, ואז שוב "הפעלה".</p>`;
+    body.querySelector('#waon').onclick = async () => {
+      await WA.start(ctx, '');
+      const poll = setInterval(async () => { if (!body.isConnected) return clearInterval(poll); const s2 = await WA.status(); if (s2.state === 'connected') { clearInterval(poll); draw(); } }, 2000);
+    };
+    body.querySelector('#wainfo').onclick = () => WA.openAppInfo();
   };
   draw();
 }

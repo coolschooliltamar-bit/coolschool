@@ -1,0 +1,73 @@
+package il.aluma.app;
+
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.Settings;
+import androidx.core.app.NotificationManagerCompat;
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import java.util.Set;
+
+/** The phone side of WhatsApp updates (WaNotificationService): approved groups in, kept updates out. */
+@CapacitorPlugin(name = "AlumaWhatsApp")
+public class WaPlugin extends Plugin {
+    private boolean enabled() { return NotificationManagerCompat.getEnabledListenerPackages(getContext()).contains(getContext().getPackageName()); }
+
+    @PluginMethod
+    public void status(PluginCall call) { JSObject r = new JSObject(); r.put("enabled", enabled()); call.resolve(r); }
+
+    /** the groups an admin approved (from Aluma's server) – the service keeps only these */
+    @PluginMethod
+    public void setGroups(PluginCall call) {
+        JSArray g = call.getArray("groups", new JSArray());
+        getContext().getSharedPreferences(WaNotificationService.PREFS, Context.MODE_PRIVATE).edit().putString(WaNotificationService.GROUPS, g.toString()).apply();
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void list(PluginCall call) {
+        JSObject r = new JSObject(); JSArray out = new JSArray();
+        try {
+            Set<String> ok = WaNotificationService.allowed(getContext());
+            JSONArray a = new JSONArray(getContext().getSharedPreferences(WaNotificationService.PREFS, Context.MODE_PRIVATE).getString(WaNotificationService.ITEMS, "[]"));
+            for (int i = a.length() - 1; i >= 0; i--) { JSONObject o = a.getJSONObject(i); if (ok.contains(WaNotificationService.norm(o.optString("group")))) out.put(o); }
+        } catch (Exception ignored) { }
+        r.put("items", out); call.resolve(r);
+    }
+
+    /** Android's page for notification access (this app's switch where possible) */
+    @PluginMethod
+    public void openSettings(PluginCall call) {
+        Intent i;
+        if (Build.VERSION.SDK_INT >= 30) {
+            i = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS);
+            i.putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, new ComponentName(getContext(), WaNotificationService.class).flattenToString());
+        } else i = new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS");
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { getContext().startActivity(i); } catch (Exception e) { Intent g = new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"); g.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); getContext().startActivity(g); }
+        call.resolve();
+    }
+
+    /** "restricted settings" (Android 13+, an app not from Google Play): the app's info page, ⋮ → allow */
+    @PluginMethod
+    public void openAppInfo(PluginCall call) {
+        Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getContext().getPackageName(), null));
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); getContext().startActivity(i); call.resolve();
+    }
+
+    /** disconnect: delete the kept updates (the user turns notification access off in the settings) */
+    @PluginMethod
+    public void clear(PluginCall call) {
+        getContext().getSharedPreferences(WaNotificationService.PREFS, Context.MODE_PRIVATE).edit().remove(WaNotificationService.ITEMS).apply();
+        call.resolve();
+    }
+}

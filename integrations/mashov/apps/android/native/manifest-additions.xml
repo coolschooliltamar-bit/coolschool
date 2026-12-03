@@ -1,6 +1,10 @@
 <!-- Add to android/app/src/main/AndroidManifest.xml when building the phone app (see apps/README.md). -->
 <!-- inside <application>: -->
 <activity android:name=".MashovLoginActivity" android:exported="false" android:theme="@style/AppTheme" android:label="כניסה למשוב" />
+<!-- WhatsApp updates from notifications (WaNotificationService): inside <application> -->
+<service android:name=".WaNotificationService" android:label="אלומה – עדכונים מוואטסאפ" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="true">
+    <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+</service>
 <!-- next to <uses-permission android:name="android.permission.INTERNET" />: -->
 <!-- the Mashov login screen reads the login code from the SMS; Android asks the user once per device -->
 <uses-permission android:name="android.permission.RECEIVE_SMS" />

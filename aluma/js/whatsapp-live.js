@@ -4,7 +4,17 @@
 // Nothing from WhatsApp is sent to Gemini or to any server.
 import { LIVE } from './google.js';
 
-const W = () => globalThis.alumaWhatsApp;
+// the phone app: Android notification access (WaNotificationService / WaPlugin) – no connection to WhatsApp at all
+const phone = () => { const C = globalThis.Capacitor; return C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.AlumaWhatsApp; };
+export const mode = () => (phone() ? 'notifications' : globalThis.alumaWhatsApp ? 'linked' : null);
+const androidAdapter = P => ({
+  status: async () => { const r = await P.status(); return { state: r.enabled ? 'connected' : 'off', mode: 'notifications' }; },
+  start: async (number, groups) => { await P.setGroups({ groups }); await P.openSettings(); return { state: 'waiting' }; },
+  list: async groups => { await P.setGroups({ groups }); const r = await P.list(); return (r.items || []).map(o => ({ ...o, at: new Date(Number(o.at)).toISOString() })); },
+  logout: async () => { await P.clear(); await P.openSettings(); },
+  appInfo: () => P.openAppInfo(),
+});
+const W = () => (phone() ? androidAdapter(phone()) : globalThis.alumaWhatsApp);
 export const available = ctx => !!(ctx && ctx.whatsapp && ctx.whatsapp.groups && ctx.whatsapp.groups.length && W());
 // 05X… → 9725X… (WhatsApp wants the international number)
 export const intl = p => { const d = String(p || '').replace(/\D/g, ''); return d.startsWith('0') ? '972' + d.slice(1) : d; };
@@ -14,6 +24,7 @@ export async function start(ctx, phone) {
   if (r && r.error) throw new Error(r.error);
   return r;
 }
+export const openAppInfo = () => { const w = W(); return w && w.appInfo && w.appInfo(); };
 export async function logout() { try { await W().logout(); } catch { /* ignore */ } LIVE.whatsapp = []; merge(); }
 // the latest updates → LIVE.whatsapp and the messages list (source "וואטסאפ – <group>")
 export async function refresh(ctx) {
