@@ -219,7 +219,7 @@ export default {
       }
 
       // ---------- roles (developer / admin) ----------
-      if (url.pathname.startsWith('/admin/') || url.pathname === '/roles/me') {   // incl. /admin/auto, /admin/password
+      if (url.pathname.startsWith('/admin/') || url.pathname === '/roles/me') {   // incl. /admin/auto, /admin/password, /admin/wa/*
         if (req.method !== 'POST') return json({ error: { message: 'Not found' } }, 404);
         return await rolesRoute(url, req, env, json, who);
       }
@@ -406,6 +406,9 @@ async function rolesReady(env) {
   if (!rolesTable) {
     await env.DB.prepare(`CREATE TABLE IF NOT EXISTS roles (idh TEXT PRIMARY KEY, kind TEXT NOT NULL, hint TEXT NOT NULL, role TEXT NOT NULL,
       code_h TEXT, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL)`).run();
+    // who may connect WhatsApp (read only) and to which groups – decided by an admin
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS wa_access (idh TEXT PRIMARY KEY, kind TEXT NOT NULL, hint TEXT NOT NULL, groups TEXT NOT NULL,
+      updated_at TEXT NOT NULL, updated_by TEXT NOT NULL)`).run();
     rolesTable = true;
   }
 }
@@ -451,9 +454,11 @@ async function rolesRoute(url, req, env, json, who) {
   const ip = req.headers.get('CF-Connecting-IP') || 'unknown';
   if (url.pathname === '/roles/me') {
     const id = who ? (who.email ? 'g:' + who.email : null) : (/^(d:u-[a-z]{2,20}|m:\d{9})$/.test(b.id || '') ? b.id : null);
-    if (!id) return json({ role: 'user' });
-    const row = await env.DB.prepare('SELECT role FROM roles WHERE idh = ?').bind(await idHash(env, id)).first();
-    return json({ role: row ? row.role : 'user' });
+    if (!id) return json({ role: 'user', whatsapp: null });
+    const h = await idHash(env, id);
+    const row = await env.DB.prepare('SELECT role FROM roles WHERE idh = ?').bind(h).first();
+    const wa = await env.DB.prepare('SELECT groups FROM wa_access WHERE idh = ?').bind(h).first();
+    return json({ role: row ? row.role : 'user', whatsapp: wa ? { readOnly: true, groups: JSON.parse(wa.groups) } : null });
   }
   // a Google account that was made an admin gets into the admin page without a code: the server itself read its
   // e-mail from the Google token. (Demo and Mashov accounts cannot be checked by the server, so they need their code.)
@@ -494,6 +499,27 @@ async function rolesRoute(url, req, env, json, who) {
     if (sameText(pw, env.ADMIN_PASSWORD)) return json({ error: { message: 'בחרו סיסמה אחרת.' } }, 400);
     await env.DB.prepare("UPDATE roles SET code_h = ?, updated_at = ? WHERE idh = ? AND role = 'admin'").bind(await hmac(env, 'pw|' + pw), new Date().toISOString(), adm.by).run();
     await audit(env, 'admin:' + adm.by.slice(0, 16), 'admin_password_set');
+    return json({ ok: true });
+  }
+  // WhatsApp access: only reading, only the groups listed here (names as they appear in WhatsApp)
+  if (url.pathname === '/admin/wa/list') {
+    const rows = (await env.DB.prepare('SELECT idh, kind, hint, groups, updated_at FROM wa_access ORDER BY updated_at DESC LIMIT 500').all()).results || [];
+    return json({ rows: rows.map(r => ({ ...r, groups: JSON.parse(r.groups) })) });
+  }
+  if (url.pathname === '/admin/wa/set') {
+    let idh = typeof b.idh === 'string' && /^[0-9a-f]{32}$/.test(b.idh) ? b.idh : null, id = null;
+    if (!idh) { id = normId(b.kind, b.id); if (!id) return json({ error: { message: b.kind === 'm' ? 'מספר תעודת הזהות לא תקין.' : 'המזהה לא תקין.' } }, 400); idh = await idHash(env, id); }
+    const by = adm.by === 'master' ? 'master' : adm.by.slice(0, 16);
+    if (b.remove) { await env.DB.prepare('DELETE FROM wa_access WHERE idh = ?').bind(idh).run(); await audit(env, 'admin:' + by, 'wa_removed'); return json({ ok: true }); }
+    const groups = [...new Set((Array.isArray(b.groups) ? b.groups : []).map(g => String(g).replace(/[\u0000-\u001f]/g, '').trim()).filter(Boolean))];
+    if (!groups.length) return json({ error: { message: 'צריך לפחות קבוצה אחת.' } }, 400);
+    if (groups.length > 20 || groups.some(g => g.length > 60)) return json({ error: { message: 'עד 20 קבוצות, עד 60 תווים לשם.' } }, 400);
+    const old = await env.DB.prepare('SELECT kind, hint FROM wa_access WHERE idh = ?').bind(idh).first();
+    if (!old && !id) return json({ error: { message: 'לא נמצא.' } }, 404);
+    await env.DB.prepare(`INSERT INTO wa_access (idh, kind, hint, groups, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(idh) DO UPDATE SET groups = excluded.groups, updated_at = excluded.updated_at, updated_by = excluded.updated_by`)
+      .bind(idh, old ? old.kind : id.slice(0, 1), old ? old.hint : hintOf(id), JSON.stringify(groups), new Date().toISOString(), by).run();
+    await audit(env, 'admin:' + by, 'wa_set');
     return json({ ok: true });
   }
   if (url.pathname === '/admin/set') {

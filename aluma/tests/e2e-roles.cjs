@@ -3,13 +3,15 @@ const { chromium, devices } = require('playwright');
 const OUT = process.argv[2];
 (async () => {
   const b = await chromium.launch();
-  const roles = []; let logged = false;
+  const roles = [], wa = []; let logged = false;
   const mock = async page => page.route('https://aluma.aluma-school.workers.dev/**', async r => {
     const u = new URL(r.request().url()), body = JSON.parse(r.request().postData() || '{}');
     const j = d => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(d) });
     if (u.pathname === '/roles/me') return j({ role: roles.find(x => 'd:' + x.hint === body.id)?.role || 'user' });
     if (u.pathname === '/admin/login') return j(body.secret === 'pw-123' ? (logged = true, { admin: true, master: true, token: 'x', exp: Date.now() + 3600e3 }) : { admin: false });
     if (u.pathname === '/admin/roles') return j({ roles: roles.map(x => ({ ...x, idh: 'a'.repeat(32), updated_at: new Date().toISOString() })) });
+    if (u.pathname === '/admin/wa/list') return j({ rows: wa });
+    if (u.pathname === '/admin/wa/set') { wa.push({ idh: 'b'.repeat(32), kind: body.kind, hint: '••••••018', groups: body.groups.map(g => g.trim()).filter(Boolean), updated_at: new Date().toISOString() }); return j({ ok: true }); }
     if (u.pathname === '/admin/set') { roles.push({ kind: body.kind, hint: body.id, role: body.role }); return j({ ok: true, code: body.role === 'admin' ? 'ABCD-EFGH-JKMN' : null }); }
     return r.fulfill({ status: 404, body: '{}' });
   });
@@ -41,6 +43,10 @@ const OUT = process.argv[2];
   await d.waitForSelector('.admin-code'); ok(/ABCD-EFGH-JKMN/.test(await d.locator('.admin-code').innerText()), 'making an admin shows the code once');
   await d.waitForTimeout(400); ok(/אבי כהן/.test(await d.locator('#rolelist').innerText()), 'the list shows the demo user by name');
   await d.locator('#adminpanel').screenshot({ path: OUT + '/admin-panel.png' });
+  // WhatsApp: read only, given groups
+  await d.selectOption('#wkind', 'm'); await d.fill('#wid', '000000018'); await d.fill('#wgroups', 'הורי ט׳2\nמתמטיקה ט׳2'); await d.click('#waform button');
+  await d.waitForTimeout(500); ok(/קריאה בלבד/.test(await d.locator('#wamsg').innerText()) && (await d.locator('#walist .tag').count()) === 2, 'WhatsApp: an ID number is allowed, read only, for 2 groups');
+  await d.locator('#wapanel').screenshot({ path: OUT + '/admin-whatsapp.png' });
   const m = await (await b.newContext({ ...devices['Pixel 7'] })).newPage(); await mock(m);
   roles.push({ kind: 'd', hint: 'u-noa', role: 'dev' });
   await m.goto('http://localhost:8765/aluma-demo/?demo=student'); await m.waitForTimeout(1200);

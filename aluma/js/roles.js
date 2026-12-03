@@ -17,9 +17,11 @@ const call = async (path, body, admin) => {
   return d;
 };
 export const myId = ctx => (ctx.mashovId ? 'm:' + ctx.mashovId : ctx.live ? null : 'd:' + ctx.userId);   // Mashov accounts are live too: their ID number
+// what an admin allowed this account beyond its role: WhatsApp (read only, these groups) – filled by myRole()
+export const access = { whatsapp: null };
 export async function myRole(ctx) {
   if (!GEMINI_PROXY_URL) return 'user';
-  try { return (await call('/roles/me', { id: myId(ctx) })).role || 'user'; } catch { return null; }   // null = unknown (offline)
+  try { const d = await call('/roles/me', { id: myId(ctx) }); access.whatsapp = d.whatsapp || null; return d.role || 'user'; } catch { return null; }   // null = unknown (offline)
 }
 export function token() {
   try { const t = JSON.parse(sessionStorage.getItem(TOKEN) || 'null'); return t && t.exp > Date.now() ? t : null; } catch { return null; }
@@ -48,3 +50,5 @@ const withToken = async (path, body) => {
 export const list = () => withToken('/admin/roles');
 export const set = body => withToken('/admin/set', body);
 export const setPassword = password => withToken('/admin/password', { password });
+export const waList = () => withToken('/admin/wa/list');
+export const waSet = body => withToken('/admin/wa/set', body);

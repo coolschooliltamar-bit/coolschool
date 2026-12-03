@@ -107,7 +107,7 @@ async function applyRole() {
   const c = ctx; if (!c) return;
   const role = await Roles.myRole(c); if (!role || ctx !== c) return;
   const before = `${roleTools}|${canAdmin()}`;
-  ctx.serverRole = role; roleTools = role === 'dev' || role === 'admin';
+  ctx.serverRole = role; roleTools = role === 'dev' || role === 'admin'; ctx.whatsapp = Roles.access.whatsapp;   // { readOnly, groups } or null
   if (role === 'admin' && ctx.live && !Roles.token()) await Roles.auto();
   if (role !== 'admin' && Roles.token() && !Roles.token().master && ctx.live) Roles.leave();
   if (before !== `${roleTools}|${canAdmin()}` && ctx === c) { if (busy) { const sd = document.getElementById('side'); if (sd) { sd.innerHTML = sidebar(); bindSide(); } } else render(); }   // never redraw the chat mid-answer
@@ -992,6 +992,33 @@ function quietUntil(from, to) {
 const isSysAdmin = () => !!ctx && !ctx.live && ctx.userId === 'u-admin';
 // "דף ניהול" in the account menu: admins, and whoever is in the admin page now (e.g. the demo school admin after the password)
 const canAdmin = () => !!Roles.token() || (ctx && ctx.serverRole === 'admin');
+// admin page: who may connect WhatsApp (read only) and to which groups
+function bindWhatsApp(v) {
+  const kind = v.querySelector('#wkind'), idIn = v.querySelector('#wid'), demo = v.querySelector('#wdemo'), msg = v.querySelector('#wamsg'); if (!kind) return;
+  kind.onchange = () => { const d = kind.value === 'd'; demo.hidden = !d; idIn.hidden = d; idIn.placeholder = kind.value === 'g' ? 'name@gmail.com' : '9 ספרות'; idIn.inputMode = kind.value === 'm' ? 'numeric' : 'email'; };
+  const load = async () => {
+    const box = v.querySelector('#walist'); if (!box) return;
+    try {
+      const { rows } = await Roles.waList();
+      box.innerHTML = rows.length ? `<table class="t"><thead><tr><th>מי</th><th>סוג</th><th>קבוצות</th><th></th></tr></thead><tbody>${rows.map(r => `<tr>
+        <td dir="auto">${esc(r.kind === 'd' ? nameOf(r.hint) : r.hint)}</td><td>${KIND_LABEL[r.kind] || ''}</td><td>${r.groups.map(g => `<span class="tag">${esc(g)}</span>`).join(' ')}</td>
+        <td><button class="btn link" data-waedit="${r.idh}">עריכה</button><button class="btn link" data-wadel="${r.idh}">הסרה</button></td></tr>`).join('')}</tbody></table>` : '<p class="hint">עוד אף אחד לא מורשה לחבר וואטסאפ.</p>';
+      box.querySelectorAll('[data-wadel]').forEach(b => b.onclick = async () => { if (!confirm('להסיר את ההרשאה לוואטסאפ?')) return; try { await Roles.waSet({ idh: b.dataset.wadel, remove: true }); load(); } catch (e) { msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; } });
+      box.querySelectorAll('[data-waedit]').forEach(b => b.onclick = async () => {
+        const r = rows.find(x => x.idh === b.dataset.waedit); const now = prompt('הקבוצות (מופרדות בפסיק):', r.groups.join(', ')); if (now == null) return;
+        try { await Roles.waSet({ idh: r.idh, groups: now.split(',') }); msg.innerHTML = '<p class="sent">עודכן ✓</p>'; load(); } catch (e) { msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+      });
+    } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  };
+  v.querySelector('#waform').onsubmit = async e => {
+    e.preventDefault();
+    const k = kind.value, id = k === 'd' ? demo.value : idIn.value.trim(), groups = v.querySelector('#wgroups').value.split('\n');
+    if (!id) { msg.innerHTML = '<p class="err">מלאו מזהה.</p>'; return; }
+    try { await Roles.waSet({ kind: k, id, groups }); msg.innerHTML = '<p class="sent">נשמר ✓ – קריאה בלבד, רק מהקבוצות שברשימה.</p>'; idIn.value = ''; v.querySelector('#wgroups').value = ''; load(); }
+    catch (err) { msg.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+  };
+  load();
+}
 function renderAdmin() {
   const v = document.getElementById('view');
   if (Roles.token()) { v.innerHTML = adminPanelHTML(); bindAdminPanel(v); return; }
@@ -1161,6 +1188,14 @@ function adminPanelHTML() {
     <div id="rolelist"><p class="hint">טוענת…</p></div>
     <p class="hint">בשרת נשמר רק גיבוב (hash) של המזהה ותווית מוסתרת – לא המייל ולא מספר תעודת הזהות. בחשבון Google השרת בודק את המייל בעצמו. בחשבונות דמו ומשוב התפקיד פותח רק את תצוגת המפתח; לפאנל הזה תמיד צריך סיסמה או קוד מנהל.</p>
     </section>
+    <section class="panel admin-panel" id="wapanel"><h2>וואטסאפ – קריאה בלבד</h2>
+    <p class="hint">מי מורשה לחבר וואטסאפ לאלומה, ולאילו קבוצות בלבד. אלומה רק <b>קוראת</b> הודעות מהקבוצות שברשימה – לא שולחת, לא עונה ולא רואה צ׳אטים אחרים. שמות הקבוצות בדיוק כמו בוואטסאפ.</p>
+    <form class="admin-add" id="waform">
+      <label>סוג חשבון<select id="wkind"><option value="m">תעודת זהות (משוב)</option><option value="g">מייל Google</option><option value="d">משתמש דמו</option></select></label>
+      <label>מי<input id="wid" type="text" autocomplete="off" dir="ltr" inputmode="numeric" placeholder="9 ספרות"><select id="wdemo" hidden>${[...STUDENTS, ...PARENTS, ...TEACHERS, ...ADMINS].map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></label>
+      <label style="flex-basis:100%">הקבוצות (שורה לכל קבוצה)<textarea id="wgroups" rows="3" placeholder="הורי ט׳2&#10;מתמטיקה ט׳2"></textarea></label>
+      <button class="btn primary">שמירה</button></form>
+    <div id="wamsg" aria-live="polite"></div><div id="walist"><p class="hint">טוענת…</p></div></section>
     <section class="panel admin-panel"><h2>הסיסמה שלי</h2>
     ${t.master ? `<p class="hint">נכנסת עם הסיסמה הראשית. אותה משנים ב-Cloudflare: Workers ← aluma ← Settings ← Variables and Secrets ← <code>ADMIN_PASSWORD</code>.</p>`
       : `<p class="hint">במקום הקוד שקיבלת אפשר לקבוע סיסמה משלך (8 תווים לפחות). אחרי השמירה הקוד הישן מפסיק לעבוד.</p>
@@ -1208,6 +1243,7 @@ function bindAdminPanel(v) {
     } catch (err) { msg.innerHTML = `<p class="err">${esc(err.message)}</p>`; if (err.status === 401) setTimeout(renderAdmin, 1500); }
   };
   v.querySelector('#adminout').onclick = () => { Roles.leave(); render(); };
+  bindWhatsApp(v);
   const pf = v.querySelector('#pwform');
   if (pf) pf.onsubmit = async e => {
     e.preventDefault(); const a = v.querySelector('#npw').value, b = v.querySelector('#npw2').value, m = v.querySelector('#pwmsg');

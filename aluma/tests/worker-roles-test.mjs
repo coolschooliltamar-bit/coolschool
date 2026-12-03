@@ -71,7 +71,15 @@ await call('/admin/set', { idh: me.idh, role: 'user' }, A);
 ok((await call('/admin/roles', {}, A2)).s === 401, 'removing the admin role ends their admin session');
 ok((await call('/roles/me', {}, { tok: 'tA' })).j.role === 'user', 'and the account is regular again');
 
-const dump = JSON.stringify(sql.prepare('SELECT * FROM roles').all()) + JSON.stringify(sql.prepare('SELECT * FROM audit_log').all());
+ok((await call('/admin/wa/set', { kind: 'm', id: '000000018', groups: [] }, A)).s === 400, 'WhatsApp: at least one group');
+ok((await call('/admin/wa/set', { kind: 'm', id: '000000018', groups: ['הורי ט׳2', 'הורי ט׳2', ' מתמטיקה ט׳2 '] }, A)).j.ok, 'an admin allows an ID number to connect WhatsApp, for given groups');
+const wa = (await call('/roles/me', { id: 'm:000000018' })).j.whatsapp;
+ok(wa && wa.readOnly === true && JSON.stringify(wa.groups) === JSON.stringify(['הורי ט׳2', 'מתמטיקה ט׳2']), 'the account gets read-only access to exactly those groups');
+ok((await call('/roles/me', { id: 'd:u-noa' })).j.whatsapp === null, 'others have no WhatsApp access');
+ok((await call('/admin/wa/set', { kind: 'm', id: '000000018', groups: ['x'] })).s === 401, 'only an admin can change it');
+const wl = (await call('/admin/wa/list', {}, A)).j.rows; ok(wl.length === 1 && wl[0].hint === '••••••018', 'the admin list shows a masked ID');
+ok((await call('/admin/wa/set', { idh: wl[0].idh, remove: true }, A)).j.ok && (await call('/roles/me', { id: 'm:000000018' })).j.whatsapp === null, 'and can remove it');
+const dump = JSON.stringify(sql.prepare('SELECT * FROM roles').all()) + JSON.stringify(sql.prepare('SELECT * FROM wa_access').all()) + JSON.stringify(sql.prepare('SELECT * FROM audit_log').all());
 ok(!/teacher\.one|000000018|open-sesame|[A-Z2-9]{4}-[A-Z2-9]{4}/.test(dump), 'no e-mail, ID number, password or code is stored');
 let n = 0; for (let i = 0; i < 31; i++) if ((await call('/admin/login', { secret: 'guess' + i }, { ip: '9.9.9.9' })).s === 429) n++;
 ok(n >= 1, 'password guessing is limited per network');
