@@ -496,7 +496,8 @@ function scheduleAnswer(ctx, sid, d) {
 }
 
 // "השבוע" / "החודש" / "היום" / "השנה" in a question → how many days back
-function periodDays(t, def = 30) {
+// a period named in the question; otherwise 0 = all the time (the whole school year)
+function periodDays(t, def = 0) {
   if (/(^| )(היום|הבוקר)( |$)/.test(t)) return 1;
   if (/(השבוע|בשבוע האחרון|שבוע)/.test(t)) return 7;
   if (/(החודש|בחודש האחרון|חודש)/.test(t)) return 30;
@@ -547,8 +548,8 @@ function weekAnswer(ctx, sid) {
 }
 
 function attendanceAnswer(ctx, sid, t = '') {
-  const days = periodDays(t, 30);
-  const when = { 1: 'היום', 7: 'בשבוע האחרון', 30: 'ב-30 הימים האחרונים', 365: 'בשנה האחרונה' }[days];
+  const days = periodDays(t);
+  const when = { 0: 'מתחילת השנה', 1: 'היום', 7: 'בשבוע האחרון', 30: 'ב-30 הימים האחרונים', 365: 'בשנה האחרונה' }[days];
   const r = T.getAttendance(ctx, { studentId: sid, days });
   const sub = findSubject(t);
   const data = sub ? r.data.filter(a => a.subject === sub) : r.data;
@@ -666,14 +667,15 @@ function teacherRoute(ctx, t, intent) {
   }
   if (intent === 'class_attendance' || (!intent && /(היעדר|נוכחות|חיסור)/.test(t))) {
     const late = /(מאחר|איחור|איחר|מאחרים|מאחרת)/.test(t) && !/(היעדר|חיסור|חיסר|נעדר)/.test(t);
-    const word = late ? 'איחורים' : 'היעדרויות', days = periodDays(t, 30);
+    const word = late ? 'איחורים' : 'היעדרויות', days = periodDays(t);
+    const inSpan = days ? `ב-${days} הימים האחרונים` : 'מתחילת השנה';
     const num = +(t.match(/(\d+)\s*(היעדר|חיסור|איחור|פעמים)/) || t.match(/מ-?\s?(\d+)/) || [])[1];
     if (!num && /(הכי|ביותר)/.test(t)) {        // "מי חיסר הכי הרבה" → the top of the list
       const r = T.classAttendance(ctx, { classId, threshold: 1, days, status: late ? 'late' : 'absent' });
-      if (!r.rows.length) return reply(`אין ב${r.className} ${word} ב-${days} הימים האחרונים.`);
+      if (!r.rows.length) return reply(`אין ב${r.className} ${word} ${inSpan}.`);
       const top = r.rows.filter(x => x.count === r.rows[0].count), names = top.map(x => x.name);
       const list = names.length > 3 ? `${names.length} תלמידים` : names.length === 1 ? `**${names[0]}**` : `**${names.slice(0, -1).join(', ')}** ו**${names[names.length - 1]}**`;
-      return reply(`הכי הרבה ${word} ב${r.className} ב-${days} הימים האחרונים: ${list} (${r.rows[0].count}${names.length > 1 ? ' לכל אחד' : ''}).`, { cards: [{ type: 'list', title: `${word} – ${r.className}`, rows: r.rows.slice(0, 5).map(x => [x.name, String(x.count)]) }] });
+      return reply(`הכי הרבה ${word} ב${r.className} ${inSpan}: ${list} (${r.rows[0].count}${names.length > 1 ? ' לכל אחד' : ''}).`, { cards: [{ type: 'list', title: `${word} – ${r.className}`, rows: r.rows.slice(0, 5).map(x => [x.name, String(x.count)]) }] });
     }
     // "כמה איחורים היו השבוע בכיתה" → the total, and how many students
     // a named day ("מי נעדר ביום שני", "מי איחר אתמול") → that day only
@@ -686,17 +688,17 @@ function teacherRoute(ctx, t, intent) {
       const label = dayN === 0 ? 'היום' : dayN === -1 ? 'אתמול' : `ביום ${dayName(oneDay)} (${fmtDate(oneDay)})`, nm = r.rows.map(x => x.name);
       return reply(nm.length ? `${label} ${late ? 'איחרו' : 'נעדרו'} ב${r.className}: ${nm.length <= 4 ? nm.map(x => `**${x}**`).join(', ') : `${nm.length} תלמידים`}.` : `${label} אף אחד ב${r.className} לא ${late ? 'איחר' : 'נעדר'}.`, { cards: nm.length ? [{ type: 'list', title: `${word} – ${r.className}`, rows: r.rows.map(x => [x.name, `${x.count}`]) }] : [] });
     }
-    const span = { 1: 'היום', 7: 'השבוע' }[days] || `ב-${days} הימים האחרונים`;
+    const span = { 1: 'היום', 7: 'השבוע' }[days] || inSpan;
     if (!num && /(^| )כמה /.test(t) && !/(^| )כמה תלמידים/.test(t)) {
       const r = T.classAttendance(ctx, { classId, threshold: 1, days, status: late ? 'late' : 'absent' });
-      const total = r.rows.reduce((a, x) => a + x.count, 0), when = { 1: 'היום', 7: 'השבוע' }[days] || `ב-${days} הימים האחרונים`;
+      const total = r.rows.reduce((a, x) => a + x.count, 0), when = { 1: 'היום', 7: 'השבוע' }[days] || inSpan;
       if (!total) return reply(`${when} אין ${word} ב${r.className}.`);
       const one = late ? 'איחור אחד' : 'היעדרות אחת';
       return reply(total === 1 ? `${when} ${late ? 'היה' : 'הייתה'} ב${r.className} ${one}.` : `${when} היו ב${r.className} **${total}** ${word}, של ${r.rows.length === 1 ? 'תלמיד אחד' : `${r.rows.length} תלמידים`}.`, { cards: [{ type: 'list', title: `${word} – ${r.className}`, rows: r.rows.map(x => [x.name, `${x.count}`]) }] });
     }
     // "יותר מ-3" = 4 and up; "לפחות 3" / "3 ומעלה" / "3 היעדרויות" = 3 and up
     // no number: for today / this week everyone counts ("מי איחר היום"); for a month, 3 and up
-    const n = num ? (/(יותר מ|מעל)/.test(t) ? num + 1 : num) : days <= 7 || /(^| )כמה תלמידים/.test(t) ? 1 : 3;
+    const n = num ? (/(יותר מ|מעל)/.test(t) ? num + 1 : num) : (days && days <= 7) || /(^| )כמה תלמידים/.test(t) ? 1 : 3;
     const r = T.classAttendance(ctx, { classId, threshold: n, days, status: late ? 'late' : 'absent' });
     const cards = r.rows.length ? [{ type: 'list', title: `${word} – ${r.className}`, rows: r.rows.map(x => [x.name, `${x.count}`]) }] : [];
     const names = r.rows.map(x => x.name), list = names.length === 1 ? `**${names[0]}**` : names.length <= 4 ? `**${names.slice(0, -1).join(', ')}** ו**${names[names.length - 1]}**` : `${names.length} תלמידים`;
