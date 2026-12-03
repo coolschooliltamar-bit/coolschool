@@ -9,18 +9,42 @@ const phone = () => { const C = globalThis.Capacitor; return C && C.isNativePlat
 export const mode = () => (phone() ? 'notifications' : globalThis.alumaWhatsApp ? 'linked' : null);
 const androidAdapter = P => ({
   status: async () => { const r = await P.status(); return { state: r.enabled ? 'connected' : 'off', mode: 'notifications' }; },
+  groups: async () => ((await P.seen()).groups || []),
+  setGroups: groups => P.setGroups({ groups }),
   start: async (number, groups) => { await P.setGroups({ groups }); await P.openSettings(); return { state: 'waiting' }; },
   list: async groups => { await P.setGroups({ groups }); const r = await P.list(); return (r.items || []).map(o => ({ ...o, at: new Date(Number(o.at)).toISOString() })); },
   logout: async () => { await P.clear(); await P.openSettings(); },
   appInfo: () => P.openAppInfo(),
 });
 const W = () => (phone() ? androidAdapter(phone()) : globalThis.alumaWhatsApp);
-export const available = ctx => !!(ctx && ctx.whatsapp && ctx.whatsapp.groups && ctx.whatsapp.groups.length && W());
+export const available = ctx => !!(ctx && ctx.whatsapp && W());
+// the groups: the user picks them (kept on this device); an admin may have limited the choice to some groups
+const nrm = s => String(s || '').normalize('NFC').replace(/[״"׳']/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+const KEY = ctx => `aluma-wa-groups|${ctx.userId}`;
+export const limit = ctx => (ctx.whatsapp && ctx.whatsapp.groups) || [];
+export function chosen(ctx) {
+  let c = []; try { c = JSON.parse(localStorage.getItem(KEY(ctx)) || '[]'); } catch { c = []; }
+  const L = limit(ctx).map(nrm);
+  return L.length ? c.filter(g => L.includes(nrm(g))) : c;
+}
+export async function setChosen(ctx, groups) {
+  const clean = [...new Set(groups.map(g => String(g).trim()).filter(Boolean))].slice(0, 30);
+  try { localStorage.setItem(KEY(ctx), JSON.stringify(clean)); } catch { /* ignore */ }
+  try { await W().setGroups(chosen(ctx)); } catch { /* ignore */ }
+  return refresh(ctx);
+}
+// the groups to pick from: the computer lists the groups of this WhatsApp; the phone knows the groups it saw notifications of
+export async function joined(ctx) {
+  let g = []; try { g = (await W().groups()) || []; } catch { g = []; }
+  const L = limit(ctx);
+  const all = [...new Set([...g, ...chosen(ctx), ...L])];
+  return L.length ? all.filter(x => L.map(nrm).includes(nrm(x))) : all;
+}
 // 05X… → 9725X… (WhatsApp wants the international number)
 export const intl = p => { const d = String(p || '').replace(/\D/g, ''); return d.startsWith('0') ? '972' + d.slice(1) : d; };
 export async function status() { try { return W() ? await W().status() : { state: 'off' }; } catch { return { state: 'off' }; } }
 export async function start(ctx, phone) {
-  const r = await W().start(intl(phone), ctx.whatsapp.groups);
+  const r = await W().start(intl(phone), chosen(ctx));
   if (r && r.error) throw new Error(r.error);
   return r;
 }
@@ -29,7 +53,7 @@ export async function logout() { try { await W().logout(); } catch { /* ignore *
 // the latest updates → LIVE.whatsapp and the messages list (source "וואטסאפ – <group>")
 export async function refresh(ctx) {
   if (!available(ctx)) return [];
-  let list = []; try { list = await W().list(ctx.whatsapp.groups); } catch { list = []; }
+  let list = []; try { const c = chosen(ctx); list = c.length ? await W().list(c) : []; } catch { list = []; }
   LIVE.whatsapp = list; merge(); return list;
 }
 function merge() {

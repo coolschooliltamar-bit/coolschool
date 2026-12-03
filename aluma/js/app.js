@@ -1151,59 +1151,74 @@ function quietUntil(from, to) {
 }
 
 // ---------------- settings (students / parents / teachers) ----------------
-// WhatsApp in the settings (Windows app, for accounts an admin allowed): link with a code, read only, approved groups
+// WhatsApp in the settings (for accounts an admin allowed): the computer links with a code, the phone reads the
+// notifications; then the USER picks the groups (an admin may have limited the choice). Read only, nothing to AI.
 async function bindWhatsAppSettings(v) {
   const body = v.querySelector('#wabody'); if (!body) return;
-  const groups = ctx.whatsapp.groups.map(g => `<span class="tag">${esc(g)}</span>`).join(' ');
+  const phone = WA.mode() === 'notifications';
+  const picked = () => WA.chosen(ctx), tags = list => list.length ? list.map(g => `<span class="tag">${esc(g)}</span>`).join(' ') : '<span class="hint">עוד לא נבחרו קבוצות</span>';
+  const limitNote = WA.limit(ctx).length ? `<p class="hint">מנהל הגביל את הבחירה לקבוצות: ${tags(WA.limit(ctx))}</p>` : '';
+  // the picker: tick the groups; on the phone also type a name (a group appears in the list after its first notification)
+  const picker = async () => {
+    const all = await WA.joined(ctx), mine = picked().map(g => g.normalize('NFC'));
+    return `<h3>מאילו קבוצות לקרוא</h3>${limitNote}
+      ${all.length ? `<div class="wa-pick">${all.map(g => `<label class="pick inline"><input type="checkbox" value="${esc(g)}" ${mine.includes(g.normalize('NFC')) ? 'checked' : ''}> <span>${esc(g)}</span></label>`).join('')}</div>`
+        : `<p class="hint">${phone ? 'עוד לא הגיעו התראות מקבוצות. אפשר לחכות להודעה הבאה בקבוצה, או להקליד את שם הקבוצה בדיוק כמו בוואטסאפ:' : 'לא נמצאו קבוצות בוואטסאפ הזה.'}</p>`}
+      ${phone && !WA.limit(ctx).length ? '<div class="formrow"><input id="waadd" type="text" placeholder="שם קבוצה (למשל: הורי ט׳2)" style="flex:1;min-width:160px"><button class="btn" id="waaddb" type="button">הוספה</button></div>' : ''}
+      <div class="btns"><button class="btn primary" id="wasave">שמירת הבחירה</button></div><div id="wapmsg" aria-live="polite"></div>`;
+  };
+  const bindPicker = () => {
+    const add = body.querySelector('#waaddb');
+    if (add) add.onclick = () => { const n = body.querySelector('#waadd').value.trim(); if (!n) return; let box = body.querySelector('.wa-pick'); if (!box) { box = document.createElement('div'); box.className = 'wa-pick'; add.closest('.formrow').before(box); } box.insertAdjacentHTML('beforeend', `<label class="pick inline"><input type="checkbox" value="${esc(n)}" checked> <span>${esc(n)}</span></label>`); body.querySelector('#waadd').value = ''; };
+    body.querySelector('#wasave').onclick = async () => {
+      const sel = [...body.querySelectorAll('.wa-pick input:checked')].map(i => i.value);
+      await WA.setChosen(ctx, sel);
+      body.querySelector('#wapmsg').innerHTML = `<p class="sent">${sel.length ? `נשמר ✓ אלומה קוראת עכשיו ${sel.length === 1 ? 'קבוצה אחת' : `${sel.length} קבוצות`}.` : 'נשמר – אלומה לא קוראת אף קבוצה.'}</p>`;
+      setTimeout(draw, 900);
+    };
+  };
   const draw = async () => {
     const st = await WA.status();
-    if (WA.mode() === 'notifications') return drawPhone(st);
     if (st.state === 'connected') {
-      const n = (G.LIVE.whatsapp || []).length;
-      body.innerHTML = `<p><span class="tag ok">מחובר</span> קריאה בלבד · קבוצות: ${groups}</p>
-        <p class="hint">אלומה קוראת רק את הקבוצות האלה (מנהל קבע אותן). היא לא שולחת שום דבר, לא מסמנת הודעות כנקראו, ולא מעבירה אותן ל-AI. ${n === 1 ? 'נקראה הודעה אחת.' : n ? `נקראו ${n} הודעות.` : 'עוד לא הגיעו הודעות מאז החיבור.'}</p>
-        <div class="btns"><button class="btn" id="waoff">ניתוק וואטסאפ</button></div>`;
-      body.querySelector('#waoff').onclick = async () => { if (!confirm('לנתק את וואטסאפ? ההודעות שנשמרו יימחקו מהמחשב.')) return; await WA.logout(); draw(); };
+      await WA.refresh(ctx); const n = (G.LIVE.whatsapp || []).length;
+      body.innerHTML = `<p><span class="tag ok">${phone ? 'פעיל' : 'מחובר'}</span> קריאה בלבד${phone ? ', מההתראות' : ''} · קבוצות: ${tags(picked())}</p>
+        <p class="hint">אלומה קוראת רק את הקבוצות שבחרת. היא ${phone ? 'לא מתחברת לוואטסאפ, ' : ''}לא שולחת שום דבר, לא מסמנת הודעות כנקראו, ולא מעבירה אותן ל-AI. ${n === 1 ? 'נקראה הודעה אחת.' : n ? `נקראו ${n} הודעות.` : ''}</p>
+        ${phone ? '<p class="hint">אם התראות של קבוצה מושתקות בוואטסאפ, אלומה לא תראה את ההודעות שלה.</p>' : ''}
+        ${await picker()}
+        <div class="btns"><button class="btn" id="waoff">${phone ? 'כיבוי ומחיקת ההודעות' : 'ניתוק וואטסאפ'}</button></div>`;
+      bindPicker();
+      body.querySelector('#waoff').onclick = async () => { if (!confirm(phone ? 'לכבות? ההודעות שנשמרו יימחקו, ובהגדרות שייפתחו מכבים את "גישה להתראות" לאלומה.' : 'לנתק את וואטסאפ? ההודעות שנשמרו יימחקו מהמחשב.')) return; await WA.logout(); draw(); };
+      return;
+    }
+    if (phone) {
+      body.innerHTML = `<p class="hint">עדכונים ושינויים במערכת מקבוצות וואטסאפ – <b>קריאה בלבד, מההתראות</b>. אחרי ההפעלה בוחרים מאילו קבוצות לקרוא.</p>
+        <ol class="wa-steps"><li>לוחצים <b>"הפעלה"</b> – נפתח מסך "גישה להתראות"</li><li>מדליקים את <b>אלומה</b> ומאשרים</li><li>חוזרים לאלומה ובוחרים קבוצות</li></ol>
+        <div class="btns"><button class="btn primary" id="waon">הפעלה</button></div>
+        <p class="hint">המתג אפור ולא נלחץ? באנדרואיד 13 ומעלה, לאפליקציה שלא מחנות Play: <button class="btn link" id="wainfo">פרטי האפליקציה</button> ← ⋮ (למעלה) ← <b>"הרשאה להגדרות מוגבלות"</b>, ואז שוב "הפעלה".</p>`;
+      body.querySelector('#waon').onclick = async () => {
+        await WA.start(ctx, '');
+        const poll = setInterval(async () => { if (!body.isConnected) return clearInterval(poll); const s2 = await WA.status(); if (s2.state === 'connected') { clearInterval(poll); draw(); } }, 2000);
+      };
+      body.querySelector('#wainfo').onclick = () => WA.openAppInfo();
       return;
     }
     if (st.state === 'pairing' && st.code) {
       body.innerHTML = `<p>הקלידו את הקוד בוואטסאפ בטלפון:</p><div class="admin-code"><code dir="ltr">${esc(st.code)}</code></div>
         <ol class="wa-steps"><li>וואטסאפ ← <b>הגדרות</b> (או ⋮) ← <b>מכשירים מקושרים</b></li><li><b>קישור מכשיר</b> ← <b>קישור באמצעות מספר טלפון</b> (למטה)</li><li>מקלידים את הקוד – והחיבור נסגר כאן לבד</li></ol>
         <p class="hint" id="wawait">מחכה לאישור בטלפון…</p>`;
-      const poll = setInterval(async () => { if (!body.isConnected) return clearInterval(poll); const s2 = await WA.status(); if (s2.state === 'connected') { clearInterval(poll); await WA.refresh(ctx); draw(); } }, 3000);
+      const poll = setInterval(async () => { if (!body.isConnected) return clearInterval(poll); const s2 = await WA.status(); if (s2.state === 'connected') { clearInterval(poll); draw(); } }, 3000);
       return;
     }
-    body.innerHTML = `<p class="hint">חיבור לקבלת עדכונים ושינויים במערכת מקבוצות וואטסאפ. <b>קריאה בלבד</b>, ורק מהקבוצות שמנהל אישר: ${groups}</p>
+    body.innerHTML = `<p class="hint">חיבור לקבלת עדכונים ושינויים במערכת מקבוצות וואטסאפ – <b>קריאה בלבד</b>. אחרי החיבור בוחרים מאילו קבוצות לקרוא.</p>
       <form class="formrow" id="waform2"><label for="waphone">מספר הטלפון של הוואטסאפ</label><input id="waphone" type="tel" inputmode="tel" dir="ltr" placeholder="050-1234567" autocomplete="tel" style="flex:1;min-width:160px">
         <button class="btn primary" id="wago">קבלת קוד</button></form><div id="wamsg2" aria-live="polite"></div>
       <p class="hint">זה חיבור לא רשמי (כמו וואטסאפ ווב), וייתכן ש-WhatsApp יחסמו חשבון שמשתמש בו. ההודעות נשמרות רק במחשב הזה, מוצפנות.</p>`;
     body.querySelector('#waform2').onsubmit = async e => {
-      e.preventDefault(); const phone = body.querySelector('#waphone').value, go = body.querySelector('#wago'), m = body.querySelector('#wamsg2');
-      if (WA.intl(phone).length < 11) { m.innerHTML = '<p class="err">מספר טלפון לא תקין.</p>'; return; }
+      e.preventDefault(); const ph = body.querySelector('#waphone').value, go = body.querySelector('#wago'), m = body.querySelector('#wamsg2');
+      if (WA.intl(ph).length < 11) { m.innerHTML = '<p class="err">מספר טלפון לא תקין.</p>'; return; }
       go.disabled = true; go.textContent = 'מבקשת קוד…';
-      try { await WA.start(ctx, phone); draw(); } catch (err) { go.disabled = false; go.textContent = 'קבלת קוד'; m.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+      try { await WA.start(ctx, ph); draw(); } catch (err) { go.disabled = false; go.textContent = 'קבלת קוד'; m.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
     };
-  };
-  // the phone: notification access instead of linking – nothing connects to WhatsApp
-  const drawPhone = async st => {
-    if (st.state === 'connected') {
-      await WA.refresh(ctx); const n = (G.LIVE.whatsapp || []).length;
-      body.innerHTML = `<p><span class="tag ok">פעיל</span> קריאה בלבד, מההתראות · קבוצות: ${groups}</p>
-        <p class="hint">אלומה קוראת רק התראות של וואטסאפ מהקבוצות האלה, גם כשהיא סגורה. היא לא מתחברת לוואטסאפ, לא שולחת, ולא מעבירה ל-AI. ${n === 1 ? 'נקראה הודעה אחת.' : n ? `נקראו ${n} הודעות.` : 'עוד לא הגיעו הודעות מאז ההפעלה.'}</p>
-        <p class="hint">אם התראות הקבוצה מושתקות בוואטסאפ, אלומה לא תראה את ההודעות שלה.</p>
-        <div class="btns"><button class="btn" id="waoff">כיבוי ומחיקת ההודעות</button></div>`;
-      body.querySelector('#waoff').onclick = async () => { if (!confirm('לכבות? ההודעות שנשמרו יימחקו, ובהגדרות שייפתחו מכבים את "גישה להתראות" לאלומה.')) return; await WA.logout(); draw(); };
-      return;
-    }
-    body.innerHTML = `<p class="hint">עדכונים ושינויים במערכת מקבוצות וואטסאפ – <b>קריאה בלבד, מההתראות</b>, ורק מהקבוצות שמנהל אישר: ${groups}</p>
-      <ol class="wa-steps"><li>לוחצים <b>"הפעלה"</b> – נפתח מסך "גישה להתראות"</li><li>מדליקים את <b>אלומה</b> ומאשרים</li><li>חוזרים לאלומה</li></ol>
-      <div class="btns"><button class="btn primary" id="waon">הפעלה</button></div>
-      <p class="hint">המתג אפור ולא נלחץ? באנדרואיד 13 ומעלה, לאפליקציה שלא מחנות Play: <button class="btn link" id="wainfo">פרטי האפליקציה</button> ← ⋮ (למעלה) ← <b>"הרשאה להגדרות מוגבלות"</b>, ואז שוב "הפעלה".</p>`;
-    body.querySelector('#waon').onclick = async () => {
-      await WA.start(ctx, '');
-      const poll = setInterval(async () => { if (!body.isConnected) return clearInterval(poll); const s2 = await WA.status(); if (s2.state === 'connected') { clearInterval(poll); draw(); } }, 2000);
-    };
-    body.querySelector('#wainfo').onclick = () => WA.openAppInfo();
   };
   draw();
 }
@@ -1231,12 +1246,12 @@ function bindWhatsApp(v) {
     const box = v.querySelector('#walist'); if (!box) return;
     try {
       const { rows } = await Roles.waList();
-      box.innerHTML = rows.length ? `<table class="t"><thead><tr><th>מי</th><th>סוג</th><th>קבוצות</th><th></th></tr></thead><tbody>${rows.map(r => `<tr>
-        <td dir="auto">${esc(r.kind === 'd' ? nameOf(r.hint) : r.hint)}</td><td>${KIND_LABEL[r.kind] || ''}</td><td>${r.groups.map(g => `<span class="tag">${esc(g)}</span>`).join(' ')}</td>
+      box.innerHTML = rows.length ? `<table class="t"><thead><tr><th>מי</th><th>סוג</th><th>הגבלה לקבוצות</th><th></th></tr></thead><tbody>${rows.map(r => `<tr>
+        <td dir="auto">${esc(r.kind === 'd' ? nameOf(r.hint) : r.hint)}</td><td>${KIND_LABEL[r.kind] || ''}</td><td>${r.groups.length ? r.groups.map(g => `<span class="tag">${esc(g)}</span>`).join(' ') : '<span class="hint">המשתמש בוחר</span>'}</td>
         <td><button class="btn link" data-waedit="${r.idh}">עריכה</button><button class="btn link" data-wadel="${r.idh}">הסרה</button></td></tr>`).join('')}</tbody></table>` : '<p class="hint">עוד אף אחד לא מורשה לחבר וואטסאפ.</p>';
       box.querySelectorAll('[data-wadel]').forEach(b => b.onclick = async () => { if (!confirm('להסיר את ההרשאה לוואטסאפ?')) return; try { await Roles.waSet({ idh: b.dataset.wadel, remove: true }); load(); } catch (e) { msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; } });
       box.querySelectorAll('[data-waedit]').forEach(b => b.onclick = async () => {
-        const r = rows.find(x => x.idh === b.dataset.waedit); const now = prompt('הקבוצות (מופרדות בפסיק):', r.groups.join(', ')); if (now == null) return;
+        const r = rows.find(x => x.idh === b.dataset.waedit); const now = prompt('הגבלה לקבוצות (מופרדות בפסיק; ריק = המשתמש בוחר):', r.groups.join(', ')); if (now == null) return;
         try { await Roles.waSet({ idh: r.idh, groups: now.split(',') }); msg.innerHTML = '<p class="sent">עודכן ✓</p>'; load(); } catch (e) { msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
       });
     } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
@@ -1245,7 +1260,7 @@ function bindWhatsApp(v) {
     e.preventDefault();
     const k = kind.value, id = k === 'd' ? demo.value : idIn.value.trim(), groups = v.querySelector('#wgroups').value.split('\n');
     if (!id) { msg.innerHTML = '<p class="err">מלאו מזהה.</p>'; return; }
-    try { await Roles.waSet({ kind: k, id, groups }); msg.innerHTML = '<p class="sent">נשמר ✓ – קריאה בלבד, רק מהקבוצות שברשימה.</p>'; idIn.value = ''; v.querySelector('#wgroups').value = ''; load(); }
+    try { await Roles.waSet({ kind: k, id, groups }); msg.innerHTML = `<p class="sent">נשמר ✓ – קריאה בלבד, ${groups.some(x => x.trim()) ? 'רק מהקבוצות שברשימה' : 'והמשתמש בוחר את הקבוצות'}.</p>`; idIn.value = ''; v.querySelector('#wgroups').value = ''; load(); }
     catch (err) { msg.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
   };
   load();
@@ -1425,11 +1440,11 @@ function adminPanelHTML() {
     <p class="hint">בשרת נשמר רק גיבוב (hash) של המזהה ותווית מוסתרת – לא המייל ולא מספר תעודת הזהות. בחשבון Google השרת בודק את המייל בעצמו. בחשבונות דמו ומשוב התפקיד פותח רק את תצוגת המפתח; לפאנל הזה תמיד צריך סיסמה או קוד מנהל.</p>
     </section>
     <section class="panel admin-panel" id="wapanel"><h2>וואטסאפ – קריאה בלבד</h2>
-    <p class="hint">מי מורשה לחבר וואטסאפ לאלומה, ולאילו קבוצות בלבד. אלומה רק <b>קוראת</b> הודעות מהקבוצות שברשימה – לא שולחת, לא עונה ולא רואה צ׳אטים אחרים. שמות הקבוצות בדיוק כמו בוואטסאפ.</p>
+    <p class="hint">מי מורשה לחבר וואטסאפ לאלומה. <b>מי שמחבר בוחר בעצמו</b> מאילו קבוצות אלומה תקרא. אלומה רק <b>קוראת</b> – לא שולחת, לא עונה ולא רואה צ׳אטים אחרים. אפשר גם להגביל לקבוצות מסוימות (לא חובה).</p>
     <form class="admin-add" id="waform">
       <label>סוג חשבון<select id="wkind"><option value="m">תעודת זהות (משוב)</option><option value="g">מייל Google</option><option value="d">משתמש דמו</option></select></label>
       <label>מי<input id="wid" type="text" autocomplete="off" dir="ltr" inputmode="numeric" placeholder="9 ספרות"><select id="wdemo" hidden>${[...STUDENTS, ...PARENTS, ...TEACHERS, ...ADMINS].map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></label>
-      <label style="flex-basis:100%">הקבוצות (שורה לכל קבוצה)<textarea id="wgroups" rows="3" placeholder="הורי ט׳2&#10;מתמטיקה ט׳2"></textarea></label>
+      <label style="flex-basis:100%">הגבלה לקבוצות מסוימות – לא חובה (שורה לכל קבוצה; ריק = המשתמש בוחר)<textarea id="wgroups" rows="2" placeholder="ריק = המשתמש בוחר בעצמו"></textarea></label>
       <button class="btn primary">שמירה</button></form>
     <div id="wamsg" aria-live="polite"></div><div id="walist"><p class="hint">טוענת…</p></div></section>
     <section class="panel admin-panel"><h2>הסיסמה שלי</h2>

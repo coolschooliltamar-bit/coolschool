@@ -20,7 +20,7 @@ import java.util.Set;
  * chats, other groups, other apps – is ignored and never stored. Nothing is sent anywhere.
  */
 public class WaNotificationService extends NotificationListenerService {
-    static final String PREFS = "aluma-wa", ITEMS = "items", GROUPS = "groups";
+    static final String PREFS = "aluma-wa", ITEMS = "items", GROUPS = "groups", SEEN = "seen";
     private static final int MAX = 200;
 
     static String norm(String s) {
@@ -47,8 +47,9 @@ public class WaNotificationService extends NotificationListenerService {
             if (!group) return;                                                     // private chats are never read
             String name = conv != null ? conv.toString() : String.valueOf(x.getCharSequence(Notification.EXTRA_TITLE));
             name = name.replaceAll("\\s*\\(\\d+[^)]*\\)\\s*$", "");                  // "הורי ט׳2 (3 הודעות)" → "הורי ט׳2"
+            seen(this, name);                                                        // the group's NAME only – to pick from
             Set<String> ok = allowed(this);
-            if (!ok.contains(norm(name))) return;                                   // only approved groups
+            if (!ok.contains(norm(name))) return;                                   // only the picked groups
             String from = "", text = null; long at = sbn.getPostTime();
             Parcelable[] msgs = x.getParcelableArray(Notification.EXTRA_MESSAGES);
             if (msgs != null && msgs.length > 0 && msgs[msgs.length - 1] instanceof Bundle) {
@@ -62,6 +63,16 @@ public class WaNotificationService extends NotificationListenerService {
             }
             text = text.trim(); if (text.isEmpty()) return;
             save(this, name, from, text, at);
+        } catch (Exception ignored) { }
+    }
+
+    static synchronized void seen(Context c, String name) {
+        try {
+            SharedPreferences sp = c.getSharedPreferences(PREFS, MODE_PRIVATE);
+            JSONArray a = new JSONArray(sp.getString(SEEN, "[]"));
+            for (int i = 0; i < a.length(); i++) if (norm(a.getString(i)).equals(norm(name))) return;
+            a.put(name); JSONArray keep = new JSONArray(); for (int i = Math.max(0, a.length() - 60); i < a.length(); i++) keep.put(a.get(i));
+            sp.edit().putString(SEEN, keep.toString()).apply();
         } catch (Exception ignored) { }
     }
 

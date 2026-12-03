@@ -146,12 +146,14 @@ async function start() {
     const [lib, mod] = await Promise.all([import('baileys'), import(pathToFileURL(path.join(__dirname, 'integrations', 'mashov', 'src', 'whatsapp.js')).href)]);
     return (wa = mod.createWhatsApp({ lib, vault: encFile('wa-session.bin'), store: encFile('wa-updates.bin') }));
   };
-  const groupsOk = g => Array.isArray(g) && g.length > 0 && g.length <= 20 && g.every(x => typeof x === 'string' && x.length <= 60);
+  const groupsOk = g => Array.isArray(g) && g.length <= 30 && g.every(x => typeof x === 'string' && x.length <= 80);   // [] = not picked yet
   ipcMain.handle('wa:start', async (e, o = {}) => {
     if (!fromUs(e) || !groupsOk(o.groups)) return { error: 'אין קבוצות מאושרות.' };
     try { return await (await waGet()).start({ phone: String(o.phone || '').replace(/\D/g, ''), groups: o.groups }); } catch (err) { return { error: err.message }; }
   });
   ipcMain.handle('wa:status', async e => (fromUs(e) && wa ? wa.status() : { state: 'off' }));
+  ipcMain.handle('wa:groups', async e => (fromUs(e) && wa ? wa.groups() : []));
+  ipcMain.handle('wa:setGroups', async (e, g) => (fromUs(e) && wa && groupsOk(g) ? wa.setGroups(g) : { state: 'off' }));
   ipcMain.handle('wa:list', async (e, groups) => (fromUs(e) && wa && groupsOk(groups) ? wa.list(groups) : []));
   ipcMain.handle('wa:logout', async e => { if (fromUs(e)) { try { await (await waGet()).logout(); } catch { /* none */ } } return true; });
   ipcMain.handle('mic:settings', e => { if (fromUs(e)) shell.openExternal('ms-settings:privacy-microphone'); return true; });

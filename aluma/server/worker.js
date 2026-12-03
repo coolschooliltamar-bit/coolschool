@@ -501,7 +501,7 @@ async function rolesRoute(url, req, env, json, who) {
     await audit(env, 'admin:' + adm.by.slice(0, 16), 'admin_password_set');
     return json({ ok: true });
   }
-  // WhatsApp access: only reading, only the groups listed here (names as they appear in WhatsApp)
+  // WhatsApp access: only reading. groups [] = the user picks the groups; a list = only those (names as in WhatsApp)
   if (url.pathname === '/admin/wa/list') {
     const rows = (await env.DB.prepare('SELECT idh, kind, hint, groups, updated_at FROM wa_access ORDER BY updated_at DESC LIMIT 500').all()).results || [];
     return json({ rows: rows.map(r => ({ ...r, groups: JSON.parse(r.groups) })) });
@@ -512,7 +512,7 @@ async function rolesRoute(url, req, env, json, who) {
     const by = adm.by === 'master' ? 'master' : adm.by.slice(0, 16);
     if (b.remove) { await env.DB.prepare('DELETE FROM wa_access WHERE idh = ?').bind(idh).run(); await audit(env, 'admin:' + by, 'wa_removed'); return json({ ok: true }); }
     const groups = [...new Set((Array.isArray(b.groups) ? b.groups : []).map(g => String(g).replace(/[\u0000-\u001f]/g, '').trim()).filter(Boolean))];
-    if (!groups.length) return json({ error: { message: 'צריך לפחות קבוצה אחת.' } }, 400);
+    // no groups = the user chooses the groups after connecting; groups = the user may choose only among these
     if (groups.length > 20 || groups.some(g => g.length > 60)) return json({ error: { message: 'עד 20 קבוצות, עד 60 תווים לשם.' } }, 400);
     const old = await env.DB.prepare('SELECT kind, hint FROM wa_access WHERE idh = ?').bind(idh).first();
     if (!old && !id) return json({ error: { message: 'לא נמצא.' } }, 404);

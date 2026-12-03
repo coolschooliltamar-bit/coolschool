@@ -29,10 +29,18 @@ test('linking gives a pairing code for the phone number', async () => {
   assert.equal(st.state, 'pairing'); assert.equal(st.code, 'ABCD-1234'); assert.equal(made[0].phone, '972501234567');
   assert.equal(made[0].opts.markOnlineOnConnect, false); assert.equal(made[0].opts.syncFullHistory, false);
 });
-test('a wrong phone number or no approved group is refused', async () => {
+test('a wrong phone number is refused', async () => {
   const { lib } = fakeLib();
   await assert.rejects(createWhatsApp({ lib, vault: box(), store: box() }).start({ phone: '050-123', groups: ['x'] }), /מספר טלפון/);
-  await assert.rejects(createWhatsApp({ lib, vault: box(), store: box() }).start({ phone: '972501234567', groups: [] }), /אין קבוצות/);
+});
+test('linked before picking groups: nothing is kept until the user picks', async () => {
+  const { lib, made } = fakeLib(); const wa = createWhatsApp({ lib, vault: box(), store: box() });
+  await wa.start({ phone: '972501234567', groups: [] });
+  made[0].emit('messages.upsert', { type: 'notify', messages: [msg('g1@g.us', 'לפני הבחירה')] }); await new Promise(r => setTimeout(r, 20));
+  assert.equal(wa.list(['הורי ט׳2']).length, 0);
+  wa.setGroups(['הורי ט׳2']);
+  made[0].emit('messages.upsert', { type: 'notify', messages: [msg('g1@g.us', 'אחרי הבחירה')] }); await new Promise(r => setTimeout(r, 20));
+  assert.deepEqual(wa.list().map(u => u.text), ['אחרי הבחירה']);
 });
 test('only text from approved groups is kept – nothing is sent or marked read', async () => {
   const { lib, made } = fakeLib(); const store = box(); const wa = createWhatsApp({ lib, vault: box(), store });

@@ -33,6 +33,15 @@ public class WaPlugin extends Plugin {
         call.resolve();
     }
 
+    /** names of the groups seen in WhatsApp notifications (to pick from) */
+    @PluginMethod
+    public void seen(PluginCall call) {
+        JSObject r = new JSObject();
+        try { r.put("groups", new JSArray(getContext().getSharedPreferences(WaNotificationService.PREFS, Context.MODE_PRIVATE).getString(WaNotificationService.SEEN, "[]"))); }
+        catch (Exception e) { r.put("groups", new JSArray()); }
+        call.resolve(r);
+    }
+
     @PluginMethod
     public void list(PluginCall call) {
         JSObject r = new JSObject(); JSArray out = new JSArray();

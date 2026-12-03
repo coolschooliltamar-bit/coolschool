@@ -43,8 +43,7 @@ export function createWhatsApp({ lib, vault, store, log = () => {} }) {
   }
 
   async function start({ phone = '', groups = [] } = {}) {
-    allowed = new Set(groups.map(norm).filter(Boolean));
-    if (!allowed.size) throw new Error('אין קבוצות מאושרות לחשבון הזה.');
+    allowed = new Set(groups.map(norm).filter(Boolean));   // may be empty: the user picks the groups after linking
     if (sock) return status();
     closing = false; state = 'connecting'; pairing = null;
     const auth = authState();
@@ -84,10 +83,17 @@ export function createWhatsApp({ lib, vault, store, log = () => {} }) {
     return ready;
   }
   const status = () => ({ state, code: pairing, linked: !!sock && state === 'connected', groups: [...allowed] });
+  // the groups the user picked (only their messages are kept from now on)
+  const setGroups = groups => { allowed = new Set((groups || []).map(norm).filter(Boolean)); return status(); };
+  // the names of the groups this WhatsApp is in – so the user can pick (names only, no messages)
+  async function groups() {
+    if (!sock || state !== 'connected') return [];
+    try { const all = await sock.groupFetchAllParticipating(); return Object.values(all || {}).map(g => g.subject || '').filter(Boolean).sort((a, b) => a.localeCompare(b, 'he')); } catch { return []; }
+  }
   // the updates of the approved groups (the list may have changed since they were kept)
   const list = (groups = [...allowed]) => { const ok = new Set(groups.map(norm)); return updates.filter(u => ok.has(norm(u.group))).slice().reverse(); };
   async function stop() { closing = true; try { sock && sock.end && sock.end(); } catch { /* ignore */ } sock = null; state = 'off'; }
   async function logout() { closing = true; try { sock && (await sock.logout()); } catch { /* ignore */ } sock = null; state = 'off'; vault.clear(); store.clear(); updates = []; }
-  return { start, status, list, stop, logout };
+  return { start, status, list, setGroups, groups, stop, logout };
 }
 function quiet() { const l = { level: 'silent', trace() {}, debug() {}, info() {}, warn() {}, error() {}, fatal() {}, child() { return l; } }; return l; }

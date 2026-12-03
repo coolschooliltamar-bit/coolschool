@@ -7,7 +7,8 @@
 </service>
 <!-- next to <uses-permission android:name="android.permission.INTERNET" />: -->
 <!-- the Mashov login screen reads the login code from the SMS; Android asks the user once per device -->
-<uses-permission android:name="android.permission.RECEIVE_SMS" />
+<!-- NOT added any more: RECEIVE_SMS together with notification access made Google Play Protect block the install.
+     The SMS code uses the SMS User Consent API instead (Android asks once per message, no permission). -->
 <!-- speaking to Aluma (SpeechPlugin): the microphone, asked once, and Android's speech recognition service -->
 <uses-permission android:name="android.permission.RECORD_AUDIO" />
 <queries><intent><action android:name="android.speech.RecognitionService" /></intent></queries>

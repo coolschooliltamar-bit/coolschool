@@ -71,7 +71,8 @@ await call('/admin/set', { idh: me.idh, role: 'user' }, A);
 ok((await call('/admin/roles', {}, A2)).s === 401, 'removing the admin role ends their admin session');
 ok((await call('/roles/me', {}, { tok: 'tA' })).j.role === 'user', 'and the account is regular again');
 
-ok((await call('/admin/wa/set', { kind: 'm', id: '000000018', groups: [] }, A)).s === 400, 'WhatsApp: at least one group');
+ok((await call('/admin/wa/set', { kind: 'm', id: '000000018', groups: [] }, A)).j.ok, 'WhatsApp: allowed without groups – the user picks them');
+ok(JSON.stringify((await call('/roles/me', { id: 'm:000000018' })).j.whatsapp) === '{"readOnly":true,"groups":[]}', 'the account gets read-only access, groups chosen by the user');
 ok((await call('/admin/wa/set', { kind: 'm', id: '000000018', groups: ['הורי ט׳2', 'הורי ט׳2', ' מתמטיקה ט׳2 '] }, A)).j.ok, 'an admin allows an ID number to connect WhatsApp, for given groups');
 const wa = (await call('/roles/me', { id: 'm:000000018' })).j.whatsapp;
 ok(wa && wa.readOnly === true && JSON.stringify(wa.groups) === JSON.stringify(['הורי ט׳2', 'מתמטיקה ט׳2']), 'the account gets read-only access to exactly those groups');
