@@ -44,8 +44,8 @@ const OUT = process.argv[2];
   await d.waitForTimeout(400); ok(/אבי כהן/.test(await d.locator('#rolelist').innerText()), 'the list shows the demo user by name');
   await d.locator('#adminpanel').screenshot({ path: OUT + '/admin-panel.png' });
   // WhatsApp: read only, given groups
-  await d.selectOption('#wkind', 'm'); await d.fill('#wid', '000000018'); await d.fill('#wgroups', 'הורי ט׳2\nמתמטיקה ט׳2'); await d.click('#waform button');
-  await d.waitForTimeout(500); ok(/קריאה בלבד/.test(await d.locator('#wamsg').innerText()) && (await d.locator('#walist .tag').count()) === 2, 'WhatsApp: an ID number is allowed, read only, for 2 groups');
+  await d.selectOption('#wkind', 'm'); await d.fill('#wid', '000000018'); await d.click('#waform button');
+  await d.waitForTimeout(500); ok(/המשתמש בוחר/.test(await d.locator('#wamsg').innerText()) && /המשתמש בוחר/.test(await d.locator('#walist').innerText()), 'WhatsApp: an ID number is allowed (read only); the user picks the groups');
   await d.locator('#wapanel').screenshot({ path: OUT + '/admin-whatsapp.png' });
   const m = await (await b.newContext({ ...devices['Pixel 7'] })).newPage(); await mock(m);
   roles.push({ kind: 'd', hint: 'u-noa', role: 'dev' });

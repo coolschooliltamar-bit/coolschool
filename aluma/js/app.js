@@ -1000,12 +1000,12 @@ function bindWhatsApp(v) {
     const box = v.querySelector('#walist'); if (!box) return;
     try {
       const { rows } = await Roles.waList();
-      box.innerHTML = rows.length ? `<table class="t"><thead><tr><th>מי</th><th>סוג</th><th>קבוצות</th><th></th></tr></thead><tbody>${rows.map(r => `<tr>
-        <td dir="auto">${esc(r.kind === 'd' ? nameOf(r.hint) : r.hint)}</td><td>${KIND_LABEL[r.kind] || ''}</td><td>${r.groups.map(g => `<span class="tag">${esc(g)}</span>`).join(' ')}</td>
+      box.innerHTML = rows.length ? `<table class="t"><thead><tr><th>מי</th><th>סוג</th><th>הגבלה לקבוצות</th><th></th></tr></thead><tbody>${rows.map(r => `<tr>
+        <td dir="auto">${esc(r.kind === 'd' ? nameOf(r.hint) : r.hint)}</td><td>${KIND_LABEL[r.kind] || ''}</td><td>${r.groups.length ? r.groups.map(g => `<span class="tag">${esc(g)}</span>`).join(' ') : '<span class="hint">המשתמש בוחר</span>'}</td>
         <td><button class="btn link" data-waedit="${r.idh}">עריכה</button><button class="btn link" data-wadel="${r.idh}">הסרה</button></td></tr>`).join('')}</tbody></table>` : '<p class="hint">עוד אף אחד לא מורשה לחבר וואטסאפ.</p>';
       box.querySelectorAll('[data-wadel]').forEach(b => b.onclick = async () => { if (!confirm('להסיר את ההרשאה לוואטסאפ?')) return; try { await Roles.waSet({ idh: b.dataset.wadel, remove: true }); load(); } catch (e) { msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; } });
       box.querySelectorAll('[data-waedit]').forEach(b => b.onclick = async () => {
-        const r = rows.find(x => x.idh === b.dataset.waedit); const now = prompt('הקבוצות (מופרדות בפסיק):', r.groups.join(', ')); if (now == null) return;
+        const r = rows.find(x => x.idh === b.dataset.waedit); const now = prompt('הגבלה לקבוצות (מופרדות בפסיק; ריק = המשתמש בוחר):', r.groups.join(', ')); if (now == null) return;
         try { await Roles.waSet({ idh: r.idh, groups: now.split(',') }); msg.innerHTML = '<p class="sent">עודכן ✓</p>'; load(); } catch (e) { msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
       });
     } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
@@ -1014,7 +1014,7 @@ function bindWhatsApp(v) {
     e.preventDefault();
     const k = kind.value, id = k === 'd' ? demo.value : idIn.value.trim(), groups = v.querySelector('#wgroups').value.split('\n');
     if (!id) { msg.innerHTML = '<p class="err">מלאו מזהה.</p>'; return; }
-    try { await Roles.waSet({ kind: k, id, groups }); msg.innerHTML = '<p class="sent">נשמר ✓ – קריאה בלבד, רק מהקבוצות שברשימה.</p>'; idIn.value = ''; v.querySelector('#wgroups').value = ''; load(); }
+    try { await Roles.waSet({ kind: k, id, groups }); msg.innerHTML = `<p class="sent">נשמר ✓ – קריאה בלבד, ${groups.some(x => x.trim()) ? 'רק מהקבוצות שברשימה' : 'והמשתמש בוחר את הקבוצות'}.</p>`; idIn.value = ''; v.querySelector('#wgroups').value = ''; load(); }
     catch (err) { msg.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
   };
   load();
@@ -1189,11 +1189,11 @@ function adminPanelHTML() {
     <p class="hint">בשרת נשמר רק גיבוב (hash) של המזהה ותווית מוסתרת – לא המייל ולא מספר תעודת הזהות. בחשבון Google השרת בודק את המייל בעצמו. בחשבונות דמו ומשוב התפקיד פותח רק את תצוגת המפתח; לפאנל הזה תמיד צריך סיסמה או קוד מנהל.</p>
     </section>
     <section class="panel admin-panel" id="wapanel"><h2>וואטסאפ – קריאה בלבד</h2>
-    <p class="hint">מי מורשה לחבר וואטסאפ לאלומה, ולאילו קבוצות בלבד. אלומה רק <b>קוראת</b> הודעות מהקבוצות שברשימה – לא שולחת, לא עונה ולא רואה צ׳אטים אחרים. שמות הקבוצות בדיוק כמו בוואטסאפ.</p>
+    <p class="hint">מי מורשה לחבר וואטסאפ לאלומה. <b>מי שמחבר בוחר בעצמו</b> מאילו קבוצות אלומה תקרא. אלומה רק <b>קוראת</b> – לא שולחת, לא עונה ולא רואה צ׳אטים אחרים. אפשר גם להגביל לקבוצות מסוימות (לא חובה).</p>
     <form class="admin-add" id="waform">
       <label>סוג חשבון<select id="wkind"><option value="m">תעודת זהות (משוב)</option><option value="g">מייל Google</option><option value="d">משתמש דמו</option></select></label>
       <label>מי<input id="wid" type="text" autocomplete="off" dir="ltr" inputmode="numeric" placeholder="9 ספרות"><select id="wdemo" hidden>${[...STUDENTS, ...PARENTS, ...TEACHERS, ...ADMINS].map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></label>
-      <label style="flex-basis:100%">הקבוצות (שורה לכל קבוצה)<textarea id="wgroups" rows="3" placeholder="הורי ט׳2&#10;מתמטיקה ט׳2"></textarea></label>
+      <label style="flex-basis:100%">הגבלה לקבוצות מסוימות – לא חובה (שורה לכל קבוצה; ריק = המשתמש בוחר)<textarea id="wgroups" rows="2" placeholder="ריק = המשתמש בוחר בעצמו"></textarea></label>
       <button class="btn primary">שמירה</button></form>
     <div id="wamsg" aria-live="polite"></div><div id="walist"><p class="hint">טוענת…</p></div></section>
     <section class="panel admin-panel"><h2>הסיסמה שלי</h2>
