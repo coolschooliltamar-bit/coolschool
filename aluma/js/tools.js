@@ -81,15 +81,15 @@ export function getSchedule(ctx, { studentId, dayOffsetN = 0 } = {}) {
   return { data: lessons, date, source: 'משוב', fetchedAt: new Date(NOW.getTime() - 25 * 60000).toISOString() };
 }
 
-export function getAttendance(ctx, { studentId, days = 30 } = {}) {
+export function getAttendance(ctx, { studentId, days = 0 } = {}) {   // days 0 = all the time
   if (ctx.live) {
     if (!Array.isArray(LIVE.attendance)) return { ...liveOnly(ctx, 'משוב'), days };   // Google has no attendance; Mashov does
     requireStudent(ctx, studentId);
-    const from = new Date(NOW.getTime() - days * 864e5);
+    const from = days ? new Date(NOW.getTime() - days * 864e5) : new Date(0);
     return { data: LIVE.attendance.filter(a => new Date(a.date) >= from), days, source: LIVE.source || 'משוב', fetchedAt: LIVE.fetchedAt };
   }
   requireScope(ctx, 'attendance'); requireStudent(ctx, studentId); logView(ctx, studentId, 'attendance');
-  const from = dayOffset(-days);
+  const from = days ? dayOffset(-days) : new Date(0);
   const r = ATTENDANCE.filter(a => a.studentId === studentId && new Date(a.date) >= from).sort((a, b) => new Date(b.date) - new Date(a.date));
   return { data: r, days, source: 'משוב', fetchedAt: new Date(NOW.getTime() - 25 * 60000).toISOString() };
 }
@@ -204,11 +204,12 @@ export function classSummary(ctx, { classId, subject }) {
   };
 }
 
-export function classAttendance(ctx, { classId, days = 30, threshold = 3, status = 'absent' }) {
+export function classAttendance(ctx, { classId, days = 0, threshold = 3, status = 'absent', date = null }) {
   if (ctx.homeroom !== classId) throw new Forbidden('נתוני נוכחות של כל הכיתה זמינים רק למחנך/ת.');
   const studs = STUDENTS.filter(s => s.classId === classId);
-  const from = dayOffset(-days);
-  const rows = studs.map(s => ({ name: s.name, count: ATTENDANCE.filter(a => a.studentId === s.id && a.status === status && new Date(a.date) >= from).length }))
+  const from = days ? dayOffset(-days) : new Date(0);
+  const on = a => (date ? String(a.date).slice(0, 10) === date : new Date(a.date) >= from);   // date: one day ("מי נעדר ביום שני")
+  const rows = studs.map(s => ({ name: s.name, count: ATTENDANCE.filter(a => a.studentId === s.id && a.status === status && on(a)).length }))
     .filter(r => r.count >= threshold).sort((a, b) => b.count - a.count);
   audit(ctx.userId, 'class_attendance', { classId });
   return { className: CLASSES.find(c => c.id === classId).name, rows, threshold, days, status };

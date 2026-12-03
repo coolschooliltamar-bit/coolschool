@@ -131,7 +131,7 @@ async function applyRole() {
   const c = ctx; if (!c) return;
   const role = await Roles.myRole(c); if (!role || ctx !== c) return;
   const before = `${roleTools}|${canAdmin()}`;
-  ctx.serverRole = role; roleTools = role === 'dev' || role === 'admin';
+  ctx.serverRole = role; roleTools = role === 'dev' || role === 'admin'; ctx.whatsapp = Roles.access.whatsapp;   // { readOnly, groups } or null
   if (role === 'admin' && ctx.live && !Roles.token()) await Roles.auto();
   if (role !== 'admin' && Roles.token() && !Roles.token().master && ctx.live) Roles.leave();
   if (before !== `${roleTools}|${canAdmin()}` && ctx === c) { if (busy) { const sd = document.getElementById('side'); if (sd) { sd.innerHTML = sidebar(); bindSide(); } } else render(); }   // never redraw the chat mid-answer
@@ -798,6 +798,21 @@ async function createInChat(c, text, file) {
     return { text: txt, chips: [], cards: [{ type: 'tool', tool: ctx.role === 'teacher' ? 'tpaths' : p.kind === 'cards' ? 'cards' : 'path', pathId: p.id, icon: p.kind === 'cards' ? '🃏' : '🧩', title: p.title, desc: `${subjectName(p.subject)} · רמה ${p.level}${p.source === 'gemini' ? ' · נוצר ב-Gemini' : ''}`, cta: 'פתיחה' }] };
   } catch (e) { return { text: e.message, cards: [], chips: [] }; }
 }
+// a burst of confetti (the easter egg); nothing when the user asked for less motion
+function confetti() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const c = document.createElement('canvas'); c.className = 'confetti'; c.setAttribute('aria-hidden', 'true');
+  c.width = innerWidth; c.height = innerHeight; document.body.appendChild(c);
+  const g = c.getContext('2d'), colors = ['#E5BF6A', '#A9781E', '#4F6BFF', '#E5484D', '#30A46C', '#ffffff'];
+  const bits = Array.from({ length: 160 }, () => ({ x: innerWidth / 2, y: innerHeight * 0.6, vx: (Math.random() - 0.5) * 16, vy: -8 - Math.random() * 12,
+    r: 4 + Math.random() * 5, a: Math.random() * 6, va: (Math.random() - 0.5) * 0.4, col: colors[Math.floor(Math.random() * colors.length)] }));
+  const t0 = performance.now();
+  (function frame(t) {
+    g.clearRect(0, 0, c.width, c.height);
+    for (const b of bits) { b.x += b.vx; b.y += b.vy; b.vy += 0.35; b.vx *= 0.99; b.a += b.va; g.save(); g.translate(b.x, b.y); g.rotate(b.a); g.fillStyle = b.col; g.fillRect(-b.r / 2, -b.r / 4, b.r, b.r / 2); g.restore(); }
+    if (t - t0 < 2600) requestAnimationFrame(frame); else c.remove();
+  })(t0);
+}
 // ---------------- the microphone (voice.js) ----------------
 let stopMic = null;
 function bindMic(q, grow) {
@@ -866,6 +881,7 @@ async function ask(text, { full = false } = {}) {
   // Hybrid routing (ה): safety, and short template-like questions the local engine knows, are answered
   // locally in a fraction of a second; everything else goes to Gemini. This also halves the load on Gemini.
   const quick = answer.safety && answer.safety(ctx, text);
+  const egg = text.trim() === 'NoPe';   // easter egg
   const file = attachment; attachment = null; showAttachment();
   // a tool chosen in Tools: the message is for it (and only once)
   const tool = !quick && activeTool ? activeTool : null; if (activeTool) { activeTool = null; const tc = document.getElementById('toolchip'); if (tc) tc.innerHTML = ''; const qq = document.getElementById('q'); if (qq) qq.placeholder = 'שאלו את אלומה…'; }
@@ -877,12 +893,14 @@ async function ask(text, { full = false } = {}) {
   const enHe = english && !AI.enabled() ? EN.toHebrew(text) : null;
   const just = !wantChart && !quick && !file && !tool && J.isJustifyRequest(ctx, text);
   const mreq = !wantChart && !quick && !file && !tool && !just ? (J.isCatalog(ctx, text) ? 'catalog' : J.requestKind(ctx, text)) : null;   // other requests in Mashov
-  const routed = quick || file || full || just || mreq || (english && AI.enabled()) ? null : routeQuestion(ctx, enHe || text);
+  const routed = egg || quick || file || full || just || mreq || (english && AI.enabled()) ? null : routeQuestion(ctx, enHe || text);
   const fastIntent = quick ? 'safety' : routed ? routed.intent : null;
   if (wantChart) {
     st.querySelector('.steps').innerHTML = ['מבינה את הבקשה', 'אוספת את הנתונים', 'מציירת גרף'].map(x => `<div class="step run"><span class="dot"></span>${x}</div>`).join('');
     await sleep(350);
     res = Charts.chartAnswer(ctx, activeStudentId || ctx.userId, text, { childName: ctx.role === 'parent' ? firstNameOf(nameOf(activeStudentId)) : '' });
+  } else if (egg) {
+    res = { text: 'כרמונז? **אגדה.** 😎', cards: [], chips: [] }; confetti();
   } else if (english && !AI.enabled() && !enHe) {
     res = { text: EN.NOT_UNDERSTOOD, cards: [], chips: ['my grades', 'homework due tomorrow', 'my schedule tomorrow'] };
   } else if (just) {
@@ -1147,6 +1165,33 @@ function mashovSettingsHTML() {
 const isSysAdmin = () => !!ctx && !ctx.live && ctx.userId === 'u-admin';
 // "דף ניהול" in the account menu: admins, and whoever is in the admin page now (e.g. the demo school admin after the password)
 const canAdmin = () => !!Roles.token() || (ctx && ctx.serverRole === 'admin');
+// admin page: who may connect WhatsApp (read only) and to which groups
+function bindWhatsApp(v) {
+  const kind = v.querySelector('#wkind'), idIn = v.querySelector('#wid'), demo = v.querySelector('#wdemo'), msg = v.querySelector('#wamsg'); if (!kind) return;
+  kind.onchange = () => { const d = kind.value === 'd'; demo.hidden = !d; idIn.hidden = d; idIn.placeholder = kind.value === 'g' ? 'name@gmail.com' : '9 ספרות'; idIn.inputMode = kind.value === 'm' ? 'numeric' : 'email'; };
+  const load = async () => {
+    const box = v.querySelector('#walist'); if (!box) return;
+    try {
+      const { rows } = await Roles.waList();
+      box.innerHTML = rows.length ? `<table class="t"><thead><tr><th>מי</th><th>סוג</th><th>קבוצות</th><th></th></tr></thead><tbody>${rows.map(r => `<tr>
+        <td dir="auto">${esc(r.kind === 'd' ? nameOf(r.hint) : r.hint)}</td><td>${KIND_LABEL[r.kind] || ''}</td><td>${r.groups.map(g => `<span class="tag">${esc(g)}</span>`).join(' ')}</td>
+        <td><button class="btn link" data-waedit="${r.idh}">עריכה</button><button class="btn link" data-wadel="${r.idh}">הסרה</button></td></tr>`).join('')}</tbody></table>` : '<p class="hint">עוד אף אחד לא מורשה לחבר וואטסאפ.</p>';
+      box.querySelectorAll('[data-wadel]').forEach(b => b.onclick = async () => { if (!confirm('להסיר את ההרשאה לוואטסאפ?')) return; try { await Roles.waSet({ idh: b.dataset.wadel, remove: true }); load(); } catch (e) { msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; } });
+      box.querySelectorAll('[data-waedit]').forEach(b => b.onclick = async () => {
+        const r = rows.find(x => x.idh === b.dataset.waedit); const now = prompt('הקבוצות (מופרדות בפסיק):', r.groups.join(', ')); if (now == null) return;
+        try { await Roles.waSet({ idh: r.idh, groups: now.split(',') }); msg.innerHTML = '<p class="sent">עודכן ✓</p>'; load(); } catch (e) { msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+      });
+    } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  };
+  v.querySelector('#waform').onsubmit = async e => {
+    e.preventDefault();
+    const k = kind.value, id = k === 'd' ? demo.value : idIn.value.trim(), groups = v.querySelector('#wgroups').value.split('\n');
+    if (!id) { msg.innerHTML = '<p class="err">מלאו מזהה.</p>'; return; }
+    try { await Roles.waSet({ kind: k, id, groups }); msg.innerHTML = '<p class="sent">נשמר ✓ – קריאה בלבד, רק מהקבוצות שברשימה.</p>'; idIn.value = ''; v.querySelector('#wgroups').value = ''; load(); }
+    catch (err) { msg.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+  };
+  load();
+}
 function renderAdmin() {
   const v = document.getElementById('view');
   if (Roles.token()) { v.innerHTML = adminPanelHTML(); bindAdminPanel(v); return; }
@@ -1319,6 +1364,14 @@ function adminPanelHTML() {
     <div id="rolelist"><p class="hint">טוענת…</p></div>
     <p class="hint">בשרת נשמר רק גיבוב (hash) של המזהה ותווית מוסתרת – לא המייל ולא מספר תעודת הזהות. בחשבון Google השרת בודק את המייל בעצמו. בחשבונות דמו ומשוב התפקיד פותח רק את תצוגת המפתח; לפאנל הזה תמיד צריך סיסמה או קוד מנהל.</p>
     </section>
+    <section class="panel admin-panel" id="wapanel"><h2>וואטסאפ – קריאה בלבד</h2>
+    <p class="hint">מי מורשה לחבר וואטסאפ לאלומה, ולאילו קבוצות בלבד. אלומה רק <b>קוראת</b> הודעות מהקבוצות שברשימה – לא שולחת, לא עונה ולא רואה צ׳אטים אחרים. שמות הקבוצות בדיוק כמו בוואטסאפ.</p>
+    <form class="admin-add" id="waform">
+      <label>סוג חשבון<select id="wkind"><option value="m">תעודת זהות (משוב)</option><option value="g">מייל Google</option><option value="d">משתמש דמו</option></select></label>
+      <label>מי<input id="wid" type="text" autocomplete="off" dir="ltr" inputmode="numeric" placeholder="9 ספרות"><select id="wdemo" hidden>${[...STUDENTS, ...PARENTS, ...TEACHERS, ...ADMINS].map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></label>
+      <label style="flex-basis:100%">הקבוצות (שורה לכל קבוצה)<textarea id="wgroups" rows="3" placeholder="הורי ט׳2&#10;מתמטיקה ט׳2"></textarea></label>
+      <button class="btn primary">שמירה</button></form>
+    <div id="wamsg" aria-live="polite"></div><div id="walist"><p class="hint">טוענת…</p></div></section>
     <section class="panel admin-panel"><h2>הסיסמה שלי</h2>
     ${t.master ? `<p class="hint">נכנסת עם הסיסמה הראשית. אותה משנים ב-Cloudflare: Workers ← aluma ← Settings ← Variables and Secrets ← <code>ADMIN_PASSWORD</code>.</p>`
       : `<p class="hint">במקום הקוד שקיבלת אפשר לקבוע סיסמה משלך (8 תווים לפחות). אחרי השמירה הקוד הישן מפסיק לעבוד.</p>
@@ -1366,6 +1419,7 @@ function bindAdminPanel(v) {
     } catch (err) { msg.innerHTML = `<p class="err">${esc(err.message)}</p>`; if (err.status === 401) setTimeout(renderAdmin, 1500); }
   };
   v.querySelector('#adminout').onclick = () => { Roles.leave(); render(); };
+  bindWhatsApp(v);
   const pf = v.querySelector('#pwform');
   if (pf) pf.onsubmit = async e => {
     e.preventDefault(); const a = v.querySelector('#npw').value, b = v.querySelector('#npw2').value, m = v.querySelector('#pwmsg');

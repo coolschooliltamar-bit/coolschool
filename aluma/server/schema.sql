@@ -98,3 +98,13 @@ CREATE TABLE IF NOT EXISTS roles (
   updated_at TEXT NOT NULL,
   updated_by TEXT NOT NULL              -- master | first 16 chars of the admin's idh
 );
+
+-- WhatsApp access decided by an admin: reading only, only these groups (JSON list of group names). idh as in roles.
+CREATE TABLE IF NOT EXISTS wa_access (
+  idh        TEXT PRIMARY KEY,
+  kind       TEXT NOT NULL,             -- g | d | m
+  hint       TEXT NOT NULL,
+  groups     TEXT NOT NULL,             -- JSON: ["הורי ט׳2", …]
+  updated_at TEXT NOT NULL,
+  updated_by TEXT NOT NULL
+);

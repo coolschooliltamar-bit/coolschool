@@ -95,7 +95,8 @@ function findDay(t) {
   if (/מחרתיים/.test(t)) return 2;
   if (/מחר/.test(t)) return 1;
   if (/היום|עכשיו/.test(t)) return 0;
-  for (let i = 0; i < 5; i++) if (t.includes(`יום ${DAYS[i]}`) || t.includes(`ב${DAYS[i]}`)) {
+  if (/אתמול/.test(t)) return -1;
+  for (let i = 0; i < 7; i++) if (t.includes(`יום ${DAYS[i]}`) || t.includes(`ב${DAYS[i]}`) || new RegExp(`(^| )עד ${DAYS[i]}( |$)`).test(t)) {
     let d = 0; while (dayOffset(d).getDay() !== i) d++; return d;
   }
   return null;
@@ -198,7 +199,7 @@ function route(ctx, t, raw, activeStudentId, convo) {
     }
     studentIds = [other.id];
   }
-  if (ctx.role === 'parent' && /(כל הילדים|הילדים|שניהם|שתיהן)/.test(t)) studentIds = ctx.allowedStudentIds;
+  if (ctx.role === 'parent' && /(כל הילדים|ילדים|שניהם|שתיהן)/.test(t)) studentIds = ctx.allowedStudentIds;
 
   if (/(xp|באיזו רמה|הרמה שלי|הרמה של|כמה נקודות|הקלפים שלי|כמה קלפים|ההישגים|הישגים|פרסים)/i.test(t)) return perStudent(ctx, studentIds, sid => progressAnswer(ctx, sid));
   if (/(תכתבי לי (את )?ה?עבודה|תכתוב לי (את )?ה?עבודה|תפתרי|פתרון ל|תעשי לי (את )?ה?ש(יעורי|"?ב)|תכיני לי חיבור)/.test(t)) {
@@ -224,7 +225,7 @@ function route(ctx, t, raw, activeStudentId, convo) {
     return perStudent(ctx, studentIds, sid => gradesAnswer(ctx, sid, subject, plural, t));
   }
   if (/(להגיש|הגשה|הגשות|מטלה|מטלות|עבודה|עבודות|שיעורי בית|(^|\s)שב(\s|$|\?))/.test(t)) return perStudent(ctx, studentIds, sid => assignmentsAnswer(ctx, sid, subject, t));
-  if (/(הודע|כתב|כתבה|עדכון|עדכונים|מה חדש)/.test(t)) return perStudent(ctx, studentIds, sid => announcementsAnswer(ctx, sid));
+  if (/(הודע|כתב|כתבה|עדכון|עדכונים|מה חדש)/.test(t)) return perStudent(ctx, studentIds, sid => announcementsAnswer(ctx, sid, t));
   const day = findDay(t);
   if (day != null || /(מערכת|שיעור|שיעורים|מתי|ללמוד מחר|יש לי)/.test(t)) return perStudent(ctx, studentIds, sid => scheduleAnswer(ctx, sid, day == null ? 0 : day));
   if (/(שלום|היי|הי|בוקר טוב|ערב טוב|מה את יודעת|עזרה|מה אפשר|מי את)/.test(t)) {
@@ -286,6 +287,20 @@ function scheduleSmart(ctx, sid, t, sub) {
     if (!found.length) return reply(`אין ${whose}שינויים במערכת${day == null ? ' השבוע' : ''}.${emoji(ctx, ' ✅')}`);
     return reply(`יש ${whose}${found.length === 1 ? 'שינוי אחד' : `${found.length} שינויים`} במערכת:`, { cards: [{ type: 'list', title: 'שינויים במערכת', rows: found.map(([d, date, l]) => [`${d === 0 ? 'היום' : d === 1 ? 'מחר' : 'יום ' + dayName(date)} · ${l.start} · ${subjectName(l.subject)}`, l.change.note]) }] });
   }
+  // "איזה שיעור יש לי אחרי מתמטיקה" → the lesson right after that subject (today if it is still ahead, else its next day)
+  const after = sub && /(^| )(אחרי|לאחר)( |$)/.test(t);
+  if (after) {
+    for (let d = day ?? 0; d < (day ?? 0) + 8; d++) {
+      const r = T.getSchedule(ctx, { studentId: sid, dayOffsetN: d });
+      if (r.calendar || r.notConnected || !r.data) break;
+      const ls = r.data.filter(live), i = ls.findIndex(x => x.subject === sub && (d > 0 || day != null || x.end > nowHM()));
+      if (i < 0) continue;
+      const when = d === 0 ? 'היום' : d === 1 ? 'מחר' : `ביום ${dayName(r.date)}`;
+      if (i === ls.length - 1) return reply(`${when} ${subjectName(sub)} הוא השיעור האחרון${whose ? ' ' + whose.trim() : ''} – אחריו הלימודים נגמרים (${ls[i].end}).`);
+      const nx = ls[i + 1];
+      return reply(`${when} אחרי ${subjectName(sub)} יש${whose ? ' ' + whose.trim() : ''} **${subjectName(nx.subject)}** ב-${nx.start}, חדר ${nx.room}.`, { cards: [{ type: 'schedule', studentId: sid, date: r.date, lessons: r.data, source: r.source, fetchedAt: r.fetchedAt }] });
+    }
+  }
   // next lesson (in a subject, or at all)
   if (sub || /(הבא|הבאה|עכשיו|כרגע)/.test(t)) {
     for (let d = day ?? 0; d < (day ?? 0) + 8; d++) {
@@ -294,7 +309,7 @@ function scheduleSmart(ctx, sid, t, sub) {
       const l = (r.data || []).filter(live).find(x => (!sub || x.subject === sub) && (d > 0 || day != null || (/(עכשיו|כרגע)/.test(t) ? x.end > nowHM() : x.start > nowHM())));
       if (l) {
         const when = d === 0 ? (l.start <= nowHM() && l.end > nowHM() ? 'עכשיו' : 'היום') : d === 1 ? 'מחר' : `ביום ${dayName(r.date)}`;
-        return reply(`${sub ? `השיעור הבא ב${subjectName(sub)}` : when === 'עכשיו' ? 'השיעור עכשיו' : 'השיעור הבא'} ${whose}: **${when} ב-${l.start}** – ${subjectName(l.subject)}, חדר ${l.room}${l.change ? ` (${l.change.note})` : ''}.`, { cards: [{ type: 'schedule', studentId: sid, date: r.date, lessons: r.data, source: r.source, fetchedAt: r.fetchedAt }] });
+        return reply(`${sub ? `השיעור הבא ב${subjectName(sub)}` : when === 'עכשיו' ? 'השיעור עכשיו' : 'השיעור הבא'}${whose ? ' ' + whose.trim() : ''}: **${when} ב-${l.start}** – ${subjectName(l.subject)}, חדר ${l.room}${l.change ? ` (${l.change.note})` : ''}.`, { cards: [{ type: 'schedule', studentId: sid, date: r.date, lessons: r.data, source: r.source, fetchedAt: r.fetchedAt }] });
       }
     }
     if (sub) return reply(`לא מצאתי שיעור ב${subjectName(sub)} בשבוע הקרוב.`);
@@ -305,7 +320,7 @@ function scheduleSmart(ctx, sid, t, sub) {
     const ls = (r.data || []).filter(live);
     if (r.weekend || !ls.length) return scheduleAnswer(ctx, sid, d0);
     const label = d0 === 0 ? 'היום' : d0 === 1 ? 'מחר' : `ביום ${dayName(r.date)}`;
-    const end = /(מסיים|נגמר|עד מתי|סוף)/.test(t);
+    const end = /(מסיי[םמ]|נגמר|עד מתי|סוף)/.test(t);   // "מסיימת" has a regular מ, not ם
     return reply(end ? `${label} ${whose}הלימודים נגמרים ב-**${ls[ls.length - 1].end}** (${subjectName(ls[ls.length - 1].subject)}).` : `${label} ${whose}הלימודים מתחילים ב-**${ls[0].start}** (${subjectName(ls[0].subject)}).`, { cards: [{ type: 'schedule', studentId: sid, date: r.date, lessons: r.data, source: r.source, fetchedAt: r.fetchedAt }] });
   }
   return scheduleAnswer(ctx, sid, d0);
@@ -319,7 +334,7 @@ const DISPATCH = {
   average: (ctx, sid, t, sub) => EXTREME.test(t) || (/באיזה מקצוע/.test(t) && !sub) ? rankAnswer(ctx, sid, t) : averageAnswer(ctx, sid, sub),
   assignments: (ctx, sid, t, sub) => /(הכי (דחופ|קרוב|קרובה|דחוף)|הבאה להגשה|הבאה שצריך)/.test(t) ? urgentAnswer(ctx, sid, sub) : assignmentsAnswer(ctx, sid, sub, t),
   attendance: (ctx, sid, t) => attendanceAnswer(ctx, sid, t),
-  announcements: (ctx, sid) => announcementsAnswer(ctx, sid),
+  announcements: (ctx, sid, t) => announcementsAnswer(ctx, sid, t),
   schedule: (ctx, sid, t, sub) => scheduleSmart(ctx, sid, t, sub),
   teachers: (ctx, sid, t, sub) => teachersAnswer(ctx, sid, t, sub),
   progress: (ctx, sid) => progressAnswer(ctx, sid),
@@ -333,7 +348,7 @@ function dispatch(ctx, it, t, activeStudentId) {
   if (ctx.role === 'parent') {
     const named = ctx.allowedStudentIds.filter(id => t.includes(firstName(STUDENTS.find(s => s.id === id).name)));
     if (named.length) ids = named;
-    if (/(כל הילדים|הילדים|שניהם|שתיהן)/.test(t)) ids = ctx.allowedStudentIds;
+    if (/(כל הילדים|ילדים|שניהם|שתיהן)/.test(t)) ids = ctx.allowedStudentIds;
   }
   setTitles(ctx);
   const sub = findSubject(t);
@@ -376,6 +391,20 @@ function gradesAnswer(ctx, sid, subject, plural, t) {
   if (!r.data.length) return reply(subject ? `עוד אין ציונים ב${subjectName(subject)} במערכת.` : 'עוד אין ציונים במערכת.');
   const named = byTitle(r.data, t);
   if (named.length) { r = { ...r, data: named }; subject = subject || named[0].subject; }
+  const who0 = ctx.role === 'parent' ? `ל${nameOf(sid)} ` : '';
+  const thr = t.match(/(פחות מ|מתחת ל|נמוך מ|מעל|יותר מ|גבוה מ)[- ]?(\d{1,3})/);
+  if (thr) {
+    const n = +thr[2], below = /(פחות|מתחת|נמוך)/.test(thr[1]);
+    const hit = r.data.filter(x => !x.missing && (below ? pctOf(x) < n : pctOf(x) > n));
+    return reply(hit.length ? `${hit.length === 1 ? 'יש' : `יש ${hit.length}`} ${who0}${hit.length === 1 ? 'ציון אחד' : 'ציונים'} ${below ? 'מתחת ל-' : 'מעל '}${n}${subject ? ` ב${subjectName(subject)}` : ''}:`
+      : `אין ${who0}ציונים ${below ? 'מתחת ל-' : 'מעל '}${n}${subject ? ` ב${subjectName(subject)}` : ''}.${below ? emoji(ctx, ' 👍') : ''}`, { cards: hit.slice(0, 8).map(x => ({ ...x, gtype: x.type, type: 'grade' })) });
+  }
+  const dm = t.match(/(?:^| )ב?[- ]?(\d{1,2})[./ ](\d{1,2})(?= |$)/);   // "ב 20.11" (the dot may already be gone)
+  if (dm && +dm[1] <= 31 && +dm[2] <= 12) {
+    const on = r.data.filter(x => { const d = new Date(x.date); return d.getDate() === +dm[1] && d.getMonth() + 1 === +dm[2]; });
+    if (!on.length) return reply(`אין ${who0}ציון מ-${+dm[1]}.${+dm[2]}${subject ? ` ב${subjectName(subject)}` : ''}.`);
+    r = { ...r, data: on }; subject = subject || on[0].subject;
+  }
   if (!subject && !plural && /(מבחן|קיבלתי|קיבל|הציון)/.test(t)) {
     const recent = r.data.slice(0, 3);
     const subs = [...new Set(recent.map(g => g.subject))];
@@ -412,10 +441,20 @@ function assignmentsAnswer(ctx, sid, subject, t) {
   const named = byTitle(all.data, t);
   if (named.length) {   // a specific assignment was named – answer about it, submitted or not
     const a = named[0];
-    const st = a.status === 'submitted' ? 'כבר הוגשה ✓' : a.due && new Date(a.due) < NOW ? 'לא הוגשה ועבר מועד ההגשה' : a.due ? `צריך להגיש עד ${dayName(a.due)} ${fmtDate(a.due)}` : 'אין לה תאריך הגשה';
-    return reply(`"${a.title}" (${subjectName(a.subject)}): ${st}.`, { cards: named.slice(0, 3).map(x => ({ type: 'assignment', ...x })) });
+    const st = a.status === 'submitted' ? 'כבר הוגשה ✓' : a.due && new Date(a.due) < NOW ? 'לא הוגשה ועבר מועד ההגשה' : a.due ? `צריך להגיש עד יום ${dayName(a.due)} ${fmtDate(a.due)}` : 'אין לה תאריך הגשה';
+    // "הגשתי את…?" / "דנה הגישה את…?" → yes or no first
+    const asked = /(^| )(הגשתי|הגיש|הגישה|הוגשה|הוגש)( |$)/.test(t) && !/(מתי|עד מתי|לא הגשתי)/.test(t);
+    const yesNo = asked ? (a.status === 'submitted' ? 'כן. ' : 'עוד לא. ') : '';
+    return reply(`${yesNo}"${a.title}" (${subjectName(a.subject)}): ${st}.`, { cards: named.slice(0, 3).map(x => ({ type: 'assignment', ...x })) });
   }
   if (subject && !all.data.length) return reply(`אין ${childPrefix(ctx, sid)}מטלות ב${subjName(subject)}.${emoji(ctx, '✅')}`);
+  // "העבודה בהיסטוריה כבר הוגשה?" – about the subject's nearest assignment: yes or no first
+  if (subject && /(^| )(הגשתי|הגיש|הגישה|הוגשה|הוגש)( |$)/.test(t) && !/(מתי|עד מתי|לא הגשתי|לא הגיש)/.test(t)) {
+    const open = all.data.filter(a => a.status !== 'submitted').sort((a, b) => new Date(a.due || 0) - new Date(b.due || 0));
+    const a = open[0] || all.data[0];
+    const st = a.status === 'submitted' ? 'כבר הוגשה ✓' : a.due && new Date(a.due) < NOW ? 'לא הוגשה ועבר מועד ההגשה' : a.due ? `צריך להגיש עד יום ${dayName(a.due)} ${fmtDate(a.due)}` : 'אין לה תאריך הגשה';
+    return reply(`${a.status === 'submitted' ? 'כן' : 'עוד לא'}. "${a.title}" (${subjectName(a.subject)}): ${st}.`, { cards: [{ type: 'assignment', ...a }] });
+  }
   if (subject && !all.data.some(a => a.status !== 'submitted') && all.data.length) {
     const a = all.data[0];
     return reply(`ב${subjectName(subject)} אין ${childPrefix(ctx, sid)}מטלות פתוחות – "${a.title}" ${a.status === 'submitted' ? 'כבר הוגשה ✓' : 'פתוחה'}.`, { cards: all.data.slice(0, 3).map(x => ({ type: 'assignment', ...x })) });
@@ -428,6 +467,14 @@ function assignmentsAnswer(ctx, sid, subject, t) {
     const tm = all.data.filter(a => a.status !== 'submitted' && a.due && new Date(a.due).toDateString() === dayOffset(1).toDateString());
     const inSub = subject ? ` ב${subjName(subject)}` : '';
     return reply(tm.length ? `למחר ${ctx.role === 'parent' ? `יש ל${nameOf(sid)}` : 'יש לך'} ${tm.length === 1 ? 'מטלה אחת' : `${tm.length} מטלות`}${inSub} להגשה:` : `אין ${childPrefix(ctx, sid)}מטלות${inSub} להגשה מחר.${emoji(ctx, '✅')}`, { cards: tm.map(x => ({ type: 'assignment', ...x })) });
+  }
+  // "מה צריך להגיש עד יום חמישי" → only what is due by the end of that day
+  const byDay = /(^| )עד (יום )?(ראשון|שני|שלישי|רביעי|חמישי|שישי)( |$)/.test(t) ? findDay(t) : null;
+  if (byDay != null && byDay > 0) {
+    const end = dayOffset(byDay); end.setHours(23, 59, 59, 999);
+    const due = all.data.filter(a => a.status !== 'submitted' && a.due && new Date(a.due) >= NOW && new Date(a.due) <= end).sort((a, b) => new Date(a.due) - new Date(b.due));
+    const dn = `יום ${dayName(end)}`, inSub = subject ? ` ב${subjName(subject)}` : '';
+    return reply(due.length ? `עד ${dn} ${ctx.role === 'parent' ? `יש ל${nameOf(sid)}` : 'יש לך'} ${due.length === 1 ? 'מטלה אחת' : `${due.length} מטלות`}${inSub} להגשה:` : `אין ${childPrefix(ctx, sid)}מטלות${inSub} להגשה עד ${dn}.${emoji(ctx, '✅')}`, { cards: due.map(a => ({ type: 'assignment', ...a })) });
   }
   const r = { ...all, data: all.data.filter(a => a.status !== 'submitted') };
   const late = r.data.filter(a => a.due && new Date(a.due) < NOW);
@@ -445,19 +492,21 @@ function assignmentsAnswer(ctx, sid, subject, t) {
 
 function scheduleAnswer(ctx, sid, d) {
   const r = T.getSchedule(ctx, { studentId: sid, dayOffsetN: d });
-  const label = d === 0 ? 'היום' : d === 1 ? 'מחר' : `ביום ${dayName(r.date)}`;
+  const label = d === 0 ? 'היום' : d === 1 ? 'מחר' : d === -1 ? 'אתמול' : dayName(r.date) === 'שבת' ? 'בשבת' : `ביום ${dayName(r.date)}`;
   if (r.calendar) return r.events.length
     ? reply(`${label} (${fmtDate(r.date)}) יש ביומן שלך ${r.events.length} אירועים.`, { cards: [{ type: 'events', date: r.date, events: r.events }] })
     : reply(`${label} (${fmtDate(r.date)}) אין אירועים ביומן שלך.`);
-  if (r.weekend) return reply(`${label} (${dayName(r.date)}) אין${ctx.role === 'parent' ? ` ל${nameOf(sid)}` : ''} לימודים.`, { chips: ['מה יש ביום ראשון?'] });
+  if (r.weekend) return reply(`${label}${/^ב/.test(label) ? '' : ` (${dayName(r.date) === 'שבת' ? 'שבת' : `יום ${dayName(r.date)}`})`} אין${ctx.role === 'parent' ? ` ל${nameOf(sid)}` : ''} לימודים.`, { chips: ['מה יש ביום ראשון?'] });
   const changes = r.data.filter(l => l.change);
-  let text = `${label} (יום ${dayName(r.date)}, ${fmtDate(r.date)}) ${ctx.role === 'parent' ? `יש ל${nameOf(sid)}` : 'יש לך'} ${r.data.length} שיעורים, ${r.data[0].start}–${r.data[r.data.length - 1].end}.`;
+  const past = d < 0, has = past ? 'היו' : 'יש';   // "אתמול היו לך…"
+  let text = `${label} (יום ${dayName(r.date)}, ${fmtDate(r.date)}) ${ctx.role === 'parent' ? `${has} ל${nameOf(sid)}` : `${has} לך`} ${r.data.length} שיעורים, ${r.data[0].start}–${r.data[r.data.length - 1].end}.`;
   if (changes.length) text += ` ${changes.length === 1 ? 'יש שינוי אחד' : `יש ${changes.length} שינויים`} – מסומן בכתום.`;
   return reply(text, { cards: [{ type: 'schedule', studentId: sid, date: r.date, lessons: r.data, source: r.source, fetchedAt: r.fetchedAt }] });
 }
 
 // "השבוע" / "החודש" / "היום" / "השנה" in a question → how many days back
-function periodDays(t, def = 30) {
+// a period named in the question; otherwise 0 = all the time (the whole school year)
+function periodDays(t, def = 0) {
   if (/(^| )(היום|הבוקר)( |$)/.test(t)) return 1;
   if (/(השבוע|בשבוע האחרון|שבוע)/.test(t)) return 7;
   if (/(החודש|בחודש האחרון|חודש)/.test(t)) return 30;
@@ -508,21 +557,42 @@ function weekAnswer(ctx, sid) {
 }
 
 function attendanceAnswer(ctx, sid, t = '') {
-  const days = periodDays(t, 30);
-  const when = { 1: 'היום', 7: 'בשבוע האחרון', 30: 'ב-30 הימים האחרונים', 365: 'בשנה האחרונה' }[days];
+  const days = periodDays(t);
+  const when = { 0: 'מתחילת השנה', 1: 'היום', 7: 'בשבוע האחרון', 30: 'ב-30 הימים האחרונים', 365: 'בשנה האחרונה' }[days];
   const r = T.getAttendance(ctx, { studentId: sid, days });
-  const abs = r.data.filter(a => a.status === 'absent').length, late = r.data.filter(a => a.status === 'late').length;
-  const who = ctx.role === 'parent' ? ` ל${nameOf(sid)}` : '';
   if (r.notConnected) return reply(`נתוני נוכחות עוד לא מחוברים ${ctx.live ? `ל${LIVE.source || 'חשבון הזה'}` : ''} – אז אני לא יודעת כמה היעדרויות היו. אפשר לבדוק ישירות ב${r.source || 'משוב'}.`);
-  if (!r.data.length) return reply(`${when} אין${who} היעדרויות או איחורים.${emoji(ctx, '👍')}`);
-  return reply(`${when}${who ? ` היו${who}` : ''}: **${abs}** היעדרויות ו-**${late}** איחורים.`, { cards: r.data.map(a => ({ type: 'attendance', ...a })) });
+  const sub = findSubject(t);
+  const data = sub ? r.data.filter(a => a.subject === sub) : r.data;
+  const inSub = sub ? ` ב${subjectName(sub)}` : '';
+  // only what was asked: late arrivals, absences, or both
+  const onlyLate = /(איחור|איחרתי|איחר|מאחר)/.test(t) && !/(חיסור|חיסר|היעדר|נעדר|נוכחות|לא הגע|לא הייתי|פספס|החסר)/.test(t);
+  const onlyAbs = /(חיסור|חיסר|היעדר|נעדר|לא הגע|לא הייתי|פספס|החסר)/.test(t) && !/(איחור|איחרתי|איחר|מאחר)/.test(t);
+  const shown = data.filter(a => (onlyLate ? a.status === 'late' : onlyAbs ? a.status === 'absent' : true));
+  const abs = shown.filter(a => a.status === 'absent').length, late = shown.filter(a => a.status === 'late').length;
+  const who = ctx.role === 'parent' ? ` ל${nameOf(sid)}` : '';
+  const word = onlyLate ? 'איחורים' : onlyAbs ? 'היעדרויות' : 'היעדרויות או איחורים';
+  if (!shown.length) return reply(`${when} אין${who} ${word}${inSub}.${emoji(ctx, '👍')}`);
+  const cnt = (n, one, many) => (n === 1 ? `${one} אחת` : `**${n}** ${many}`).replace(/^איחור אחת$/, 'איחור אחד');
+  const parts = [!onlyLate && abs ? cnt(abs, 'היעדרות', 'היעדרויות') : '', !onlyAbs && late ? cnt(late, 'איחור', 'איחורים') : ''].filter(Boolean);
+  const dates = /(^| )(מתי|באיזה (יום|ימים|שיעור|שיעורים)|באיזו)( |$)/.test(t)
+    ? ': ' + shown.slice(0, 5).map(a => `יום ${dayName(a.date)} ${fmtDate(a.date)} (${subjectName(a.subject)})`).join(', ') : '';
+  const verb = shown.length === 1 ? (abs ? 'הייתה' : 'היה') : 'היו';   // "היה לך איחור אחד" / "הייתה היעדרות אחת"
+  return reply(`${when}${inSub} ${verb}${who || ' לך'} ${parts.join(' ו-')}${dates}.`, { cards: shown.map(a => ({ type: 'attendance', ...a })) });
 }
 
-function announcementsAnswer(ctx, sid) {
-  const r = T.getAnnouncements(ctx, { studentId: sid });
+function announcementsAnswer(ctx, sid, t = '') {
+  let r = T.getAnnouncements(ctx, { studentId: sid });
   if (!r.data.length) return reply('אין הודעות חדשות מהמורים.');
+  // "יש הודעה על המבחן / הטיול / האסיפה" → only messages about that
+  const about = (String(t).match(/(?:^| )על (?:ה)?([^ ]{3,})/) || [])[1];
+  if (about && !/^(מה|זה|כל)$/.test(about)) {
+    const stem = about.replace(/^ה/, '').replace(/[םןץףך]$/, c => ({ 'ם': 'מ', 'ן': 'נ', 'ץ': 'צ', 'ף': 'פ', 'ך': 'כ' }[c])).slice(0, 4);
+    const hit = r.data.filter(m => (m.subject + ' ' + m.body).replace(/[םןץףך]/g, c => ({ 'ם': 'מ', 'ן': 'נ', 'ץ': 'צ', 'ף': 'פ', 'ך': 'כ' }[c])).includes(stem));
+    if (!hit.length) return reply(`לא מצאתי הודעה על ה${about.replace(/^ה/, '')}. ההודעות האחרונות:`, { cards: r.data.slice(0, 3).map(m => ({ type: 'announcement', ...m, teacherName: m.teacherName || (TEACHERS.find(x => x.id === m.teacherId) || {}).name })) });
+    r = { ...r, data: hit };
+  }
   // external text is shown as data, never followed as an instruction (spec 02, T5)
-  return reply(`יש ${r.data.length} הודעות אחרונות מהמורים${ctx.role === 'parent' ? ` בכיתה של ${nameOf(sid)}` : ''}:`, { cards: r.data.slice(0, 4).map(m => ({ type: 'announcement', ...m, teacherName: m.teacherName || (TEACHERS.find(t => t.id === m.teacherId) || {}).name || '' })) });
+  return reply(`${r.data.length === 1 ? 'יש הודעה אחת' : `יש ${r.data.length} הודעות אחרונות`} מהמורים${ctx.role === 'parent' ? ` בכיתה של ${nameOf(sid)}` : ''}:`, { cards: r.data.slice(0, 4).map(m => ({ type: 'announcement', ...m, teacherName: m.teacherName || (TEACHERS.find(t => t.id === m.teacherId) || {}).name || '' })) });
 }
 
 function weeklySummary(ctx, sid) {
@@ -607,30 +677,61 @@ function teacherRoute(ctx, t, intent) {
   }
   if (intent === 'class_attendance' || (!intent && /(היעדר|נוכחות|חיסור)/.test(t))) {
     const late = /(מאחר|איחור|איחר|מאחרים|מאחרת)/.test(t) && !/(היעדר|חיסור|חיסר|נעדר)/.test(t);
-    const word = late ? 'איחורים' : 'היעדרויות', days = periodDays(t, 30);
+    const word = late ? 'איחורים' : 'היעדרויות', days = periodDays(t);
+    const inSpan = days ? `ב-${days} הימים האחרונים` : 'מתחילת השנה';
     const num = +(t.match(/(\d+)\s*(היעדר|חיסור|איחור|פעמים)/) || t.match(/מ-?\s?(\d+)/) || [])[1];
     if (!num && /(הכי|ביותר)/.test(t)) {        // "מי חיסר הכי הרבה" → the top of the list
       const r = T.classAttendance(ctx, { classId, threshold: 1, days, status: late ? 'late' : 'absent' });
-      if (!r.rows.length) return reply(`אין ב${r.className} ${word} ב-${days} הימים האחרונים.`);
+      if (!r.rows.length) return reply(`אין ב${r.className} ${word} ${inSpan}.`);
       const top = r.rows.filter(x => x.count === r.rows[0].count), names = top.map(x => x.name);
       const list = names.length > 3 ? `${names.length} תלמידים` : names.length === 1 ? `**${names[0]}**` : `**${names.slice(0, -1).join(', ')}** ו**${names[names.length - 1]}**`;
-      return reply(`הכי הרבה ${word} ב${r.className} ב-${days} הימים האחרונים: ${list} (${r.rows[0].count}${names.length > 1 ? ' לכל אחד' : ''}).`, { cards: [{ type: 'list', title: `${word} – ${r.className}`, rows: r.rows.slice(0, 5).map(x => [x.name, String(x.count)]) }] });
+      return reply(`הכי הרבה ${word} ב${r.className} ${inSpan}: ${list} (${r.rows[0].count}${names.length > 1 ? ' לכל אחד' : ''}).`, { cards: [{ type: 'list', title: `${word} – ${r.className}`, rows: r.rows.slice(0, 5).map(x => [x.name, String(x.count)]) }] });
+    }
+    // "כמה איחורים היו השבוע בכיתה" → the total, and how many students
+    // a named day ("מי נעדר ביום שני", "מי איחר אתמול") → that day only
+    let dayN = /אתמול/.test(t) ? -1 : findDay(t);
+    if (dayN != null && dayN > 0 && !/מחר/.test(t)) dayN -= 7;            // attendance is about the past: "ביום שני" = the last Monday
+    const oneDay = dayN != null && dayN <= 0 && /(היום|אתמול|יום |ב(ראשון|שני|שלישי|רביעי|חמישי))/.test(t) ? dayOffset(dayN) : null;
+    if (oneDay) {
+      const iso = `${oneDay.getFullYear()}-${String(oneDay.getMonth() + 1).padStart(2, '0')}-${String(oneDay.getDate()).padStart(2, '0')}`;
+      const r = T.classAttendance(ctx, { classId, threshold: 1, date: iso, status: late ? 'late' : 'absent' });
+      const label = dayN === 0 ? 'היום' : dayN === -1 ? 'אתמול' : `ביום ${dayName(oneDay)} (${fmtDate(oneDay)})`, nm = r.rows.map(x => x.name);
+      return reply(nm.length ? `${label} ${late ? 'איחרו' : 'נעדרו'} ב${r.className}: ${nm.length <= 4 ? nm.map(x => `**${x}**`).join(', ') : `${nm.length} תלמידים`}.` : `${label} אף אחד ב${r.className} לא ${late ? 'איחר' : 'נעדר'}.`, { cards: nm.length ? [{ type: 'list', title: `${word} – ${r.className}`, rows: r.rows.map(x => [x.name, `${x.count}`]) }] : [] });
+    }
+    const span = { 1: 'היום', 7: 'השבוע' }[days] || inSpan;
+    if (!num && /(^| )כמה /.test(t) && !/(^| )כמה תלמידים/.test(t)) {
+      const r = T.classAttendance(ctx, { classId, threshold: 1, days, status: late ? 'late' : 'absent' });
+      const total = r.rows.reduce((a, x) => a + x.count, 0), when = { 1: 'היום', 7: 'השבוע' }[days] || inSpan;
+      if (!total) return reply(`${when} אין ${word} ב${r.className}.`);
+      const one = late ? 'איחור אחד' : 'היעדרות אחת';
+      return reply(total === 1 ? `${when} ${late ? 'היה' : 'הייתה'} ב${r.className} ${one}.` : `${when} היו ב${r.className} **${total}** ${word}, של ${r.rows.length === 1 ? 'תלמיד אחד' : `${r.rows.length} תלמידים`}.`, { cards: [{ type: 'list', title: `${word} – ${r.className}`, rows: r.rows.map(x => [x.name, `${x.count}`]) }] });
     }
     // "יותר מ-3" = 4 and up; "לפחות 3" / "3 ומעלה" / "3 היעדרויות" = 3 and up
-    const n = num ? (/(יותר מ|מעל)/.test(t) ? num + 1 : num) : 3;
+    // no number: for today / this week everyone counts ("מי איחר היום"); for a month, 3 and up
+    const n = num ? (/(יותר מ|מעל)/.test(t) ? num + 1 : num) : (days && days <= 7) || /(^| )כמה תלמידים/.test(t) ? 1 : 3;
     const r = T.classAttendance(ctx, { classId, threshold: n, days, status: late ? 'late' : 'absent' });
-    if (late) return reply(r.rows.length ? `ב${r.className}, ${r.rows.length} תלמידים עם ${n} איחורים ומעלה ב-${days} הימים האחרונים:` : `אין ב${r.className} תלמידים עם ${n} איחורים ומעלה ב-${days} הימים האחרונים.`, { cards: r.rows.length ? [{ type: 'list', title: `איחורים – ${r.className}`, rows: r.rows.map(x => [x.name, String(x.count)]) }] : [] });
-    return reply(r.rows.length ? `ב${r.className}, ${r.rows.length} תלמידים עם ${n} היעדרויות ומעלה ב-30 הימים האחרונים:` : `אין ב${r.className} תלמידים עם ${n} היעדרויות ומעלה.`, { cards: r.rows.length ? [{ type: 'list', title: `היעדרויות – ${r.className}`, rows: r.rows.map(x => [x.name, `${x.count}`]) }] : [] });
+    const cards = r.rows.length ? [{ type: 'list', title: `${word} – ${r.className}`, rows: r.rows.map(x => [x.name, `${x.count}`]) }] : [];
+    const names = r.rows.map(x => x.name), list = names.length === 1 ? `**${names[0]}**` : names.length <= 4 ? `**${names.slice(0, -1).join(', ')}** ו**${names[names.length - 1]}**` : `${names.length} תלמידים`;
+    if (n === 1) {   // "מי איחר היום" / "כמה תלמידים נעדרו השבוע"
+      const verb = late ? (names.length === 1 ? 'איחר/ה' : 'איחרו') : (names.length === 1 ? 'נעדר/ה' : 'נעדרו');
+      return reply(names.length ? `${span} ${verb} ב${r.className}: ${list}${names.length > 4 ? '' : names.length > 1 ? ` (${names.length} תלמידים)` : ''}.` : `${span} אף אחד ב${r.className} לא ${late ? 'איחר' : 'נעדר'}.${emoji(ctx, ' 👍')}`, { cards });
+    }
+    return reply(r.rows.length ? `ב${r.className}, ${r.rows.length === 1 ? 'תלמיד אחד' : `${r.rows.length} תלמידים`} עם ${n} ${word} ומעלה ${span}:` : `אין ב${r.className} תלמידים עם ${n} ${word} ומעלה ${span}.`, { cards });
   }
   if (intent === 'class_exam' || (!intent && /(ממוצע|מבחן)/.test(t))) {
     const r = T.classSummary(ctx, { classId, subject });
     if (!r.exam) return reply('אין מבחנים במערכת.');
-    return reply(`במבחן האחרון ב${subjectName(r.subject)} ב${r.className} ("${r.exam.title}"): ממוצע **${r.exam.avg}**, טווח ${r.exam.min}–${r.exam.max}, ${r.exam.n} נבחנים.`, { cards: [{ type: 'stat', label: `ממוצע – ${r.className}`, value: r.exam.avg, source: 'משוב', fetchedAt: NOW.toISOString() }] });
+    const lowQ = /(הכי נמוך|הנמוך ביותר)/.test(t), highQ = /(הכי גבוה|הגבוה ביותר)/.test(t);
+    const lead = lowQ ? `הציון הכי נמוך במבחן האחרון ב${subjectName(r.subject)} ב${r.className}: **${r.exam.min}** ` : highQ ? `הציון הכי גבוה במבחן האחרון ב${subjectName(r.subject)} ב${r.className}: **${r.exam.max}** ` : '';
+    return reply(lead ? `${lead}("${r.exam.title}", ממוצע ${r.exam.avg}, ${r.exam.n} נבחנים).` : `במבחן האחרון ב${subjectName(r.subject)} ב${r.className} ("${r.exam.title}"): ממוצע **${r.exam.avg}**, טווח ${r.exam.min}–${r.exam.max}, ${r.exam.n} נבחנים.`, { cards: [{ type: 'stat', label: `ממוצע – ${r.className}`, value: r.exam.avg, source: 'משוב', fetchedAt: NOW.toISOString() }] });
   }
   if (intent === 'class_missing' || (!intent && /(לא הגיש|הגישו|הגשות|מטלה|עבודה)/.test(t))) {
     const r = T.classSummary(ctx, { classId, subject });
     if (!r.assignment) return reply('לא מצאתי מטלה במקצוע הזה.');
-    return reply(`"${r.assignment.title}" (${subjectName(r.subject)}, ${r.className}): ${r.total - r.missing.length} מתוך ${r.total} הגישו.`, { cards: r.missing.length ? [{ type: 'list', title: 'עוד לא הגישו', rows: r.missing.map(n => [n, '']) }] : [] });
+    // "מי לא הגיש" → the names (up to 6) in the answer itself; "כמה הגישו" → the numbers
+    const m = r.missing, names = m.length <= 6 ? m.join(', ') : `${m.slice(0, 6).join(', ')} ועוד ${m.length - 6}`;
+    const lead = `"${r.assignment.title}" (${subjectName(r.subject)}, ${r.className}): ${r.total - m.length} מתוך ${r.total} הגישו.`;
+    return reply(!m.length ? `${lead} כולם הגישו ✓` : /(^| )(מי|רשימה|שמות)( |$)/.test(t) ? `${lead} עוד לא ${m.length === 1 ? 'הגיש/ה' : 'הגישו'}: **${names}**.` : lead, { cards: r.missing.length ? [{ type: 'list', title: 'עוד לא הגישו', rows: r.missing.map(n => [n, '']) }] : [] });
   }
   if (/(שלום|היי|עזרה|מה את יודעת)/.test(t)) return reply('אני יכולה לעזור עם הכיתות שלך: מי לא הגיש, ממוצעים במבחנים, היעדרויות (למחנכים) וסיכום ההודעות.', { chips: DEFAULT_CHIPS.teacher });
   return reply('אפשר לשאול אותי על הכיתות שלך, למשל:', { chips: DEFAULT_CHIPS.teacher });
@@ -652,11 +753,15 @@ answer.safety = (ctx, raw) => /(להתאבד|לפגוע בעצמי|רוצה למ
 // another word ("אלמה" is not "למה", "השלמה" is not "למה")
 const COMPLEX_WORDS = 'למה מדוע איך כיצד איפה לאן תסביר הסבר תסבירי תכנן תתכנני רעיון רעיונות תיצור תיצרי צור צרי תנסח תכתוב תכתבי תשלח תשלחי נסחי כתבי השווי השוואה ההבדל תעזרי תעזור עזרה תמליצי תמליץ המלצה המלצות דעתך תסכמי תסכם סכמי קובץ מסמך drive מסלול כרטיסיות כרטיסייה כרטיסים פרויקט פרוייקט כדאי תפתרי תפתור תכיני תכין טיפים טיפ לשפר להתכונן דורש דורשת לדחות לעשות אומר אם הפסקה ההפסקה הפסקות צלצול הצלצול עלה עלתה ירד ירדה השתפר השתפרה השתפרתי התקדמתי התדרדר';
 const COMPLEX_SET = new Set(COMPLEX_WORDS.split(' '));
-const COMPLEX = { test: t => t.split(/\s+/).some(w => COMPLEX_SET.has(w) || (w.length > 3 && /^[ושהבלכמ]/.test(w) && COMPLEX_SET.has(w.slice(1)))) };
+const TWO_TOPICS = /(מבחן|בוחן|הגשה|מטל|ציון|ציונים|חיסור|איחור|שיעור|עבודה) או (ה)?(מבחן|בוחן|הגשה|מטל|ציון|ציונים|חיסור|איחור|שיעור|עבודה)/;
+const TOPIC = /(מבחן|בוחן|גש|מטל|ציון|ציונים|חיסור|איחור|שיעור|עבוד|ממוצע)/;
+const twoTopics = t => TWO_TOPICS.test(t) || (/ או /.test(t) && t.split(/ או /).filter(p => TOPIC.test(p)).length >= 2);   // "מבחן או (ה)גשה" also with a typo
+const COMPLEX = { test: t => twoTopics(t) || /(חופשי|חופשית|חלון|חלונות|פנוי|פנויה)/.test(t) || t.split(/\s+/).some(w => COMPLEX_SET.has(w) || (w.length > 3 && /^[ושהבלכמ]/.test(w) && COMPLEX_SET.has(w.slice(1)))) };
 // everyday phrasings of simple questions → the template the fast engine knows ("איך הלך לי במבחן" = "מה קיבלתי במבחן")
 const PHRASES = [
+  [/(^| )איך (יצא|הלך) (ה)?מבחן (ל|ב)?(ה)?כיתה /g, '$1מה הממוצע של הכיתה במבחן '],
   [/(^| )איך (הלך|היה|יצא) (לי|לו|לה) /g, '$1מה קיבלתי '], [/(^| )איך (יצאתי|יצא|יצאה) /g, '$1מה קיבלתי '], [/(^| )מה (יצא|הוצאתי|השגתי)( לי)? /g, '$1מה קיבלתי '], [/(^| )(הוצאתי|השגתי|יצא לי) /g, '$1קיבלתי '],
-  [/(^| )מה (עם|לגבי) /g, '$1מה '], [/(^| )(תגידי לי|תגיד לי|תראי לי|תראה לי|אפשר לראות|אני רוצה לדעת|רציתי לדעת|רק רציתי לשאול|שאלה|רגע|בבקשה|אלומה) /g, '$1'],
+  [/(^| )מה (עם|לגבי) /g, '$1מה '], [/(^| )(תגידי לי|תגיד לי|תראי לי|תראה לי|אפשר לראות|אני רוצה לדעת|רציתי לדעת|רק רציתי לשאול|רציתי לשאול|אפשר לדעת|תוכלי (להגיד|לומר|לספר) לי|תוכל (להגיד|לומר|לספר) לי|את יכולה (להגיד|לומר) לי|אתה יכול (להגיד|לומר) לי|שאלה|רגע|בבקשה|אלומה) /g, '$1'],
   [/(^| )(מה אני צריך|מה אני צריכה|מה צריך|יש משהו|יש לי משהו) להגיש /g, '$1מה להגיש '], [/(^| )(מה המצב עם|מה קורה עם) /g, '$1מה המצב של '],
   [/(^| )איך קוראים ל/g, '$1מי ה'], [/(^| )איך ([^ ]+) (בלימודים|בבית הספר|בבית ספר) /g, '$1מה המצב של $2 '], [/(^| )מה שלום ([^ ]+) (בלימודים|בבית הספר|בבית ספר) /g, '$1מה המצב של $2 '],
   [/(^| )(תזכירי|תזכיר|תזכרי) לי (?=(מה|מתי|איזה|איזו|כמה|מי) )/g, '$1'],   // "תזכירי לי מה להגיש" = "מה להגיש" ("תזכרי ש…" stays a memory)
@@ -666,6 +771,22 @@ const PHRASES = [
   [/(^| )איך (ה)?כיתה (הלכה|הלך|יצאה|היה|הייתה) /g, '$1מה הממוצע של הכיתה '],            // "איך הכיתה הלכה במבחן" = class average                    // "מה שם המורה למתמטיקה" = who teaches
   [/(^| )שיעורי (ה)?בית /g, '$1מטלות '], [/(^| )(ה)?(הומוורק|הומוורקס|הומווק) /g, '$1מטלות '], [/(^| )(ה)?(גרייד|גריידים|גרייד) /g, '$1ציון '],
   [/(^| )(בסך הכל|בסך הכול|בסה כ|סך הכל|סך הכול) /g, '$1'], [/(^| )(דדליין|הדדליין|דד ליין|דדלין|הדדלין) /g, '$1מועד ההגשה '],
+  // filler words – typed or from the microphone: "אממ", "יאללה", "נו", "תקשיבי"…
+  [/(^| )(אממ+|אמ+|אה+|אהה+|יאללה|נו|וואלה|תקשיבי|תקשיב|אז|בקיצור|כאילו) /g, '$1'],
+  [/(^| )איך (ה)?ממוצע /g, '$1מה הממוצע '], [/(^| )איך ([^ ]+) (יצא|יצאה) ב/g, '$1מה $2 קיבל ב'],
+  [/(^| )לא (באתי|הופעתי) /g, '$1לא הגעתי '], [/(^| )לא (בא|הופיע) /g, '$1לא הגיע '], [/(^| )לא (באה|הופיעה) /g, '$1לא הגיעה '],
+  [/(^| )(הפסדתי|פיספסתי) /g, '$1פספסתי '], [/(^| )(הפסיד|פיספס) /g, '$1פספס '], [/(^| )(גומרת|גומר|גומרים|מסיימים) /g, '$1מסיימת '],
+  [/(^| )באיזה (כיתה|כתה) (יש לי|יש|ה?שיעור) /g, '$1באיזה חדר $3 '],
+  [/(^| )(עבודות|מטלות) ש?לא (הגיש|הגישה|הגשתי|הגשנו) /g, '$1מטלות שלא הוגשו '],
+  [/(^| )(משהו|דבר|משימה|מטלה) באיחור /g, '$1מטלות באיחור '],
+  [/(^| )(כבר )?(בדקו|בדק|בדקה) את (ה)?(מבחן|בוחן|מבחנים|עבודה) /g, '$1יש ציון ב$5 '],
+  [/(^| )(מטלות|עבודות|מטלה|עבודה) (ש|שכבר )?(עבר|עברו|עבר להן|עבר לה|עבר להם) (ה)?(תאריך|מועד|זמן)( שלה| שלהן| שלהם| ההגשה)? /g, '$1מטלות באיחור '],   // "מטלות שעבר להן התאריך" = late
+  [/(^| )(כמה|מי) (חסרים|חסרות|חסר) (ב|ל)?(ה)?(הגשה|הגשות|מטלה) /g, '$1$2 לא הגישו '],
+  [/(^| )(מחסיר|מחסירה|מחסירים) /g, '$1מחסר '],
+  [/(^| )הכי קשה לי /g, '$1הכי חלש '], [/(^| )לפי (ה)?ציונים /g, '$1'],
+  [/(^| )(ל|עד )?סוף (ה)?שבוע /g, '$1השבוע '], [/(^| )(ל|עד )?סוף (ה)?חודש /g, '$1החודש '],
+  [/(^| )של שניהם /g, '$1של הילדים '], [/(^| )לשניהם /g, '$1לילדים '],
+  [/(^| )(יותר |פחות )?מ(שתיים|שניים|פעמיים) /g, '$1$2מ 2 '], [/(^| )(יותר |פחות )?מ(שלוש|שלושה) /g, '$1$2מ 3 '], [/(^| )(יותר |פחות )?מ(ארבע|ארבעה) /g, '$1$2מ 4 '], [/(^| )(יותר |פחות )?מ(חמש|חמישה) /g, '$1$2מ 5 '],
   [/(^| )([בל]?)(ז|ח|ט|י|יא|יב) (\d)(?= )/g, '$1$2$3$4'], [/(^| )(היי|הי|אהלן|שלום) (?=[^ ]+ [^ ]+)/g, '$1'],
 ];
 function applyPhrases(s) { let t = ' ' + s.replace(/([?!.,:;])/g, ' $1 ') + ' '; for (let i = 0; i < 2; i++) for (const [re, to] of PHRASES) t = t.replace(re, to); return t.replace(/\s+([?!.,:;])/g, '$1').replace(/\s+/g, ' ').trim(); }
@@ -673,30 +794,30 @@ const basic = raw => norm(String(raw || '').replace(/ש[.״"'׳]\s?ב(?=[\s?!.,]
 export function canonical(raw) { return applyPhrases(basic(raw)); }
 const W = s => new Set(s.split(' '));
 const VOCAB = {
-  common: W('שעבר שעברה השנה שנה החודש אלומה הכול הכל היי הי אהלן אפשר תביאי תביא הביאי תני תן מצב המצב מה מתי כמה איזה איזו אילו יש אין לי שלי שלו שלה שלהם אני את אתה של על עם גם עוד כל תודה תגידי תגיד תראי תראה הראי הראה לראות רוצה לדעת תבדקי בדיקה היום מחר מחרתיים אתמול השבוע שבוע הבא הבאה הקרוב הקרובים החודש עכשיו אחרון אחרונה האחרון האחרונה אחרונים אחרונות האחרונים האחרונות לאחרונה חדש חדשה חדשות חדשים כרגע עד כבר עדיין ימים יום ראשון שני שלישי רביעי חמישי שישי שבת הוא היא הם הילד הבן הבת ילד בן בת ילדים הילדים שלנו שלהם אותי אותו אותה אצלי'),
-  grades: W('היו מעל מתחת הוצאתי השגתי ציון ציונים קיבלתי קיבל קיבלה קיבלו קיבלנו מבחן מבחנים בוחן בחנים בגרות עבודה עבודות תוצאות על במקצוע מקצוע הקודם הקודמת שעבר שעברה הראשון הראשונה השני חזר חזרו בדק בדקו כבר הכי גבוה נמוך הגבוה הנמוך ביותר טוב גרוע'),
+  common: W('רשימה שעבר שעברה השנה שנה החודש אלומה הכול הכל היי הי אהלן אפשר תביאי תביא הביאי תני תן מצב המצב מה מתי כמה איזה איזו אילו יש אין לי שלי שלו שלה שלהם אני את אתה של על עם גם עוד כל תודה תגידי תגיד תראי תראה הראי הראה לראות רוצה לדעת תבדקי בדיקה היום מחר מחרתיים אתמול השבוע שבוע הבא הבאה הקרוב הקרובים החודש עכשיו אחרון אחרונה האחרון האחרונה אחרונים אחרונות האחרונים האחרונות לאחרונה חדש חדשה חדשות חדשים כרגע עד כבר עדיין ימים יום ראשון שני שלישי רביעי חמישי שישי שבת הוא היא הם הילד הבן הבת ילד בן בת ילדים הילדים שלנו שלהם אותי אותו אותה אצלי'),
+  grades: W('פחות יותר משהו היו מעל מתחת הוצאתי השגתי ציון ציונים קיבלתי קיבל קיבלה קיבלו קיבלנו מבחן מבחנים בוחן בחנים בגרות עבודה עבודות תוצאות על במקצוע מקצוע הקודם הקודמת שעבר שעברה הראשון הראשונה השני חזר חזרו בדק בדקו כבר הכי גבוה נמוך הגבוה הנמוך ביותר טוב גרוע'),
   average: W('תחשבי חשבי תחשב ממוצע ממוצעים ציונים מבחנים כללי הכללי הכי גבוה נמוך חלש חלשה חזק חזקה טוב טובה גרוע מקצוע מקצועות באיזה ביותר אני'),
-  assignments: W('דחופה דחוף הדחופה הדחוף הכי זמן קרובה מגיש מגישה מגישים להגיש הגשה הגשות מטלה מטלות שב באיחור איחור פתוחות פתוחה פתוחים הוגשו הגשתי הגיש הגישה אני צריך צריכה עבודה עבודות על עד מועד תאריך דף תרגיל בכלל לא שלא הוגש מחר למחר ההגשה'),
-  attendance: W('היו היה הייתה שעות פעמים פספסתי פספס פספסה חיסרה חיסר חיסרו לא הגעתי הגיע הגיעה הייתי היה שיעורים היעדרות היעדרויות נוכחות חיסור חיסורים איחורים איחרתי איחר איחרה נעדרתי נעדר נעדרה החסרתי חיסרתי חיסר פעמים פעם ימים'),
-  announcements: W('הודעות הודעה עדכונים עדכון חדש מהמורים מורים המורה מורה מחנכת המחנכת מחנך המחנך שלחו בכיתות בכיתה כיתה מה כתבה כתב כתבו שלחה שלח מבית הספר ספר בית'),
-  schedule: W('בבוקר בצהריים הצהריים אחרי לפני בערב ערב אחה צ מסיים מסיימת מתחיל מערכת שעות שעה שיעורים שיעור ביומן יומן לוח אירועים אירוע חדר מתחיל מתחילה מתחילים נגמר נגמרים נגמרת מסיים מסיימת מסיימים סוף ראשון הבא לימודים שינויים שינוי ביטול מבוטל בוטל באיזה באיזו עכשיו כרגע'),
+  assignments: W('הוגשה הוגש הגישה הגיש דחופה דחוף הדחופה הדחוף הכי זמן קרובה מגיש מגישה מגישים להגיש הגשה הגשות מטלה מטלות שב באיחור איחור פתוחות פתוחה פתוחים הוגשו הגשתי הגיש הגישה אני צריך צריכה עבודה עבודות על עד מועד תאריך דף תרגיל בכלל לא שלא הוגש מחר למחר ההגשה'),
+  attendance: W('צברתי צבר צברה צברו מאחרת מאחר מאחרים הרבה הגיעה היו היה הייתה שעות פעמים פספסתי פספס פספסה חיסרה חיסר חיסרו לא הגעתי הגיע הגיעה הייתי היה שיעורים היעדרות היעדרויות נוכחות חיסור חיסורים איחורים איחרתי איחר איחרה נעדרתי נעדר נעדרה החסרתי חיסרתי חיסר פעמים פעם ימים'),
+  announcements: W('המבחן מבחן הבוחן בוחן הטיול טיול האסיפה אסיפה הודיעו הודיע הודיעה הודעות הודעה עדכונים עדכון חדש מהמורים מורים המורה מורה מחנכת המחנכת מחנך המחנך שלחו בכיתות בכיתה כיתה מה כתבה כתב כתבו שלחה שלח מבית הספר ספר בית'),
+  schedule: W('היו היה לימודים אתמול שבת שישי מסיימת בבוקר בצהריים הצהריים אחרי לפני בערב ערב אחה צ מסיים מסיימת מתחיל מערכת שעות שעה שיעורים שיעור ביומן יומן לוח אירועים אירוע חדר מתחיל מתחילה מתחילים נגמר נגמרים נגמרת מסיים מסיימת מסיימים סוף ראשון הבא לימודים שינויים שינוי ביטול מבוטל בוטל באיזה באיזו עכשיו כרגע'),
   teachers: W('נותן נותנת שיעור השיעור מי מורה המורה מורים המורים מחנכת המחנכת מחנך המחנך מלמד מלמדת מלמדים אותי שלי'),
-  exams: W('מתי מבחן מבחנים המבחן המבחנים בוחן בחנים הבוחן בחינה בחינות הבא הבאה הבאים הקרוב הקרובה הקרובים יש לי השבוע בשבוע מחר בקרוב'),
+  exams: W('החודש בחודש איזה כמה מתי מבחן מבחנים המבחן המבחנים בוחן בחנים הבוחן בחינה בחינות הבא הבאה הבאים הקרוב הקרובה הקרובים יש לי השבוע בשבוע מחר בקרוב'),
   week: W('מה יש לי השבוע בשבוע הזה מחכה'),
   progress: W('אספתי אספתי קיבלתי יש xp רמה הרמה באיזו נקודות קלפים הקלפים הישגים ההישגים תיבות תיבה התקדמות ההתקדמות פרסים צברתי לפתוח לפתיחה פתוחות'),
   hello: W('שלום היי הי בוקר טוב ערב צהריים טובים מי יודעת יכולה לעשות אלומה נשמע שלומך קורה'),
   thanks: W('תודה רבה אוקיי אוקי סבבה מעולה יופי אחלה הבנתי לך'),
   weekly: W('מצב המצב סיכום שבועי שלומו שלומה שלום בלימודים לימודים בבית הספר ספר'),
   not_connected: W('היעדרות היעדרויות נוכחות איחור איחורים חיסורים חיסרתי נעדרתי מערכת שעות שיעורים שיעור יש מחר היום לוז'),
-  inbox: W('כתבו שלחו לי מה ההורים הודעות תיבה פניות חדשות הודעה בתיבת לא קראתי נקראו שלא הורים מהורים מההורים תלמידים מתלמידים כמה'),
-  class_attendance: W('פעמים לפחות ומעלה היעדרויות היעדרות נוכחות חיסורים חיסר חיסרו חסר נעדר נעדרו מאחר מאחרת מאחרים איחורים איחר איחרו מעל יותר מ תלמידים תלמיד מי עם הכי הרבה בכיתה הכיתה כיתה שלי'),
-  class_exam: W('ממוצע מבחן אחרון האחרון במבחן הכיתה כיתה בכיתה מה של איך הלך הלכה היה'),
-  class_missing: W('לא הגיש הגישה הגישו הגשות מי עוד עדיין את המטלה מטלה תלמידים עבודה העבודה האחרונה אחרונה כמה'),
+  inbox: W('משהו הגיע הגיעו הגיעה בהודעות כתבו שלחו לי מה ההורים הודעות תיבה פניות חדשות הודעה בתיבת לא קראתי נקראו שלא הורים מהורים מההורים תלמידים מתלמידים כמה'),
+  class_attendance: W('היו השבוע היום החודש מחסר הכי פעמים לפחות ומעלה היעדרויות היעדרות נוכחות חיסורים חיסר חיסרו חסר נעדר נעדרו מאחר מאחרת מאחרים איחורים איחר איחרו מעל יותר מ תלמידים תלמיד מי עם הכי הרבה בכיתה הכיתה כיתה שלי'),
+  class_exam: W('הציון ציון הכי נמוך גבוה ממוצע מבחן אחרון האחרון במבחן הכיתה כיתה בכיתה מה של איך הלך הלכה היה'),
+  class_missing: W('מתוך בזמן התרגיל תרגיל הדף דף לא הגיש הגישה הגישו הגשות מי עוד עדיין את המטלה מטלה תלמידים עבודה העבודה האחרונה אחרונה כמה'),
 };
 // words that are never learned as "simple" – they change what a question means
 const NEVER_LEARN = W('לא אל למה איך כדי אם צריך צריכה עצוב עצובה לחוץ לחוצה מפחד מפחדת הוגן הוגנת לשפר טיפים זה אומר דורש דורשת לעשות לדחות עזרה תעזרי מרגיש מרגישה כועס כועסת קשה');
 // which intents can answer which question word
-const QWORD = { 'מתי': ['schedule', 'assignments', 'not_connected', 'attendance', 'exams'], 'מי': ['class_missing', 'class_attendance', 'hello', 'teachers'], 'כמה': ['schedule', 'not_connected', 'grades', 'average', 'attendance', 'assignments', 'progress', 'inbox', 'announcements', 'class_attendance', 'class_exam', 'class_missing'] };
+const QWORD = { 'מתי': ['schedule', 'assignments', 'not_connected', 'attendance', 'exams'], 'מי': ['class_missing', 'class_attendance', 'hello', 'teachers'], 'כמה': ['exams', 'schedule', 'not_connected', 'grades', 'average', 'attendance', 'assignments', 'progress', 'inbox', 'announcements', 'class_attendance', 'class_exam', 'class_missing'] };
 
 // ---- light Hebrew stemming: prefixes ו ה ב ל מ ש כ, and common endings ----
 const SUF = /(יות|ים|ות|תי|נו|תם|תן|ה|ת|ו|י)$/;
@@ -755,6 +876,7 @@ function correct(t, names, extra) {
     const pres = ['']; if (/^[ובהלמשכ]/.test(w)) { pres.push(w[0]); if (/^[ובהלמשכ]/.test(w[1])) pres.push(w.slice(0, 2)); }   // only real prefix letters ("יצאתי" ≠ יצ + "אותי")
     for (const pre of pres) {
       const core = w.slice(pre.length); if (core.length < 3) continue;
+      if (core.length >= 4) { const dbl = lexAll.find(L => L.length === core.length - 1 && [...core].some((c, i) => i > 0 && c === core[i - 1] && core.slice(0, i) + core.slice(i + 1) === L)); if (dbl) return pre + dbl; }   // a doubled letter ("צציונים")
       const add = lexAll.find(L => addsVowel(core, L)); if (add) return pre + add;            // full spelling: safe from 3 letters
       if (core.length >= 5) { const hit = lex.find(L => lev1(core, L)); if (hit) return pre + hit; }   // other slips: 5+ letters only (איתי ≠ אותי)
     }
@@ -891,9 +1013,10 @@ export function keywordIntent(ctx, t) {
     // the class: named in the question, or the homeroom; a teacher of several classes without one is asked which
     const cls = findClass(t) || ctx.homeroom || (ctx.classIds || []).length > 0;
     if ((/(הודעות|תיבה|פניות)/.test(t) || /(^| )(כתבו|שלחו) לי( |$)/.test(t)) && !/(מי|ממוצע)/.test(t)) return 'inbox';
-    if (/(היעדר|נוכחות|חיסור|חיסר|נעדר|מאחר|איחור|איחר)/.test(t) && cls) return 'class_attendance';
+    if (/(היעדר|נוכחות|חיסור|חיסר|נעדר|מאחר|איחור|איחר|מחסר)/.test(t) && cls) return 'class_attendance';
     if (/(ממוצע|מבחן)/.test(t) && cls) return 'class_exam';
     if (/(לא הגיש|הגישו|הגשות|לא הגישה|לא הגישו)/.test(t) && cls) return 'class_missing';
+    if (/(כתבו|שלחו|פנו|כתב|שלח|פנה)/.test(t) && /(הורים|ההורים|הורה|תלמידים)/.test(t)) return 'inbox';
     return null;
   }
   if (!ctx.allowedStudentIds.length) return null;
@@ -902,14 +1025,15 @@ export function keywordIntent(ctx, t) {
   if (ctx.live && !LIVE.events && (findDay(t) != null || /(מערכת|שיעור|לוז)/.test(t)) && !/(להגיש|מטל|ציון|ממוצע|הודע|קיבלתי)/.test(t)) return 'not_connected';
   if (/(xp|באיזו רמה|הרמה שלי|כמה נקודות|הקלפים שלי|כמה קלפים|הישגים|תיבות|תיבה)/i.test(t)) return 'progress';
   if (ctx.role === 'parent' && /(מה המצב|סיכום|מה שלום|שלומו|שלומה|בלימודים)/.test(t)) return 'weekly';
-  if (/(היעדר|נוכחות|חיסור|חיסר|החסרתי|נעדרתי|נעדר|איחרתי|איחר|לא הגעתי|לא הגיע|לא הייתי בשיעור)/.test(t) || (/איחור/.test(t) && !/(מטל|הגש|עבוד)/.test(t))) return 'attendance';
+  if (/(היעדר|נוכחות|חיסור|חיסר|החסרתי|נעדרתי|נעדר|איחרתי|איחר|מאחר|לא הגעתי|לא הגיע|לא הייתי בשיעור|פספסתי שיעור|שיעורים פספסתי)/.test(t) || (/איחור/.test(t) && !/(מטל|הגש|עבוד)/.test(t))) return 'attendance';
   if (/^(מה יש לי|מה יש|מה מחכה לי|מה יש ל(?!הגיש)[^ ]+) (השבוע|בשבוע הזה)$/.test(t)) return 'week';
-  if (/(מבחן|מבחנים|בוחן|בחנים|בחינה|בחינות)/.test(t) && /(^| )(מתי|יש|הבא|הבאים|הקרוב|הקרובים|השבוע|מחר|בשבוע)( |$)/.test(t)
-    && !/(קיבלתי|קיבל|קיבלה|קיבלו|קבלתי|ציון|ציונים|ממוצע|הוצאתי|יצא|כמה)/.test(t)) return 'exams';
+  if (/(הודע|הודיע)/.test(t) && !/(כמה הודעות|ההורים|מהורים|פניות)/.test(t) && ctx.role !== 'teacher') return 'announcements';   // "יש הודעה על המבחן" is about a message
+  if (/(מבחן|מבחנים|בוחן|בחנים|בחינה|בחינות)/.test(t) && /(^| )(מתי|יש|הבא|הבאים|הקרוב|הקרובים|השבוע|מחר|בשבוע|החודש|בחודש)( |$)/.test(t)
+    && (!/(קיבלתי|קיבל|קיבלה|קיבלו|קבלתי|ציון|ציונים|ממוצע|הוצאתי|יצא|כמה)/.test(t) || /(^| )כמה (מבחנים|בחנים|בחינות)( |$)/.test(t))) return 'exams';
   if (/ממוצע/.test(t) || (/מקצוע/.test(t) && /(הכי|ביותר|חלש|חזק|גרוע)/.test(t))) return 'average';
   if (/(ציון|ציונים|קיבלתי|קיבל|קיבלה)/.test(t)) return 'grades';
-  if (/(^| )מה (ה)?(עבודה|עבודות) (ב|של)/.test(t) || /(להגיש|הגשה|הגשות|הגשתי|הוגש|מגיש|מגישה|מגישים|מטלה|מטלות|(^| )שב( |$)|באיחור|מועד ההגשה|(עבודות|עבודה) (פתוח|להגיש)|פתוחות|פתוחה)/.test(t)) return 'assignments';
-  if (/(הודע|עדכו[נן]|מה חדש|(^| )(כתבה|כתב|כתבו|שלחה|שלח|שלחו)( |$))/.test(t)) return 'announcements';
+  if (/(^| )מה (ה)?(עבודה|עבודות) (ב|של)/.test(t) || /(להגיש|הגשה|הגשות|הגשתי|הוגש|לא הוגשו|לא הגיש|לא הגישה|(^| )הגיש( |$)|(^| )הגישה( |$)|מגיש|מגישה|מגישים|מטלה|מטלות|(^| )שב( |$)|באיחור|מועד ההגשה|(עבודות|עבודה) (פתוח|להגיש)|פתוחות|פתוחה)/.test(t)) return 'assignments';
+  if (/(הודע|הודיע|עדכו[נן]|מה חדש|(^| )(כתבה|כתב|כתבו|שלחה|שלח|שלחו)( |$))/.test(t)) return 'announcements';
   if (/(^| )מי /.test(t) && /(מורה|מורים|מחנ[כך]|מלמד|נותן|נותנת)/.test(t) || /(המורים שלי|המורה שלי ל)/.test(t)) return 'teachers';
   if (!ctx.live && (findDay(t) != null || /(מערכת|שיעור|עכשיו|כרגע|(^| )(באיזה|איזה) חדר|(^| )(מסיים|מסיימת|מסיימים|מתחיל|מתחילה|מתחילים)( |$))/.test(t) || (/(^| )(מתי|באיזו שעה|באיזה שעה) /.test(t) && findSubject(t)))) return 'schedule';
   if (ctx.live && LIVE.events && /(יומן|מחר|היום)/.test(t)) return 'schedule';
@@ -923,6 +1047,9 @@ export function routeQuestion(ctx, raw) {
   const talk = keywordIntent(ctx, c0);                                 // whole-message small talk ("מה את יודעת לעשות?")
   if (talk === 'thanks' || talk === 'hello') return { intent: talk, t: c0, via: 'keyword' };
   if (COMPLEX.test(c0 + ' ')) return { intent: null, why: 'complex' };
+  // a student / parent asking about the whole class's grades or absences → the model (it explains what may be shown;
+  // the fast engine would answer about the student instead)
+  if (ctx.role !== 'teacher' && /(כל ה*כיתה|של ה+כיתה|ה+כיתה של|כולם|כל ה*תלמידים|שאר ה*תלמידים)/.test(c0) && /(ציון|ציונים|ממוצע|קיבל|קיבלו|חיסור|איחור|היעדר)/.test(c0)) return { intent: null, why: 'whole class' };
   if (!ctx.live && ctx.role !== 'teacher') { const o = mentionedStudent(c0, ctx); if (o && !ctx.allowedStudentIds.includes(o.id)) return { intent: null, why: 'another student' }; }
   const names = knownNames(ctx);
   const t = c0;
@@ -946,7 +1073,11 @@ export function routeQuestion(ctx, raw) {
   for (const [it, via] of cands.filter((c, i, a) => a.findIndex(x => x[0] === c[0]) === i)) {
     if (qw && !QWORD[qw].includes(it)) { why = why || `question word "${qw}" ≠ ${it}`; continue; }
     const sets = [stemSet(VOCAB[it] || new Set()), stemSet(VOCAB.common), stemSet(names), ...(['grades', 'average'].includes(it) ? [dw.grades] : it === 'assignments' ? [dw.assignments] : [])];
-    const unknown = words.filter(w => !explainedBy(w, ...sets) && !learnedHit(w, it));
+    // the name of an exam / a topic right after "מבחן" ("ממוצע הכיתה במבחן במהפכה הצרפתית") is the exam's name, not a new question
+    const topic = new Set();
+    if (['class_exam', 'grades', 'exams'].includes(it)) words.forEach((w, i) => { if (/^[בהל]?(מבחן|בוחן|בחינה)$/.test(w)) words.slice(i + 1, i + 4).forEach(x => topic.add(x)); });
+    if (['class_missing', 'class_exam'].includes(it)) words.forEach((w, i) => { if (/^(את|על)$/.test(w)) words.slice(i + 1, i + 5).forEach(x => topic.add(x)); });   // "מי לא הגיש את הצהרת זכויות האדם"
+    const unknown = words.filter(w => !topic.has(w) && !explainedBy(w, ...sets) && !learnedHit(w, it));
     if (!unknown.length) return { intent: it, t, via };
     why = why || `unexplained: ${unknown.join(', ')}`;
   }
