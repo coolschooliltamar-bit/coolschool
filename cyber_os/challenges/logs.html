@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cyber_OS · חוקר הלוגים</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E🛡️%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="lab.css">
+<!-- התפריט והעיצוב המשותפים של אתר Cyber_OS -->
+<link rel="stylesheet" href="../assets/cyber-ui.css">
+<script src="../assets/cyber-ui.js"></script>
+<style>
+  .log {
+    direction: ltr; text-align: left; font-family: var(--mono); font-size: .8rem; line-height: 1.55;
+    background: #02040a; border: 1px solid #1b2944; border-radius: 10px;
+    padding: .6rem .8rem; height: 380px; overflow: auto; white-space: pre; color: #b8c7d9;
+  }
+  .log .s4 { color: var(--bad); }
+  .log .s2 { color: #b8c7d9; }
+  .log mark { background: var(--warn); color: #000; border-radius: 3px; }
+  .tools { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin-bottom: .6rem; }
+  .tools input { flex: 1; min-width: 200px; font-family: var(--mono); direction: ltr; }
+  .count { font-family: var(--mono); color: var(--muted); font-size: .85rem; }
+  .stats { direction: ltr; text-align: left; font-family: var(--mono); font-size: .85rem; background: #070c17; border-radius: 10px; padding: .6rem .8rem; display: none; white-space: pre; overflow-x: auto; }
+  .stats.show { display: block; }
+</style>
+</head>
+<body>
+<div id="cx-nav"></div>
+<script src="lab.js"></script>
+<script>CyberLab.header('logs');</script>
+<main>
+  <h1>📜 חוקר הלוגים <span class="tag">// LEVEL 3</span></h1>
+  <p class="lead">התראה ממרכז הניטור (SOC): הלילה מישהו נכנס לשרת ההתחברות של בית הספר. לפניכם לוג הגישה של השרת. אתם האנליסטים: מצאו מי תקף, לאיזה חשבון הוא נכנס ומתי.</p>
+
+  <section class="panel learn">
+    <h2>📚 איך קוראים שורת לוג</h2>
+    <div class="cipher" style="font-size:.9rem">2026-11-30 08:01:13 10.0.0.23 POST /login user=noa 200</div>
+    <ul class="tips">
+      <li>תאריך ושעה · כתובת IP של מי שפנה · הפעולה והנתיב · שם המשתמש · קוד תשובה.</li>
+      <li><code>200</code> = הצלחה. <code>401</code> = סיסמה שגויה. <code>403</code> = אין הרשאה.</li>
+      <li>הרבה <code>401</code> ברצף מאותה כתובת = כנראה מתקפת <b>Brute Force</b>: ניחוש סיסמאות אוטומטי.</li>
+    </ul>
+  </section>
+
+  <section class="panel">
+    <h2>🖥️ access.log</h2>
+    <div class="tools">
+      <input type="text" id="grep" placeholder="grep: סינון שורות, למשל 401 או כתובת IP" aria-label="סינון">
+      <button class="btn alt" type="button" id="by-ip">📊 ספירה לפי IP</button>
+      <span class="count" id="count"></span>
+    </div>
+    <div class="stats" id="stats"></div>
+    <div class="log" id="log" tabindex="0" aria-label="לוג גישה"></div>
+  </section>
+
+  <section class="panel mission">
+    <h2>שאלות החקירה</h2>
+    <div id="f1"></div>
+    <div id="f2"></div>
+    <div id="f3"></div>
+  </section>
+
+  <div class="done-banner">🏆 החקירה נסגרה! הדוח עבר לצוות התגובה לאירועים.</div>
+
+  <section class="panel learn">
+    <h2>🛡️ איך מגינים?</h2>
+    <ul class="tips">
+      <li><b>הגבלת ניסיונות</b> (Rate Limiting): חסימה זמנית אחרי 5 ניסיונות כושלים.</li>
+      <li><b>אימות דו-שלבי:</b> גם אם הסיסמה נוחשה, התוקף לא נכנס.</li>
+      <li><b>ניטור והתראות</b> (SIEM): מערכת שמזהה דפוסים כמו "40 כישלונות ואז הצלחה" ומתריעה בזמן אמת.</li>
+      <li>אנליסטי SOC עושים בדיוק את זה כל יום: מחפשים מחט בערימת לוגים.</li>
+    </ul>
+  </section>
+</main>
+<script>
+(function () {
+  /* יצירת לוג קבוע (אותו לוג בכל טעינה) */
+  var seed = 1337;
+  function rnd() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
+  function pick(a) { return a[Math.floor(rnd() * a.length)]; }
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function ts(sec) { return '2026-11-30 ' + pad(Math.floor(sec / 3600)) + ':' + pad(Math.floor(sec / 60) % 60) + ':' + pad(sec % 60); }
+
+  var USERS = ['noa', 'omer', 'itay', 'shira', 'yael', 'daniel', 'lior', 'maya'];
+  var PATHS = ['GET /home', 'GET /schedule', 'GET /grades', 'GET /library', 'GET /tasks', 'POST /submit'];
+  var ev = [];
+  /* תעבורה רגילה של הערב */
+  for (var t = 20 * 3600; t < 23.5 * 3600; t += 60 + Math.floor(rnd() * 400)) {
+    var ip = '10.0.0.' + (10 + Math.floor(rnd() * 60)), u = pick(USERS);
+    ev.push([t, ip, 'POST /login', u, 200]);
+    ev.push([t + 5 + Math.floor(rnd() * 40), ip, pick(PATHS), u, 200]);
+  }
+  /* סריקה קטנה ותמימה */
+  ev.push([2 * 3600 + 410, '10.0.0.5', 'GET /health', '-', 200]);
+  /* המתקפה: ניחוש סיסמאות */
+  var ATK = '203.0.113.66', at = 3 * 3600 + 12 * 60 + 3;
+  ['admin', 'admin', 'root', 'root', 'administrator', 'test', 'admin'].forEach(function (u) { ev.push([at, ATK, 'POST /login', u, 401]); at += 2 + Math.floor(rnd() * 3); });
+  for (var i = 0; i < 34; i++) { ev.push([at, ATK, 'POST /login', pick(['itay', 'itay', 'itay', 'shira', 'omer']), 401]); at += 3 + Math.floor(rnd() * 6); }
+  var hit = 3 * 3600 + 17 * 60 + 42;
+  ev.push([hit, ATK, 'POST /login', 'itay', 200]);
+  ev.push([hit + 6, ATK, 'GET /grades', 'itay', 200]);
+  ev.push([hit + 19, ATK, 'GET /admin/export', 'itay', 403]);
+  ev.push([hit + 31, ATK, 'POST /settings/email', 'itay', 200]);
+  /* בוקר: משתמשת ששכחה סיסמה (מטעה!) */
+  var m = 7 * 3600 + 55 * 60;
+  ev.push([m, '10.0.0.41', 'POST /login', 'yael', 401]);
+  ev.push([m + 14, '10.0.0.41', 'POST /login', 'yael', 401]);
+  ev.push([m + 40, '10.0.0.41', 'POST /reset-password', 'yael', 200]);
+  ev.push([m + 95, '10.0.0.41', 'POST /login', 'yael', 200]);
+  for (t = 8 * 3600; t < 8.6 * 3600; t += 30 + Math.floor(rnd() * 120)) {
+    ip = '10.0.0.' + (10 + Math.floor(rnd() * 60)); u = pick(USERS);
+    ev.push([t, ip, 'POST /login', u, 200]);
+  }
+  ev.sort(function (a, b) { return a[0] - b[0]; });
+  /* הלוג מתחיל בערב הקודם */
+  var LINES = ev.map(function (e) {
+    var d = e[0] >= 20 * 3600 ? ts(e[0]).replace('11-30', '11-29') : ts(e[0]);
+    return d + ' ' + e[1].padEnd(13) + ' ' + e[2].padEnd(22) + ' user=' + e[3].padEnd(14) + ' ' + e[4];
+  });
+  /* מיון כרונולוגי אמיתי: הערב (29/11) לפני הלילה (30/11) */
+  LINES.sort();
+
+  var logEl = document.getElementById('log'), grep = document.getElementById('grep'), count = document.getElementById('count');
+  function esc(s) { return s.replace(/[<>&]/g, function (c) { return { '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]; }); }
+  function render() {
+    var q = grep.value.trim(), shown = LINES.filter(function (l) { return !q || l.toLowerCase().indexOf(q.toLowerCase()) >= 0; });
+    logEl.innerHTML = shown.map(function (l) {
+      var h = esc(l);
+      if (q) h = h.split(esc(q)).join('<mark>' + esc(q) + '</mark>');
+      return '<span class="' + (/ 40\d$/.test(l) ? 's4' : 's2') + '">' + h + '</span>';
+    }).join('\n');
+    count.textContent = shown.length + ' / ' + LINES.length + ' שורות';
+  }
+  grep.addEventListener('input', render);
+  document.getElementById('by-ip').addEventListener('click', function () {
+    var c = {};
+    LINES.forEach(function (l) { var p = l.split(/\s+/), ip = p[2], fail = / 401$/.test(l); c[ip] = c[ip] || { all: 0, fail: 0 }; c[ip].all++; if (fail) c[ip].fail++; });
+    var rows = Object.keys(c).sort(function (a, b) { return c[b].fail - c[a].fail || c[b].all - c[a].all; }).slice(0, 8);
+    var st = document.getElementById('stats');
+    st.textContent = 'IP              requests  failed(401)\n' + rows.map(function (ip) { return ip.padEnd(16) + String(c[ip].all).padEnd(10) + c[ip].fail; }).join('\n');
+    st.classList.toggle('show');
+  });
+  render();
+
+  CyberLab.flag('#f1', { id: 'logs:ip', hash: 'jimg307f4h', xp: 40, label: '1. מה כתובת ה-IP של התוקף?', placeholder: 'x.x.x.x', hint: 'כתבו 401 בתיבת הסינון, או לחצו על "ספירה לפי IP". מי נכשל הכי הרבה פעמים?' });
+  CyberLab.flag('#f2', { id: 'logs:user', hash: '29t3ih3f5gs', xp: 50, label: '2. לאיזה שם משתמש התוקף הצליח להיכנס?', placeholder: 'username', hint: 'סננו לפי כתובת התוקף וחפשו את השורה הראשונה עם 200.' });
+  CyberLab.flag('#f3', { id: 'logs:time', hash: 'r5bm547eaj', xp: 60, label: '3. באיזו שעה בדיוק התוקף נכנס? (HH:MM:SS)', placeholder: '00:00:00', hint: 'זאת השעה של אותה שורה עם 200. שימו לב: לא הבוקר, הלילה.' });
+  CyberLab.setPageFlags(['logs:ip', 'logs:user', 'logs:time']);
+})();
+</script>
+<script>
+/* השיעור שלפני המשימה */
+CyberLab.lesson('logs', {
+  "slides": [
+    {
+      "title": "כל פעולה משאירה עקבות",
+      "html": "<p class=\"big\">👣</p><p>שרתים כותבים <b>לוג</b>: יומן של כל פנייה. מי פנה (כתובת IP), מתי, לאיזה דף, והאם הצליח.</p><div class=\"demo mono\">2026-11-30 08:01:13 10.0.0.23 POST /login user=noa 200</div>"
+    },
+    {
+      "title": "קודי תשובה",
+      "html": "<div class=\"two\"><div><b style=\"color:var(--neon)\">200</b> הצלחה</div><div><b style=\"color:var(--bad)\">401</b> סיסמה שגויה</div><div><b style=\"color:var(--warn)\">403</b> אין הרשאה</div><div><b>404</b> הדף לא נמצא</div></div><p>כמה 401 זה נורמלי, כולנו טועים בסיסמה. אבל <b>עשרות</b> 401 מאותה כתובת בתוך דקות? זה כבר דפוס.</p>"
+    },
+    {
+      "title": "עבודת ה-SOC",
+      "html": "<p><b>SOC</b> (Security Operations Center) הוא חדר הבקרה של הגנת הסייבר. אנליסטים עוקבים אחרי לוגים והתראות 24/7.</p><ul><li><b>grep / סינון</b>: מציגים רק שורות שמכילות מילה.</li><li><b>ספירה לפי IP</b>: מי פנה הכי הרבה? מי נכשל הכי הרבה?</li><li><b>ציר זמן</b>: מה קרה לפני ואחרי הפריצה.</li></ul>"
+    }
+  ],
+  "check": {
+    "q": "כתובת אחת נכשלה 40 פעמים בהתחברות ואז הצליחה. מה זה כנראה?",
+    "opts": [
+      "משתמש ששכח סיסמה",
+      "מתקפת Brute Force שהצליחה",
+      "תקלה בשרת"
+    ],
+    "a": 1,
+    "why": "הרבה ניסיונות כושלים מהירים ואחריהם הצלחה = ניחוש סיסמה שהצליח."
+  }
+});
+</script>
+</body>
+</html>
