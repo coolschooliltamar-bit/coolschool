@@ -127,7 +127,11 @@ async function startLive(prof) {
 // roles from the server: a developer can use the Tools; an admin also gets "דף ניהול" in the account menu
 // (a Google admin goes straight in – the server checks the account; a demo / Mashov admin types their code there)
 const ROLE_DEV = 'aluma-dev-by-role';        // old: the developer view used to be turned on by a role – turned off again once
+// permissions change on the server (an admin added WhatsApp access or a test group): check again every 5 minutes
+let roleTimer = null;
+function keepRoleFresh() { clearInterval(roleTimer); roleTimer = setInterval(() => { if (ctx && !busy) applyRole(); }, 5 * 60e3); }
 async function applyRole() {
+  if (!roleTimer) keepRoleFresh();
   try { if (localStorage.getItem(ROLE_DEV) === '1') { localStorage.removeItem(ROLE_DEV); setDev(false); } } catch { /* ignore */ }
   const c = ctx; if (!c) return;
   const role = await Roles.myRole(c); if (!role || ctx !== c) return;
@@ -1359,13 +1363,13 @@ function bindWhatsApp(v) {
       tg.querySelectorAll('[data-wtdel]').forEach(b => b.onclick = async () => { if (!confirm('להסיר את קבוצת הבדיקה (וההודעות שלה)?')) return; try { await Roles.waTestSet({ name: b.dataset.wtdel, remove: true }); loadTest(); } catch (e) { tmsg.innerHTML = `<p class="err">${esc(e.message)}</p>`; } });
       tmsg.innerHTML = msgs.length ? `<table class="t"><thead><tr><th>קבוצה</th><th>שולח</th><th>הודעה</th><th>התקבלה</th><th>אצל</th></tr></thead><tbody>${msgs.map(m => `<tr>
         <td dir="auto">${esc(m.grp)}</td><td dir="auto">${esc(m.sender)}</td><td dir="auto">${esc(m.text)}</td><td>${esc(ago(m.recv_at))}</td><td dir="ltr">${esc(m.who)}</td></tr>`).join('')}</tbody></table>`
-        : `<p class="hint">${groups.length ? 'עוד לא הגיעו הודעות מקבוצות הבדיקה. שלחו הודעה בקבוצה, וודאו שהיא מסומנת באלומה במכשיר (הגדרות ← וואטסאפ). אלומה בודקת פעם בדקה.' : 'הוסיפו קבוצת בדיקה כדי להתחיל.'}</p>`;
+        : `<p class="hint">${groups.length ? 'עוד לא הגיעו הודעות מקבוצות הבדיקה. צריך: (1) הרשאת וואטסאפ לחשבון שבטלפון (למעלה ב"וואטסאפ"), (2) הודעה ממישהו אחר בקבוצה – על הודעה שלך אין התראה, (3) לפתוח את אלומה בטלפון. אלומה בודקת פעם בדקה.' : 'הוסיפו קבוצת בדיקה כדי להתחיל.'}</p>`;
     } catch (e) { tmsg.innerHTML = `<p class="err">${esc(e.status === 404 ? 'קבוצות בדיקה יעבדו אחרי שהשרת יעודכן.' : e.message)}</p>`; }
   };
   const tf = v.querySelector('#wtform');
   if (tf) tf.onsubmit = async e => {
     e.preventDefault(); const inp = v.querySelector('#wtname'), name = inp.value.trim(); if (!name) return;
-    try { await Roles.waTestSet({ name }); inp.value = ''; loadTest(); } catch (err) { tmsg.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+    try { await Roles.waTestSet({ name }); inp.value = ''; loadTest(); applyRole(); } catch (err) { tmsg.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
   };
   const rb = v.querySelector('#wtrefresh'); if (rb) rb.onclick = loadTest;
   loadTest();
@@ -1374,7 +1378,7 @@ function bindWhatsApp(v) {
     e.preventDefault();
     const k = kind.value, id = k === 'd' ? demo.value : idIn.value.trim(), groups = v.querySelector('#wgroups').value.split('\n');
     if (!id) { msg.innerHTML = '<p class="err">מלאו מזהה.</p>'; return; }
-    try { await Roles.waSet({ kind: k, id, groups }); msg.innerHTML = `<p class="sent">נשמר ✓ – קריאה בלבד, ${groups.some(x => x.trim()) ? 'רק מהקבוצות שברשימה' : 'והמשתמש בוחר את הקבוצות'}.</p>`; idIn.value = ''; v.querySelector('#wgroups').value = ''; load(); }
+    try { await Roles.waSet({ kind: k, id, groups }); msg.innerHTML = `<p class="sent">נשמר ✓ – קריאה בלבד, ${groups.some(x => x.trim()) ? 'רק מהקבוצות שברשימה' : 'והמשתמש בוחר את הקבוצות'}.</p>`; idIn.value = ''; v.querySelector('#wgroups').value = ''; load(); applyRole(); }
     catch (err) { msg.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
   };
   load();
