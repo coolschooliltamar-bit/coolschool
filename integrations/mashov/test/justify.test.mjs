@@ -14,6 +14,13 @@ test('the school reasons are learned from events Mashov already justified', asyn
   assert.match(a.day, /^\d{4}-\d{2}-\d{2}$/); assert.equal(a.code, 1);
 });
 
+test('justified: -1 in Mashov means NOT justified (it used to read as "true" and hide every absence)', async () => {
+  const live = await toLive(await fresh());
+  const open = live.attendance.filter(a => !a.justified).map(a => a.status);
+  assert.deepEqual(open, ['absent', 'late']);
+  assert.equal(live.attendance.filter(a => a.justified).length, 2);
+});
+
 test('one request per day and kind, each checked in Mashov, and cancel works', async () => {
   const auth = await fresh();
   const out = await sendJustifications(auth, { reasonId: 3, remark: 'סיבה: מחלה. יש אישור רפואי.',

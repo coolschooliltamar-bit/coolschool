@@ -29,6 +29,16 @@ const { chromium } = require('playwright');
   // asking again: the sent one is not offered again, the cancelled one is
   await p.fill('#q', 'תבקשי הצדקה'); await p.press('#q', 'Enter'); await p.waitForTimeout(1200);
   ok(await p.locator('.card.justify').last().locator('.jev').count() === 1, 'asking again offers only the cancelled event');
+  // a Mashov account never sends the user to connect Gmail
+  for (const q of ['מי המורה שלי למתמטיקה', 'תכתבי למורה למתמטיקה שאני אאחר מחר', 'מה החיסורים שלי']) {
+    const before = await p.locator('.msg.ai').count();
+    await p.fill('#q', q); await p.press('#q', 'Enter');
+    await p.waitForFunction(n => document.querySelectorAll('.msg.ai').length > n && !document.querySelector('.msg.ai:last-child .steps .run'), before, { timeout: 15000 }).catch(() => {});
+    await p.waitForTimeout(800);
+    const a = await p.locator('.msg.ai').last().innerText().catch(() => '');
+    if (q === 'מה החיסורים שלי') ok(/היסטוריה/.test(a) && !/לא שולחת הודעות/.test(a), 'and "מה החיסורים שלי" lists the absences');
+    ok(!/Gmail|ג'ימייל/.test(a) && a.length > 5, `"${q}" – no Gmail: ${a.replace(/\s+/g, ' ').slice(0, 90)}`);
+  }
   ok(!errs.length, 'no page errors ' + errs.join(' | '));
   await b.close(); console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
 })();

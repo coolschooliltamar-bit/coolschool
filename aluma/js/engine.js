@@ -155,7 +155,11 @@ function route(ctx, t, raw, activeStudentId, convo) {
   const u = ctx.user;
   liveMode = !!ctx.live;
   if (ctx.live) {
-    if (/(היעדר|נוכחות|איחור)/.test(t) || (!LIVE.events && /(מערכת|מחר|היום|שיעור)/.test(t) && !/(להגיש|מטל|ציון|ממוצע|הודע)/.test(t)))
+    const mashov = Array.isArray(LIVE.attendance);   // a Mashov account has attendance and a timetable
+    if (mashov && /(תנסח|תכתוב|תכתבי|תשלח|תשלחי|למורה|למחנ[כך])/.test(t) && !/(הצדק|פטור|הארכה|ערעור|תוספת זמן|יציאה מוקדמת|פגישה|שיחה)/.test(t))
+      return reply('מחשבון משוב אני לא שולחת הודעות חופשיות למורים – אותן שולחים ב"הודעות" במשוב. בקשות אני כן מכינה: הצדקה על חיסור (נשלחת למשוב אחרי האישור שלך), פטור, הארכה, ערעור ושיחה עם המחנכת.',
+        { chips: ['תבקשי הצדקה על החיסורים', 'תבקשי הארכה בהגשה', 'לקבוע שיחה עם המחנכת'] });
+    if (!mashov && (/(היעדר|נוכחות|איחור)/.test(t) || (!LIVE.events && /(מערכת|מחר|היום|שיעור)/.test(t) && !/(להגיש|מטל|ציון|ממוצע|הודע)/.test(t))))
       return reply('הנוכחות ומערכת השעות מגיעות ממשוב, שעוד לא מחובר. אפשר לחבר את Google Calendar בהגדרות כדי לראות את היומן.', { chips: ['מה להגיש השבוע?', 'ציונים אחרונים', 'מה ההודעות?'] });
     if (/(תנסח|תכתוב|תכתבי|תשלח|תשלחי|למורה|למחנ[כך])/.test(t) && !LIVE.teachers.length)
       return reply('כדי לשלוח הודעות למורים מהחשבון האמיתי, חברו את Gmail בהגדרות. ההודעה תמיד תחכה לאישור שלך.');
@@ -248,7 +252,7 @@ function progressAnswer(ctx, sid) {
 const pctOf = g => (g.max ? Math.round(g.score / g.max * 100) : g.score);
 function teachersAnswer(ctx, sid, t, sub) {
   const list = T.listMyTeachers(ctx, { studentId: sid });
-  if (!list.length) return reply(ctx.live ? 'כדי לראות את המורים צריך לחבר את Gmail בהגדרות.' : 'לא מצאתי מורים.');
+  if (!list.length) return reply(ctx.mashov ? 'לא מצאתי שמות מורים בנתונים של משוב.' : ctx.live ? 'כדי לראות את המורים צריך לחבר את Gmail בהגדרות.' : 'לא מצאתי מורים.');
   const whose = ctx.role === 'parent' ? `של ${nameOf(sid)}` : 'שלך';
   if (/מחנ[כך]/.test(t)) { const h = list.find(x => x.homeroom); return h ? reply(`${g(h, 'המחנך', 'המחנכת')} ${whose} ${g(h, 'הוא', 'היא')} **${h.name}**.`, { chips: [ctx.role === 'parent' ? 'תכתוב למחנכת ש' : 'תנסחי למחנכת ש'] }) : reply('לא מצאתי מחנך/ת לכיתה.'); }
   if (sub) { const tt = list.filter(x => (x.subjectIds || []).includes(sub) || (x.subjects || []).includes(sub)); if (tt.length) return reply(`${tt.length > 1 ? 'מלמדים' : g(tt[0], 'המורה', 'המורה')} ל${subjectName(sub)} ${whose}: **${tt.map(x => x.name).join(', ')}**.`); return reply(`לא מצאתי מורה ל${subjectName(sub)} ${whose}.`); }

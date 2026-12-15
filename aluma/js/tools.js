@@ -106,6 +106,7 @@ export function getAnnouncements(ctx, { studentId } = {}) {
 
 // Allowed recipients = the student's own teachers (+ homeroom). Never free-text addresses.
 export function listMyTeachers(ctx, { studentId } = {}) {
+  if (ctx.live && !LIVE.teachers.length && ctx.mashov) return mashovTeachers();
   if (ctx.live) return LIVE.teachers.slice();
   requireScope(ctx, 'send'); requireStudent(ctx, studentId);
   const s = student(studentId);
@@ -114,8 +115,19 @@ export function listMyTeachers(ctx, { studentId } = {}) {
     .map(t => ({ id: t.id, name: t.name, gender: t.gender, subjects: t.subjects.map(subjectName), subjectIds: t.subjects, homeroom: t.homeroom === s.classId }));
 }
 
+// a Mashov account: the teachers named in the timetable and the grades (for "מי המורה שלי ל…"; no e-mail addresses)
+function mashovTeachers() {
+  const by = new Map();
+  const add = (name, subject) => { name = String(name || '').trim(); if (!name) return; const t = by.get(name) || { id: 'mt-' + by.size, name, gender: null, subjects: [], subjectIds: [], homeroom: false, mashov: true };
+    if (subject && !t.subjects.includes(subject)) { t.subjects.push(subject); t.subjectIds.push(subject); } by.set(name, t); };
+  (LIVE.events || []).forEach(e => add(e.teacher, e.title));
+  (LIVE.grades || []).forEach(x => add(x.teacher, x.subject));
+  return [...by.values()];
+}
+
 // Creates a DRAFT only. There is no tool that confirms – only the user's click does (spec 01/04).
 export function draftMessage(ctx, { studentId, teacherId, subject, body, fromExternal = false }) {
+  if (ctx.mashov) throw new Error('מחשבון משוב שולחים הודעות למורים ב"הודעות" במשוב עצמו.');
   const allowed = listMyTeachers(ctx, { studentId });
   if (!allowed.some(t => t.id === teacherId)) throw new Forbidden('אפשר לשלוח הודעות רק למורים שלך.');
   const id = 'act_' + crypto.randomUUID().slice(0, 8);

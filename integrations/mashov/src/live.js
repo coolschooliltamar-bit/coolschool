@@ -43,17 +43,25 @@ export async function toLive(auth, { now = new Date(), days = 14 } = {}) {
 
   // attendance: Mashov's lesson events → absent / late (other events, like praise, are left out)
   const kind = n => (/חיסור|היעדר|נעדר/.test(n || '') ? 'absent' : /איחור|אחר/.test(n || '') ? 'late' : null);
+  // justified? Mashov writes the reason's code in justificationId, and -1 when there is none (that is how Mashov apps
+  // read it, e.g. github.com/dtkdt100/Grader-for-Mashov). "justified" itself is a number, and -1 would look "true".
+  const justified = b => {
+    const j = b.justificationId;
+    if (j !== undefined && j !== null && j !== '' && Number.isFinite(Number(j))) return Number(j) > -1;
+    if (typeof b.isJustified === 'boolean') return b.isJustified;
+    return b.justified === true || Number(b.justified) > 0;
+  };
   // day: Mashov's own (local) date of the lesson; code: the kind of event in Mashov – both needed to send a justification
   const attendance = list(behave).map(b => ({ date: b.lessonDate || b.timestamp, day: /^\d{4}-\d{2}-\d{2}/.test(String(b.lessonDate || b.timestamp || '')) ? String(b.lessonDate || b.timestamp).slice(0, 10) : null,
     code: b.achvaCode ?? b.eventCode ?? null, subject: b.subject || b.subjectName || '', status: kind(b.achvaName || b.eventName),
-    justified: !!(b.justified || b.isJustified || Number(b.justificationId) > 0), lesson: b.lesson ?? null, source: 'משוב', fetchedAt }))
+    justified: justified(b), lesson: b.lesson ?? null, source: 'משוב', fetchedAt }))
     .filter(a => a.status && a.date && !isNaN(new Date(a.date))).map(a => ({ ...a, date: new Date(a.date).toISOString() })).sort((p, q) => q.date.localeCompare(p.date));
 
   // the school's reasons for a justification, learned from the events Mashov already justified: [{ id, name }]
   const reasons = [];
   for (const b of list(behave)) {
     const id = Number(b.justificationId), name = String(b.justification || b.justificationName || '').trim();
-    if (id > 0 && name && !reasons.some(r => r.id === id)) reasons.push({ id, name });
+    if (Number.isFinite(id) && id > -1 && name && !reasons.some(r => r.id === id)) reasons.push({ id, name });
   }
 
   const subjects = [...new Set([...g.map(x => x.subject), ...a.map(x => x.subject), ...events.map(x => x.title)].filter(Boolean))];

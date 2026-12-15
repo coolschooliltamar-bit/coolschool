@@ -24,8 +24,8 @@ export function rawFixtures() {
       { timeTable: { groupId: 300 + d, day: d, lesson: 3, roomNum: '112' }, groupDetails: { groupId: 300 + d, groupName: 'היסטוריה ט׳2', subjectName: 'היסטוריה', groupTeachers: [{ teacherName: 'רינה אברהם' }] } },
     ]),
     behave: [
-      { lessonDate: day(-2), lesson: 3, subject: 'היסטוריה', achvaName: 'חיסור', achvaCode: 1, justified: false, justificationId: -1, teacherName: 'רינה אברהם' },
-      { lessonDate: day(-5), lesson: 1, subject: 'מתמטיקה', achvaName: 'איחור', achvaCode: 2, justified: false, justificationId: -1 },
+      { lessonDate: day(-2), lesson: 3, subject: 'היסטוריה', achvaName: 'חיסור', achvaCode: 1, justified: -1, justificationId: -1, teacherName: 'רינה אברהם' },
+      { lessonDate: day(-5), lesson: 1, subject: 'מתמטיקה', achvaName: 'איחור', achvaCode: 2, justified: -1, justificationId: -1 },
       { lessonDate: day(-6), lesson: 2, subject: 'אנגלית', achvaName: 'השתתפות פעילה', achvaCode: 9, justified: false, justificationId: -1 },
       { lessonDate: day(-50), lesson: 2, subject: 'אנגלית', achvaName: 'חיסור', achvaCode: 1, justified: true, justificationId: 3, justification: 'מחלה' },
       { lessonDate: day(-60), lesson: 1, subject: 'מדעים', achvaName: 'חיסור', achvaCode: 1, justified: true, justificationId: 5, justification: 'בדיקה רפואית' },

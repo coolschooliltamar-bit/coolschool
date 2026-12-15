@@ -84,12 +84,18 @@ export function justifyAnswer(ctx, text, sid) {
   if (ctx.role === 'parent' && !sid) return reply('כדי לבקש הצדקה צריך קודם לקשר ילד בעזרת קוד מבית הספר (בהגדרות).');
   sid = sid || ctx.userId;
   let r;
-  try { r = T.getAttendance(ctx, { studentId: sid, days: 60 }); } catch (e) { return reply(e.message || 'אין לי גישה לנתוני הנוכחות.'); }
+  // the whole year, like "מה החיסורים שלי"
+  try { r = T.getAttendance(ctx, { studentId: sid, days: 0 }); } catch (e) { return reply(e.message || 'אין לי גישה לנתוני הנוכחות.'); }
   if (!r || r.notConnected || !Array.isArray(r.data)) return reply('נתוני הנוכחות לא מחוברים בחשבון הזה, אז אני לא יכולה לראות את האירועים. אפשר לבקש הצדקה ישירות במשוב.');
   const done = store();
   const events = r.data.filter(e => ['absent', 'late'].includes(e.status) && !e.justified && !done[keyOf(sid, e)]);
   const who = ctx.role === 'parent' ? (STUDENTS.find(s => s.id === sid) || { name: '' }) : null;
-  if (!events.length) return reply(`אין${who ? ` ל${firstName(who.name)}` : ''} היעדרויות או איחורים שמחכים להצדקה ב-60 הימים האחרונים.`);
+  if (!events.length) {
+    const all = r.data.filter(e => ['absent', 'late'].includes(e.status));
+    const sent = all.filter(e => !e.justified && done[keyOf(sid, e)]).length;
+    return reply(!all.length ? `אין${who ? ` ל${firstName(who.name)}` : ''} היעדרויות או איחורים השנה.`
+      : `כל ${all.length} ההיעדרויות והאיחורים${who ? ` של ${firstName(who.name)}` : ''} השנה כבר מוצדקים${sent ? ` או שכבר נשלחה עליהם בקשה (${sent})` : ''}.`);
+  }
   const t = String(text || ''), wanted = datesIn(t);
   const kind = /איחור|איחרתי|איחר/.test(t) && !/חיסור|היעדר|נעדר|חיסר/.test(t) ? 'late' : /חיסור|היעדר|נעדר|חיסר/.test(t) && !/איחור|איחר/.test(t) ? 'absent' : null;
   let picked = events.filter(e => (!wanted.size || wanted.has(dayOf(e))) && (!kind || e.status === kind));
@@ -99,7 +105,7 @@ export function justifyAnswer(ctx, text, sid) {
   const homeroom = teachers.find(x => x.homeroom) || null;
   // a Mashov account: the school's own reasons (learned from Mashov) and the requests go to Mashov after the user's OK
   const send = !!ctx.mashov;
-  const reasons = send ? (LIVE.justifyReasons || []).filter(x => x && x.id > 0 && x.name) : [];
+  const reasons = send ? (LIVE.justifyReasons || []).filter(x => x && Number.isFinite(x.id) && x.id > -1 && x.name) : [];
   const said = reasonIn(t);
   const card = {
     type: 'justify', studentId: sid, studentName: who ? who.name : '', mode: send ? 'send' : ctx.live ? 'copy' : 'draft',
