@@ -1,47 +1,54 @@
 // Sending justification requests (בקשות הצדקה) to Mashov – only after the user pressed "אישור ושליחה" in Aluma.
-// Mashov takes a request for a span of days and one kind of event (absence / lateness), with a reason from the
-// school's own list. Aluma sends one request per day and kind, then reads the list back from Mashov to check that
-// every request really arrived – and a request can be cancelled from Aluma ("ביטול").
+// The request is exactly what Mashov's own site sends (checked against the site's network log):
+//   PUT /students/{id}/justificationRequests
+//   { eventCode, requestedJustification, startDate, endDate, startLesson, endLesson, requestComment, requestFiles: '', requestStatus: 0, userGuid }
+// and Mashov answers with the saved request ({ requestId, … }). One request per absence (its own lesson), like the site.
+// A request counts as received only when Mashov's answer has a requestId and the same event, kind of approval, day
+// and comment that were sent.
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const idOf = j => { if (!j || typeof j !== 'object') return null; for (const k of ['justificationRequestId', 'requestId', 'id']) if (j[k] !== undefined && j[k] !== null) return j[k]; return null; };
+const num = v => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 
-// items: [{ day: 'YYYY-MM-DD', code }]; reasonId: the reason's code in Mashov; remark: the text the teacher sees
+// Mashov's kinds of approval for this school: [{ id, name }] – without "ללא הערות" (-1), "לא מוצדק" (0), hidden ones,
+// and "הרחקה" (a suspension is not something a student asks for)
+export function approvalTypes(raw) {
+  return (Array.isArray(raw) ? raw : [])
+    .filter(t => t && !t.hidden && num(t.justificationId) > 0 && String(t.justification || '').trim() && !/הרחקה/.test(t.justification))
+    .sort((a, b) => (num(a.displayOrder) ?? 0) - (num(b.displayOrder) ?? 0))
+    .map(t => ({ id: Number(t.justificationId), name: String(t.justification).trim() }));
+}
+
+// items: [{ day: 'YYYY-MM-DD', code (the event's achvaCode), lesson }]; reasonId: the kind of approval; remark: what the teacher reads
 export async function sendJustifications(auth, { items = [], reasonId = null, remark = '' } = {}) {
-  const groups = new Map();
+  const type = num(reasonId), text = String(remark || '').trim().slice(0, 500);
+  if (!(type > 0)) throw new Error('בחרו סוג אישור מהרשימה של משוב');
+  if (!text) throw new Error('כתבו בקצרה את הסיבה – המורה יראה אותה');
+  const list = [], seen = new Set();
   for (const it of Array.isArray(items) ? items.slice(0, 40) : []) {
-    if (!it || !DAY.test(String(it.day))) continue;
-    const k = `${it.day}|${it.code ?? ''}`;
-    if (!groups.has(k)) groups.set(k, { day: it.day, code: it.code ?? null });
+    const code = num(it && it.code), lesson = num(it && it.lesson);
+    if (!it || !DAY.test(String(it.day)) || !(code > 0)) continue;
+    const k = `${it.day}|${code}|${lesson ?? ''}`;
+    if (!seen.has(k)) { seen.add(k); list.push({ day: it.day, code, lesson }); }
   }
-  if (!groups.size) throw new Error('לא נבחרו אירועים לשליחה');
-  const text = String(remark || '').slice(0, 500);
+  if (!list.length) throw new Error('לא נבחרו אירועים לשליחה');
   const results = [];
-  for (const g of groups.values()) {
-    const body = { startDate: `${g.day}T00:00:00`, endDate: `${g.day}T00:00:00`, remark: text, status: 0,
-      ...(g.code !== null && g.code !== '' ? { achvaCode: Number(g.code) } : {}), ...(reasonId !== null && reasonId !== '' ? { justificationId: Number(reasonId) } : {}) };
+  for (const it of list) {
+    const body = { eventCode: it.code, requestedJustification: type, requestComment: text,
+      startDate: `${it.day}T00:00:00`, endDate: `${it.day}T00:00:00`,
+      startLesson: it.lesson ?? 0, endLesson: it.lesson ?? 15 };   // no lesson: the whole day, as Mashov records it
+    const r = { day: it.day, code: it.code, lesson: it.lesson };
     try {
-      const r = await auth.run(c => c.requestJustification(body));
-      results.push({ day: g.day, code: g.code, ok: true, id: idOf(r) });
-    } catch (e) {
-      results.push({ day: g.day, code: g.code, ok: false, error: e.message || 'השליחה נכשלה' });
-      if (!results.some(x => x.ok)) {   // the first one failed: Mashov does not take it this way – stop, don't send the rest
-        for (const rest of [...groups.values()].slice(results.length)) results.push({ day: rest.day, code: rest.code, ok: false, error: 'לא נשלח (הבקשה הקודמת נכשלה)', skipped: true });
-        break;
-      }
+      const back = await auth.run(c => c.requestJustification(body));
+      r.id = back && back.requestId !== undefined && back.requestId !== null ? back.requestId : null;
+      // received = Mashov saved it with what was sent (not just "200")
+      r.ok = r.id !== null && num(back.eventCode) === it.code && num(back.requestedJustification) === type
+        && String(back.startDate || '').slice(0, 10) === it.day && String(back.requestComment || '').trim() === text;
+      if (!r.ok) r.error = 'משוב לא אישר שהבקשה נקלטה כמו שנשלחה – בדקו בבקשות ההצדקה במשוב';
+    } catch (e) { r.ok = false; r.id = null; r.error = e.message || 'השליחה נכשלה'; }
+    results.push(r);
+    if (!r.ok && !results.some(x => x.ok)) {   // the first one did not go through: stop – don't send the rest the same way
+      for (const rest of list.slice(results.length)) results.push({ day: rest.day, code: rest.code, lesson: rest.lesson, ok: false, id: null, skipped: true, error: 'לא נשלח (הבקשה הקודמת לא נקלטה)' });
+      break;
     }
-  }
-  // check with Mashov: each sent request should now be in the student's list
-  const sent = results.filter(x => x.ok);
-  if (sent.length) {
-    const days = sent.map(x => x.day).sort();
-    try {
-      const list = await auth.run(c => c.justificationRequests(days[0], days[days.length - 1]));
-      const arr = Array.isArray(list) ? list : [];
-      for (const x of sent) {
-        const hit = arr.find(j => String(j.startDate || '').slice(0, 10) === x.day && (x.code === null || j.achvaCode === undefined || String(j.achvaCode) === String(x.code)));
-        x.verified = !!hit; if (hit && x.id === null) x.id = idOf(hit);
-      }
-    } catch { sent.forEach(x => { x.verified = null; }); }   // could not check – the answer says so
   }
   return { results };
 }

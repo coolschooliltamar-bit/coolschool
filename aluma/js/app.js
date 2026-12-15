@@ -1071,10 +1071,12 @@ function justifyHTML(c) {
   return `<div class="card justify" data-jcard="${esc(JSON.stringify(c))}">
     <div class="jhead">${icon('shield', 16)} <b>בקשת הצדקה</b>${c.teacher ? ` · אל: <b>${esc(c.teacher.name)}</b> (${esc(g(c.teacher, 'המחנך', 'המחנכת'))})` : ''}</div>
     <div class="jevents" role="group" aria-label="האירועים להצדקה">${c.events.map((e, i) => `<label class="jev"><input type="checkbox" data-i="${i}" ${e.picked ? 'checked' : ''}>
-      <span>${esc(J.dayLabel(e.date))} · ${esc(subjectName(e.subject))}</span><span class="tag ${e.status === 'absent' ? 'bad' : 'warn'}">${e.status === 'absent' ? 'היעדרות' : 'איחור'}</span></label>`).join('')}</div>
-    <div class="jform"><label>סיבה${c.reasons && c.reasons.length ? ' (מהרשימה של משוב)' : ''}<select class="jreason"><option value="">בחרו סיבה…</option>${(c.reasons && c.reasons.length ? c.reasons.map(x => x.name) : J.REASONS).map(r => `<option ${r === sel ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label>
+      <span>${esc(J.dayLabel(e.date))}${c.mode === 'send' && e.lesson ? ` · שיעור ${esc(e.lesson)}` : ''} · ${esc(subjectName(e.subject))}</span><span class="tag ${e.status === 'absent' ? 'bad' : 'warn'}">${e.status === 'absent' ? 'היעדרות' : 'איחור'}</span></label>`).join('')}</div>
+    ${c.mode === 'send' ? `<div class="jform"><label>סוג אישור (הרשימה של משוב)<select class="jreason"><option value="">בחרו…</option>${(c.reasons || []).map(x => `<option ${x.name === sel ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+      <label>הסיבה – המורה יראה אותה<input class="jnote" type="text" maxlength="200" value="${esc(c.note || '')}" placeholder="למשל: הייתי חולה"></label></div>`
+    : `<div class="jform"><label>סיבה<select class="jreason"><option value="">בחרו סיבה…</option>${J.REASONS.map(r => `<option ${r === sel ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label>
       <label>אישור<select class="japp">${J.APPROVALS.map(a => `<option ${a === (c.approval || '') ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select></label>
-      <label>פירוט (לא חובה)<input class="jnote" type="text" maxlength="200" placeholder="למשל: הייתי אצל רופא משפחה"></label></div>
+      <label>פירוט (לא חובה)<input class="jnote" type="text" maxlength="200" placeholder="למשל: הייתי אצל רופא משפחה"></label></div>`}
     <div class="btns jall"><button class="btn link" type="button" data-jall>סימון הכל</button></div>
     <div class="btns"><button class="btn primary" data-jgo>${c.mode === 'send' ? 'המשך לאישור' : 'ניסוח הבקשה'}</button></div>
     <div class="jmsg" aria-live="polite"></div>
@@ -1088,6 +1090,12 @@ function bindJustify(el) {
     const picks = [...el.querySelectorAll('.jev input:checked')].map(i => c.events[+i.dataset.i]);
     const reason = el.querySelector('.jreason').value, note = el.querySelector('.jnote').value, approval = (el.querySelector('.japp') || {}).value || '';
     if (!picks.length) { msg.innerHTML = '<p class="err">סמנו לפחות אירוע אחד.</p>'; return; }
+    if (c.mode === 'send') {   // Mashov: a kind of approval from its list + the reason in words
+      if (!(c.reasons || []).length) { msg.innerHTML = '<p class="err">לא הצלחתי לקרוא ממשוב את רשימת סוגי האישור. רעננו את הנתונים (בהגדרות) ונסו שוב.</p>'; return; }
+      if (!reason) { msg.innerHTML = '<p class="err">בחרו סוג אישור.</p>'; el.querySelector('.jreason').focus(); return; }
+      if (!note.trim()) { msg.innerHTML = '<p class="err">כתבו בקצרה את הסיבה – המורה יראה אותה.</p>'; el.querySelector('.jnote').focus(); return; }
+      return sendJustify(el, c, picks, reason, note.trim());
+    }
     if (!reason) { msg.innerHTML = '<p class="err">בחרו סיבה.</p>'; el.querySelector('.jreason').focus(); return; }
     if (reason === 'אחר' && !note.trim()) { msg.innerHTML = '<p class="err">כתבו בקצרה מה הסיבה.</p>'; el.querySelector('.jnote').focus(); return; }
     const body = J.requestText(ctx, c, picks, reason, note, approval);
@@ -1102,7 +1110,6 @@ function bindJustify(el) {
       } catch (e) { msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
       return;
     }
-    if (c.mode === 'send') return sendJustify(el, c, picks, reason, approval, note);
     // a real account: Mashov takes one request per event – one filled request for each, to send in Mashov
     const reqs = J.perEvent(ctx, c, picks, reason, approval, note);
     el.innerHTML = `<div class="jhead">${icon('shield', 16)} <b>${reqs.length === 1 ? 'בקשת הצדקה מוכנה' : `${reqs.length} בקשות הצדקה מוכנות`}</b></div>
@@ -1121,51 +1128,45 @@ function bindJustify(el) {
 }
 // a Mashov account: the requests are shown, and after "אישור ושליחה למשוב" Aluma sends them to Mashov, checks that they
 // arrived and offers "ביטול" for each. If Mashov does not take them, the same requests are ready to copy instead.
-function sendJustify(el, c, picks, reason, approval, note) {
-  const reqs = J.perEvent(ctx, c, picks, reason, approval, note);
-  const reasonId = ((c.reasons || []).find(x => x.name === reason) || {}).id ?? null;
-  const remark = reqs[0].text;
-  const gk = e => `${e.date}|${e.code ?? ''}`;
-  el.innerHTML = `<div class="jhead">${icon('shield', 16)} <b>${reqs.length === 1 ? 'בקשת הצדקה' : `${reqs.length} בקשות הצדקה`} למשוב</b></div>
-    <p class="hint">סיבה: <b>${esc(reason)}</b>${approval && approval !== 'בלי אישור' ? ` · <b>${esc(approval)}</b>` : ''}. הנוסח שהמורה יראה: <span dir="auto">${esc(remark)}</span></p>
-    <div class="jreqs">${reqs.map((q, i) => `<div class="jreq" data-k="${esc(q.key)}" data-g="${esc(gk(picks[i]))}"><div class="jreq-h"><b>${esc(q.label)}</b><span class="jreq-st"></span></div>
+function sendJustify(el, c, picks, type, remark) {
+  const reasonId = ((c.reasons || []).find(x => x.name === type) || {}).id ?? null;
+  const gk = e => `${e.date}|${e.code ?? ''}|${e.lesson ?? ''}`;
+  const label = e => `${J.dayLabel(e.date)}${e.lesson ? ` · שיעור ${e.lesson}` : ''} · ${subjectName(e.subject)} · ${e.status === 'absent' ? 'היעדרות' : 'איחור'}`;
+  el.innerHTML = `<div class="jhead">${icon('shield', 16)} <b>${picks.length === 1 ? 'בקשת הצדקה' : `${picks.length} בקשות הצדקה`} למשוב</b></div>
+    <p class="hint">סוג אישור: <b>${esc(type)}</b> · הסיבה שהמורה יראה: <span dir="auto">${esc(remark)}</span></p>
+    <div class="jreqs">${picks.map(e => `<div class="jreq" data-k="${esc(e.key)}" data-g="${esc(gk(e))}"><div class="jreq-h"><b>${esc(label(e))}</b><span class="jreq-st"></span></div>
       <div class="btns jreq-b"></div></div>`).join('')}</div>
     <div class="btns"><button class="btn primary" data-jsend>${icon('send', 15)} אישור ושליחה למשוב</button><button class="btn link" data-jback>חזרה</button></div>
     <div class="jmsg" aria-live="polite"></div>
-    <p class="hint">אלומה שולחת למשוב רק אחרי הלחיצה שלך, ובודקת במשוב שכל בקשה הגיעה. אפשר לבטל כל בקשה.</p>`;
+    <p class="hint">אלומה שולחת למשוב רק אחרי הלחיצה שלך – בקשה לכל אירוע, בדיוק כמו באתר של משוב – ובודקת שמשוב שמר כל בקשה. אפשר לבטל כל בקשה.</p>`;
   const msg = el.querySelector('.jmsg');
-  el.querySelector('[data-jback]').onclick = () => { el.outerHTML = justifyHTML(c); document.querySelectorAll('[data-jcard]').forEach(x => { if (x.dataset.jcard === JSON.stringify(c)) bindJustify(x); }); };
-  const fallback = why => {   // Mashov did not take it: the same requests, ready to copy
-    msg.innerHTML = `<p class="err">${esc(why)}</p><p class="hint">אפשר לשלוח את אותן בקשות במשוב עצמו: נוכחות ← האירוע ← "בקשת הצדקה". הנוסח מוכן להעתקה:</p>
-      <div class="btns"><button class="btn" data-jcopy>${icon('copy', 15)} העתקת הנוסח</button></div>`;
-    msg.querySelector('[data-jcopy]').onclick = e => { try { navigator.clipboard.writeText(reqs.map(q => `${q.label}\n${q.text}`).join('\n\n')); } catch { /* ignore */ } e.currentTarget.innerHTML = `${icon('check', 15)} הועתק`; };
-  };
+  el.querySelector('[data-jback]').onclick = () => { const fresh = document.createElement('div'); fresh.innerHTML = justifyHTML(c); const card = fresh.firstElementChild; el.replaceWith(card); bindJustify(card); };
   el.querySelector('[data-jsend]').onclick = async e => {
     const b = e.currentTarget; b.disabled = true; b.textContent = 'שולחת למשוב…'; el.querySelector('[data-jback]').remove();
     let out;
-    try { out = await MashovLive.justify({ items: picks.map(p => ({ day: p.date, code: p.code })), reasonId, remark }); }
-    catch (err) { b.remove(); fallback(`השליחה למשוב נכשלה: ${err.message}`); return; }
+    try { out = await MashovLive.justify({ items: picks.map(p => ({ day: p.date, code: p.code, lesson: p.lesson })), reasonId, remark }); }
+    catch (err) { b.remove(); msg.innerHTML = `<p class="err">לא נשלח: ${esc(err.message)}</p>`; return; }
     b.remove();
-    const res = new Map((out.results || []).map(r => [`${r.day}|${r.code ?? ''}`, r]));
+    const res = new Map((out.results || []).map(r => [`${r.day}|${r.code ?? ''}|${r.lesson ?? ''}`, r]));
     let okN = 0;
     el.querySelectorAll('.jreq').forEach(row => {
       const r = res.get(row.dataset.g), st = row.querySelector('.jreq-st'), bb = row.querySelector('.jreq-b');
-      if (!r || !r.ok) { st.textContent = 'לא נשלח'; st.classList.add('bad'); return; }
-      okN++; J.markSent(row.dataset.k); row.classList.add('done');
-      st.textContent = r.verified === false ? 'נשלח – עדיין לא מופיע במשוב' : r.verified ? 'נשלח ✓ מופיע במשוב' : 'נשלח ✓';
-      if (r.id !== null && r.id !== undefined) {
+      if (r && r.ok) { okN++; J.markSent(row.dataset.k); row.classList.add('done'); st.textContent = 'נקלט במשוב ✓'; }
+      else { st.textContent = r && r.id !== null && r.id !== undefined ? 'לא אושר – בדקו במשוב' : 'לא נשלח'; st.classList.add('bad'); if (r && r.error) bb.insertAdjacentHTML('beforebegin', `<p class="hint">${esc(r.error)}</p>`); }
+      if (r && r.id !== null && r.id !== undefined) {   // Mashov saved something: it can be cancelled from here
         bb.innerHTML = `<button class="btn link" type="button">ביטול הבקשה</button>`;
         bb.firstChild.onclick = async ev => {
           const x = ev.currentTarget; x.disabled = true;
-          try { await MashovLive.unjustify(r.id); el.querySelectorAll(`.jreq[data-g="${CSS.escape(row.dataset.g)}"]`).forEach(rw => { J.unmark(rw.dataset.k); rw.classList.remove('done'); rw.querySelector('.jreq-st').textContent = 'בוטל'; rw.querySelector('.jreq-b').innerHTML = ''; }); live.textContent = 'הבקשה בוטלה'; }
-          catch (err2) { x.disabled = false; x.textContent = `הביטול נכשל (${err2.message}) – נסו שוב`; }
+          try { await MashovLive.unjustify(r.id); J.unmark(row.dataset.k); row.classList.remove('done'); st.classList.remove('bad'); st.textContent = 'בוטל'; bb.innerHTML = ''; live.textContent = 'הבקשה בוטלה'; }
+          catch (err2) { x.disabled = false; x.textContent = `הביטול נכשל (${err2.message}) – אפשר למחוק במשוב`; }
         };
       }
     });
-    const failed = (out.results || []).filter(r => !r.ok);
-    if (!okN) fallback(`משוב לא קיבל את הבקשה${failed[0] && failed[0].error ? ` (${failed[0].error})` : ''}.`);
-    else msg.innerHTML = `<p class="ok">${okN === reqs.length ? (reqs.length === 1 ? 'הבקשה נשלחה למשוב.' : `כל ${reqs.length} הבקשות נשלחו למשוב.`) : `נשלחו ${okN} מתוך ${reqs.length}.`} המחנך/ת יראו אותן במשוב ויאשרו שם.</p>`;
-    live.textContent = okN ? 'הבקשות נשלחו למשוב' : 'השליחה למשוב נכשלה';
+    const n = picks.length;
+    msg.innerHTML = okN === n ? `<p class="ok">${n === 1 ? 'הבקשה נקלטה במשוב.' : `כל ${n} הבקשות נקלטו במשוב.`} המחנך/ת יראו אותן במשוב ויאשרו שם.</p>`
+      : okN ? `<p class="err">רק ${okN} מתוך ${n} בקשות נקלטו במשוב. את השאר אפשר לשלוח במשוב עצמו.</p>`
+      : `<p class="err">משוב לא קלט את הבקשות. אפשר לשלוח אותן במשוב עצמו: בקשות הצדקה ← בקשת הצדקה חדשה.</p>`;
+    live.textContent = okN === n ? 'הבקשות נקלטו במשוב' : 'חלק מהבקשות לא נקלטו במשוב';
   };
 }
 function mreqHTML(c) {

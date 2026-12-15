@@ -27,8 +27,8 @@ export function rawFixtures() {
       { lessonDate: day(-2), lesson: 3, subject: 'היסטוריה', achvaName: 'חיסור', achvaCode: 1, justified: -1, justificationId: -1, teacherName: 'רינה אברהם' },
       { lessonDate: day(-5), lesson: 1, subject: 'מתמטיקה', achvaName: 'איחור', achvaCode: 2, justified: -1, justificationId: -1 },
       { lessonDate: day(-6), lesson: 2, subject: 'אנגלית', achvaName: 'השתתפות פעילה', achvaCode: 9, justified: false, justificationId: -1 },
-      { lessonDate: day(-50), lesson: 2, subject: 'אנגלית', achvaName: 'חיסור', achvaCode: 1, justified: true, justificationId: 3, justification: 'מחלה' },
-      { lessonDate: day(-60), lesson: 1, subject: 'מדעים', achvaName: 'חיסור', achvaCode: 1, justified: true, justificationId: 5, justification: 'בדיקה רפואית' },
+      { lessonDate: day(-50), lesson: 2, subject: 'אנגלית', achvaName: 'חיסור', achvaCode: 1, justified: 1, justificationId: 3, justification: 'אישור הורים' },
+      { lessonDate: day(-60), lesson: 1, subject: 'מדעים', achvaName: 'חיסור', achvaCode: 1, justified: 0, justificationId: 0, justification: 'לא מוצדק' },
     ],
     justificationRequests: [],
     bells: [
@@ -43,6 +43,17 @@ export function rawFixtures() {
     ],
   };
 }
+
+// the kinds of approval, as Mashov lists them (invented school, same shape)
+const MOCK_TYPES = [
+  { justification: 'ללא הערות', hidden: false, justificationId: -1, displayOrder: -1 },
+  { justification: 'לא מוצדק', hidden: false, justificationId: 0, displayOrder: 0 },
+  { justification: 'אישור רפואי', hidden: false, justificationId: 1, displayOrder: 1 },
+  { justification: 'אישור מחנך', hidden: false, justificationId: 2, displayOrder: 2 },
+  { justification: 'אישור הורים', hidden: false, justificationId: 3, displayOrder: 3 },
+  { justification: 'איחור אחרי 18', hidden: true, justificationId: 5, displayOrder: 5 },
+  { justification: 'הרחקה', hidden: false, justificationId: 7, displayOrder: 7 },
+];
 
 // invented schools for the mock mode (school codes are made up)
 export const MOCK_SCHOOLS = [
@@ -67,19 +78,18 @@ export class MockClient {
   bells() { return this.#get('bells'); }
   behave() { return this.#get('behave'); }
   async conversations(take = 20) { return (await this.#get('conversations')).slice(0, take); }
-  // justification requests: kept in memory, like Mashov keeps them (a request with no reason is refused, like Mashov would)
-  async justificationRequests(start, end) {
-    const all = await this.#get('justificationRequests');
-    return all.filter(j => j.startDate.slice(0, 10) >= start && j.startDate.slice(0, 10) <= end);
-  }
+  // justification requests: kept in memory, in the same shape Mashov uses (a request without a kind of approval or an
+  // event is saved empty by the real Mashov – here it is refused, so a test notices)
+  async justificationTypes() { await this.#get('bells'); return structuredClone(MOCK_TYPES); }
   async requestJustification(body) {
     if (!this.session) throw new MashovError('אין סשן פעיל', { status: 401 });
-    if (!(body.justificationId > 0)) throw new MashovError('משוב החזיר שגיאה 400', { status: 400 });
-    const j = { ...body, studentGuid: this.session.userId, justificationRequestId: (this.seq = (this.seq || 100) + 1), status: 0 };
+    if (!(body.requestedJustification > 0) || !(body.eventCode > 0)) throw new MashovError('משוב החזיר שגיאה 400', { status: 400 });
+    const j = { requestId: (this.seq = (this.seq || 150) + 1), studentId: 1, eventCode: body.eventCode, requestedJustification: body.requestedJustification, userGuid: body.userGuid,
+      requestTime: new Date().toISOString(), startDate: body.startDate, endDate: body.endDate, startLesson: body.startLesson, endLesson: body.endLesson, requestStatus: 0, requestComment: body.requestComment };
     this.data.justificationRequests.push(j); return structuredClone(j);
   }
   async cancelJustification(id) {
-    const i = this.data.justificationRequests.findIndex(j => String(j.justificationRequestId) === String(id));
+    const i = this.data.justificationRequests.findIndex(j => String(j.requestId) === String(id));
     if (i < 0) throw new MashovError('משוב החזיר שגיאה 404', { status: 404 });
     return this.data.justificationRequests.splice(i, 1)[0];
   }

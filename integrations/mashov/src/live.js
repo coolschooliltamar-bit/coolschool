@@ -1,6 +1,7 @@
 // Mashov data → the shape of Aluma's live data (aluma/js/google.js LIVE), so every screen of Aluma works with it:
 // courses, grades, assignments (homework), announcements (messages) and events (the weekly timetable as dated lessons).
 import { normalizeGrade, normalizeHomework, normalizeMessage, normalizeLesson } from './mashov.js';
+import { approvalTypes } from './justify.js';
 
 const DAY = 864e5;
 const TYPE = t => (/מבחן|בחינה|exam/i.test(t || '') ? 'exam' : /בוחן|quiz/i.test(t || '') ? 'quiz' : 'assignment');
@@ -9,9 +10,10 @@ const at = (date, hhmm) => { if (!hhmm) return null; const [h, m] = String(hhmm)
 export async function toLive(auth, { now = new Date(), days = 14 } = {}) {
   const errors = [];
   const safe = (name, fn) => auth.run(fn).catch(e => { errors.push(`${name}: ${e.message}`); return []; });
-  const [grades, homework, timetable, bells, convs, behave] = await Promise.all([
+  const [grades, homework, timetable, bells, convs, behave, types] = await Promise.all([
     safe('ציונים', c => c.grades()), safe('שיעורי בית', c => c.homework()), safe('מערכת שעות', c => c.timetable()),
     auth.run(c => c.bells()).catch(() => []), safe('הודעות', c => c.conversations(20)), safe('נוכחות', c => c.behave()),
+    auth.run(c => (c.justificationTypes ? c.justificationTypes() : [])).catch(() => []),   // the school's kinds of approval
   ]);
   const fetchedAt = now.toISOString(), list = v => (Array.isArray(v) ? v : []);
 
@@ -43,11 +45,11 @@ export async function toLive(auth, { now = new Date(), days = 14 } = {}) {
 
   // attendance: Mashov's lesson events → absent / late (other events, like praise, are left out)
   const kind = n => (/חיסור|היעדר|נעדר/.test(n || '') ? 'absent' : /איחור|אחר/.test(n || '') ? 'late' : null);
-  // justified? Mashov writes the reason's code in justificationId, and -1 when there is none (that is how Mashov apps
-  // read it, e.g. github.com/dtkdt100/Grader-for-Mashov). "justified" itself is a number, and -1 would look "true".
+  // justified? Mashov writes the kind of approval in justificationId (its list: -1 "ללא הערות", 0 "לא מוצדק", 1 and up –
+  // the real approvals), and "justified" is a number too (-1 when not justified). So only 1 and up is justified.
   const justified = b => {
     const j = b.justificationId;
-    if (j !== undefined && j !== null && j !== '' && Number.isFinite(Number(j))) return Number(j) > -1;
+    if (j !== undefined && j !== null && j !== '' && Number.isFinite(Number(j))) return Number(j) > 0;
     if (typeof b.isJustified === 'boolean') return b.isJustified;
     return b.justified === true || Number(b.justified) > 0;
   };
@@ -57,11 +59,11 @@ export async function toLive(auth, { now = new Date(), days = 14 } = {}) {
     justified: justified(b), lesson: b.lesson ?? null, source: 'משוב', fetchedAt }))
     .filter(a => a.status && a.date && !isNaN(new Date(a.date))).map(a => ({ ...a, date: new Date(a.date).toISOString() })).sort((p, q) => q.date.localeCompare(p.date));
 
-  // the school's reasons for a justification, learned from the events Mashov already justified: [{ id, name }]
-  const reasons = [];
-  for (const b of list(behave)) {
+  // the school's kinds of approval (Mashov's own list); if it could not be read – the ones seen on justified events
+  const reasons = approvalTypes(types);
+  if (!reasons.length) for (const b of list(behave)) {
     const id = Number(b.justificationId), name = String(b.justification || b.justificationName || '').trim();
-    if (Number.isFinite(id) && id > -1 && name && !reasons.some(r => r.id === id)) reasons.push({ id, name });
+    if (Number.isFinite(id) && id > 0 && name && !/הרחקה/.test(name) && !reasons.some(r => r.id === id)) reasons.push({ id, name });
   }
 
   const subjects = [...new Set([...g.map(x => x.subject), ...a.map(x => x.subject), ...events.map(x => x.title)].filter(Boolean))];

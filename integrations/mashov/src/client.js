@@ -104,12 +104,15 @@ export class MashovClient {
   behave() { return this.get(`/students/${this.session?.userId}/behave`); }   // absences, lateness and other lesson events
   conversations(take = 20) { return this.get(`/mail/inbox/conversations?skip=0&take=${Math.max(1, Math.min(50, take))}`); }
 
-  // ---------- justification requests (בקשות הצדקה): the same calls Mashov's own site makes ----------
-  // (endpoints from Mashov's web client as documented by github.com/romanbsd/mashov, docs/endpoints/behave.md)
-  // the requests already sent, between two days ('YYYY-MM-DD')
-  justificationRequests(start, end) { return this.get(`/students/${this.session?.userId}/justificationrequests?start=${start}T00:00:00&end=${end}T23:59:59`); }
-  // send one request: { achvaCode, justificationId, startDate, endDate, remark } – the student is the one logged in
-  requestJustification(body) { return this.send('PUT', `/students/${this.session?.userId}/justificationRequests`, { ...body, studentGuid: this.session?.userId }); }
+  // ---------- justification requests (בקשות הצדקה): exactly what Mashov's own site sends ----------
+  // (checked against the site's own network log: the same address, the same fields)
+  // the school's kinds of approval: [{ justificationId, justification, hidden, displayOrder }] (-1 ללא הערות, 0 לא מוצדק, 1… the real ones)
+  justificationTypes() { return this.get('/justifications'); }
+  // send one request – { eventCode, requestedJustification, startDate, endDate, startLesson, endLesson, requestComment };
+  // Mashov answers with the saved request ({ requestId, … the same fields })
+  requestJustification(body) {
+    return this.send('PUT', `/students/${this.session?.userId}/justificationRequests`, { requestFiles: '', requestStatus: 0, ...body, userGuid: this.session?.userId });
+  }
   // cancel a request that was sent (the "undo" in Aluma)
   cancelJustification(id) { return this.send('DELETE', `/students/${this.session?.userId}/justificationrequests/${encodeURIComponent(id)}`); }
 

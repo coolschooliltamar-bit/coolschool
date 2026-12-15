@@ -69,15 +69,6 @@ function reasonIn(t) {
   return '';
 }
 
-// "מחלה" (what the user said) → the school's reason with that meaning
-const MEANS = { 'מחלה': /(מחל|חול|רפוא)/, 'תור לרופא / בדיקה': /(רופא|בדיק|רפוא|טיפול)/, 'אירוע משפחתי': /(משפח|אבל|שמח)/, 'בעיה בתחבורה': /(תחבור|הסע|אוטובוס)/ };
-function matchReason(reasons, said) {
-  if (!said) return '';
-  const exact = reasons.find(x => x.name === said); if (exact) return exact.name;
-  const re = MEANS[said]; const hit = re && reasons.find(x => re.test(x.name));
-  return hit ? hit.name : '';
-}
-
 // the answer: a card with the events that can be justified
 export function justifyAnswer(ctx, text, sid) {
   const reply = (t, extra = {}) => ({ text: t, cards: [], chips: [], ...extra });
@@ -105,14 +96,17 @@ export function justifyAnswer(ctx, text, sid) {
   const homeroom = teachers.find(x => x.homeroom) || null;
   // a Mashov account: the school's own reasons (learned from Mashov) and the requests go to Mashov after the user's OK
   const send = !!ctx.mashov;
-  const reasons = send ? (LIVE.justifyReasons || []).filter(x => x && Number.isFinite(x.id) && x.id > -1 && x.name) : [];
+  // in Mashov the list is the kind of approval (אישור רפואי / מחנך / הורים…); the reason itself goes in the comment
+  const reasons = send ? (LIVE.justifyReasons || []).filter(x => x && Number.isFinite(x.id) && x.id > 0 && x.name) : [];
   const said = reasonIn(t);
+  const wantedType = approvalIn(t) || (ctx.role === 'parent' ? 'אישור הורים' : '');
   const card = {
     type: 'justify', studentId: sid, studentName: who ? who.name : '', mode: send ? 'send' : ctx.live ? 'copy' : 'draft',
     teacher: homeroom ? { id: homeroom.id, name: homeroom.name, gender: homeroom.gender } : null,
-    reasons, reason: reasons.length ? (matchReason(reasons, said) || '') : said,
+    reasons, reason: send ? ((reasons.find(x => x.name === wantedType) || {}).name || '') : said,
+    note: send && said && said !== 'אחר' ? said : '',
     approval: approvalIn(t) || (ctx.role === 'parent' ? 'אישור הורים' : ''), source: r.source || 'משוב',
-    events: events.slice(0, 12).map(e => ({ key: keyOf(sid, e), date: dayOf(e), code: e.code ?? null, subject: e.subject, status: e.status, picked: picked.includes(e) })),
+    events: events.slice(0, 12).map(e => ({ key: keyOf(sid, e), date: dayOf(e), code: e.code ?? null, lesson: e.lesson ?? null, subject: e.subject, status: e.status, picked: picked.includes(e) })),
   };
   const intro = wanted.size && !matched ? 'לא מצאתי אירוע בתאריך שציינת. אלה האירועים שאפשר להצדיק – סמנו את הנכונים:'
     : picked.length > 1 ? `סימנתי ${picked.length} אירועים מאותו יום. ממלאים פעם אחת סיבה ואישור – ואני מכינה בקשה לכל אחד:`
