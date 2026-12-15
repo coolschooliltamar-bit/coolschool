@@ -52,3 +52,8 @@ export const set = body => withToken('/admin/set', body);
 export const setPassword = password => withToken('/admin/password', { password });
 export const waList = () => withToken('/admin/wa/list');
 export const waSet = body => withToken('/admin/wa/set', body);
+// test groups: the admin's own groups for checking that Aluma receives WhatsApp messages
+export const waTestList = () => withToken('/admin/wa/test/list');
+export const waTestSet = body => withToken('/admin/wa/test/set', body);
+// a device with WhatsApp access: report messages from the TEST groups only (the server keeps them 48 hours, for the admin)
+export const reportTest = (ctx, items) => call('/wa/test/report', { id: myId(ctx), items });
