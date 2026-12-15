@@ -12,8 +12,16 @@ const call = async (path, body, admin) => {
   const headers = {};
   if (G.accessToken() && !globalThis.ALUMA_MASHOV) headers.Authorization = `Bearer ${G.accessToken()}`;
   if (admin) headers['X-Aluma-Admin'] = admin;
+<<<<<<< HEAD
   const { ok, status, data: d } = await AI.serverPost(path, body, headers);
   if (!ok) { const e = new Error((d.error && d.error.message) || `שגיאה (${status})`); e.status = status; throw e; }
+=======
+  let r;
+  try { r = await fetch(GEMINI_PROXY_URL + path, { method: 'POST', headers, body: JSON.stringify(body || {}) }); }
+  catch { const e = new Error('אין חיבור לשרת של אלומה. בדקו את האינטרנט – ואם יש בטלפון סינון (כמו רימון) או VPN, ייתכן שהוא חוסם את השרת.'); e.status = 0; throw e; }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error((d.error && d.error.message) || `שגיאה (${r.status})`); e.status = r.status; throw e; }
+>>>>>>> main
   return d;
 };
 export const myId = ctx => (ctx.mashovId ? 'm:' + ctx.mashovId : ctx.live ? null : 'd:' + ctx.userId);   // Mashov accounts are live too: their ID number
