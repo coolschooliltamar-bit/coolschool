@@ -817,6 +817,7 @@ function confetti() {
 }
 // ---------------- the microphone (voice.js) ----------------
 let stopMic = null;
+const VOICE_SEND = /[\s,.\-]*(^|\s)(רות|רוט|רוּת|רוד)[\s,.\-]*(סוף|סופ|סוּף)[\s.!]*$/;   // "…רות סוף" at the end
 function bindMic(q, grow) {
   const mic = document.getElementById('qmic'), vl = document.getElementById('vlang'); if (!mic) return;
   if (vl) vl.onclick = () => { const en = Voice.lang() !== 'en-US'; Voice.setLang(en ? 'en-US' : 'he-IL'); vl.textContent = en ? 'EN' : 'עב'; live.textContent = en ? 'Recording in English' : 'הקלטה בעברית'; };
@@ -826,8 +827,21 @@ function bindMic(q, grow) {
     const before = q.value ? q.value.replace(/\s*$/, ' ') : '';
     const box = document.getElementById('attach');
     set(true); live.textContent = 'מקליטה…';
+    let over = false;   // "רות סוף" was said – the question was sent
     stopMic = Voice.start({
-      onText: (t, fin, state) => { if (state === 'writing') { box.innerHTML = '<span class="att">כותבת את מה שאמרת…</span>'; return; } q.value = before + t; grow(); if (fin) { box.innerHTML = ''; q.focus(); } },
+      onText: (t, fin, state) => {
+        if (over) return;
+        if (state === 'writing') { box.innerHTML = '<span class="att">כותבת את מה שאמרת…</span>'; return; }
+        // easter egg + handy: ending with "רות סוף" (radio talk for "over and out") sends the question right away
+        const said = VOICE_SEND.test(t) ? t.replace(VOICE_SEND, '').trim() : null;
+        if (said !== null) {
+          over = true; q.value = (before + said).trim(); grow(); if (stopMic) stopMic();
+          box.innerHTML = ''; live.textContent = 'רות סוף – נשלח';
+          if (q.value) document.getElementById('ask').requestSubmit();
+          return;
+        }
+        q.value = before + t; grow(); if (fin) { box.innerHTML = ''; q.focus(); }
+      },
       onEnd: () => { stopMic = null; set(false); if (box.textContent.includes('כותבת')) box.innerHTML = ''; },
       onError: (m, kind) => {
         if (kind !== 'no-mic') { box.innerHTML = `<span class="att err">${esc(m)}</span>`; return; }
@@ -1059,7 +1073,9 @@ function justifyHTML(c) {
     <div class="jevents" role="group" aria-label="האירועים להצדקה">${c.events.map((e, i) => `<label class="jev"><input type="checkbox" data-i="${i}" ${e.picked ? 'checked' : ''}>
       <span>${esc(J.dayLabel(e.date))} · ${esc(subjectName(e.subject))}</span><span class="tag ${e.status === 'absent' ? 'bad' : 'warn'}">${e.status === 'absent' ? 'היעדרות' : 'איחור'}</span></label>`).join('')}</div>
     <div class="jform"><label>סיבה<select class="jreason"><option value="">בחרו סיבה…</option>${J.REASONS.map(r => `<option ${r === sel ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label>
+      <label>אישור<select class="japp">${J.APPROVALS.map(a => `<option ${a === (c.approval || '') ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select></label>
       <label>פירוט (לא חובה)<input class="jnote" type="text" maxlength="200" placeholder="למשל: הייתי אצל רופא משפחה"></label></div>
+    <div class="btns jall"><button class="btn link" type="button" data-jall>סימון הכל</button></div>
     <div class="btns"><button class="btn primary" data-jgo>ניסוח הבקשה</button></div>
     <div class="jmsg" aria-live="polite"></div>
     <div class="src">מתוך ${esc(c.source || 'משוב')} · ${c.mode === 'draft' ? 'שום דבר לא נשלח בלי אישור שלך' : 'אלומה לא משנה כלום במשוב – את הבקשה שולחים במשוב עצמו'}</div>
@@ -1070,11 +1086,11 @@ function bindJustify(el) {
   const msg = el.querySelector('.jmsg');
   el.querySelector('[data-jgo]').onclick = () => {
     const picks = [...el.querySelectorAll('.jev input:checked')].map(i => c.events[+i.dataset.i]);
-    const reason = el.querySelector('.jreason').value, note = el.querySelector('.jnote').value;
+    const reason = el.querySelector('.jreason').value, note = el.querySelector('.jnote').value, approval = (el.querySelector('.japp') || {}).value || '';
     if (!picks.length) { msg.innerHTML = '<p class="err">סמנו לפחות אירוע אחד.</p>'; return; }
     if (!reason) { msg.innerHTML = '<p class="err">בחרו סיבה.</p>'; el.querySelector('.jreason').focus(); return; }
     if (reason === 'אחר' && !note.trim()) { msg.innerHTML = '<p class="err">כתבו בקצרה מה הסיבה.</p>'; el.querySelector('.jnote').focus(); return; }
-    const body = J.requestText(ctx, c, picks, reason, note);
+    const body = J.requestText(ctx, c, picks, reason, note, approval);
     if (c.mode === 'draft') {
       try {
         const { actionId, confirmToken, subject } = J.draft(ctx, c, picks, body);
@@ -1086,13 +1102,21 @@ function bindJustify(el) {
       } catch (e) { msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
       return;
     }
-    // a real account: ready to copy, sent by the user in Mashov
-    el.innerHTML = `<div class="jhead">${icon('shield', 16)} <b>בקשת הצדקה – מוכנה להעתקה</b></div>
-      <label class="sr-only" for="jt">נוסח הבקשה</label><textarea id="jt" class="jtext" rows="7">${esc(body)}</textarea>
-      <div class="btns"><button class="btn primary" data-jcopy>${icon('copy', 15)} העתקה</button></div>
-      <p class="hint">עכשיו נכנסים למשוב (אתר או אפליקציה), פותחים את האירוע בנוכחות ושולחים בקשת הצדקה עם הנוסח הזה. אלומה לא שולחת ולא משנה כלום במשוב בעצמה.</p>`;
-    el.querySelector('[data-jcopy]').onclick = e => { const v = el.querySelector('.jtext').value; try { navigator.clipboard.writeText(v); } catch { /* ignore */ } e.currentTarget.innerHTML = `${icon('check', 15)} הועתק`; live.textContent = 'הועתק'; };
+    // a real account: Mashov takes one request per event – one filled request for each, to send in Mashov
+    const reqs = J.perEvent(ctx, c, picks, reason, approval, note);
+    el.innerHTML = `<div class="jhead">${icon('shield', 16)} <b>${reqs.length === 1 ? 'בקשת הצדקה מוכנה' : `${reqs.length} בקשות הצדקה מוכנות`}</b></div>
+      <p class="hint">במשוב: נוכחות ← לוחצים על האירוע ← "בקשת הצדקה" ← בוחרים <b>${esc(reason)}</b>${approval && approval !== 'בלי אישור' ? ` ו<b>${esc(approval)}</b>` : ''} ומדביקים את הנוסח. אחרי ששלחתם – מסמנים ✓ כאן.</p>
+      <div class="jreqs">${reqs.map((q, i) => `<div class="jreq" data-k="${esc(q.key)}"><div class="jreq-h"><b>${esc(q.label)}</b><span class="jreq-st"></span></div>
+        <div class="jreq-t" dir="auto">${esc(q.text)}</div>
+        <div class="btns"><button class="btn" data-jc="${i}">${icon('copy', 15)} העתקה</button><button class="btn link" data-jd="${i}">נשלח במשוב ✓</button></div></div>`).join('')}</div>
+      ${reqs.length > 1 ? `<div class="btns"><button class="btn primary" data-jcall>${icon('copy', 15)} העתקת כל הבקשות</button></div>` : ''}
+      <p class="hint">אלומה לא שולחת למשוב בעצמה – רק מכינה. כך אף פעולה לא נעשית בשמך בלי שראית אותה.</p>`;
+    const copy = (txt, b) => { try { navigator.clipboard.writeText(txt); } catch { /* ignore */ } b.innerHTML = `${icon('check', 15)} הועתק`; live.textContent = 'הועתק'; };
+    el.querySelectorAll('[data-jc]').forEach(b => b.onclick = () => copy(reqs[+b.dataset.jc].text, b));
+    el.querySelectorAll('[data-jd]').forEach(b => b.onclick = () => { const q = reqs[+b.dataset.jd]; J.markSent(q.key); const row = b.closest('.jreq'); row.classList.add('done'); row.querySelector('.jreq-st').textContent = 'נשלח ✓'; b.remove(); });
+    const all = el.querySelector('[data-jcall]'); if (all) all.onclick = () => copy(reqs.map(q => `${q.label}\n${q.text}`).join('\n\n'), all);
   };
+  const allBtn = el.querySelector('[data-jall]'); if (allBtn) allBtn.onclick = () => { const bx = [...el.querySelectorAll('.jev input')]; const on = bx.some(b => !b.checked); bx.forEach(b => (b.checked = on)); allBtn.textContent = on ? 'ביטול הסימון' : 'סימון הכל'; };
 }
 function mreqHTML(c) {
   const K = J.KINDS[c.kind] || {};

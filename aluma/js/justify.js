@@ -9,6 +9,8 @@ import { db, save } from './store.js';
 import { g } from './auth.js';
 
 export const REASONS = ['מחלה', 'תור לרופא / בדיקה', 'אירוע משפחתי', 'בעיה בתחבורה', 'אחר'];
+// what Mashov asks with a justification: the kind of approval that backs it
+export const APPROVALS = ['אישור הורים', 'אישור רפואי', 'אישור מורה', 'בלי אישור'];
 const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
 const firstName = n => String(n || '').split(' ')[0];
 const ymd = d => { d = new Date(d); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -21,6 +23,10 @@ const store = () => { const d = db(); d.justify = d.justify || {}; return d.just
 export function isJustifyRequest(ctx, text) {
   if (!ctx || !['student', 'parent'].includes(ctx.role)) return false;
   const t = String(text || '').replace(/[?!.,]/g, ' ').replace(/\s+/g, ' ').trim();
+  // "הייתי חולה כל היום ביום שני", "דנה הייתה אצל רופא אתמול" – a reason + a day is also a request to justify
+  const told = /(הייתי|היה|הייתה|היו) (חולה|חולים|אצל (ה)?רופא|בבדיקה|בבית חולים|באזכרה|בלוויה|בחתונה)/.test(t)
+    && /(היום|אתמול|שלשום|יום (ראשון|שני|שלישי|רביעי|חמישי)|ב(ראשון|שני|שלישי|רביעי|חמישי)( |$)|\d{1,2}[./]\d{1,2}|כל היום|כל השבוע)/.test(t);
+  if (told && !/^(איך|כמה|האם|למה|מה|מתי|מי)( |$)/.test(t)) return true;
   if (!/(הצדק|להצדיק|תצדיק|מצדיק|צדיק את)/.test(t)) return false;
   if (/^(איך|כמה|האם|למה|מה|מתי|מי|מותר)( |$)/.test(t) || /(הוצדק|מוצדק)/.test(t)) return false;
   if (/(תאשר|לאשר) (את )?ה?הצדקות/.test(t)) return false;
@@ -43,6 +49,12 @@ function datesIn(t, future = false) {
   DAYS.forEach((name, i) => { if (new RegExp(`(יום|ב|מ)\\s?${name}`).test(t)) { for (let n = 1; n <= 7; n++) { const d = new Date(base); d.setDate(d.getDate() - n); if (d.getDay() === i) { out.add(ymd(d)); break; } } } });
   for (const m of t.matchAll(/(\d{1,2})[./](\d{1,2})/g)) { const d = new Date(base.getFullYear(), +m[2] - 1, +m[1]); if (d > base) d.setFullYear(d.getFullYear() - 1); out.add(ymd(d)); }
   return out;
+}
+function approvalIn(t) {
+  if (/אישור (רפואי|רופא|מרופא|מהרופא)|אישור מחלה/.test(t)) return 'אישור רפואי';
+  if (/אישור (הורה|הורים|מההורים|מאמא|מאבא|של אמא|של אבא)/.test(t)) return 'אישור הורים';
+  if (/אישור (מורה|מהמורה|מהמחנכת|מהמחנך|של המורה)/.test(t)) return 'אישור מורה';
+  return '';
 }
 function reasonIn(t) {
   if (/(חול|מחלה|חום|שפעת|לא הרגש)/.test(t)) return 'מחלה';
@@ -74,23 +86,31 @@ export function justifyAnswer(ctx, text, sid) {
   const card = {
     type: 'justify', studentId: sid, studentName: who ? who.name : '', mode: ctx.live ? 'copy' : 'draft',
     teacher: homeroom ? { id: homeroom.id, name: homeroom.name, gender: homeroom.gender } : null,
-    reason: reasonIn(t), source: r.source || 'משוב',
+    reason: reasonIn(t), approval: approvalIn(t) || (ctx.role === 'parent' ? 'אישור הורים' : ''), source: r.source || 'משוב',
     events: events.slice(0, 12).map(e => ({ key: keyOf(sid, e), date: String(e.date).slice(0, 10), subject: e.subject, status: e.status, picked: picked.includes(e) })),
   };
   const intro = wanted.size && !matched ? 'לא מצאתי אירוע בתאריך שציינת. אלה האירועים שאפשר להצדיק – סמנו את הנכונים:'
+    : picked.length > 1 ? `סימנתי ${picked.length} אירועים מאותו יום. ממלאים פעם אחת סיבה ואישור – ואני מכינה בקשה לכל אחד:`
     : picked.length ? 'סימנתי את האירוע שמצאתי. בחרו סיבה, ואני אנסח את הבקשה:' : 'על איזה אירוע לבקש הצדקה? סמנו, בחרו סיבה, ואני אנסח את הבקשה:';
   return reply(intro, { cards: [card] });
 }
 
 // the text of the request
-export function requestText(ctx, card, picks, reason, note) {
+// Mashov takes a justification per event: one short request for each, from the same reason / approval / detail
+export function perEvent(ctx, card, picks, reason, approval, note) {
+  const extra = String(note || '').trim();
+  return picks.map(e => ({ key: e.key, label: `${dayLabel(e.date)} · ${subjectName(e.subject)} · ${e.status === 'absent' ? 'היעדרות' : 'איחור'}`,
+    reason, approval, note: extra,
+    text: [`סיבה: ${reason === 'אחר' ? extra : reason}`, approval && approval !== 'בלי אישור' ? `יש ${approval}` : '', reason !== 'אחר' && extra ? extra : ''].filter(Boolean).join('. ') + '.' }));
+}
+export function requestText(ctx, card, picks, reason, note, approval = '') {
   const parent = ctx.role === 'parent', stuFirst = firstName(card.studentName);
   const t = card.teacher;
   const greet = t ? `שלום ${t.name},` : 'שלום,';
   const lines = picks.map(e => `• ${dayLabel(e.date)} – ${subjectName(e.subject)} (${e.status === 'absent' ? 'היעדרות' : 'איחור'})`);
   const what = picks.every(e => e.status === 'late') ? (picks.length > 1 ? 'את האיחורים' : 'את האיחור') : picks.every(e => e.status === 'absent') ? (picks.length > 1 ? 'את ההיעדרויות' : 'את ההיעדרות') : 'את האירועים';
   const ask = parent ? `אבקש להצדיק ${what} של ${stuFirst}:` : `אבקש להצדיק ${what}:`;
-  const why = reason && reason !== 'אחר' ? `הסיבה: ${reason}.` : '';
+  const why = (reason && reason !== 'אחר' ? `הסיבה: ${reason}.` : '') + (approval && approval !== 'בלי אישור' ? ` יש ${approval}.` : '');
   const extra = String(note || '').trim();
   const sign = parent ? `תודה,\n${ctx.user.name}${stuFirst ? ` (${g(ctx.user, 'אבא', 'אמא')} של ${stuFirst})` : ''}` : `תודה,\n${firstName(ctx.user.name)}`;
   return [greet, ask, ...lines, [why, extra].filter(Boolean).join(' '), sign].filter(Boolean).join('\n');
@@ -110,6 +130,8 @@ export function sent(actionId) {
   const s = store(); keys.forEach(k => { s[k] = { at: new Date().toISOString(), actionId }; }); delete d.justifyDrafts[actionId]; save();
 }
 export function copied(card, picks) { const s = store(); picks.forEach(e => { s[e.key] = { at: new Date().toISOString(), copied: true }; }); save(); }
+// a request the user marked as sent in Mashov – not offered again
+export function markSent(key) { const s = store(); s[key] = { at: new Date().toISOString(), sentInMashov: true }; save(); }
 
 // ---------- other requests in Mashov: the same way – Aluma writes, the user approves (demo) or sends it in Mashov ----------
 // kind → label, how to spot it, who gets it, what Aluma asks for, and the text
