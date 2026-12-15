@@ -34,6 +34,17 @@ public class WaNotificationService extends NotificationListenerService {
         return out;
     }
 
+    // the running service (null when notification access is off) – to read what is still in the shade
+    private static WaNotificationService live;
+    @Override public void onListenerConnected() { live = this; rescan(); }
+    @Override public void onListenerDisconnected() { if (live == this) live = null; }
+    /** a group was just picked (or a test group added): read its notifications that are STILL in the shade,
+     *  so a message that came a moment earlier is not lost (save() skips what is already kept) */
+    static void rescan() {
+        WaNotificationService s = live; if (s == null) return;
+        try { StatusBarNotification[] all = s.getActiveNotifications(); if (all != null) for (StatusBarNotification n : all) s.onNotificationPosted(n); } catch (Exception ignored) { }
+    }
+
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
         try {

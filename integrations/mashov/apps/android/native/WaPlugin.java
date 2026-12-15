@@ -29,7 +29,8 @@ public class WaPlugin extends Plugin {
     @PluginMethod
     public void setGroups(PluginCall call) {
         JSArray g = call.getArray("groups", new JSArray());
-        getContext().getSharedPreferences(WaNotificationService.PREFS, Context.MODE_PRIVATE).edit().putString(WaNotificationService.GROUPS, g.toString()).apply();
+        getContext().getSharedPreferences(WaNotificationService.PREFS, Context.MODE_PRIVATE).edit().putString(WaNotificationService.GROUPS, g.toString()).commit();
+        WaNotificationService.rescan();                          // messages of these groups still in the shade
         call.resolve();
     }
 
