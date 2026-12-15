@@ -11,7 +11,9 @@ const call = async (path, body, admin) => {
   const headers = { 'Content-Type': 'application/json' };
   if (G.accessToken()) headers.Authorization = `Bearer ${G.accessToken()}`;
   if (admin) headers['X-Aluma-Admin'] = admin;
-  const r = await fetch(GEMINI_PROXY_URL + path, { method: 'POST', headers, body: JSON.stringify(body || {}) });
+  let r;
+  try { r = await fetch(GEMINI_PROXY_URL + path, { method: 'POST', headers, body: JSON.stringify(body || {}) }); }
+  catch { const e = new Error('אין חיבור לשרת של אלומה. בדקו את האינטרנט – ואם יש בטלפון סינון (כמו רימון) או VPN, ייתכן שהוא חוסם את השרת.'); e.status = 0; throw e; }
   const d = await r.json().catch(() => ({}));
   if (!r.ok) { const e = new Error((d.error && d.error.message) || `שגיאה (${r.status})`); e.status = r.status; throw e; }
   return d;
