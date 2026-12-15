@@ -1,12 +1,15 @@
 // Justification requests (בקשת הצדקה) for an absence or a late arrival.
-// Aluma never changes anything in Mashov by itself: it lists the events that can be justified, the user picks them and
-// a reason, and Aluma writes the request.
+// Aluma never changes anything by itself: it lists the events that can be justified, the user picks them, a reason and
+// an approval – once for all of them – and then:
 //  - demo accounts: the request becomes a draft message to the homeroom teacher – sent only after "אישור ושליחה";
-//  - a real account (Mashov / Google): the text is ready to copy, and the user sends it in Mashov.
+//  - a Mashov account: after "אישור ושליחה למשוב" Aluma sends the requests to Mashov itself (integrations/mashov/src/justify.js),
+//    checks that they arrived, and each one can be cancelled;
+//  - other real accounts (Google): the text is ready to copy.
 import { STUDENTS, NOW, subjectName } from './data.js';
 import * as T from './tools.js';
 import { db, save } from './store.js';
 import { g } from './auth.js';
+import { LIVE } from './google.js';
 
 export const REASONS = ['מחלה', 'תור לרופא / בדיקה', 'אירוע משפחתי', 'בעיה בתחבורה', 'אחר'];
 // what Mashov asks with a justification: the kind of approval that backs it
@@ -14,7 +17,9 @@ export const APPROVALS = ['אישור הורים', 'אישור רפואי', 'א�
 const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
 const firstName = n => String(n || '').split(' ')[0];
 const ymd = d => { d = new Date(d); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-export const keyOf = (sid, e) => `${sid}|${String(e.date).slice(0, 10)}|${e.subject}|${e.status}`;
+// the lesson's day as Mashov wrote it (its own local date) – not the UTC part of an ISO time, which can be the day before
+export const dayOf = e => (e.day && /^\d{4}-\d{2}-\d{2}$/.test(e.day) ? e.day : /^\d{4}-\d{2}-\d{2}$/.test(String(e.date)) ? String(e.date) : ymd(e.date));
+export const keyOf = (sid, e) => `${sid}|${dayOf(e)}|${e.subject}|${e.status}`;
 export const dayLabel = d => { d = new Date(d); return `יום ${DAYS[d.getDay()]} ${d.getDate()}.${d.getMonth() + 1}`; };
 const store = () => { const d = db(); d.justify = d.justify || {}; return d.justify; };
 
@@ -64,6 +69,15 @@ function reasonIn(t) {
   return '';
 }
 
+// "מחלה" (what the user said) → the school's reason with that meaning
+const MEANS = { 'מחלה': /(מחל|חול|רפוא)/, 'תור לרופא / בדיקה': /(רופא|בדיק|רפוא|טיפול)/, 'אירוע משפחתי': /(משפח|אבל|שמח)/, 'בעיה בתחבורה': /(תחבור|הסע|אוטובוס)/ };
+function matchReason(reasons, said) {
+  if (!said) return '';
+  const exact = reasons.find(x => x.name === said); if (exact) return exact.name;
+  const re = MEANS[said]; const hit = re && reasons.find(x => re.test(x.name));
+  return hit ? hit.name : '';
+}
+
 // the answer: a card with the events that can be justified
 export function justifyAnswer(ctx, text, sid) {
   const reply = (t, extra = {}) => ({ text: t, cards: [], chips: [], ...extra });
@@ -78,16 +92,21 @@ export function justifyAnswer(ctx, text, sid) {
   if (!events.length) return reply(`אין${who ? ` ל${firstName(who.name)}` : ''} היעדרויות או איחורים שמחכים להצדקה ב-60 הימים האחרונים.`);
   const t = String(text || ''), wanted = datesIn(t);
   const kind = /איחור|איחרתי|איחר/.test(t) && !/חיסור|היעדר|נעדר|חיסר/.test(t) ? 'late' : /חיסור|היעדר|נעדר|חיסר/.test(t) && !/איחור|איחר/.test(t) ? 'absent' : null;
-  let picked = events.filter(e => (!wanted.size || wanted.has(String(e.date).slice(0, 10))) && (!kind || e.status === kind));
+  let picked = events.filter(e => (!wanted.size || wanted.has(dayOf(e))) && (!kind || e.status === kind));
   const matched = picked.length > 0 && (wanted.size > 0 || kind);
   if (!matched) picked = events.length === 1 ? events : [];
   const teachers = (() => { try { return T.listMyTeachers(ctx, { studentId: sid }); } catch { return []; } })();
   const homeroom = teachers.find(x => x.homeroom) || null;
+  // a Mashov account: the school's own reasons (learned from Mashov) and the requests go to Mashov after the user's OK
+  const send = !!ctx.mashov;
+  const reasons = send ? (LIVE.justifyReasons || []).filter(x => x && x.id > 0 && x.name) : [];
+  const said = reasonIn(t);
   const card = {
-    type: 'justify', studentId: sid, studentName: who ? who.name : '', mode: ctx.live ? 'copy' : 'draft',
+    type: 'justify', studentId: sid, studentName: who ? who.name : '', mode: send ? 'send' : ctx.live ? 'copy' : 'draft',
     teacher: homeroom ? { id: homeroom.id, name: homeroom.name, gender: homeroom.gender } : null,
-    reason: reasonIn(t), approval: approvalIn(t) || (ctx.role === 'parent' ? 'אישור הורים' : ''), source: r.source || 'משוב',
-    events: events.slice(0, 12).map(e => ({ key: keyOf(sid, e), date: String(e.date).slice(0, 10), subject: e.subject, status: e.status, picked: picked.includes(e) })),
+    reasons, reason: reasons.length ? (matchReason(reasons, said) || '') : said,
+    approval: approvalIn(t) || (ctx.role === 'parent' ? 'אישור הורים' : ''), source: r.source || 'משוב',
+    events: events.slice(0, 12).map(e => ({ key: keyOf(sid, e), date: dayOf(e), code: e.code ?? null, subject: e.subject, status: e.status, picked: picked.includes(e) })),
   };
   const intro = wanted.size && !matched ? 'לא מצאתי אירוע בתאריך שציינת. אלה האירועים שאפשר להצדיק – סמנו את הנכונים:'
     : picked.length > 1 ? `סימנתי ${picked.length} אירועים מאותו יום. ממלאים פעם אחת סיבה ואישור – ואני מכינה בקשה לכל אחד:`
@@ -132,6 +151,8 @@ export function sent(actionId) {
 export function copied(card, picks) { const s = store(); picks.forEach(e => { s[e.key] = { at: new Date().toISOString(), copied: true }; }); save(); }
 // a request the user marked as sent in Mashov – not offered again
 export function markSent(key) { const s = store(); s[key] = { at: new Date().toISOString(), sentInMashov: true }; save(); }
+// a request that was cancelled – its event is offered again
+export function unmark(key) { const s = store(); delete s[key]; save(); }
 
 // ---------- other requests in Mashov: the same way – Aluma writes, the user approves (demo) or sends it in Mashov ----------
 // kind → label, how to spot it, who gets it, what Aluma asks for, and the text
@@ -166,7 +187,7 @@ export const isCatalog = (ctx, text) => !!ctx && ['student', 'parent'].includes(
 export function catalogAnswer(ctx) {
   const chips = ['תבקשי הצדקה על חיסור', 'אני רוצה לערער על ציון', 'תגישי בקשה לפטור משיעור', 'אישור יציאה מוקדמת', 'תבקשי הארכה בהגשה', 'תבקשי תוספת זמן במבחן', 'לקבוע שיחה עם המחנכת'];
   if (ctx.role === 'parent') chips.splice(5, 0, 'לאשר את הטיול');
-  return { text: 'אלה הבקשות שאני יכולה לנסח בשבילך. בכל אחת אני מנסחת, את/ה בודק/ת, ורק אחרי אישור שלך זה נשלח. בחשבון משוב אמיתי מקבלים נוסח מוכן ושולחים אותו במשוב עצמו – אני לא משנה כלום במשוב לבד.', cards: [], chips };
+  return { text: 'אלה הבקשות שאני יכולה לנסח בשבילך. בכל אחת אני מנסחת, את/ה בודק/ת, ורק אחרי אישור שלך זה נשלח. בחשבון משוב, בקשות הצדקה נשלחות למשוב ישירות אחרי האישור שלך (ואפשר לבטל); שאר הבקשות מקבלים כנוסח מוכן לשליחה במשוב.', cards: [], chips };
 }
 function subjectIn(t, teachers) {
   const hit = teachers.find(x => (x.subjects || []).some(s => s && t.includes(s)) || (x.subjectIds || []).some(id => t.includes(subjectName(id))));

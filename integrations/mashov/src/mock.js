@@ -24,11 +24,13 @@ export function rawFixtures() {
       { timeTable: { groupId: 300 + d, day: d, lesson: 3, roomNum: '112' }, groupDetails: { groupId: 300 + d, groupName: 'היסטוריה ט׳2', subjectName: 'היסטוריה', groupTeachers: [{ teacherName: 'רינה אברהם' }] } },
     ]),
     behave: [
-      { lessonDate: day(-2), lesson: 3, subject: 'היסטוריה', achvaName: 'חיסור', justified: false, teacherName: 'רינה אברהם' },
-      { lessonDate: day(-5), lesson: 1, subject: 'מתמטיקה', achvaName: 'איחור', justified: false },
-      { lessonDate: day(-6), lesson: 2, subject: 'אנגלית', achvaName: 'השתתפות פעילה', justified: false },
-      { lessonDate: day(-50), lesson: 2, subject: 'אנגלית', achvaName: 'חיסור', justified: true },
+      { lessonDate: day(-2), lesson: 3, subject: 'היסטוריה', achvaName: 'חיסור', achvaCode: 1, justified: false, justificationId: -1, teacherName: 'רינה אברהם' },
+      { lessonDate: day(-5), lesson: 1, subject: 'מתמטיקה', achvaName: 'איחור', achvaCode: 2, justified: false, justificationId: -1 },
+      { lessonDate: day(-6), lesson: 2, subject: 'אנגלית', achvaName: 'השתתפות פעילה', achvaCode: 9, justified: false, justificationId: -1 },
+      { lessonDate: day(-50), lesson: 2, subject: 'אנגלית', achvaName: 'חיסור', achvaCode: 1, justified: true, justificationId: 3, justification: 'מחלה' },
+      { lessonDate: day(-60), lesson: 1, subject: 'מדעים', achvaName: 'חיסור', achvaCode: 1, justified: true, justificationId: 5, justification: 'בדיקה רפואית' },
     ],
+    justificationRequests: [],
     bells: [
       { lessonNumber: 1, startTime: '08:00', endTime: '08:45' },
       { lessonNumber: 2, startTime: '08:50', endTime: '09:35' },
@@ -65,4 +67,20 @@ export class MockClient {
   bells() { return this.#get('bells'); }
   behave() { return this.#get('behave'); }
   async conversations(take = 20) { return (await this.#get('conversations')).slice(0, take); }
+  // justification requests: kept in memory, like Mashov keeps them (a request with no reason is refused, like Mashov would)
+  async justificationRequests(start, end) {
+    const all = await this.#get('justificationRequests');
+    return all.filter(j => j.startDate.slice(0, 10) >= start && j.startDate.slice(0, 10) <= end);
+  }
+  async requestJustification(body) {
+    if (!this.session) throw new MashovError('אין סשן פעיל', { status: 401 });
+    if (!(body.justificationId > 0)) throw new MashovError('משוב החזיר שגיאה 400', { status: 400 });
+    const j = { ...body, studentGuid: this.session.userId, justificationRequestId: (this.seq = (this.seq || 100) + 1), status: 0 };
+    this.data.justificationRequests.push(j); return structuredClone(j);
+  }
+  async cancelJustification(id) {
+    const i = this.data.justificationRequests.findIndex(j => String(j.justificationRequestId) === String(id));
+    if (i < 0) throw new MashovError('משוב החזיר שגיאה 404', { status: 404 });
+    return this.data.justificationRequests.splice(i, 1)[0];
+  }
 }

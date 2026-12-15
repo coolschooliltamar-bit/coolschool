@@ -104,6 +104,26 @@ export class MashovClient {
   behave() { return this.get(`/students/${this.session?.userId}/behave`); }   // absences, lateness and other lesson events
   conversations(take = 20) { return this.get(`/mail/inbox/conversations?skip=0&take=${Math.max(1, Math.min(50, take))}`); }
 
+  // ---------- justification requests (בקשות הצדקה): the same calls Mashov's own site makes ----------
+  // (endpoints from Mashov's web client as documented by github.com/romanbsd/mashov, docs/endpoints/behave.md)
+  // the requests already sent, between two days ('YYYY-MM-DD')
+  justificationRequests(start, end) { return this.get(`/students/${this.session?.userId}/justificationrequests?start=${start}T00:00:00&end=${end}T23:59:59`); }
+  // send one request: { achvaCode, justificationId, startDate, endDate, remark } – the student is the one logged in
+  requestJustification(body) { return this.send('PUT', `/students/${this.session?.userId}/justificationRequests`, { ...body, studentGuid: this.session?.userId }); }
+  // cancel a request that was sent (the "undo" in Aluma)
+  cancelJustification(id) { return this.send('DELETE', `/students/${this.session?.userId}/justificationrequests/${encodeURIComponent(id)}`); }
+
+  async send(method, path, body) {
+    if (!this.session) throw new MashovError('אין סשן פעיל', { status: 401, endpoint: path });
+    const res = await this.#call(path, {
+      method,
+      headers: { 'X-Csrf-Token': this.session.csrf, ...(this.session.cookie ? { Cookie: this.session.cookie } : {}), Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    }, true);
+    const text = await res.text().catch(() => '');
+    try { return text ? JSON.parse(text) : {}; } catch { return {}; }
+  }
+
   async #call(path, init, authed) {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), this.timeoutMs);

@@ -1,4 +1,5 @@
-// Justifying several absences in Mashov mode (mock data): one request per absence, ready to send in Mashov.
+// Justifying several absences in Mashov mode (mock data): Aluma sends them to Mashov after "אישור ושליחה למשוב",
+// checks that they arrived, and a request can be cancelled.
 // Usage: MASHOV_MOCK=1 node src/server.js & node test/justify-mashov.e2e.cjs
 const { chromium } = require('playwright');
 (async () => {
@@ -7,14 +8,27 @@ const { chromium } = require('playwright');
   await p.goto('http://127.0.0.1:8790/aluma-mashov/'); await p.waitForSelector('#mlogin');
   await p.fill('#mschool', '123456'); await p.fill('[name=username]', '000000018'); await p.fill('#mpass', 'x'); await p.locator('[name=ai]').uncheck(); await p.click('#mgo');
   await p.waitForSelector('#q', { timeout: 15000 });
-  await p.fill('#q', 'תבקשי הצדקה על החיסורים'); await p.press('#q', 'Enter'); await p.waitForTimeout(1500);
+  await p.fill('#q', 'תבקשי הצדקה על החיסורים בגלל שהייתי חולה'); await p.press('#q', 'Enter'); await p.waitForTimeout(1500);
   const card = p.locator('.card.justify').last(); const n = await card.locator('.jev').count();
-  ok(n >= 2, `the absences from Mashov are listed (${n})`);
-  await card.locator('[data-jall]').click(); await card.locator('.jreason').selectOption('מחלה'); await card.locator('.japp').selectOption('אישור רפואי'); await card.locator('.jnote').fill('שפעת');
+  ok(n >= 2, `the events from Mashov are listed (${n})`);
+  const opts = await card.locator('.jreason option').allInnerTexts();
+  ok(opts.includes('מחלה') && opts.includes('בדיקה רפואית'), 'the reasons are the school\'s own list from Mashov: ' + opts.slice(1).join(', '));
+  ok(await card.locator('.jreason').inputValue() === 'מחלה', '"הייתי חולה" picked the school\'s reason "מחלה"');
+  await card.locator('[data-jall]').click(); await card.locator('.japp').selectOption('אישור רפואי'); await card.locator('.jnote').fill('שפעת');
   await card.locator('[data-jgo]').click(); await p.waitForTimeout(300);
-  const reqs = card.locator('.jreq'); ok(await reqs.count() === n, `one request per absence (${await reqs.count()})`);
-  ok(/סיבה: מחלה\. יש אישור רפואי\. שפעת\./.test(await reqs.first().innerText()), 'each request has the reason, the approval and the detail');
-  await reqs.first().locator('[data-jd]').click(); ok(/נשלח ✓/.test(await reqs.first().innerText()), '"נשלח במשוב" marks it');
+  ok(await card.locator('.jreq').count() === n, `one request per event is shown before sending (${n})`);
+  ok(/סיבה: מחלה\. יש אישור רפואי\. שפעת\./.test(await card.innerText()), 'the text the teacher sees has the reason, the approval and the detail');
+  await card.locator('[data-jsend]').click();
+  await p.waitForSelector('.card.justify .jmsg p.ok', { timeout: 10000 });
+  const st = await card.locator('.jreq-st').allInnerTexts();
+  ok(st.length === n && st.every(s => /מופיע במשוב/.test(s)), 'every request was sent and Mashov shows it: ' + st.join(' | '));
+  const api = await p.evaluate(() => fetch('/api/mashov/live').then(r => r.json()));
+  ok(api && Array.isArray(api.attendance), 'the session is still fine after sending');
+  await card.locator('.jreq-b button').first().click(); await p.waitForTimeout(500);
+  ok(/בוטל/.test(await card.locator('.jreq-st').first().innerText()), '"ביטול הבקשה" cancels it in Mashov');
+  // asking again: the sent one is not offered again, the cancelled one is
+  await p.fill('#q', 'תבקשי הצדקה'); await p.press('#q', 'Enter'); await p.waitForTimeout(1200);
+  ok(await p.locator('.card.justify').last().locator('.jev').count() === 1, 'asking again offers only the cancelled event');
   ok(!errs.length, 'no page errors ' + errs.join(' | '));
   await b.close(); console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
 })();

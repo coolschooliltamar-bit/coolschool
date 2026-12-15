@@ -13,6 +13,7 @@ import { MashovClient, MashovError } from './client.js';
 import { MockClient } from './mock.js';
 import { anthropicTools, openaiTools, geminiTools, runTool } from './tools.js';
 import { toLive } from './live.js';
+import { sendJustifications, cancelJustification } from './justify.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const ALUMA_DIR = resolve(process.env.ALUMA_DIR || join(HERE, '..', '..', '..', 'aluma'));
@@ -114,6 +115,9 @@ export function createApp(state, { mock = false, geminiProxy = GEMINI_PROXY } = 
   }));
   app.post('/api/mashov/logout', (req, res) => { if (state.auth) state.auth.client.logout(); state.auth = null; res.json({ ok: true }); });
   app.get('/api/mashov/live', wrap(() => toLive(need())));
+  // justification requests – sent only when the user pressed "אישור ושליחה" in Aluma
+  app.post('/api/mashov/justify', wrap(req => sendJustifications(need(), req.body || {})));
+  app.post('/api/mashov/unjustify', wrap(req => cancelJustification(need(), req.body || {})));
 
   // ---------- the bridge for an AI agent ----------
   const int = (v, d) => (v == null || v === '' ? d : Number(v));

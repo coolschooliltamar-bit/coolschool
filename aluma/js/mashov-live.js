@@ -27,10 +27,14 @@ export async function load() {
   Object.assign(LIVE, {
     source: 'משוב', calSource: 'משוב (מערכת שעות)',
     profile: d.profile, courses: d.courses, grades: d.grades, assignments: d.assignments,
-    announcements: d.announcements, events: d.events, attendance: d.attendance || null, teachers: [], errors: d.errors || [], fetchedAt: d.fetchedAt,
+    announcements: d.announcements, events: d.events, attendance: d.attendance || null, justifyReasons: d.justifyReasons || [], teachers: [], errors: d.errors || [], fetchedAt: d.fetchedAt,
   });
   return d.profile;
 }
+
+// justification requests: sent to Mashov only after the user pressed "אישור ושליחה" – { results: [{ day, code, ok, id, verified, error }] }
+export const justify = body => call('justify', body);
+export const unjustify = id => call('unjustify', { id });
 
 // the schools that use Mashov (public list, through the local server): [{ id, name, years }]
 let schoolsP = null;
@@ -116,5 +120,5 @@ export async function logout() {
   const n = nativeLogin(), v = vault();
   if (n) { try { await n.clear(); } catch { /* ignore */ } if (v) await v.clear(SESSION_KEY); }                    // Android: Mashov's cookies and the kept session
   try { await call('logout', {}); } catch { /* the server may be closed already */ }
-  Object.assign(LIVE, { source: null, calSource: null, profile: null, courses: [], grades: [], assignments: [], announcements: [], events: null, attendance: null, errors: [], fetchedAt: null });
+  Object.assign(LIVE, { source: null, calSource: null, profile: null, courses: [], grades: [], assignments: [], announcements: [], events: null, attendance: null, justifyReasons: [], errors: [], fetchedAt: null });
 }

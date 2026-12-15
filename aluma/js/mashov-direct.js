@@ -5,6 +5,7 @@ import { AuthManager, configFromEnv } from '../../integrations/mashov/src/auth.j
 import { MashovClient } from '../../integrations/mashov/src/client.js';
 import { toLive } from '../../integrations/mashov/src/live.js';
 import { MockClient } from '../../integrations/mashov/src/mock.js';
+import { sendJustifications, cancelJustification } from '../../integrations/mashov/src/justify.js';
 
 const MOCK = globalThis.ALUMA_DIRECT_MOCK === true;   // tests only: invented data, no network
 
@@ -30,6 +31,8 @@ export async function call(path, body = {}) {
       a.adopt({ userId: body.userId, csrf: body.csrf, cookie: body.cookie || '' });
       auth = a; return { ok: true };
     }
+    case 'justify': if (!auth) throw new Error('לא מחוברים למשוב'); return sendJustifications(auth, body);
+    case 'unjustify': if (!auth) throw new Error('לא מחוברים למשוב'); return cancelJustification(auth, body);
     case 'verify': if (!auth) throw new Error('לא מחוברים למשוב'); await auth.run(c => c.grades()); return { ok: true };
     case 'logout': if (auth) auth.client.logout(); auth = null; return { ok: true };
   }

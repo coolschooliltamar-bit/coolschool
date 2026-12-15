@@ -188,7 +188,7 @@ test('live mapping: grades with numbers, homework from today on, lessons as date
 
 test('attendance: absences and lateness from Mashov lesson events (praise left out)', async () => {
   const live = await toLive(mockAuth(), { now: new Date() });
-  assert.deepEqual(live.attendance.map(a => a.status), ['absent', 'late', 'absent']);
+  assert.deepEqual(live.attendance.map(a => a.status), ['absent', 'late', 'absent', 'absent']);
   assert.equal(live.attendance[0].subject, 'היסטוריה');
 });
 
