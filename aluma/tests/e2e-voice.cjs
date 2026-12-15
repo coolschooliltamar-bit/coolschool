@@ -5,7 +5,7 @@ const OUT = process.argv[2] || '.';
   const b = await chromium.launch(); let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
   // a fake speech recognition: says the sentence in the chosen language
   const fakeSR = () => { window.SpeechRecognition = class { constructor() { this.lang = ''; } start() { window.__srLang = this.lang;
-    const say = this.lang === 'en-US' ? 'what are my grades in math' : 'מה יש לי מחר';
+    const say = window.__say || (this.lang === 'en-US' ? 'what are my grades in math' : 'מה יש לי מחר');
     setTimeout(() => this.onresult && this.onresult({ results: [Object.assign([{ transcript: say }], { isFinal: true })] }), 200);
     setTimeout(() => this.onend && this.onend(), 300); } stop() {} }; };
   const page = async (opts, gem) => { const c = await b.newContext(opts); await c.addInitScript(fakeSR); const p = await c.newPage();
@@ -28,6 +28,13 @@ const OUT = process.argv[2] || '.';
   ok(/grade/i.test(ans), 'an English question is answered in English (by Gemini): ' + ans.slice(0, 50));
   ok(p.gem.length && JSON.stringify(p.gem[0].systemInstruction).includes('אנגלית'), 'Gemini is told to answer in the language of the question');
   ok(await p.locator('.msg.me .bubble').last().getAttribute('dir') === 'auto', 'English text is shown left-to-right');
+  // "רות סוף" at the end sends the question by itself
+  await p.fill('#q', ''); await p.click('#vlang'); const before = await p.locator('.msg.me').count();
+  await p.evaluate(() => { window.__say = 'מה יש לי מחר רות סוף'; });
+  await p.click('#qmic'); await p.waitForTimeout(1500);
+  const sent = await p.locator('.msg.me .bubble').last().innerText().catch(() => '');
+  ok((await p.locator('.msg.me').count()) === before + 1 && sent.trim() === 'מה יש לי מחר', '"רות סוף" sends the question by itself, without the words: ' + sent);
+  await p.evaluate(() => { window.__say = null; }); await p.waitForTimeout(2000);
   // phone menu: choosing a page closes it
   await p.click('#burger'); await p.waitForTimeout(300); ok(await p.evaluate(() => document.body.classList.contains('side-open')), 'phone: the menu opens');
   await p.locator('#side [data-go], #side .newchat, #side [data-conv]').first().click(); await p.waitForTimeout(300);

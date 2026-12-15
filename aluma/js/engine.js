@@ -321,7 +321,30 @@ function scheduleSmart(ctx, sid, t, sub) {
 // the router already decided the topic → answer exactly that topic (no second guess by other keywords:
 // "מטלות באיחור" is about assignments, even though "איחור" also means being late to class)
 const EXTREME = /(הכי|ביותר)/;
+// "היסטוריה" (just a subject) → everything about it at once: grades and average, attendance, open assignments
+function subjectOverview(ctx, sid, sub) {
+  if (!sub) return reply('על איזה מקצוע?');
+  const name = subjectName(sub), who = ctx.role === 'parent' ? ` – ${nameOf(sid)}` : '';
+  const gs = T.getGrades(ctx, { studentId: sid, subject: sub }).data || [];
+  const real = gs.filter(x => !x.missing), avg = real.length ? Math.round(real.reduce((a, x) => a + pctOf(x), 0) / real.length) : null;
+  let att = null; try { att = T.getAttendance(ctx, { studentId: sid }); } catch { att = null; }
+  const inSub = att && Array.isArray(att.data) ? att.data.filter(a => a.subject === sub) : null;
+  const abs = inSub ? inSub.filter(a => a.status === 'absent').length : 0, late = inSub ? inSub.filter(a => a.status === 'late').length : 0;
+  let open = []; try { open = (T.getAssignments(ctx, { studentId: sid, subject: sub }).data || []).filter(a => a.status !== 'submitted'); } catch { open = []; }
+  const cnt = (n, one, many) => (n === 1 ? one : `${n} ${many}`);
+  const lines = [
+    real.length ? `ציונים: ${cnt(real.length, 'ציון אחד', 'ציונים')}, ממוצע **${avg}** · האחרון: **${real[0].score}** (${fmtDate(real[0].date)})` : 'ציונים: עוד אין ציונים',
+    !inSub ? 'נוכחות: לא מחוברת בחשבון הזה' : abs || late ? `נוכחות מתחילת השנה: ${[abs ? cnt(abs, 'היעדרות אחת', 'היעדרויות') : '', late ? cnt(late, 'איחור אחד', 'איחורים') : ''].filter(Boolean).reduce((a, x) => (a ? `${a} ${/^\d/.test(x) ? 'ו-' : 'ו'}${x}` : x), '')}` : 'נוכחות: אין היעדרויות או איחורים 👍',
+    `מטלות פתוחות: ${open.length ? cnt(open.length, 'מטלה אחת', 'מטלות') : 'אין'}`,
+  ];
+  return reply(`**${name}**${who}\n• ${lines.join('\n• ')}`, { cards: [
+    ...real.slice(0, 4).map(x => ({ ...x, gtype: x.type, type: 'grade' })),
+    ...(inSub || []).slice(0, 4).map(a => ({ type: 'attendance', ...a })),
+    ...open.slice(0, 3).map(a => ({ type: 'assignment', ...a })),
+  ], chips: [`מה הממוצע שלי ב${name}?`, `מתי המבחן הבא ב${name}?`] });
+}
 const DISPATCH = {
+  subject: (ctx, sid, t, sub) => subjectOverview(ctx, sid, sub),
   grades: (ctx, sid, t, sub) => EXTREME.test(t) && !sub ? (/מקצוע/.test(t) ? rankAnswer(ctx, sid, t) : extremeGrade(ctx, sid, t)) : gradesAnswer(ctx, sid, sub, /(ציונים|כל ה)/.test(t), t),
   average: (ctx, sid, t, sub) => EXTREME.test(t) || (/באיזה מקצוע/.test(t) && !sub) ? rankAnswer(ctx, sid, t) : averageAnswer(ctx, sid, sub),
   assignments: (ctx, sid, t, sub) => /(הכי (דחופ|קרוב|קרובה|דחוף)|הבאה להגשה|הבאה שצריך)/.test(t) ? urgentAnswer(ctx, sid, sub) : assignmentsAnswer(ctx, sid, sub, t),
@@ -1037,6 +1060,13 @@ export function routeQuestion(ctx, raw) {
   const talk = keywordIntent(ctx, c0);                                 // whole-message small talk ("מה את יודעת לעשות?")
   if (talk === 'thanks' || talk === 'hello') return { intent: talk, t: c0, via: 'keyword' };
   if (COMPLEX.test(c0 + ' ')) return { intent: null, why: 'complex' };
+  // just a subject ("היסטוריה", "מה עם מתמטיקה?", "אנגלית של דנה") → everything about that subject
+  if (ctx.role !== 'teacher' && findSubject(c0)) {
+    const FILL = new Set(['מה', 'עם', 'לגבי', 'שלי', 'שלו', 'שלה', 'של', 'תראי', 'תראה', 'לי', 'על', 'מקצוע', 'במקצוע', 'המקצוע', 'המצב', 'מצב', 'איך', 'אני', 'ב', 'ו', 'ה']);
+    const names = knownNames(ctx);
+    const rest = c0.split(' ').filter(w => !FILL.has(w) && !names.has(w) && !findSubject(w) && !findSubject(w.replace(/^[ובהל]/, '')));
+    if (!rest.length && !/(איך) /.test(c0)) return { intent: 'subject', t: c0, via: 'subject' };
+  }
   // a student / parent asking about the whole class's grades or absences → the model (it explains what may be shown;
   // the fast engine would answer about the student instead)
   if (ctx.role !== 'teacher' && /(כל ה*כיתה|של ה+כיתה|ה+כיתה של|כולם|כל ה*תלמידים|שאר ה*תלמידים)/.test(c0) && /(ציון|ציונים|ממוצע|קיבל|קיבלו|חיסור|איחור|היעדר)/.test(c0)) return { intent: null, why: 'whole class' };
