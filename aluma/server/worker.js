@@ -219,7 +219,7 @@ export default {
       }
 
       // ---------- roles (developer / admin) ----------
-      if (url.pathname.startsWith('/admin/') || url.pathname === '/roles/me') {   // incl. /admin/auto, /admin/password, /admin/wa/*
+      if (url.pathname.startsWith('/admin/') || url.pathname === '/roles/me' || url.pathname === '/wa/test/report') {   // incl. /admin/auto, /admin/password, /admin/wa/*
         if (req.method !== 'POST') return json({ error: { message: 'Not found' } }, 404);
         return await rolesRoute(url, req, env, json, who);
       }
@@ -409,6 +409,11 @@ async function rolesReady(env) {
     // who may connect WhatsApp (read only) and to which groups – decided by an admin
     await env.DB.prepare(`CREATE TABLE IF NOT EXISTS wa_access (idh TEXT PRIMARY KEY, kind TEXT NOT NULL, hint TEXT NOT NULL, groups TEXT NOT NULL,
       updated_at TEXT NOT NULL, updated_by TEXT NOT NULL)`).run();
+    // test groups: an admin's own WhatsApp groups for checking that Aluma receives messages. Only messages from these
+    // groups are sent to the server (to show them in the admin page) – cut to 300 characters, kept 48 hours.
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS wa_test (name TEXT PRIMARY KEY, added_at TEXT NOT NULL, added_by TEXT NOT NULL)`).run();
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS wa_test_msgs (id INTEGER PRIMARY KEY AUTOINCREMENT, grp TEXT NOT NULL, sender TEXT NOT NULL,
+      text TEXT NOT NULL, at TEXT NOT NULL, recv_at TEXT NOT NULL, who TEXT NOT NULL, UNIQUE (grp, at, text))`).run();
     rolesTable = true;
   }
 }
@@ -458,7 +463,28 @@ async function rolesRoute(url, req, env, json, who) {
     const h = await idHash(env, id);
     const row = await env.DB.prepare('SELECT role FROM roles WHERE idh = ?').bind(h).first();
     const wa = await env.DB.prepare('SELECT groups FROM wa_access WHERE idh = ?').bind(h).first();
-    return json({ role: row ? row.role : 'user', whatsapp: wa ? { readOnly: true, groups: JSON.parse(wa.groups) } : null });
+    const test = wa ? ((await env.DB.prepare('SELECT name FROM wa_test ORDER BY added_at LIMIT 10').all()).results || []).map(r => r.name) : [];
+    return json({ role: row ? row.role : 'user', whatsapp: wa ? { readOnly: true, groups: JSON.parse(wa.groups), testGroups: test } : null });
+  }
+  // a device with WhatsApp access reports messages from the TEST groups only (for the admin page's check)
+  if (url.pathname === '/wa/test/report') {
+    const id = who ? (who.email ? 'g:' + who.email : null) : (/^(d:u-[a-z]{2,20}|m:\d{9})$/.test(b.id || '') ? b.id : null);
+    if (!id) return json({ error: { message: 'לא מזוהה.' } }, 401);
+    const wa = await env.DB.prepare('SELECT hint FROM wa_access WHERE idh = ?').bind(await idHash(env, id)).first();
+    if (!wa) return json({ error: { message: 'אין הרשאת וואטסאפ.' } }, 403);
+    const tests = new Set(((await env.DB.prepare('SELECT name FROM wa_test').all()).results || []).map(r => r.name));
+    const clean = v => String(v || '').replace(/[\u0000-\u001f]/g, ' ').trim();
+    const now = new Date().toISOString();
+    let saved = 0;
+    for (const it of (Array.isArray(b.items) ? b.items : []).slice(0, 20)) {
+      const grp = clean(it.group).slice(0, 60); if (!tests.has(grp)) continue;   // never anything from other groups
+      const at = new Date(it.at); if (isNaN(at)) continue;
+      const r = await env.DB.prepare('INSERT OR IGNORE INTO wa_test_msgs (grp, sender, text, at, recv_at, who) VALUES (?, ?, ?, ?, ?, ?)')
+        .bind(grp, clean(it.from).slice(0, 40), clean(it.text).slice(0, 300), at.toISOString(), now, wa.hint).run();
+      saved += (r.meta && r.meta.changes) || 0;
+    }
+    await env.DB.prepare('DELETE FROM wa_test_msgs WHERE recv_at < ?').bind(new Date(Date.now() - 48 * 3600e3).toISOString()).run();
+    return json({ ok: true, saved });
   }
   // a Google account that was made an admin gets into the admin page without a code: the server itself read its
   // e-mail from the Google token. (Demo and Mashov accounts cannot be checked by the server, so they need their code.)
@@ -505,6 +531,28 @@ async function rolesRoute(url, req, env, json, who) {
   if (url.pathname === '/admin/wa/list') {
     const rows = (await env.DB.prepare('SELECT idh, kind, hint, groups, updated_at FROM wa_access ORDER BY updated_at DESC LIMIT 500').all()).results || [];
     return json({ rows: rows.map(r => ({ ...r, groups: JSON.parse(r.groups) })) });
+  }
+  // test groups (admin): the list, the messages that arrived in the last 48 hours, add / remove a group
+  if (url.pathname === '/admin/wa/test/list') {
+    await env.DB.prepare('DELETE FROM wa_test_msgs WHERE recv_at < ?').bind(new Date(Date.now() - 48 * 3600e3).toISOString()).run();
+    const groups = ((await env.DB.prepare('SELECT name, added_at FROM wa_test ORDER BY added_at').all()).results || []);
+    const msgs = ((await env.DB.prepare('SELECT grp, sender, text, at, recv_at, who FROM wa_test_msgs ORDER BY recv_at DESC, id DESC LIMIT 30').all()).results || []);
+    return json({ groups, msgs });
+  }
+  if (url.pathname === '/admin/wa/test/set') {
+    const name = String(b.name || '').replace(/[\u0000-\u001f]/g, '').trim();
+    if (!name || name.length > 60) return json({ error: { message: 'שם הקבוצה – עד 60 תווים.' } }, 400);
+    const by = adm.by === 'master' ? 'master' : adm.by.slice(0, 16);
+    if (b.remove) {
+      await env.DB.prepare('DELETE FROM wa_test WHERE name = ?').bind(name).run();
+      await env.DB.prepare('DELETE FROM wa_test_msgs WHERE grp = ?').bind(name).run();
+      await audit(env, 'admin:' + by, 'wa_test_removed'); return json({ ok: true });
+    }
+    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM wa_test').first();
+    if (n && n.n >= 10) return json({ error: { message: 'עד 10 קבוצות בדיקה.' } }, 400);
+    await env.DB.prepare('INSERT OR IGNORE INTO wa_test (name, added_at, added_by) VALUES (?, ?, ?)').bind(name, new Date().toISOString(), by).run();
+    await audit(env, 'admin:' + by, 'wa_test_added');
+    return json({ ok: true });
   }
   if (url.pathname === '/admin/wa/set') {
     let idh = typeof b.idh === 'string' && /^[0-9a-f]{32}$/.test(b.idh) ? b.idh : null, id = null;

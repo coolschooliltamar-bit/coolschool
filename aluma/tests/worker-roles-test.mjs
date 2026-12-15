@@ -72,13 +72,28 @@ ok((await call('/admin/roles', {}, A2)).s === 401, 'removing the admin role ends
 ok((await call('/roles/me', {}, { tok: 'tA' })).j.role === 'user', 'and the account is regular again');
 
 ok((await call('/admin/wa/set', { kind: 'm', id: '000000018', groups: [] }, A)).j.ok, 'WhatsApp: allowed without groups – the user picks them');
-ok(JSON.stringify((await call('/roles/me', { id: 'm:000000018' })).j.whatsapp) === '{"readOnly":true,"groups":[]}', 'the account gets read-only access, groups chosen by the user');
+ok(JSON.stringify((await call('/roles/me', { id: 'm:000000018' })).j.whatsapp) === '{"readOnly":true,"groups":[],"testGroups":[]}', 'the account gets read-only access, groups chosen by the user');
 ok((await call('/admin/wa/set', { kind: 'm', id: '000000018', groups: ['הורי ט׳2', 'הורי ט׳2', ' מתמטיקה ט׳2 '] }, A)).j.ok, 'an admin allows an ID number to connect WhatsApp, for given groups');
 const wa = (await call('/roles/me', { id: 'm:000000018' })).j.whatsapp;
 ok(wa && wa.readOnly === true && JSON.stringify(wa.groups) === JSON.stringify(['הורי ט׳2', 'מתמטיקה ט׳2']), 'the account gets read-only access to exactly those groups');
 ok((await call('/roles/me', { id: 'd:u-noa' })).j.whatsapp === null, 'others have no WhatsApp access');
 ok((await call('/admin/wa/set', { kind: 'm', id: '000000018', groups: ['x'] })).s === 401, 'only an admin can change it');
 const wl = (await call('/admin/wa/list', {}, A)).j.rows; ok(wl.length === 1 && wl[0].hint === '••••••018', 'the admin list shows a masked ID');
+// test groups: the admin adds a group; a device with WhatsApp access reports ONLY messages from test groups
+ok((await call('/admin/wa/test/set', { name: 'בדיקה אלומה' })).s === 401, 'test groups: only an admin can add one');
+ok((await call('/admin/wa/test/set', { name: 'בדיקה אלומה' }, A)).j.ok, 'an admin adds a test group');
+ok(JSON.stringify((await call('/roles/me', { id: 'm:000000018' })).j.whatsapp.testGroups) === '["בדיקה אלומה"]', 'a device with WhatsApp access learns the test groups');
+ok((await call('/roles/me', { id: 'm:000000026' })).j.whatsapp === null, 'without WhatsApp access – nothing');
+const rep = (await call('/wa/test/report', { id: 'm:000000018', items: [
+  { group: 'בדיקה אלומה', from: 'לביא', text: 'בדיקה 1', at: '2026-12-15T18:00:00Z' },
+  { group: 'בדיקה אלומה', from: 'לביא', text: 'בדיקה 1', at: '2026-12-15T18:00:00Z' },
+  { group: 'הורי ט׳2', from: 'x', text: 'private', at: '2026-12-15T18:00:00Z' }] })).j;
+ok(rep.ok && rep.saved === 1, 'a report keeps only test-group messages, once each');
+ok((await call('/wa/test/report', { id: 'm:000000026', items: [{ group: 'בדיקה אלומה', text: 'x', at: '2026-12-15T18:00:00Z' }] })).s === 403, 'an account without WhatsApp access cannot report');
+const tl = (await call('/admin/wa/test/list', {}, A)).j;
+ok(tl.groups.length === 1 && tl.msgs.length === 1 && tl.msgs[0].text === 'בדיקה 1' && tl.msgs[0].who === '••••••018', 'the admin page shows the message, who received it (masked) – and nothing from other groups');
+ok((await call('/admin/wa/test/list', {})).s === 401, 'only an admin sees them');
+ok((await call('/admin/wa/test/set', { name: 'בדיקה אלומה', remove: true }, A)).j.ok && (await call('/admin/wa/test/list', {}, A)).j.msgs.length === 0, 'removing the test group deletes its messages');
 ok((await call('/admin/wa/set', { idh: wl[0].idh, remove: true }, A)).j.ok && (await call('/roles/me', { id: 'm:000000018' })).j.whatsapp === null, 'and can remove it');
 const dump = JSON.stringify(sql.prepare('SELECT * FROM roles').all()) + JSON.stringify(sql.prepare('SELECT * FROM wa_access').all()) + JSON.stringify(sql.prepare('SELECT * FROM audit_log').all());
 ok(!/teacher\.one|000000018|open-sesame|[A-Z2-9]{4}-[A-Z2-9]{4}/.test(dump), 'no e-mail, ID number, password or code is stored');

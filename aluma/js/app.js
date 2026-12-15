@@ -1034,6 +1034,28 @@ function bindWhatsApp(v) {
       });
     } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
   };
+  // test groups and the messages that arrived from them
+  const tmsg = v.querySelector('#wtmsgs'), tg = v.querySelector('#wtgroups');
+  const ago = d => { const m = Math.round((Date.now() - new Date(d)) / 60000); return m < 1 ? 'עכשיו' : m < 60 ? `לפני ${m} דק׳` : `לפני ${Math.round(m / 60)} שע׳`; };
+  const loadTest = async () => {
+    if (!tmsg) return;
+    try {
+      const { groups, msgs } = await Roles.waTestList();
+      tg.innerHTML = groups.length ? `<p>${groups.map(gr => `<span class="tag">${esc(gr.name)} <button class="btn link" type="button" data-wtdel="${esc(gr.name)}" aria-label="הסרה">✕</button></span>`).join(' ')}</p>` : '<p class="hint">עוד אין קבוצות בדיקה.</p>';
+      tg.querySelectorAll('[data-wtdel]').forEach(b => b.onclick = async () => { if (!confirm('להסיר את קבוצת הבדיקה (וההודעות שלה)?')) return; try { await Roles.waTestSet({ name: b.dataset.wtdel, remove: true }); loadTest(); } catch (e) { tmsg.innerHTML = `<p class="err">${esc(e.message)}</p>`; } });
+      tmsg.innerHTML = msgs.length ? `<table class="t"><thead><tr><th>קבוצה</th><th>שולח</th><th>הודעה</th><th>התקבלה</th><th>אצל</th></tr></thead><tbody>${msgs.map(m => `<tr>
+        <td dir="auto">${esc(m.grp)}</td><td dir="auto">${esc(m.sender)}</td><td dir="auto">${esc(m.text)}</td><td>${esc(ago(m.recv_at))}</td><td dir="ltr">${esc(m.who)}</td></tr>`).join('')}</tbody></table>`
+        : `<p class="hint">${groups.length ? 'עוד לא הגיעו הודעות מקבוצות הבדיקה. שלחו הודעה בקבוצה, וודאו שהיא מסומנת באלומה במכשיר (הגדרות ← וואטסאפ). אלומה בודקת פעם בדקה.' : 'הוסיפו קבוצת בדיקה כדי להתחיל.'}</p>`;
+    } catch (e) { tmsg.innerHTML = `<p class="err">${esc(e.status === 404 ? 'קבוצות בדיקה יעבדו אחרי שהשרת יעודכן.' : e.message)}</p>`; }
+  };
+  const tf = v.querySelector('#wtform');
+  if (tf) tf.onsubmit = async e => {
+    e.preventDefault(); const inp = v.querySelector('#wtname'), name = inp.value.trim(); if (!name) return;
+    try { await Roles.waTestSet({ name }); inp.value = ''; loadTest(); } catch (err) { tmsg.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+  };
+  const rb = v.querySelector('#wtrefresh'); if (rb) rb.onclick = loadTest;
+  loadTest();
+  clearInterval(globalThis.__wtTimer); globalThis.__wtTimer = setInterval(() => { if (document.body.contains(tmsg)) loadTest(); else clearInterval(globalThis.__wtTimer); }, 20000);
   v.querySelector('#waform').onsubmit = async e => {
     e.preventDefault();
     const k = kind.value, id = k === 'd' ? demo.value : idIn.value.trim(), groups = v.querySelector('#wgroups').value.split('\n');
@@ -1219,7 +1241,13 @@ function adminPanelHTML() {
       <label>מי<input id="wid" type="text" autocomplete="off" dir="ltr" inputmode="numeric" placeholder="9 ספרות"><select id="wdemo" hidden>${[...STUDENTS, ...PARENTS, ...TEACHERS, ...ADMINS].map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></label>
       <label style="flex-basis:100%">הגבלה לקבוצות מסוימות – לא חובה (שורה לכל קבוצה; ריק = המשתמש בוחר)<textarea id="wgroups" rows="2" placeholder="ריק = המשתמש בוחר בעצמו"></textarea></label>
       <button class="btn primary">שמירה</button></form>
-    <div id="wamsg" aria-live="polite"></div><div id="walist"><p class="hint">טוענת…</p></div></section>
+    <div id="wamsg" aria-live="polite"></div><div id="walist"><p class="hint">טוענת…</p></div>
+    <h3 class="wtest-h">קבוצות בדיקה</h3>
+    <p class="hint">כדי לבדוק שאלומה באמת מקבלת הודעות: מוסיפים כאן קבוצת וואטסאפ <b>של בדיקה</b> (השם בדיוק כמו בוואטסאפ), מאשרים אותה באלומה בטלפון או במחשב, ושולחים בה הודעה. ההודעה תופיע כאן למטה. רק הודעות מקבוצות הבדיקה נשלחות לשרת – עד 300 תווים, ונמחקות אחרי 48 שעות. <b>לא להשתמש בקבוצה עם מידע אמיתי של תלמידים.</b></p>
+    <form class="admin-add" id="wtform"><label>שם קבוצת הבדיקה<input id="wtname" type="text" maxlength="60" autocomplete="off" dir="auto" placeholder="למשל: בדיקה אלומה"></label><button class="btn primary">הוספה</button></form>
+    <div id="wtgroups"></div>
+    <div class="btns"><button class="btn" type="button" id="wtrefresh">רענון ההודעות</button></div>
+    <div id="wtmsgs" aria-live="polite"><p class="hint">טוענת…</p></div></section>
     <section class="panel admin-panel"><h2>הסיסמה שלי</h2>
     ${t.master ? `<p class="hint">נכנסת עם הסיסמה הראשית. אותה משנים ב-Cloudflare: Workers ← aluma ← Settings ← Variables and Secrets ← <code>ADMIN_PASSWORD</code>.</p>`
       : `<p class="hint">במקום הקוד שקיבלת אפשר לקבוע סיסמה משלך (8 תווים לפחות). אחרי השמירה הקוד הישן מפסיק לעבוד.</p>
