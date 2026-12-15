@@ -1272,7 +1272,16 @@ async function bindWhatsAppSettings(v) {
       setTimeout(draw, 900);
     };
   };
+  const quiet = `<details class="wa-quiet"><summary>איך מקבלים את ההתראות בלי צליל ובלי קפיצה</summary>
+      <p class="hint">אלומה קוראת גם התראה <b>שקטה</b> – רק לא התראה כבויה או קבוצה מושתקת.</p>
+      <ol class="wa-steps">
+        <li>הגדרות הטלפון ← יישומים ← <b>WhatsApp</b> ← התראות: <b>"אפשר התראות" דלוק</b>, <b>"צליל ורטט" כבוי</b>.</li>
+        <li>בתוך וואטסאפ ← הגדרות ← התראות ← <b>התראות קבוצה</b>: צליל "ללא", רטט כבוי, "השתמש בהתראות בעדיפות גבוהה" כבוי.</li>
+        <li>בקבוצה עצמה (השם למעלה ← התראות): <b>לא</b> "השתקה". אפשר צליל "ללא".</li>
+        <li>הודעה שאתם שולחים בעצמכם לא יוצרת התראה – אלומה לא תראה אותה.</li>
+      </ol></details>`;
   const draw = async () => {
+    await WA.restore(ctx);
     const st = await WA.status();
     if (st.state === 'connected') {
       await WA.refresh(ctx); const n = (G.LIVE.whatsapp || []).length;
@@ -1280,9 +1289,12 @@ async function bindWhatsAppSettings(v) {
         <p class="hint">אלומה קוראת רק את הקבוצות שבחרת. היא ${phone ? 'לא מתחברת לוואטסאפ, ' : ''}לא שולחת שום דבר, לא מסמנת הודעות כנקראו, ולא מעבירה אותן ל-AI. ${n === 1 ? 'נקראה הודעה אחת.' : n ? `נקראו ${n} הודעות.` : ''}</p>
         ${phone ? '<p class="hint">אם התראות של קבוצה מושתקות בוואטסאפ, אלומה לא תראה את ההודעות שלה.</p>' : ''}
         ${testNote()}
+        ${phone ? `<label class="pick inline wa-dis"><input type="checkbox" id="wadis" ${WA.dismissOn() ? 'checked' : ''}> <span>לנקות מהווילון התראות של הקבוצות שבחרת אחרי שאלומה קראה אותן</span></label>
+        <p class="hint">ההודעות נשארות בוואטסאפ כרגיל (לא מסומנות כנקראו) – רק ההתראה בווילון נמחקת. התראות של קבוצות אחרות וצ׳אטים פרטיים לא נוגעים בהן.</p>${quiet}` : ''}
         ${await picker()}
         <div class="btns"><button class="btn" id="waoff">${phone ? 'כיבוי ומחיקת ההודעות' : 'ניתוק וואטסאפ'}</button></div>`;
       bindPicker();
+      const dis = body.querySelector('#wadis'); if (dis) dis.onchange = () => WA.setDismiss(dis.checked);
       body.querySelector('#waoff').onclick = async () => { if (!confirm(phone ? 'לכבות? ההודעות שנשמרו יימחקו, ובהגדרות שייפתחו מכבים את "גישה להתראות" לאלומה.' : 'לנתק את וואטסאפ? ההודעות שנשמרו יימחקו מהמחשב.')) return; await WA.logout(); draw(); };
       return;
     }

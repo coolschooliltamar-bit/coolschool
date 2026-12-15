@@ -17,12 +17,17 @@ const androidAdapter = P => ({
   list: async groups => { await P.setGroups({ groups }); const r = await P.list(); return (r.items || []).map(o => ({ ...o, at: new Date(Number(o.at)).toISOString() })); },
   logout: async () => { await P.clear(); await P.openSettings(); },
   appInfo: () => P.openAppInfo(),
+  saveChosen: groups => P.saveChosen({ groups }),
+  getChosen: async () => (await P.getChosen()) || {},
+  setDismiss: on => P.setDismiss({ on }),
 });
 const W = () => (phone() ? androidAdapter(phone()) : globalThis.alumaWhatsApp);
 export const available = ctx => !!(ctx && ctx.whatsapp && W());
 // the groups: the user picks them (kept on this device); an admin may have limited the choice to some groups
 const nrm = s => String(s || '').normalize('NFC').replace(/[״"׳']/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
 const KEY = ctx => `aluma-wa-groups|${ctx.userId}`;
+const LAST = 'aluma-wa-groups|last';   // the same choice for this device even if the account id changes (sign out / in)
+const read = k => { try { const v = localStorage.getItem(k); return v == null ? null : JSON.parse(v); } catch { return null; } };
 export const limit = ctx => (ctx.whatsapp && ctx.whatsapp.groups) || [];
 // the admin's test groups: always read (on top of the user's choice), and their messages go to the admin page
 export const testGroups = ctx => (ctx && ctx.whatsapp && ctx.whatsapp.testGroups) || [];
@@ -33,15 +38,30 @@ export function reading(ctx) {
   return out;
 }
 export function chosen(ctx) {
-  let c = []; try { c = JSON.parse(localStorage.getItem(KEY(ctx)) || '[]'); } catch { c = []; }
+  const c = read(KEY(ctx)) || read(LAST) || [];
   const L = limit(ctx).map(nrm);
   return L.length ? c.filter(g => L.includes(nrm(g))) : c;
 }
 export async function setChosen(ctx, groups) {
   const clean = [...new Set(groups.map(g => String(g).trim()).filter(Boolean))].slice(0, 30);
-  try { localStorage.setItem(KEY(ctx), JSON.stringify(clean)); } catch { /* ignore */ }
+  try { localStorage.setItem(KEY(ctx), JSON.stringify(clean)); localStorage.setItem(LAST, JSON.stringify(clean)); } catch { /* ignore */ }
+  try { const w = W(); if (w.saveChosen) await w.saveChosen(clean); } catch { /* ignore */ }   // the phone keeps it too (updates, sign out/in)
   try { await W().setGroups(reading(ctx)); } catch { /* ignore */ }
   return refresh(ctx);
+}
+// after an update or signing in again: bring back the groups chosen on this device
+export async function restore(ctx) {
+  if (read(KEY(ctx)) || !W()) return;
+  let g = read(LAST);
+  if (!g) { try { const w = W(); g = w.getChosen ? ((await w.getChosen()).groups || []) : null; } catch { g = null; } }
+  if (g && g.length) try { localStorage.setItem(KEY(ctx), JSON.stringify(g)); localStorage.setItem(LAST, JSON.stringify(g)); } catch { /* ignore */ }
+}
+// the phone: clear the picked groups' notifications from the shade once Aluma read them (on unless turned off)
+const DIS = 'aluma-wa-dismiss';
+export const dismissOn = () => { try { return localStorage.getItem(DIS) !== 'off'; } catch { return true; } };
+export async function setDismiss(on) {
+  try { localStorage.setItem(DIS, on ? 'on' : 'off'); } catch { /* ignore */ }
+  try { const w = W(); if (w && w.setDismiss) await w.setDismiss(!!on); } catch { /* ignore */ }
 }
 // the groups to pick from: the computer lists the groups of this WhatsApp; the phone knows the groups it saw notifications of
 export async function joined(ctx) {
@@ -123,7 +143,8 @@ export function changes(days = 7) {
 let timer = null;
 export function watch(ctx, onNew) {
   clearInterval(timer); if (!available(ctx)) return;
-  let last = 0;
-  const tick = async () => { const s = await status(); if (s.state !== 'connected') return; const l = await refresh(ctx); if (l.length !== last) { last = l.length; onNew && onNew(l); } };
+  let last = 0, first = true;
+  const tick = async () => {
+    if (first) { first = false; await restore(ctx); if (mode() === 'notifications') await setDismiss(dismissOn()); } const s = await status(); if (s.state !== 'connected') return; const l = await refresh(ctx); if (l.length !== last) { last = l.length; onNew && onNew(l); } };
   tick(); timer = setInterval(tick, 60000);
 }

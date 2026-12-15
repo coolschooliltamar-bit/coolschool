@@ -20,7 +20,7 @@ import java.util.Set;
  * chats, other groups, other apps – is ignored and never stored. Nothing is sent anywhere.
  */
 public class WaNotificationService extends NotificationListenerService {
-    static final String PREFS = "aluma-wa", ITEMS = "items", GROUPS = "groups", SEEN = "seen";
+    static final String PREFS = "aluma-wa", ITEMS = "items", GROUPS = "groups", SEEN = "seen", CHOSEN = "chosen", DISMISS = "dismiss";
     private static final int MAX = 200;
 
     static String norm(String s) {
@@ -74,6 +74,8 @@ public class WaNotificationService extends NotificationListenerService {
             }
             text = text.trim(); if (text.isEmpty()) return;
             save(this, name, from, text, at);
+            // "clear what Aluma read": remove the notification from the shade (only the picked groups' – never others)
+            if (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(DISMISS, false)) { try { cancelNotification(sbn.getKey()); } catch (Exception ignored) { } }
         } catch (Exception ignored) { }
     }
 

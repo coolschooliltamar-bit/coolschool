@@ -7,6 +7,7 @@ const plugin = enabled0 => `(() => {
   window.Capacitor = { isNativePlatform: () => true, Plugins: { AlumaWhatsApp: {
     status: async () => ({ enabled }), setGroups: async o => { groups = o.groups; window.__groups = groups; }, seen: async () => ({ groups: ['בדיקה אלומה', 'חברים'] }),
     openSettings: async () => { enabled = true; }, openAppInfo: async () => {}, clear: async () => {},
+    saveChosen: async o => { window.__saved = o.groups; }, getChosen: async () => ({ groups: ['הורי ט2'] }), setDismiss: async o => { window.__dis = o.on; },
     list: async () => ({ items: [{ id: 't1', group: 'בדיקה אלומה', from: 'לביא', text: 'בדיקה 1 2 3', at }, { id: 'f1', group: 'חברים', from: 'x', text: 'סוד', at }].filter(o => groups.includes(o.group)) }),
   } } };
 })()`;
@@ -36,6 +37,8 @@ async function settings(p) { await p.click('#burger').catch(() => {}); await p.c
   await p2.route('**/gemini/wa/test/report', r => { reports.push(JSON.parse(r.request().postData() || '{}')); r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"saved":1}' }); });
   await login(p2); await p2.waitForTimeout(1500);
   ok((await p2.evaluate(() => window.__groups || [])).includes('בדיקה אלומה'), 'the test group is read even though the user picked no group');
+  ok((await p2.evaluate(() => window.__groups || [])).includes('הורי ט2'), 'the groups chosen before (kept by the phone app) come back after an update / signing in again');
+  ok((await p2.evaluate(() => window.__dis)) === true, 'clearing read notifications is on by default');
   const sent = reports.flatMap(x => x.items || []);
   ok(sent.length === 1 && sent[0].group === 'בדיקה אלומה' && sent[0].text === 'בדיקה 1 2 3' && !JSON.stringify(reports).includes('סוד'), 'only the test-group message is reported to the admin page');
   ok(reports.every(x => x.id === 'm:000000018'), 'the report carries the account ID (the server checks the permission) ' + JSON.stringify(reports.map(x => x.id)));
@@ -43,6 +46,10 @@ async function settings(p) { await p.click('#burger').catch(() => {}); await p.c
   ok(/יש לי גישה לוואטסאפ/.test(a) && /בדיקה 1 2 3/.test(a) && !/סוד/.test(a), 'the chat: has access, lists the test-group message only');
   await settings(p2);
   ok(/קבוצות בדיקה של המנהל/.test(await p2.locator('#waset').innerText()), 'Settings shows the admin test group');
+  ok(await p2.locator('#wadis').isChecked() && (await p2.locator('.wa-quiet').count()) === 1, 'Settings: the clear switch (on) and the silent-notifications guide');
+  await p2.locator('#wadis').uncheck(); await p2.waitForTimeout(300);
+  ok((await p2.evaluate(() => window.__dis)) === false, 'the clear switch turns it off');
+  await p2.locator('.wa-quiet summary').click();
   await p2.locator('#waset').screenshot({ path: OUT + '/wa-test-settings.png' });
   ok(reports.flatMap(x => x.items || []).length === 1, 'each message is reported once (not again on refresh)');
   await p2.reload(); await p2.waitForSelector('#q', { timeout: 15000 }); await p2.waitForTimeout(1500);

@@ -74,6 +74,30 @@ public class WaPlugin extends Plugin {
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); getContext().startActivity(i); call.resolve();
     }
 
+    /** the user's own choice of groups, kept by the app (survives updates and signing out/in) */
+    @PluginMethod
+    public void saveChosen(PluginCall call) {
+        JSArray g = call.getArray("groups", new JSArray());
+        getContext().getSharedPreferences(WaNotificationService.PREFS, Context.MODE_PRIVATE).edit().putString(WaNotificationService.CHOSEN, g.toString()).apply();
+        call.resolve();
+    }
+    @PluginMethod
+    public void getChosen(PluginCall call) {
+        JSObject r = new JSObject();
+        try { r.put("groups", new JSArray(getContext().getSharedPreferences(WaNotificationService.PREFS, Context.MODE_PRIVATE).getString(WaNotificationService.CHOSEN, "[]"))); }
+        catch (Exception e) { r.put("groups", new JSArray()); }
+        r.put("dismiss", getContext().getSharedPreferences(WaNotificationService.PREFS, Context.MODE_PRIVATE).getBoolean(WaNotificationService.DISMISS, false));
+        call.resolve(r);
+    }
+    /** clear the picked groups' notifications from the shade after Aluma read them */
+    @PluginMethod
+    public void setDismiss(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+        getContext().getSharedPreferences(WaNotificationService.PREFS, Context.MODE_PRIVATE).edit().putBoolean(WaNotificationService.DISMISS, on).commit();
+        if (on) WaNotificationService.rescan();                  // also what is already there
+        call.resolve();
+    }
+
     /** disconnect: delete the kept updates (the user turns notification access off in the settings) */
     @PluginMethod
     public void clear(PluginCall call) {
