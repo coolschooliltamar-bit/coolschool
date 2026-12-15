@@ -43,11 +43,15 @@ export function schools() {
 }
 
 // the ID number the user signed in with (Mashov usernames are ID numbers) – kept in memory only, for the developer/admin role
-export let lastId = null;
-const setTz = t => { t = String(t || '').trim(); lastId = /^\d{5,9}$/.test(t) ? t.padStart(9, '0') : lastId; };
+// Also kept in sessionStorage (this window only, gone when it closes): after a reload with the session still open the
+// ID is otherwise lost – and then the server can't find the account's role or WhatsApp permission ("no access").
+const ID_KEY = 'aluma-mashov-tz';
+export let lastId = (() => { try { const t = sessionStorage.getItem(ID_KEY); return /^\d{9}$/.test(t || '') ? t : null; } catch { return null; } })();
+const keepId = () => { try { if (lastId) sessionStorage.setItem(ID_KEY, lastId); else sessionStorage.removeItem(ID_KEY); } catch { /* ignore */ } };
+const setTz = t => { t = String(t || '').trim(); lastId = /^\d{5,9}$/.test(t) ? t.padStart(9, '0') : lastId; keepId(); };
 export async function login({ schoolId, year, username, password, studentId }, { remember: keep = false } = {}) {
   await call('login', { schoolId, year, username, password, studentId });
-  lastId = /^\d{5,9}$/.test(String(username || '').trim()) ? String(username).trim().padStart(9, '0') : null;
+  lastId = /^\d{5,9}$/.test(String(username || '').trim()) ? String(username).trim().padStart(9, '0') : null; keepId();
   if (keep) await remember({ schoolId, year, username, password, studentId }); else await forget();
   return load();
 }
@@ -114,7 +118,7 @@ export async function officialLogin({ keep = false, silent = false, hint = '' } 
 }
 
 export async function logout() {
-  lastId = null;
+  lastId = null; keepId();
   await forget();                                 // logging out also deletes a saved login
   if (globalThis.alumaMashov) { try { await globalThis.alumaMashov.forget(); } catch { /* ignore */ } }   // and what Mashov's page kept
   const n = nativeLogin(), v = vault();

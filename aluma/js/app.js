@@ -907,9 +907,10 @@ async function ask(text, { full = false } = {}) {
   // English: with Gemini → Gemini answers in English; without → simple questions become the Hebrew the fast engine knows
   const english = !wantChart && !quick && !file && !tool && EN.isEnglish(text);
   const enHe = english && !AI.enabled() ? EN.toHebrew(text) : null;
-  const just = !wantChart && !quick && !file && !tool && J.isJustifyRequest(ctx, text);
+  const waq = !wantChart && !quick && !file && !tool && WA.isQuestion(text);   // WhatsApp: the exact answer (access, groups, messages) – never "I have no access" from Gemini
+  const just = !waq && !wantChart && !quick && !file && !tool && J.isJustifyRequest(ctx, text);
   const mreq = !wantChart && !quick && !file && !tool && !just ? (J.isCatalog(ctx, text) ? 'catalog' : J.requestKind(ctx, text)) : null;   // other requests in Mashov
-  const routed = egg || quick || file || full || just || mreq || (english && AI.enabled()) ? null : routeQuestion(ctx, enHe || text);
+  const routed = egg || quick || file || full || waq || just || mreq || (english && AI.enabled()) ? null : routeQuestion(ctx, enHe || text);
   const fastIntent = quick ? 'safety' : routed ? routed.intent : null;
   if (wantChart) {
     st.querySelector('.steps').innerHTML = ['מבינה את הבקשה', 'אוספת את הנתונים', 'מציירת גרף'].map(x => `<div class="step run"><span class="dot"></span>${x}</div>`).join('');
@@ -919,6 +920,8 @@ async function ask(text, { full = false } = {}) {
     res = { text: 'כרמונז? **אגדה.** 😎', cards: [], chips: [] }; confetti();
   } else if (english && !AI.enabled() && !enHe) {
     res = { text: EN.NOT_UNDERSTOOD, cards: [], chips: ['my grades', 'homework due tomorrow', 'my schedule tomorrow'] };
+  } else if (waq) {
+    res = await WA.answer(ctx, text);
   } else if (just) {
     res = J.justifyAnswer(ctx, text, ctx.role === 'parent' ? activeStudentId : ctx.userId);
   } else if (mreq) {
@@ -1231,6 +1234,19 @@ function quietUntil(from, to) {
 async function bindWhatsAppSettings(v) {
   const body = v.querySelector('#wabody'); if (!body) return;
   const phone = WA.mode() === 'notifications';
+  // no permission (yet): say exactly why, so "Aluma has no access" is never a mystery
+  if (!WA.available(ctx)) {
+    const d = await WA.diagnose(ctx), row = (good, t, h) => `<li class="wa-chk ${good ? 'ok' : 'no'}"><span aria-hidden="true">${good ? '✓' : '✕'}</span> <b>${t}</b>${h ? `<div class="hint">${h}</div>` : ''}</li>`;
+    body.innerHTML = `<p class="hint">אלומה יכולה לקרוא עדכונים מקבוצות וואטסאפ (קריאה בלבד) – רק אחרי שמנהל נותן הרשאה לחשבון.</p><ul class="wa-diag">
+      ${row(true, 'אפליקציה של אלומה', phone ? 'אנדרואיד – קריאה מההתראות' : 'Windows')}
+      ${row(d.idKnown, 'זיהוי החשבון', d.idKnown ? '' : 'לא זוהתה תעודת זהות בהתחברות (למשל בכניסה עם SMS). התנתקו והתחברו עם תעודת זהות וסיסמה.')}
+      ${row(d.roleChecked, 'בדיקת הרשאות מול השרת', d.roleChecked ? '' : 'לא הצלחתי להגיע לשרת – אולי אין אינטרנט.')}
+      ${row(false, 'הרשאה לוואטסאפ', 'מנהל מוסיף אותך בדף הניהול ← וואטסאפ (לפי תעודת הזהות). אחר כך סוגרים ופותחים את אלומה.')}</ul>
+      <div class="btns"><button class="btn" type="button" id="wacheck">בדיקה מחדש</button></div>`;
+    body.querySelector('#wacheck').onclick = async () => { body.innerHTML = '<p class="hint">בודקת…</p>'; await applyRole(); renderSettings(); };
+    return;
+  }
+  const testNote = () => WA.testGroups(ctx).length ? `<p class="hint">קבוצות בדיקה של המנהל (נקראות תמיד, וההודעות שלהן נשלחות לדף הניהול לבדיקה): ${tags(WA.testGroups(ctx))}</p>` : '';
   const picked = () => WA.chosen(ctx), tags = list => list.length ? list.map(g => `<span class="tag">${esc(g)}</span>`).join(' ') : '<span class="hint">עוד לא נבחרו קבוצות</span>';
   const limitNote = WA.limit(ctx).length ? `<p class="hint">מנהל הגביל את הבחירה לקבוצות: ${tags(WA.limit(ctx))}</p>` : '';
   // the picker: tick the groups; on the phone also type a name (a group appears in the list after its first notification)
@@ -1259,6 +1275,7 @@ async function bindWhatsAppSettings(v) {
       body.innerHTML = `<p><span class="tag ok">${phone ? 'פעיל' : 'מחובר'}</span> קריאה בלבד${phone ? ', מההתראות' : ''} · קבוצות: ${tags(picked())}</p>
         <p class="hint">אלומה קוראת רק את הקבוצות שבחרת. היא ${phone ? 'לא מתחברת לוואטסאפ, ' : ''}לא שולחת שום דבר, לא מסמנת הודעות כנקראו, ולא מעבירה אותן ל-AI. ${n === 1 ? 'נקראה הודעה אחת.' : n ? `נקראו ${n} הודעות.` : ''}</p>
         ${phone ? '<p class="hint">אם התראות של קבוצה מושתקות בוואטסאפ, אלומה לא תראה את ההודעות שלה.</p>' : ''}
+        ${testNote()}
         ${await picker()}
         <div class="btns"><button class="btn" id="waoff">${phone ? 'כיבוי ומחיקת ההודעות' : 'ניתוק וואטסאפ'}</button></div>`;
       bindPicker();
@@ -1396,7 +1413,7 @@ function renderAdmin() {
 function renderSettings() {
   const v = document.getElementById('view');
   const mem = db().memories[ctx.userId] || [];
-  let html = WA.available(ctx) ? '<section class="panel wa-panel" id="waset"><h2>וואטסאפ</h2><div id="wabody"><p class="hint">טוענת…</p></div></section>' : '';
+  let html = WA.available(ctx) || WA.mode() ? '<section class="panel wa-panel" id="waset"><h2>וואטסאפ</h2><div id="wabody"><p class="hint">טוענת…</p></div></section>' : '';
   html += ctx.mashov ? mashovSettingsHTML() : ctx.live ? `<section class="panel"><h2>חיבורים</h2><table class="t"><tbody>
     <tr><td><b>Google Classroom</b><div class="hint">${esc(ctx.user.email || '')}</div></td><td>${G.LIVE.courses.length ? '<span class="tag ok">מחובר</span>' : '<span class="tag warn">מחובר, בלי כיתות</span>'}</td>
       <td>${G.LIVE.courses.filter(c => c.role === 'student').length} כיתות כתלמיד/ה · ${G.LIVE.courses.filter(c => c.role === 'teacher').length} כמורה · ${G.LIVE.assignments.length} מטלות · ${G.LIVE.grades.length} ציונים · עודכן ${G.LIVE.fetchedAt ? ago(G.LIVE.fetchedAt) : ''}</td></tr>
@@ -1505,7 +1522,7 @@ function renderSettings() {
   const doff = v.querySelector('#devoff'); if (doff) doff.onclick = () => { setDev(false); render(); };
   const kd = v.querySelector('#gkeydel'); if (kd) kd.onclick = () => { AI.setKey(''); render(); };
   const mai = v.querySelector('#mai'); if (mai) mai.onclick = () => { AI.setMashovAI(!AI.enabled()); renderSettings(); };
-  if (WA.available(ctx)) bindWhatsAppSettings(v);
+  if (WA.available(ctx) || WA.mode()) bindWhatsAppSettings(v);
   const mr = v.querySelector('#mrefresh');
   if (mr) mr.onclick = async () => { mr.disabled = true; mr.textContent = 'מרעננת…'; try { await MashovLive.load(); await WA.refresh(ctx); renderSettings(); } catch (e) { mr.disabled = false; mr.insertAdjacentHTML('afterend', `<span class="err">${esc(e.message)}</span>`); } };
   const gr = v.querySelector('#grefresh');

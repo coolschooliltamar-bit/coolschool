@@ -1,8 +1,10 @@
 // WhatsApp updates in Aluma (the Windows app): read only, only the groups an admin approved for this account
 // (Roles → ctx.whatsapp = { readOnly, groups }). The app (main.cjs + integrations/mashov/src/whatsapp.js) reads the
 // groups; this file shows the updates as messages ("הודעות") and uses them for "שינויים במערכת".
-// Nothing from WhatsApp is sent to Gemini or to any server.
+// Nothing from WhatsApp is sent to Gemini. The one exception, for checking: messages of the admin's TEST groups
+// (ctx.whatsapp.testGroups) are reported to the admin page (Roles.reportTest; kept 48 hours on the server).
 import { LIVE } from './google.js';
+import * as Roles from './roles.js';
 
 // the phone app: Android notification access (WaNotificationService / WaPlugin) – no connection to WhatsApp at all
 const phone = () => { const C = globalThis.Capacitor; return C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.AlumaWhatsApp; };
@@ -22,6 +24,14 @@ export const available = ctx => !!(ctx && ctx.whatsapp && W());
 const nrm = s => String(s || '').normalize('NFC').replace(/[״"׳']/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
 const KEY = ctx => `aluma-wa-groups|${ctx.userId}`;
 export const limit = ctx => (ctx.whatsapp && ctx.whatsapp.groups) || [];
+// the admin's test groups: always read (on top of the user's choice), and their messages go to the admin page
+export const testGroups = ctx => (ctx && ctx.whatsapp && ctx.whatsapp.testGroups) || [];
+const isTest = (ctx, g) => testGroups(ctx).map(nrm).includes(nrm(g));
+export function reading(ctx) {
+  const out = [], seen = new Set();
+  for (const g of [...chosen(ctx), ...testGroups(ctx)]) { const k = nrm(g); if (k && !seen.has(k)) { seen.add(k); out.push(g); } }
+  return out;
+}
 export function chosen(ctx) {
   let c = []; try { c = JSON.parse(localStorage.getItem(KEY(ctx)) || '[]'); } catch { c = []; }
   const L = limit(ctx).map(nrm);
@@ -30,7 +40,7 @@ export function chosen(ctx) {
 export async function setChosen(ctx, groups) {
   const clean = [...new Set(groups.map(g => String(g).trim()).filter(Boolean))].slice(0, 30);
   try { localStorage.setItem(KEY(ctx), JSON.stringify(clean)); } catch { /* ignore */ }
-  try { await W().setGroups(chosen(ctx)); } catch { /* ignore */ }
+  try { await W().setGroups(reading(ctx)); } catch { /* ignore */ }
   return refresh(ctx);
 }
 // the groups to pick from: the computer lists the groups of this WhatsApp; the phone knows the groups it saw notifications of
@@ -44,7 +54,7 @@ export async function joined(ctx) {
 export const intl = p => { const d = String(p || '').replace(/\D/g, ''); return d.startsWith('0') ? '972' + d.slice(1) : d; };
 export async function status() { try { return W() ? await W().status() : { state: 'off' }; } catch { return { state: 'off' }; } }
 export async function start(ctx, phone) {
-  const r = await W().start(intl(phone), chosen(ctx));
+  const r = await W().start(intl(phone), reading(ctx));
   if (r && r.error) throw new Error(r.error);
   return r;
 }
@@ -53,8 +63,51 @@ export async function logout() { try { await W().logout(); } catch { /* ignore *
 // the latest updates → LIVE.whatsapp and the messages list (source "וואטסאפ – <group>")
 export async function refresh(ctx) {
   if (!available(ctx)) return [];
-  let list = []; try { const c = chosen(ctx); list = c.length ? await W().list(c) : []; } catch { list = []; }
-  LIVE.whatsapp = list; merge(); return list;
+  let list = []; try { const c = reading(ctx); list = c.length ? await W().list(c) : []; } catch { list = []; }
+  LIVE.whatsapp = list; LIVE.whatsappAt = new Date().toISOString(); merge(); report(ctx, list); return list;
+}
+// test groups only: send the new messages to the admin page (each one once – remembered on this device)
+const SENT = 'aluma-wa-test-sent';
+async function report(ctx, list) {
+  if (!testGroups(ctx).length) return;
+  let sent = []; try { sent = JSON.parse(localStorage.getItem(SENT) || '[]'); } catch { sent = []; }
+  const fresh = list.filter(u => isTest(ctx, u.group) && !sent.includes(String(u.id)) && Date.now() - new Date(u.at) < 48 * 3600e3).slice(0, 20);
+  if (!fresh.length) return;
+  try {
+    await Roles.reportTest(ctx, fresh.map(u => ({ group: u.group, from: u.from || '', text: String(u.text || '').slice(0, 300), at: u.at })));
+    sent = [...sent, ...fresh.map(u => String(u.id))].slice(-300);
+    try { localStorage.setItem(SENT, JSON.stringify(sent)); } catch { /* ignore */ }
+  } catch { /* offline / server not updated: try again next time */ }
+}
+// why Aluma does / does not read WhatsApp here – for the settings and for "יש לך גישה לוואטסאפ?"
+export async function diagnose(ctx) {
+  const d = { app: mode(), allowed: !!(ctx && ctx.whatsapp), idKnown: !!(ctx && Roles.myId(ctx)), roleChecked: !!(ctx && ctx.serverRole), state: 'off', groups: [], tests: testGroups(ctx), count: 0, last: null };
+  if (!d.app || !d.allowed) return d;
+  d.state = (await status()).state; d.groups = reading(ctx);
+  if (d.state === 'connected') { const l = await refresh(ctx); d.count = l.length; d.last = l.slice().sort((a, b) => new Date(b.at) - new Date(a.at))[0] || null; }
+  return d;
+}
+// "מה כתבו בקבוצה?", "יש לך גישה להודעות בוואטסאפ?", "מה חדש בוואטסאפ"
+export const isQuestion = t => /(וו?א?טס[א]?[פף]|ווצא?[פף]|וואצ[פף]|whats\s?app|ווטסאפ)/i.test(String(t || '')) || !!mode() && /(בקבוצה|בקבוצות|הקבוצה של)/.test(String(t || '')) && /(הודע|כתבו|נכתב|חדש|שלחו)/.test(String(t || ''));
+const fmt = d => { try { return new Date(d).toLocaleString('he-IL', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch { return ''; } };
+export async function answer(ctx, text) {
+  const d = await diagnose(ctx);
+  const chips = [];
+  if (!d.app) return { text: 'לקרוא הודעות מוואטסאפ אני יכולה רק **באפליקציה של אלומה** – בטלפון אנדרואיד (מההתראות) או במחשב Windows. באתר בדפדפן אין לי גישה לוואטסאפ.', cards: [], chips };
+  if (!d.allowed) {
+    const why = !d.idKnown ? 'לא זיהיתי את מספר תעודת הזהות שלך בהתחברות (למשל בכניסה עם SMS) – אז השרת לא יודע שקיבלת הרשאה. נסו להתנתק ולהתחבר שוב עם תעודת זהות וסיסמה.'
+      : !d.roleChecked ? 'לא הצלחתי לבדוק את ההרשאות מול השרת (אולי אין אינטרנט). נסו שוב עוד רגע.'
+      : 'מנהל עוד לא נתן לחשבון הזה הרשאה לוואטסאפ. בדף הניהול ← וואטסאפ מוסיפים את תעודת הזהות שלך.';
+    return { text: `**עוד אין לי גישה לוואטסאפ בחשבון הזה.** ${why}`, cards: [], chips };
+  }
+  if (d.state !== 'connected') return { text: d.app === 'notifications' ? 'יש לך הרשאה לוואטסאפ ✓, אבל **"גישה להתראות" לאלומה כבויה** בטלפון. בהגדרות ← וואטסאפ לוחצים "הפעלה" ומדליקים את אלומה.' : 'יש לך הרשאה לוואטסאפ ✓, אבל המחשב **עוד לא מחובר** לוואטסאפ. בהגדרות ← וואטסאפ מקבלים קוד חיבור.', cards: [], chips };
+  if (!d.groups.length) return { text: 'יש לי גישה להתראות של וואטסאפ ✓, אבל **עוד לא בחרת קבוצות** לקרוא. בהגדרות ← וואטסאפ מסמנים את הקבוצות.', cards: [], chips };
+  const items = (LIVE.whatsapp || []).slice().sort((a, b) => new Date(b.at) - new Date(a.at));
+  const want = String(text || ''), g = d.groups.find(x => want.includes(x));
+  const shown = (g ? items.filter(u => nrm(u.group) === nrm(g)) : items).slice(0, 6);
+  const head = `יש לי גישה לוואטסאפ ✓ (קריאה בלבד) – אני קוראת ${d.groups.length === 1 ? `את הקבוצה **${d.groups[0]}**` : `${d.groups.length} קבוצות: ${d.groups.map(x => `**${x}**`).join(', ')}`}.`;
+  if (!shown.length) return { text: `${head}\n\nעוד לא הגיעו הודעות${g ? ` מ"${g}"` : ''} מאז שהפעלת את הגישה. אני רואה רק הודעות חדשות, ולא מקבוצות מושתקות.`, cards: [], chips };
+  return { text: `${head}\n\n${g ? `ההודעות האחרונות ב"${g}":` : 'ההודעות האחרונות:'}\n${shown.map(u => `- **${u.group}**${u.from ? ` · ${u.from}` : ''} (${fmt(u.at)}): ${String(u.text || '').slice(0, 200)}`).join('\n')}`, cards: [], chips };
 }
 function merge() {
   const others = (LIVE.announcements || []).filter(a => !a.whatsapp);
