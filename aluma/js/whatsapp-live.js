@@ -274,7 +274,9 @@ export async function setHwAlerts(on) {
   try { localStorage.setItem(HW_ALERTS, on ? 'on' : 'off'); } catch { /* ignore */ }
   try { const w = W(); if (w && w.setHwAlerts) await w.setHwAlerts(!!on); } catch { /* ignore */ }
 }
-export const hwSummary = u => { const i = u.info || {}; return `שיעורי בית${i.subject ? ` ב${i.subject}` : ''}${i.pages ? ` – עמ' ${i.pages}` : i.exercises ? ` – ${i.exercises}` : ''}${i.due ? ` (עד ${i.due})` : ''}`; };
+// "שיעורי בית במתמטיקה – עמ' 45, תרגילים 1-8 (עד יום ראשון)" – the same words as the phone's alert (WaNotificationService)
+const dueText = d => !d ? '' : /^היום עד|^בעוד/.test(d) ? d : d === 'שבוע הבא' ? 'לשבוע הבא' : `עד ${d}`;
+export const hwSummary = u => { const i = u.info || {}; const what = [i.pages ? `עמ' ${i.pages}` : '', i.exercises || ''].filter(Boolean).join(', '); return `שיעורי בית${i.subject ? ` ב${i.subject}` : ''}${what ? ` – ${what}` : ''}${i.due ? ` (${dueText(i.due)})` : ''}`; };
 function notifyHomeworkHere(ctx) {
   if (mode() !== 'linked' || !hwAlertsOn() || typeof Notification === 'undefined') return;
   const done = read(HW_NOTIFIED) || [];

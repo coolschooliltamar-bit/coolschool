@@ -161,8 +161,8 @@ public class WaNotificationService extends NotificationListenerService {
             if (!trusted(c, group, from)) return;
             WaUnderstand.Homework h = WaUnderstand.homework(text, lessons(c), group); if (h == null) return;
             StringBuilder t = new StringBuilder("שיעורי בית"); if (h.subject != null) t.append(" ב").append(h.subject);
-            if (h.pages != null) t.append(" – עמ' ").append(h.pages); else if (h.exercises != null) t.append(" – ").append(h.exercises);
-            if (h.due != null) t.append(" (עד ").append(h.due).append(")");
+            if (h.pages != null || h.exercises != null) t.append(" – ").append(h.pages != null ? "עמ' " + h.pages : "").append(h.pages != null && h.exercises != null ? ", " : "").append(h.exercises != null ? h.exercises : "");
+            if (h.due != null) t.append(" (").append(h.due.startsWith("היום עד") || h.due.startsWith("בעוד") ? h.due : "שבוע הבא".equals(h.due) ? "לשבוע הבא" : "עד " + h.due).append(")");   // same words as hwSummary in whatsapp-live.js
             post(c, id + ":hw", "aluma-homework", "שיעורי בית", "שיעורי בית שנשלחו בקבוצות שבחרת", t.toString(), group, from, text);
         } catch (Exception ignored) { }
     }
