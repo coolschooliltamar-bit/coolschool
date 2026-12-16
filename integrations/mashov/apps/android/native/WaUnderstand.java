@@ -35,7 +35,7 @@ public final class WaUnderstand {
         {"חמישי", "5"}, {"חמישית", "5"}, {"שישי", "6"}, {"שישית", "6"}, {"שביעי", "7"}, {"שביעית", "7"}, {"שמיני", "8"}, {"שמינית", "8"}, {"תשיעי", "9"}, {"תשיעית", "9"}, {"עשירי", "10"}, {"עשירית", "10"}};
 
     static final Pattern NORMAL = Pattern.compile("(כרגיל|כן מתקיים|כן יתקיים|כן תתקיים|לא מבוטל|לא בוטל|לא מבוטלת|לא בוטלה)");
-    static final Pattern SUB = Pattern.compile("(מילוי מקום|מ\"מ|ממלא מקום|ממלאת מקום|מחליף|מחליפה|מורה מחליפ)");
+    static final Pattern SUB = Pattern.compile("(מילוי מקום|מ\"מ|ממלא מקום|ממלאת מקום|מחליף|מחליפה|מורה מחליפ|במקומ(?:ה|ו) (?:תגיע|יגיע|תלמד|ילמד|יהיה|תהיה|תיכנס|ייכנס))");
     static final Pattern CANCEL = Pattern.compile("(מבוטל|מבוטלת|בוטל|בוטלה|ביטול|לא יתקיים|לא תתקיים|לא מתקיים|לא מתקיימת|לא יהיה שיעור|אין שיעור(?!י| בית)|חולה|לא יגיע|לא תגיע|לא מגיע|לא מגיעה|לא יבוא|לא תבוא|נעדר|נעדרת|לא נמצא|לא נמצאת|לא אגיע|לא אספיק להגיע|לא אוכל להגיע|לא אהיה)");
     static final Pattern EXPLICIT = Pattern.compile("(מבוטל|מבוטלת|בוטל|בוטלה|ביטול|לא יתקיים|לא תתקיים|לא מתקיים|לא מתקיימת|לא יהיה שיעור|אין שיעור(?!י| בית))");
     static final Pattern LESSON_ABBR = Pattern.compile("(?:^|\\s)ש\\.? ?\\d");
@@ -126,11 +126,11 @@ public final class WaUnderstand {
             if (COMMON.contains(ln) && !p.contains(plain(name))) continue;
             if (ln.length() >= 3 && Pattern.compile("(^|\\s|ה|ל|ש)" + Pattern.quote(ln) + "(\\s|$|[.,!?])").matcher(p).find()) return new String[]{l.subject, "teacher"};
         }
+        String ws = wordSubject(t); if (ws != null) return new String[]{ws, "word"};   // "המורה לפיזיקה חולה… במקומה המורה רונית": the subject written beats a first name
         for (Lesson l : lessons) {                                    // "המורה דנה…", "דנה חולה היום": the first name, only about the teacher
             String fn = plain(l.teacher.split(",")[0]).split(" ")[0];
             if (fn.length() >= 3 && !COMMON.contains(fn) && Pattern.compile("(?:המורה " + Pattern.quote(fn) + "(?:\\s|$|[.,!?])|(?:^|\\s)" + Pattern.quote(fn) + " (?:חולה|לא מגיע|לא תגיע|לא יגיע|נעדר|בהשתלמות|במילואים))").matcher(p).find()) return new String[]{l.subject, "teacher"};
         }
-        String ws = wordSubject(t); if (ws != null) return new String[]{ws, "word"};
         for (Lesson l : lessons) {
             String w = plain(l.subject).split(" ")[0];
             if (w.length() >= 3 && Pattern.compile("(^|\\s|ה|ל|ב)" + Pattern.quote(w) + "(\\s|$|[.,!?])").matcher(p).find()) return new String[]{l.subject, "timetable"};

@@ -19,7 +19,7 @@ const ORD = { 'ראשון': 1, 'ראשונה': 1, 'שני': 2, 'שנייה': 2, 
 
 const R = {
   normal: /(כרגיל|כן מתקיים|כן יתקיים|כן תתקיים|לא מבוטל|לא בוטל|לא מבוטלת|לא בוטלה)/,
-  sub: /(מילוי מקום|מ"מ|ממלא מקום|ממלאת מקום|מחליף|מחליפה|מורה מחליפ)/,
+  sub: /(מילוי מקום|מ"מ|ממלא מקום|ממלאת מקום|מחליף|מחליפה|מורה מחליפ|במקומ(?:ה|ו) (?:תגיע|יגיע|תלמד|ילמד|יהיה|תהיה|תיכנס|ייכנס))/,
   cancel: /(מבוטל|מבוטלת|בוטל|בוטלה|ביטול|לא יתקיים|לא תתקיים|לא מתקיים|לא מתקיימת|לא יהיה שיעור|אין שיעור(?!י| בית)|חולה|לא יגיע|לא תגיע|לא מגיע|לא מגיעה|לא יבוא|לא תבוא|נעדר|נעדרת|לא נמצא|לא נמצאת|לא אגיע|לא אספיק להגיע|לא אוכל להגיע|לא אהיה)/,
   explicit: /(מבוטל|מבוטלת|בוטל|בוטלה|ביטול|לא יתקיים|לא תתקיים|לא מתקיים|לא מתקיימת|לא יהיה שיעור|אין שיעור(?!י| בית))/,
   absent: /(חולה|לא יגיע|לא תגיע|לא מגיע|לא מגיעה|לא יבוא|לא תבוא|נעדר|נעדרת|לא נמצא|לא נמצאת|לא אגיע|לא אספיק להגיע|לא אוכל להגיע|לא אהיה)/,
@@ -83,11 +83,11 @@ function findSubject(t, lessons) {
   for (const l of lessons) {                                     // a teacher named in the message → their subject
     for (const name of String(l.teacher || '').split(',')) { const ln = lastName(name); if (COMMON.includes(ln) && !p.includes(plain(name))) continue; if (ln.length >= 3 && new RegExp(`(^|\\s|ה|ל|ש)${ln}(\\s|$|[.,!?])`).test(p)) return { name: l.subject, from: 'teacher' }; }
   }
+  const w = wordSubject(t); if (w) return { name: w, from: 'word' };   // "המורה לפיזיקה חולה… במקומה המורה רונית": the subject written beats a first name
   for (const l of lessons) {                                     // "המורה דנה…", "דנה חולה היום": the first name, only about the teacher
     const fn = plain(String(l.teacher || '').split(',')[0]).split(' ')[0];
     if (fn.length >= 3 && !COMMON.includes(fn) && new RegExp(`(?:המורה ${fn}(?:\\s|$|[.,!?])|(?:^|\\s)${fn} (?:חולה|לא מגיע|לא תגיע|לא יגיע|נעדר|בהשתלמות|במילואים))`).test(p)) return { name: l.subject, from: 'teacher' };
   }
-  const w = wordSubject(t); if (w) return { name: w, from: 'word' };
   for (const l of lessons) {                                     // a timetable subject written as is
     const w = plain(l.subject).split(' ')[0]; if (w && w.length >= 3 && new RegExp(`(^|\\s|ה|ל|ב)${w}(\\s|$|[.,!?])`).test(p)) return { name: l.subject, from: 'timetable' };
   }
