@@ -44,10 +44,17 @@ const clean = s => String(s || '').normalize('NFC').replace(/[‎‏‪-‮]/g, 
 const plain = s => clean(s).replace(/["']/g, '');
 const nextSchool = now => { let d = 1; while ([5, 6].includes(new Date(now.getTime() + d * 864e5).getDay())) d++; return d; };
 
+const DATE = /(?:^|\s)(?:ב|ל|בתאריך\s*|תאריך\s*)-?(\d{1,2})[./](\d{1,2})(?:[./](?:\d{2}|\d{4}))?(?![\d:.])/;
 // the day the message talks about, and the text with the day words taken out (so "יום שני" is not "שיעור שני")
 function findDay(t, now) {
   if (/מחרתיים/.test(t)) return { off: 2, rest: t.replace(/מחרתיים/g, ' ') };
   if (/(^|\s|ל|ו)מחר/.test(t)) return { off: 1, rest: t.replace(/מחר/g, ' ') };
+  const dm = t.match(DATE);   // "ב-20.12", "22/12": a date – this year, or next year if it already passed
+  if (dm && +dm[1] >= 1 && +dm[1] <= 31 && +dm[2] >= 1 && +dm[2] <= 12) {
+    const base = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    let d = new Date(now.getFullYear(), +dm[2] - 1, +dm[1]); if ((d - base) / 864e5 < -60) d = new Date(now.getFullYear() + 1, +dm[2] - 1, +dm[1]);
+    const off = Math.round((d - base) / 864e5); if (off >= 0 && off <= 60) return { off, rest: t.replace(dm[0], ' ') };
+  }
   const m = t.match(/(?:ב|ל)?יום\s+(ראשון|שני|שלישי|רביעי|חמישי|שישי|[אבגדהו]['"]?)(?=\s|$|[.,!?])/);
   if (m) {
     let wd = DAYS.indexOf(m[1]); if (wd < 0) wd = DAY_LETTERS.indexOf(m[1][0]);
@@ -55,7 +62,7 @@ function findDay(t, now) {
     return { off, rest: t.replace(m[0], ' ') };
   }
   if (/(היום|עכשיו|כעת|הבוקר)/.test(t)) return { off: 0, rest: t };
-  return { off: now.getHours() >= 15 ? nextSchool(now) : 0, rest: t, guessed: true };
+  return { off: (now.getHours() >= 15 || [5, 6].includes(now.getDay())) ? nextSchool(now) : 0, rest: t, guessed: true };   // evening or weekend: the next school day
 }
 function findLesson(t) {
   let m = t.match(/שיעור(?:ים)?\s*(?:מס'?\s*)?(\d{1,2})(?!\d|:)/) || t.match(/(?:^|\s)(?:השעה|שעה)\s+(\d{1,2})(?![\d:])/);

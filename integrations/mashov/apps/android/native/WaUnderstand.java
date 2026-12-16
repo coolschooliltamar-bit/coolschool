@@ -71,13 +71,25 @@ public final class WaUnderstand {
     static String ymd(Calendar c) { return String.format(Locale.ROOT, "%04d-%02d-%02d", c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH)); }
     static Calendar plusDays(Calendar now, int d) { Calendar c = (Calendar) now.clone(); c.add(Calendar.DAY_OF_MONTH, d); return c; }
     static int jsDay(Calendar c) { return c.get(Calendar.DAY_OF_WEEK) - 1; }            // 0 = Sunday, as in JavaScript
+    static final Pattern DATE = Pattern.compile("(?:^|\\s)(?:ב|ל|בתאריך\\s*|תאריך\\s*)-?(\\d{1,2})[./](\\d{1,2})(?:[./](?:\\d{2}|\\d{4}))?(?![\\d:.])");
     static int nextSchool(Calendar now) { int d = 1; while (jsDay(plusDays(now, d)) == 5 || jsDay(plusDays(now, d)) == 6) d++; return d; }
+    static long midnight(int y, int m0, int d) { Calendar c = Calendar.getInstance(); c.clear(); c.set(y, m0, d); return c.getTimeInMillis(); }
     static boolean find(Pattern p, String t) { return p.matcher(t).find(); }
 
     /** the day offset; returns the text with the day words taken out ("יום שני" is not "שיעור שני") */
     static String findDay(String t, Calendar now, int[] off, boolean[] guessed) {
         if (t.contains("מחרתיים")) { off[0] = 2; return t.replace("מחרתיים", " "); }
         if (Pattern.compile("(^|\\s|ל|ו)מחר").matcher(t).find()) { off[0] = 1; return t.replace("מחר", " "); }
+        Matcher dm = DATE.matcher(t);   // "ב-20.12", "22/12": a date – this year, or next year if it already passed
+        if (dm.find()) {
+            int dd = Integer.parseInt(dm.group(1)), mm = Integer.parseInt(dm.group(2));
+            if (dd >= 1 && dd <= 31 && mm >= 1 && mm <= 12) {
+                long base = midnight(now.get(Calendar.YEAR), now.get(Calendar.MONTH), now.get(Calendar.DAY_OF_MONTH));
+                long o = Math.round((midnight(now.get(Calendar.YEAR), mm - 1, dd) - base) / 864e5);
+                if (o < -60) o = Math.round((midnight(now.get(Calendar.YEAR) + 1, mm - 1, dd) - base) / 864e5);
+                if (o >= 0 && o <= 60) { off[0] = (int) o; return t.replace(dm.group(0), " "); }
+            }
+        }
         Matcher m = DAY_NAMED.matcher(t);
         if (m.find()) {
             int wd = -1; for (int i = 0; i < DAYS.length; i++) if (DAYS[i].equals(m.group(1))) wd = i;
@@ -86,7 +98,7 @@ public final class WaUnderstand {
             return t.replace(m.group(0), " ");
         }
         if (Pattern.compile("(היום|עכשיו|כעת|הבוקר)").matcher(t).find()) { off[0] = 0; return t; }
-        off[0] = now.get(Calendar.HOUR_OF_DAY) >= 15 ? nextSchool(now) : 0; guessed[0] = true; return t;
+        off[0] = (now.get(Calendar.HOUR_OF_DAY) >= 15 || jsDay(now) == 5 || jsDay(now) == 6) ? nextSchool(now) : 0; guessed[0] = true; return t;   // evening or weekend: the next school day
     }
     static Integer findLesson(String t) {
         Matcher m = LESSON_NUM.matcher(t); if (!m.find()) { m = HOUR_NUM.matcher(t); if (!m.find()) m = null; }
