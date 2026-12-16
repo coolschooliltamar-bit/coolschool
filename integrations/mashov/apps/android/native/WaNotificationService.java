@@ -121,13 +121,21 @@ public class WaNotificationService extends NotificationListenerService {
     }
 
     // ---------- a change in the timetable written by a trusted sender → a notification (also while Aluma is closed) ----------
-    static String who(String s) { return norm(s).replaceAll("^[~\\s]+", ""); }
+    static String who(String s) { return norm(s).replaceAll("^[~\\s\\u00a0\\u202f]+", ""); }
+    /** the same person: one name's words are all whole words of the other ("מירב" = "מירב צבירי"; "חיה" is not "אחיה") – as sameName in whatsapp-live.js */
+    static boolean sameName(String a, String b) {
+        String[] x = a.replaceAll("[^\\p{L}\\p{N}]+", " ").trim().split(" "), y = b.replaceAll("[^\\p{L}\\p{N}]+", " ").trim().split(" ");
+        if (x[0].isEmpty() || y[0].isEmpty()) return false;
+        String[] sh = x.length <= y.length ? x : y; java.util.List<String> lo = java.util.Arrays.asList(x.length <= y.length ? y : x);
+        for (String w : sh) if (!lo.contains(w)) return false;
+        return true;
+    }
     static boolean trusted(Context c, String group, String from) {
         try {
             JSONObject all = new JSONObject(c.getSharedPreferences(PREFS, MODE_PRIVATE).getString(TRUST, "{}"));
             JSONArray t = all.optJSONArray(norm(group)); if (t == null || t.length() == 0) return true;   // no list = everyone
             String f = who(from); if (f.isEmpty()) return false;
-            for (int i = 0; i < t.length(); i++) { String x = who(t.optString(i)); if (!x.isEmpty() && (f.equals(x) || f.contains(x) || x.contains(f))) return true; }
+            for (int i = 0; i < t.length(); i++) if (sameName(f, who(t.optString(i)))) return true;
         } catch (Exception ignored) { }
         return false;
     }

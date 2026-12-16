@@ -77,9 +77,16 @@ export async function setTrust(group, names) {
   try { const w = W(); if (w && w.saveTrust) await w.saveTrust(all); } catch { /* ignore */ }
   update();
 }
+// the same person: the same name, or one name's words are all whole words of the other ("מירב" = "מירב צבירי") –
+// never part of a word ("חיה" is not "אחיה", "דני" is not "דניאל")
+const words = s => s.replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter(Boolean);
+export function sameName(a, b) {
+  const x = words(a), y = words(b); if (!x.length || !y.length) return false;
+  const [s, l] = x.length <= y.length ? [x, y] : [y, x]; return s.every(w => l.includes(w));
+}
 export function trusted(u) {
   const t = trustOf(u.group); if (!t.length) return true;
-  const f = who(u.from); return !!f && t.some(n => { const x = who(n); return x && (f === x || f.includes(x) || x.includes(f)); });
+  const f = who(u.from); return !!f && t.some(n => sameName(f, who(n)));
 }
 // the senders seen in a group (to tap and mark as trusted)
 export const senders = g => [...new Set((LIVE.whatsapp || []).filter(u => nrm(u.group) === nrm(g) && u.from).map(u => String(u.from).replace(/^[~\s]+/, '').trim()))].slice(0, 12);
