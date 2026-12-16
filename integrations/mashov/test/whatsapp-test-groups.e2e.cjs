@@ -44,6 +44,10 @@ async function settings(p) { await p.click('#burger').catch(() => {}); await p.c
   ok(reports.every(x => x.id === 'm:000000018'), 'the report carries the account ID (the server checks the permission) ' + JSON.stringify(reports.map(x => x.id)));
   let a = await ask(p2, 'מה חדש בוואטסאפ?');
   ok(/יש לי גישה לוואטסאפ/.test(a) && /בדיקה 1 2 3/.test(a) && !/סוד/.test(a), 'the chat: has access, lists the test-group message only');
+  a = await ask(p2, 'לאיזה קבוצות את מחוברת?');
+  ok(/הקבוצות שבחרת: הורי ט2/.test(a) && /קבוצות בדיקה של המנהל: בדיקה אלומה/.test(a), 'which groups (no "WhatsApp" in the question): the chosen groups AND the test groups, each named as such');
+  a = await ask(p2, 'מה כתבו בבדיקה אלומה?');
+  ok(/בדיקה 1 2 3/.test(a), 'a group named in the question → its messages');
   await settings(p2);
   ok(/קבוצות בדיקה של המנהל/.test(await p2.locator('#waset').innerText()), 'Settings shows the admin test group');
   ok(await p2.locator('#wadis').isChecked() && (await p2.locator('.wa-quiet').count()) === 1, 'Settings: the clear switch (on) and the silent-notifications guide');

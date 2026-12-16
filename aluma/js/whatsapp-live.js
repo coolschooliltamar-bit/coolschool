@@ -108,7 +108,8 @@ export async function diagnose(ctx) {
   return d;
 }
 // "מה כתבו בקבוצה?", "יש לך גישה להודעות בוואטסאפ?", "מה חדש בוואטסאפ"
-export const isQuestion = t => /(וו?א?טס[א]?[פף]|ווצא?[פף]|וואצ[פף]|whats\s?app|ווטסאפ)/i.test(String(t || '')) || !!mode() && /(בקבוצה|בקבוצות|הקבוצה של)/.test(String(t || '')) && /(הודע|כתבו|נכתב|חדש|שלחו)/.test(String(t || ''));
+export const isQuestion = t => /(וו?א?טס[א]?[פף]|ווצא?[פף]|וואצ[פף]|whats\s?app|ווטסאפ)/i.test(String(t || '')) || !!mode() && /(איזה|אילו|מאיזה|מאילו|לאיזה|לאילו|כמה)\s+קבוצ/.test(String(t || '')) && /(מחובר|קורא|רואה|מקבל|יש לך|גישה)/.test(String(t || ''))
+  || !!mode() && /(בקבוצה|בקבוצות|הקבוצה של)/.test(String(t || '')) && /(הודע|כתבו|נכתב|חדש|שלחו)/.test(String(t || ''));
 const fmt = d => { try { return new Date(d).toLocaleString('he-IL', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch { return ''; } };
 export async function answer(ctx, text) {
   const d = await diagnose(ctx);
@@ -123,9 +124,13 @@ export async function answer(ctx, text) {
   if (d.state !== 'connected') return { text: d.app === 'notifications' ? 'יש לך הרשאה לוואטסאפ ✓, אבל **"גישה להתראות" לאלומה כבויה** בטלפון. בהגדרות ← וואטסאפ לוחצים "הפעלה" ומדליקים את אלומה.' : 'יש לך הרשאה לוואטסאפ ✓, אבל המחשב **עוד לא מחובר** לוואטסאפ. בהגדרות ← וואטסאפ מקבלים קוד חיבור.', cards: [], chips };
   if (!d.groups.length) return { text: 'יש לי גישה להתראות של וואטסאפ ✓, אבל **עוד לא בחרת קבוצות** לקרוא. בהגדרות ← וואטסאפ מסמנים את הקבוצות.', cards: [], chips };
   const items = (LIVE.whatsapp || []).slice().sort((a, b) => new Date(b.at) - new Date(a.at));
-  const want = String(text || ''), g = d.groups.find(x => want.includes(x));
+  // a group asked about by name: the whole name as its own word(s) – a one-letter group "א" is not in every question
+  const words = ' ' + nrm(text).replace(/[^\p{L}\p{N} ]/gu, ' ').replace(/\s+/g, ' ') + ' ';
+  const g = d.groups.filter(x => nrm(x).length >= 2 && words.includes(' ' + nrm(x) + ' ')).sort((a, b) => b.length - a.length)[0];
   const shown = (g ? items.filter(u => nrm(u.group) === nrm(g)) : items).slice(0, 6);
-  const head = `יש לי גישה לוואטסאפ ✓ (קריאה בלבד) – אני קוראת ${d.groups.length === 1 ? `את הקבוצה **${d.groups[0]}**` : `${d.groups.length} קבוצות: ${d.groups.map(x => `**${x}**`).join(', ')}`}.`;
+  const mine = chosen(ctx), tests = d.tests.filter(t => !mine.map(nrm).includes(nrm(t)));
+  const list = a => a.map(x => `**${x}**`).join(', ');
+  const head = `יש לי גישה לוואטסאפ ✓ (קריאה בלבד).\n- הקבוצות שבחרת: ${mine.length ? list(mine) : 'עוד לא בחרת (הגדרות ← וואטסאפ)'}${tests.length ? `\n- קבוצות בדיקה של המנהל: ${list(tests)}` : ''}`;
   if (!shown.length) return { text: `${head}\n\nעוד לא הגיעו הודעות${g ? ` מ"${g}"` : ''} מאז שהפעלת את הגישה. אני רואה רק הודעות חדשות, ולא מקבוצות מושתקות.`, cards: [], chips };
   return { text: `${head}\n\n${g ? `ההודעות האחרונות ב"${g}":` : 'ההודעות האחרונות:'}\n${shown.map(u => `- **${u.group}**${u.from ? ` · ${u.from}` : ''} (${fmt(u.at)}): ${String(u.text || '').slice(0, 200)}`).join('\n')}`, cards: [], chips };
 }
