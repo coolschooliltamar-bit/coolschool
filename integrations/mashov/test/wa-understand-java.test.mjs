@@ -18,8 +18,8 @@ test('Java rules = JS rules', { skip: !hasJava && 'no JDK' }, () => {
   const dir = mkdtempSync(join(tmpdir(), 'wau-'));
   execFileSync('javac', ['-encoding', 'UTF-8', '-d', dir, join(here, '../apps/android/native/WaUnderstand.java'), join(here, 'WaUnderstandCheck.java')]);
   const flat = t => t.replace(/\s+/g, ' ');   // one message per line
-  const cases = [...V.cases.map(c => [c.now || V.now, flat(c.text), c.group || '']), ...EXTRA.map(t => [V.now, t, '']), ...EXTRA.map(t => ['2026-12-16T18:30:00', t, ''])];
-  const hw = [...HW.map(t => [t, '']), ...(V.homework || []).map(c => [flat(c.text), c.group || ''])];
+  const cases = [...V.cases.map(c => [c.now || V.now, flat(c.text), c.group || '']), ...(V.labels || []).map(c => [V.now, flat(c.text), '']), ...EXTRA.map(t => [V.now, t, '']), ...EXTRA.map(t => ['2026-12-16T18:30:00', t, ''])];
+  const hw = [...HW.map(t => [t, '']), ...(V.homework || []).map(c => [flat(c.text), c.group || '']), ...(V.labels || []).map(c => [flat(c.text), ''])];
   const input = [...V.lessons.map(l => ['L', l.subject, l.day, l.lesson ?? '', l.start || '', l.teacher || ''].join('\t')), ...cases.map(([n, t, g]) => ['C', n, t, g].join('\t')), ...hw.map(([t, g]) => ['H', t, g].join('\t'))].join('\n') + '\n';
   const out = execFileSync('java', ['-cp', dir, 'WaUnderstandCheck'], { input, encoding: 'utf8' }).trim().split('\n');
   cases.forEach(([n, t, g], i) => {

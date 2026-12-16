@@ -34,3 +34,9 @@ for (const c of V.homework || []) test(`homework (real): ${c.text.slice(0, 50)}`
   if (c.want === null) return assert.equal(r, null);
   assert.ok(r, 'homework'); for (const k of Object.keys(c.want)) assert.equal(r[k], c.want[k], k);
 });
+// labelled sample messages: homework or not, and which change (if any)
+for (const c of V.labels || []) test(`label: ${c.text.slice(0, 50)}`, () => {
+  const u = understand(c.text, { lessons: V.lessons, now: new Date(V.now) }), h = homework(c.text, { lessons: V.lessons });
+  if (c.homework !== '*') assert.equal(!!h, c.homework === 1, 'homework');
+  if (c.change !== '*') assert.equal(u ? u.kind : null, c.change, 'change');
+});
