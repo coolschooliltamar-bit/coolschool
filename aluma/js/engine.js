@@ -8,6 +8,7 @@ import { g, Forbidden } from './auth.js';
 import { db, save, audit } from './store.js';
 import { LIVE } from './google.js';
 import * as Game from './game.js';
+import * as Tone from './tone.js';
 import { SEED as SEED_LIST } from './router-seed.js';
 let liveMode = false;
 
@@ -456,7 +457,7 @@ function gradesAnswer(ctx, sid, subject, plural, t) {
   if (!plural) {
     text = g0.missing ? `ב${typeName(g0.type)} "${g0.title}" ב${subjectName(g0.subject)} (${fmtDate(g0.date)}) עוד **חסר ציון** – במערכת רשום 0, כנראה שהוא עוד לא הוזן או שהעבודה לא הוגשה.`
       : `${who} **${g0.score}** ב${typeName(g0.type)} "${g0.title}" ב${subjectName(g0.subject)} (${fmtDate(g0.date)}).`;
-    if (ctx.role === 'student' && g0.score >= 85) text += ` כל הכבוד!${emoji(ctx, '🎉')}`;
+    if (ctx.role === 'student' && g0.score >= 85 && Tone.praises(ctx)) text += ` כל הכבוד!${emoji(ctx, '🎉')}`;
   } else {
     text = subject ? `הציונים האחרונים ב${subjectName(subject)}:` : 'הציונים האחרונים:';
   }

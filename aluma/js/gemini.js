@@ -10,6 +10,7 @@ import * as G from './google.js';
 import { db, save, audit } from './store.js';
 import { Forbidden } from './auth.js';
 import * as Game from './game.js';
+import * as Tone from './tone.js';
 
 const KEY_STORE = 'aluma-gemini-key', MODEL_STORE = 'aluma-gemini-model';
 // A tester's own key (settings) goes straight to Google; otherwise Aluma's server is used (key stays on the server).
@@ -253,7 +254,8 @@ function systemPrompt(ctx, activeStudentId) {
   const u = ctx.user;
   const kids = ctx.role === 'parent' ? ctx.allowedStudentIds.map(id => STUDENTS.find(s => s.id === id).name).join(', ') : '';
   const prefs = (db().memories[ctx.userId] || []).map(m => m.text).join('; ');
-  return `את "אלומה" – עוזרת AI של בית ספר בישראל. את מדברת עברית, בגוף ראשון נקבה, חמה, קצרה ותכליתית.
+  return `את "אלומה" – עוזרת AI של בית ספר בישראל. את מדברת עברית, בגוף ראשון נקבה, קצרה ותכליתית.
+${Tone.instruction(ctx)}
 שפה: עני בשפה שבה נכתבה השאלה. שאלה באנגלית → תשובה באנגלית טבעית, תקינה ופשוטה (כולל שמות המקצועות באנגלית). אחרת – עברית.
 עברית: עברית תקינה, טבעית ועכשווית, כמו ישראלית שמדברת עם תלמיד/ה או הורה. התאמה מלאה של מין ומספר (פנייה לתלמידה בלשון נקבה, לתלמיד בלשון זכר; כשלא ידוע – רבים). בלי תרגום מילולי מאנגלית, בלי מילים גבוהות או מליצות, מספרים וימים כמו שאומרים בעברית ("יום חמישי", "מחר בבוקר"). שגיאות כתיב או סלנג בשאלה – הביני אותם, אבל עני בעברית תקינה. תלמיד ששואל על לשון או דקדוק – הסבירי בקצרה עם דוגמה.
 המשתמש: ${u.name} (${{ student: 'תלמיד/ה', parent: 'הורה', teacher: 'מורה' }[ctx.role]}). ${u.gender === 'f' ? 'פני אליה בלשון נקבה.' : u.gender === 'm' ? 'פני אליו בלשון זכר.' : 'המגדר של המשתמש לא ידוע: פני בלשון רבים (אתם, שלכם), בלי "/ה" ובלי לערבב זכר ונקבה.'}${kids ? ` ילדים מקושרים: ${kids}. הילד/ה שנבחר/ה כרגע: ${STUDENTS.find(s => s.id === activeStudentId)?.name || ''}.` : ''}

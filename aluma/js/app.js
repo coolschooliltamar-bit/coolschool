@@ -14,6 +14,7 @@ import * as V from './views.js';
 import * as S from './studio.js';
 import * as P from './projects.js';
 import * as Warm from './warm.js';
+import * as Tone from './tone.js';
 import * as Intro from './intro.js';
 import * as QT from './qtypes.js';
 import * as Rem from './reminders.js';
@@ -943,10 +944,12 @@ async function ask(text, { full = false } = {}) {
   // English: with Gemini → Gemini answers in English; without → simple questions become the Hebrew the fast engine knows
   const english = !wantChart && !quick && !file && !tool && EN.isEnglish(text);
   const enHe = english && !AI.enabled() ? EN.toHebrew(text) : null;
-  const waq = !wantChart && !quick && !file && !tool && WA.isQuestion(text);   // WhatsApp: the exact answer (access, groups, messages) – never "I have no access" from Gemini
-  const just = !waq && !wantChart && !quick && !file && !tool && J.isJustifyRequest(ctx, text);
-  const mreq = !wantChart && !quick && !file && !tool && !just ? (J.isCatalog(ctx, text) ? 'catalog' : J.requestKind(ctx, text)) : null;   // other requests in Mashov
-  const routed = egg || quick || file || full || waq || just || mreq || (english && AI.enabled()) ? null : routeQuestion(ctx, enHe || text);
+  // "תדברי רשמי", "תעני לי יותר קצר" – a short request about HOW Aluma talks (not a question with it)
+  const voiceReq = !quick && !file && !tool && text.length <= 60 && !/(מה |מתי|כמה|איזה|איפה|למה|\?)/.test(text) ? Tone.parseVoiceRequest(text) : null;
+  const waq = !voiceReq && !wantChart && !quick && !file && !tool && WA.isQuestion(text);   // WhatsApp: the exact answer (access, groups, messages) – never "I have no access" from Gemini
+  const just = !voiceReq && !waq && !wantChart && !quick && !file && !tool && J.isJustifyRequest(ctx, text);
+  const mreq = !voiceReq && !wantChart && !quick && !file && !tool && !just ? (J.isCatalog(ctx, text) ? 'catalog' : J.requestKind(ctx, text)) : null;   // other requests in Mashov
+  const routed = egg || voiceReq || quick || file || full || waq || just || mreq || (english && AI.enabled()) ? null : routeQuestion(ctx, enHe || text);
   const fastIntent = quick ? 'safety' : routed ? routed.intent : null;
   if (wantChart) {
     st.querySelector('.steps').innerHTML = ['מבינה את הבקשה', 'אוספת את הנתונים', 'מציירת גרף'].map(x => `<div class="step run"><span class="dot"></span>${x}</div>`).join('');
@@ -954,6 +957,8 @@ async function ask(text, { full = false } = {}) {
     res = Charts.chartAnswer(ctx, activeStudentId || ctx.userId, text, { childName: ctx.role === 'parent' ? firstNameOf(nameOf(activeStudentId)) : '' });
   } else if (egg) {
     res = { text: 'כרמונז? **אגדה.** 😎', cards: [], chips: [] }; confetti();
+  } else if (voiceReq) {
+    Tone.set(ctx, voiceReq); res = { text: Tone.switchedText(voiceReq), cards: [], chips: [] };
   } else if (english && !AI.enabled() && !enHe) {
     res = { text: EN.NOT_UNDERSTOOD, cards: [], chips: ['my grades', 'homework due tomorrow', 'my schedule tomorrow'] };
   } else if (waq) {   // waFrom: from where the text is WhatsApp content – it is never sent to Gemini (also not as chat history)
@@ -1548,6 +1553,12 @@ function renderSettings() {
   if (devOn()) html += `<section class="panel dev-panel"><h2>מצב מפתח</h2><p class="hint">פעיל בדפדפן הזה בלבד. משתמשים רגילים לא רואים את המפתח של Gemini, את שם המודל ואת התגית "תשובה מהירה".</p>
     <label class="pick inline"><input type="checkbox" id="devtools" ${TOOLS_LOCAL ? 'checked' : ''}> <span><b>להפעיל את הכלים</b><small>במקום "Coming soon" – רק בדפדפן הזה. הדף ייטען מחדש.</small></span></label>
     <div class="formrow"><button class="btn" id="devoff">כיבוי מצב מפתח</button></div></section>`;
+  if (ctx.role !== 'school_admin') {
+    const cur = Tone.get(ctx);
+    html += `<section class="panel"><h2>איך אלומה מדברת</h2><p class="hint">הסגנון של התשובות – לא מה שהן אומרות. אפשר גם לכתוב בצ׳אט, למשל "תדברי רשמי" או "תעני יותר קצר".</p>
+      <div class="voices" role="radiogroup" aria-label="הקול של אלומה">${Tone.ORDER.map(k => { const vo = Tone.VOICES[k]; return `<label class="voice ${k === cur ? 'on' : ''}"><input type="radio" name="voice" value="${k}" ${k === cur ? 'checked' : ''}>
+        <span><b>${vo.name}</b>${k === Tone.defaultVoice(ctx) ? ' <small class="tag">ברירת מחדל</small>' : ''}<small>${vo.desc}</small><q>${vo.example}</q></span></label>`; }).join('')}</div><div id="voicemsg" aria-live="polite"></div></section>`;
+  }
   html += `<section class="panel"><h2>מה אלומה זוכרת עליי</h2><p class="hint">אפשר לבקש בצ׳אט: "תזכרי שתמיד תעני לי בקצרה". מידע רגיש לא נשמר.</p>
     ${mem.length ? `<table class="t"><tbody>${mem.map(m => `<tr><td>${esc(m.text)}</td><td style="width:90px">${fmtDate(m.at)}</td><td style="width:70px"><button class="btn link" data-delmem="${m.id}">מחיקה</button></td></tr>`).join('')}</tbody></table>` : '<p class="hint">עוד לא שמרתי כלום.</p>'}
     <div class="formrow"><button class="btn" id="clearhist">מחיקת כל היסטוריית השיחות</button></div></section>`;
@@ -1617,6 +1628,7 @@ function renderSettings() {
   const gr = v.querySelector('#grefresh');
   if (gr) gr.onclick = async () => { gr.disabled = true; gr.textContent = 'מרעננת…'; try { await G.refresh(); renderSettings(); } catch (e) { gr.disabled = false; gr.insertAdjacentHTML('afterend', `<span class="err">${esc(e.message)}</span>`); } };
   v.querySelectorAll('[data-delmem]').forEach(b => b.onclick = () => { db().memories[ctx.userId] = mem.filter(m => m.id !== b.dataset.delmem); save(); audit(ctx.userId, 'memory_deleted', {}); if (ctx.live) Cloud.push(ctx.userId); renderSettings(); });
+  v.querySelectorAll('input[name=voice]').forEach(r => r.onchange = () => { Tone.set(ctx, r.value); v.querySelectorAll('.voice').forEach(l => l.classList.toggle('on', l.contains(r))); const m = v.querySelector('#voicemsg'); if (m) m.innerHTML = `<p class="sent">נשמר ✓ מעכשיו: ${Tone.VOICES[r.value].name}</p>`; });
   v.querySelector('#clearhist').onclick = () => { if (confirm('למחוק את כל השיחות? אי אפשר לשחזר.')) { Object.keys(db().convs || {}).filter(k => k.startsWith(ctx.userId + '|')).forEach(k => delete db().convs[k]); activeConvId = null; if (ctx.live) Cloud.push(ctx.userId); save(); audit(ctx.userId, 'history_deleted', {}); alert('ההיסטוריה נמחקה.'); } };
   const lf = v.querySelector('#linkform');
   if (lf) lf.onsubmit = e => { e.preventDefault(); linkWithCode(v.querySelector('#code').value); };
