@@ -63,7 +63,7 @@ function findSubject(t, lessons) {
     for (const name of String(l.teacher || '').split(',')) { const ln = lastName(name); if (ln.length >= 3 && new RegExp(`(^|\\s|ה|ל|ש)${ln}(\\s|$|[.,!?])`).test(p)) return { name: l.subject, from: 'teacher' }; }
   }
   for (const [name, alt] of SUBJECTS) {
-    if (new RegExp(`(?:^|[\\s(])(?:ה|ל|ב|ו|של |המורה ל|המורה של )?(?:${alt.replace(/"/g, '"?')})(?=\\s|$|[.,!?)])`).test(t)) return { name, from: 'word' };
+    if (new RegExp(`(?:^|[\\s(])(?:ה|ל|ב|ו|של |המורה ל|המורה של )?(?:${alt.replace(/"/g, '"?')})(?=\\s|$|[.,!?):;])`).test(t)) return { name, from: 'word' };
   }
   for (const l of lessons) {                                     // a timetable subject written as is
     const w = plain(l.subject).split(' ')[0]; if (w && w.length >= 3 && new RegExp(`(^|\\s|ה|ל|ב)${w}(\\s|$|[.,!?])`).test(p)) return { name: l.subject, from: 'timetable' };
@@ -109,4 +109,28 @@ export function understand(text, { lessons = [], now = new Date() } = {}) {
   else if (kind === 'normal') summary = `${what} ${when}${at} מתקיים כרגיל`;
   else summary = `${what} – שינוי בזמן: ${short(t)}`;   // "נדחה ליום ראשון": the day written is the NEW day
   return { kind, subject, day, dayOffset: off, dayGuessed: !!guessed, lesson: match[0] ? match[0].lesson : lessonNo, start: match[0] ? match[0].start || null : null, room, reason, test, relevant, summary };
+}
+
+// ---------- homework written in a group: "לשיעור הבא לפתור עמ' 154 תרגילים 3–7" ----------
+// A score from key words: strong ones (שיעורי בית, להגיש, עמודים, תרגילים…) count 2, weak ones (לעשות, למחר, a page-like
+// number…) count 1; 3 and up is homework. Also picks out the pages / exercises, the subject and when it is due.
+const HW_STRONG = /(שיעורי בית|שיעורי-בית|ש"ב|ש\.ב\.?|שיעורים ל|להכין|להגיש|הגשה|להביא|לקרוא|לסכם|לפתור|לענות על|לשנן|לחזור על|ללמוד ל(?:מבחן|בוחן)|חוברת|דף עבודה|דפי עבודה|משימה|מטלה|תרגיל|תרגילים|עמוד|עמודים|עמ'|שאלה|שאלות|סעיף|סעיפים|פרק|פרקים|בספר|במחברת|חיבור|עבודה ב|מצגת)/g;
+const HW_WEAK = /(לעשות|למחר|לשיעור הבא|עד יום|עד ה-?\d|ליום|לשבוע הבא|בבית|להשלים|השלמה|לתרגל|תרגול|אוצר מילים|מילים)/g;
+const PAGES = /עמ(?:וד|ודים|')?\s*(\d{1,4}(?:\s*[-–]\s*\d{1,4})?(?:\s*(?:,|ו-?)\s*\d{1,4}(?:\s*[-–]\s*\d{1,4})?)*)/;
+const EXERCISES = /(תרגיל(?:ים)?|שאל(?:ה|ות)|סעיפ(?:ים)?|סעיף)\s*(?:מס'?\s*)?(\d{1,3}(?:\s*[-–]\s*\d{1,3})?(?:\s*(?:,|ו-?)\s*\d{1,3}(?:\s*[-–]\s*\d{1,3})?)*)/;
+export function homework(text, { lessons = [], now = new Date() } = {}) {
+  const t = clean(text); if (!t || t.length > 1500) return null;
+  const strong = (t.match(HW_STRONG) || []).length, weak = (t.match(HW_WEAK) || []).length;
+  // a number that looks like a page / exercise: 2–4 digits, not a time (10:30), a date (16.12) or a phone number
+  const nums = (t.replace(/\d{1,2}[:.]\d{2}/g, ' ').replace(/\d{1,2}[./]\d{1,2}(?:[./]\d{2,4})?/g, ' ').match(/(?:^|[^\d])(\d{2,4})(?!\d)/g) || []).length;
+  const score = strong * 2 + weak + (nums ? 1 : 0);
+  if (score < 3) return null;
+  const p = t.match(PAGES), e = t.match(EXERCISES);
+  const s = findSubject(t, lessons);
+  let due = null;
+  if (/למחר|עד מחר/.test(t)) due = 'מחר';
+  else { const m = t.match(/(?:עד\s+|ל|ב)יום\s+(ראשון|שני|שלישי|רביעי|חמישי|שישי|[אבגדהו]['"׳״]?)(?=\s|$|[.,!?])/); if (m) due = `יום ${DAYS.includes(m[1]) ? m[1] : DAYS[DAY_LETTERS.indexOf(m[1][0])]}`; }
+  if (!due && /לשבוע הבא/.test(t)) due = 'שבוע הבא';
+  if (!due && /לשיעור הבא/.test(t)) due = 'השיעור הבא';
+  return { subject: s ? s.name : null, due, pages: p ? p[1].replace(/\s+/g, '') : null, exercises: e ? `${e[1]} ${e[2].replace(/\s+/g, '')}` : null, score };
 }

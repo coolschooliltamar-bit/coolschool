@@ -138,7 +138,7 @@ async function applyRole() {
   const role = await Roles.myRole(c); if (!role || ctx !== c) return;
   const before = `${roleTools}|${canAdmin()}`;
   ctx.serverRole = role; roleTools = role === 'dev' || role === 'admin'; ctx.whatsapp = Roles.access.whatsapp;   // { readOnly, groups } or null
-  WA.watch(ctx, () => refreshBell());   // WhatsApp updates (Windows app, approved groups only)
+  WA.watch(ctx, () => { refreshBell(); if (view === 'homework') renderHomework(); });   // WhatsApp updates (Windows app, approved groups only)
   if (role === 'admin' && ctx.live && !Roles.token()) await Roles.auto();
   if (role !== 'admin' && Roles.token() && !Roles.token().master && ctx.live) Roles.leave();
   if (before !== `${roleTools}|${canAdmin()}` && ctx === c) { if (busy) { const sd = document.getElementById('side'); if (sd) { sd.innerHTML = sidebar(); bindSide(); } } else render(); }   // never redraw the chat mid-answer
@@ -391,13 +391,13 @@ function render() {
     $app.innerHTML = `${topBar()}<div class="stopped"><h1>אלומה מושבתת זמנית</h1><p>בית הספר הפסיק את השירות באופן זמני. המידע שלך זמין כרגיל במערכות בית הספר.</p></div>`;
     bindTop(); return;
   }
-  const views = ctx.role === 'school_admin' ? [...ADMIN_NAV.map(n => n[0]), 'profile', 'settings', 'admin'] : ['chat', 'settings', 'tools', 'profile', 'admin', ...({ student: ['path', 'pmap', 'lesson', 'cards', 'planner', 'game', 'project'], parent: ['game'], teacher: ['inbox', 'projects', 'tpaths', 'pmap'] }[ctx.role] || [])];
+  const views = ctx.role === 'school_admin' ? [...ADMIN_NAV.map(n => n[0]), 'profile', 'settings', 'admin'] : ['chat', 'settings', 'tools', 'homework', 'profile', 'admin', ...({ student: ['path', 'pmap', 'lesson', 'cards', 'planner', 'game', 'project'], parent: ['game'], teacher: ['inbox', 'projects', 'tpaths', 'pmap'] }[ctx.role] || [])];
   if (!toolsOn() && views.includes('tools')) views.splice(views.indexOf('tools'), 1);
   if (!views.includes(view)) view = views[0];
   $app.innerHTML = `<div class="layout"><aside class="side" id="side" aria-label="תפריט אלומה">${sidebar()}</aside>
     <div class="scrim" id="scrim"></div><main class="main">${topBar()}<div id="view"></div></main></div>`;
   bindTop(); bindSide();
-  ({ chat: renderChat, tools: renderTools, profile: renderProfile, settings: renderSettings, admin: renderAdmin, inbox: renderInbox, dash: renderDash, links: renderLinks, policy: renderPolicy, audit: renderAudit,
+  ({ chat: renderChat, tools: renderTools, homework: renderHomework, profile: renderProfile, settings: renderSettings, admin: renderAdmin, inbox: renderInbox, dash: renderDash, links: renderLinks, policy: renderPolicy, audit: renderAudit,
      path: renderPath, pmap: renderPathMap, lesson: renderLesson, cards: renderCards, planner: renderPlanner, game: V.renderGame, project: V.renderProject, projects: V.renderTeacherProjects, tpaths: V.renderTeacherPaths })[view]();
   if (ctx.live && ['path', 'cards', 'game', 'project', 'lesson'].includes(view)) Cloud.push(ctx.userId);
 }
@@ -419,6 +419,7 @@ function sidebar() {
   const badges = Object.values(toolBadges()).reduce((a, n) => a + n, 0);
   h += toolsOn() ? item(TOOL_VIEWS.includes(view), 'grid', 'כלים', badges ? `<span class="badge">${badges}</span>` : '', 'data-go="tools"')
     : `<button class="nav soon" disabled aria-disabled="true" title="Coming soon">${icon('grid')}<span class="lb">כלים</span><span class="soon-tag" dir="ltr">${icon('flame', 14)} Coming soon</span></button>`;
+  if (ctx.role !== 'school_admin') h += item(view === 'homework', 'book', 'שיעורי בית', '', 'data-go="homework"');   // always open, not behind the Tools switch
   const SHOWN = 6;
   const shown = showAllConvs ? convs : convs.slice(0, SHOWN);
   if (!showAllConvs && activeConvId && !shown.some(c => c.id === activeConvId)) { const cur = convs.find(c => c.id === activeConvId); if (cur) shown.push(cur); }
@@ -691,6 +692,30 @@ function renderTools() {
   v.querySelectorAll('[data-toolopen]').forEach(x => x.onclick = () => go(x.dataset.toolopen));
   v.querySelectorAll('[data-toolai]').forEach(x => x.onclick = () => { Cloud.metric('tool_used'); activeTool = x.dataset.toolai; activeConvId = null; go('chat'); document.getElementById('q')?.focus(); });
   v.querySelectorAll('[data-toolask]').forEach(x => x.onclick = () => { activeConvId = null; go('chat'); const q = x.dataset.toolask; if (q.endsWith('ש')) { const i = document.getElementById('q'); i.value = q; i.focus(); } else ask(q); });
+}
+// ---------- homework from WhatsApp groups: under each group, what the trusted senders wrote about homework ----------
+function renderHomework() {
+  const v = document.getElementById('view'); if (!v) return;
+  const head = `<h2 class="ph">${icon('book', 20)} שיעורי בית</h2>
+    <p class="hint">אלומה עוברת על ההודעות בקבוצות הוואטסאפ שבחרת, ומציגה כאן רק הודעות של <b>שולחים אמינים</b> שנראות כמו שיעורי בית – לפי מילים כמו "שיעורי בית", "עמודים", "תרגילים", "להגיש", "למחר" ומספרי עמודים (154, 27). ההודעות נשמרות רק במכשיר הזה, 21 יום, ולא נשלחות לשום AI.</p>`;
+  const msg = t => { v.innerHTML = `<section class="panel">${head}<div class="hw-empty">${t}</div></section>`; v.querySelector('[data-go]')?.addEventListener('click', e => go(e.currentTarget.dataset.go)); };
+  if (!WA.mode()) return msg('שיעורי הבית מהוואטסאפ מופיעים באפליקציה של אלומה (בטלפון אנדרואיד או במחשב Windows), כי רק שם אלומה יכולה לקרוא את ההודעות.');
+  if (!ctx.whatsapp) return msg('עוד אין לך הרשאה לקרוא קבוצות וואטסאפ. מנהל/ת בית הספר צריך/ה לאשר את זה בדף הניהול.');
+  const list = WA.homework(ctx);
+  if (!list.length) return msg(`עוד לא בחרת קבוצות. בוחרים קבוצות (ושולחים אמינים בכל קבוצה) ב<button class="linkbtn" data-go="settings">הגדרות</button> ← וואטסאפ.`);
+  const chip = (k, t) => t ? `<span class="hw-chip"><b>${k}</b> ${esc(t)}</span>` : '';
+  const when = d => { try { return new Date(d).toLocaleString('he-IL', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch { return ''; } };
+  const card = u => `<article class="hw-item"><div class="hw-meta"><b>${esc(String(u.from || '').replace(/^[~\s]+/, '') || 'לא ידוע')}</b><span>${esc(when(u.at))}</span></div>
+      <div class="hw-text">${esc(u.text)}</div>
+      <div class="hw-chips">${chip('מקצוע:', u.info.subject)}${chip('עמודים:', u.info.pages)}${chip('', u.info.exercises)}${chip('עד:', u.info.due)}</div></article>`;
+  const trustNote = g => WA.trustOf(g).length ? `שולחים אמינים: ${esc(WA.trustOf(g).join(', '))}` : 'כל המשתתפים נחשבים אמינים (לא הוגדרו שולחים)';
+  v.innerHTML = `<section class="panel">${head}
+    <div class="btns"><button class="btn" id="hwref">${icon('refresh', 15)} רענון</button></div>
+    ${list.map(g => `<div class="hw-group"><h3>${esc(g.group)}${g.test ? ' <small class="hw-test">קבוצת בדיקה</small>' : ''}</h3>
+      <div class="hint">${trustNote(g.group)}</div>
+      ${g.items.length ? g.items.map(card).join('') : '<div class="hw-none">עוד לא נשלחו כאן שיעורי בית.</div>'}</div>`).join('')}</section>`;
+  const r = v.querySelector('#hwref');
+  if (r) r.onclick = async () => { r.disabled = true; try { await WA.refresh(ctx); } catch { /* ignore */ } renderHomework(); };
 }
 function renderChat() {
   const v = document.getElementById('view');

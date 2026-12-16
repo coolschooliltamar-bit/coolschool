@@ -10,3 +10,21 @@ for (const c of V.cases) test(`understand: ${c.text}`, () => {
   assert.ok(r, 'understood'); assert.equal(r.kind, c.kind);
   for (const k of ['subject', 'day', 'relevant', 'summary']) if (k in c) assert.equal(r[k], c[k], k);
 });
+import { homework } from '../../../aluma/js/wa-understand.js';
+const HW = [
+  ['שיעורי בית לשיעור הבא: עמודים 154-156 תרגילים 3, 5', { pages: '154-156', due: 'השיעור הבא' }],
+  ['שיעורי בית במתמטיקה: עמודים 154-155 תרגילים 3-6 למחר', { subject: 'מתמטיקה', pages: '154-155', exercises: 'תרגילים 3-6', due: 'מחר' }],
+  ["במתמטיקה להכין עמ' 27 שאלות 1-4 למחר", { subject: 'מתמטיקה', pages: '27', due: 'מחר' }],
+  ['לקרוא את פרק 3 בספר עד יום שני', { due: 'יום שני' }],
+  ['באנגלית להגיש את העבודה עד יום ה׳', { subject: 'אנגלית', due: 'יום חמישי' }],
+  ['ש"ב: דף עבודה 12', {}],
+  ['מחר בשעה 10:30 אסיפת הורים', null],
+  ['המורה ללשון חולה היום', null],
+  ['מישהו יודע מה היה בשיעור?', null],
+  ['כל הכבוד לכולם 👏', null],
+];
+for (const [t, want] of HW) test(`homework: ${t}`, () => {
+  const r = homework(t, { lessons: V.lessons, now: new Date(V.now) });
+  if (want === null) return assert.equal(r, null);
+  assert.ok(r, 'homework'); for (const k of Object.keys(want)) assert.equal(r[k], want[k], k);
+});

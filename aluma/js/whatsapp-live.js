@@ -5,7 +5,7 @@
 // (ctx.whatsapp.testGroups) are reported to the admin page (Roles.reportTest; kept 48 hours on the server).
 import { LIVE } from './google.js';
 import * as Roles from './roles.js';
-import { understand, ymd } from './wa-understand.js';
+import { understand, homework as hwOf, ymd } from './wa-understand.js';
 
 // the phone app: Android notification access (WaNotificationService / WaPlugin) – no connection to WhatsApp at all
 const phone = () => { const C = globalThis.Capacitor; return C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.AlumaWhatsApp; };
@@ -225,4 +225,27 @@ export function watch(ctx, onNew) {
   const tick = async () => {
     if (first) { first = false; await restore(ctx); if (mode() === 'notifications') { await setDismiss(dismissOn()); await setAlerts(alertsOn()); try { const w = W(); if (w && w.saveTrust) await w.saveTrust(trust()); } catch { /* ignore */ } } } const s = await status(); if (s.state !== 'connected') return; const l = await refresh(ctx); if (l.length !== last) { last = l.length; onNew && onNew(l); } };
   tick(); timer = setInterval(tick, 60000);
+}
+
+// ---------- homework: messages from trusted senders that look like homework, per group ----------
+// Kept on this device only (localStorage, 21 days) so they stay even after the phone's notification list rolls over.
+const HW = 'aluma-wa-homework';
+const HW_DAYS = 21;
+export function homeworkInfo(u) { try { return hwOf(u.text, { lessons: lessons(), now: new Date(u.at) }); } catch { return null; } }
+export function homework(ctx) {
+  const from = Date.now() - HW_DAYS * 864e5;
+  const kept = (read(HW) || []).filter(u => new Date(u.at).getTime() >= from);
+  const ids = new Set(kept.map(u => u.id));
+  for (const u of LIVE.whatsapp || []) {
+    if (!u || !u.text || ids.has(u.id) || new Date(u.at).getTime() < from || !trusted(u)) continue;
+    const info = homeworkInfo(u); if (!info) continue;
+    kept.push({ id: u.id, group: u.group, from: u.from || '', text: String(u.text).slice(0, 1000), at: u.at, info }); ids.add(u.id);
+  }
+  kept.sort((a, b) => new Date(b.at) - new Date(a.at));
+  try { localStorage.setItem(HW, JSON.stringify(kept.slice(0, 300))); } catch { /* ignore */ }
+  // still-trusted only (the user may have changed the trusted list since), grouped by the groups Aluma reads
+  const groups = ctx && ctx.whatsapp ? reading(ctx) : [];
+  const live = kept.filter(u => trusted(u));
+  const out = groups.map(g => ({ group: g, test: isTest(ctx, g), items: live.filter(u => nrm(u.group) === nrm(g)) }));
+  return out;
 }

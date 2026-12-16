@@ -96,7 +96,7 @@ public final class WaUnderstand {
         }
         for (String[] s : SUBJECTS) {
             String alt = s[1].replace("\"", "\"?");
-            if (Pattern.compile("(?:^|[\\s(])(?:ה|ל|ב|ו|של |המורה ל|המורה של )?(?:" + alt + ")(?=\\s|$|[.,!?)])").matcher(t).find()) return new String[]{s[0], "word"};
+            if (Pattern.compile("(?:^|[\\s(])(?:ה|ל|ב|ו|של |המורה ל|המורה של )?(?:" + alt + ")(?=\\s|$|[.,!?):;])").matcher(t).find()) return new String[]{s[0], "word"};
         }
         for (Lesson l : lessons) {
             String w = plain(l.subject).split(" ")[0];
