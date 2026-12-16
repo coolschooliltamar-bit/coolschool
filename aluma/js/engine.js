@@ -651,7 +651,7 @@ function composeBody(ctx, t, raw, stu, teacher) {
   const who = parent ? `${u.name} (${g(u, 'אבא', 'אמא')} של ${firstName(stu.name)})` : firstName(u.name);
   // what to say: the words after the request itself ("תשלחי הודעה למורה לאנגלית ש…" → "…")
   const said = raw.replace(/^.*?(?:למורה|למחנכ[תת]|מהמורה|מהמחנכ[תת]|את המורה|את המחנכ[תת])(?:\s+ל(?:חינוך גופני|מדעי המחשב|\S+))?(?:\s+שלי)?(?:\s+(?:הודעה|בקשה))?\s*/, '').replace(/^(?:ש|כי |ל)/, '').replace(/[.!?]*$/, '').trim();
-  const because = (raw.match(/(?:בגלל|כי) ([^,.!?]+)/) || [])[1];
+  const bm = raw.match(/(בגלל|כי) ([^,.!?]+)/), because = bm && bm[2], bw = bm && bm[1];   // keep the student's word: "כי יש לי תור", "בגלל טיול"
   const when = /מחר/.test(t) ? 'מחר' : 'היום';
   let line, subj;
   let thanks = false;
@@ -664,13 +664,13 @@ function composeBody(ctx, t, raw, stu, teacher) {
     line = parent ? `${firstName(stu.name)} ${g(stu, 'חולה', 'חולה')} ${when} ולא ${g(stu, 'יגיע', 'תגיע')} לבית הספר.` : `אני חולה ${when} ולא אוכל להגיע לשיעור. אשלים את החומר בהקדם.`;
   } else if (/(לא אגיע|לא יגיע|לא תגיע|לא אהיה|לא יהיה|לא תהיה|אעדר|יעדר|תיעדר|היעדר)/.test(t)) {
     subj = 'היעדרות';
-    line = parent ? `${firstName(stu.name)} ${g(stu, 'ייעדר', 'תיעדר')} ${when}${because ? ` בגלל ${because}` : ''}.` : `לא אוכל להגיע ${when}${because ? ` בגלל ${because}` : ''}. אשלים את החומר בהקדם.`;
-  } else if (/(אאחר|יאחר|תאחר|אאחר|איחור)/.test(t)) {
+    line = parent ? `${firstName(stu.name)} ${g(stu, 'ייעדר', 'תיעדר')} ${when}${because ? ` ${bw} ${because}` : ''}.` : `לא אוכל להגיע ${when}${because ? ` ${bw} ${because}` : ''}. אשלים את החומר בהקדם.`;
+  } else if (/(אאחר|יאחר|תאחר|איחור|מאחר|מאחרת)/.test(t)) {
     subj = 'איחור';
-    line = parent ? `${firstName(stu.name)} ${g(stu, 'יאחר', 'תאחר')} ${when}${because ? ` בגלל ${because}` : ''}.` : `רציתי לעדכן שאאחר ${when}${because ? ` בגלל ${because}` : ''}.`;
+    line = parent ? `${firstName(stu.name)} ${g(stu, 'יאחר', 'תאחר')} ${when}${because ? ` ${bw} ${because}` : ''}.` : `רציתי לעדכן שאאחר ${when}${because ? ` ${bw} ${because}` : ''}.`;
   } else if (/(יוצא מוקדם|יוצאת מוקדם|לצאת מוקדם|ייצא מוקדם|תצא מוקדם)/.test(t)) {
     subj = 'יציאה מוקדמת';
-    line = parent ? `${firstName(stu.name)} ${g(stu, 'ייצא', 'תצא')} מוקדם ${when}${because ? ` בגלל ${because}` : ''}.` : `רציתי לעדכן שאני ${g(u, 'יוצא', 'יוצאת')} מוקדם ${when}${because ? ` בגלל ${because}` : ''}.`;
+    line = parent ? `${firstName(stu.name)} ${g(stu, 'ייצא', 'תצא')} מוקדם ${when}${because ? ` ${bw} ${because}` : ''}.` : `רציתי לעדכן שאני ${g(u, 'יוצא', 'יוצאת')} מוקדם ${when}${because ? ` ${bw} ${because}` : ''}.`;
   } else if (/תודה/.test(t)) {
     subj = 'תודה'; thanks = true;
     const what = (raw.match(/תודה על ([^,.!?]+)/) || [])[1];
@@ -684,7 +684,8 @@ function composeBody(ctx, t, raw, stu, teacher) {
     line = `${parent ? `${firstName(stu.name)} לא ${g(stu, 'הבין', 'הבינה')}` : 'לא הבנתי'} את ${topic || 'החומר האחרון'}. אפשר לקבוע זמן קצר לשאלות?`;
   } else if (/(לא מסכים|לא מסכימה|ציון|לבדוק שוב|בדיקה חוזרת|ערעור)/.test(t)) {
     subj = 'שאלה על ציון';
-    line = 'רציתי לשאול לגבי הציון שלי במבחן האחרון. אשמח אם נוכל לעבור עליו יחד כדי שאבין מה פספסתי.';
+    if (/(לשפר|שיפור)/.test(t)) line = `רציתי לשאול אם יש אפשרות לשפר את הציון${/מבחן/.test(t) ? ' במבחן' : ''} – בעבודה נוספת או במועד נוסף?`;
+    else line = 'רציתי לשאול לגבי הציון שלי במבחן האחרון. אשמח אם נוכל לעבור עליו יחד כדי שאבין מה פספסתי.';
   } else {
     const ask = /(לשאול|תשאל)/.test(t) || /^(מה|מתי|איך|למה|האם|איפה|כמה)/.test(said);
     subj = ask ? 'שאלה' : 'פנייה';
