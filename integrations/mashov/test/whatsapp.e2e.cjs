@@ -19,7 +19,7 @@ const { chromium } = require('playwright');
   await p.goto('http://127.0.0.1:8790/aluma-mashov/'); await p.waitForSelector('#mlogin');
   await p.fill('#mschool', '123456'); await p.fill('[name=username]', '000000018'); await p.fill('#mpass', 'x'); await p.locator('[name=ai]').uncheck(); await p.click('#mgo');
   await p.waitForSelector('#q', { timeout: 15000 }); await p.waitForTimeout(1000);
-  await p.click('#mebtn'); await p.click('[data-acct="settings"]'); await p.waitForSelector('#waphone', { timeout: 5000 });
+  await p.click('#mebtn'); await p.click('[data-acct="settings"]'); await p.click('[data-spage="wa"]'); await p.waitForSelector('#waphone', { timeout: 5000 });
   ok(/וואטסאפ/.test(await p.locator('#waset').innerText()), 'settings show WhatsApp (the admin allowed this account)');
   await p.fill('#waphone', '050-1234567'); await p.click('#wago'); await p.waitForTimeout(400);
   ok(/ABCD-1234/.test(await p.locator('#waset').innerText()), 'a pairing code is shown with the steps');

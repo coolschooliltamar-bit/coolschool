@@ -20,7 +20,7 @@ async function open(b, st, opts = {}) {
   await p.waitForSelector('#q', { timeout: 15000 }); await p.waitForTimeout(2500);
   return { c, p };
 }
-const settings = async p => { await p.click('#burger').catch(() => {}); await p.click('#mebtn'); await p.click('[data-acct="settings"]'); await p.waitForSelector('#wabody', { timeout: 6000 }); await p.waitForTimeout(1200); return p.locator('#wabody').innerText(); };
+const settings = async p => { await p.click('#burger').catch(() => {}); await p.click('#mebtn'); await p.click('[data-acct="settings"]'); await p.click('[data-spage="wa"]'); await p.waitForSelector('#wabody', { timeout: 6000 }); await p.waitForTimeout(1200); return p.locator('#wabody').innerText(); };
 (async () => {
   const b = await chromium.launch(); let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
   const OUT = process.argv[2] || '/tmp', now = Date.now();

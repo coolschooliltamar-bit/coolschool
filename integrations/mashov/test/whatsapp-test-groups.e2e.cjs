@@ -24,7 +24,7 @@ async function ask(p, q) {
   await p.waitForFunction(k => document.querySelectorAll('.msg.ai').length > k, n, { timeout: 8000 }); await p.waitForTimeout(600);
   return p.locator('.msg.ai').last().innerText();
 }
-async function settings(p) { await p.click('#burger').catch(() => {}); await p.click('#mebtn'); await p.click('[data-acct="settings"]'); await p.waitForSelector('#waset', { timeout: 5000 }); await p.waitForTimeout(800); }
+async function settings(p) { await p.click('#burger').catch(() => {}); await p.click('#mebtn'); await p.click('[data-acct="settings"]'); await p.click('[data-spage="wa"]'); await p.waitForSelector('#wabody', { timeout: 5000 }); await p.waitForTimeout(800); }
 (async () => {
   const b = await chromium.launch(); let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
   const OUT = process.argv[2] || '/tmp';

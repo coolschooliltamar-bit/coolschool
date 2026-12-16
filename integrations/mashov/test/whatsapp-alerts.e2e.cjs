@@ -31,7 +31,7 @@ const { chromium, devices } = require('playwright');
   let a = await ask('יש שינויים במערכת?');
   ok(/שיעור אנגלית היום \(שיעור 2.*\) התבטל – המורה חולה/.test(a) && /שיעור מתמטיקה היום/.test(a), 'no trusted list yet → everyone counts: both changes understood and crossed with the timetable');
   // mark the trusted sender (tap her name), only she counts now
-  await p.click('#burger').catch(() => {}); await p.click('#mebtn'); await p.click('[data-acct="settings"]'); await p.waitForSelector('[data-trust]', { timeout: 6000 });
+  await p.click('#burger').catch(() => {}); await p.click('#mebtn'); await p.click('[data-acct="settings"]'); await p.click('[data-spage="wa"]'); await p.waitForSelector('[data-trust]', { timeout: 6000 });
   await p.click('[data-trust]'); await p.waitForSelector('[data-add]');
   ok(await p.locator('[data-add="מירב צבירי"]').count() === 1, 'the senders seen in the group can be tapped (the "~" is dropped)');
   await p.click('[data-add="מירב צבירי"]'); await p.click('[data-save]'); await p.waitForTimeout(800);

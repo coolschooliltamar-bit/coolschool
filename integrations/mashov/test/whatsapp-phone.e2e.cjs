@@ -19,7 +19,7 @@ const { chromium, devices } = require('playwright');
   await p.goto('http://127.0.0.1:8790/aluma-mashov/'); await p.waitForSelector('#mlogin');
   await p.fill('#mschool', '123456'); await p.fill('[name=username]', '000000018'); await p.fill('#mpass', 'x'); await p.locator('[name=ai]').uncheck(); await p.click('#mgo');
   await p.waitForSelector('#q', { timeout: 15000 }); await p.waitForTimeout(1000);
-  await p.click('#burger').catch(() => {}); await p.click('#mebtn'); await p.click('[data-acct="settings"]'); await p.waitForSelector('#waon', { timeout: 5000 });
+  await p.click('#burger').catch(() => {}); await p.click('#mebtn'); await p.click('[data-acct="settings"]'); await p.click('[data-spage="wa"]'); await p.waitForSelector('#waon', { timeout: 5000 });
   ok(!(await p.locator('#waphone').count()), 'phone: no phone number / code – notification access instead');
   await p.click('#waon'); await p.waitForSelector('#waoff', { timeout: 6000 });
   ok((await p.evaluate(() => window.__opened)) === 1, 'the notification-access settings open once');
