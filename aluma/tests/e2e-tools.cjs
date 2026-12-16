@@ -62,11 +62,11 @@ const BASE = 'http://localhost:8765/aluma/';
   const d = await b.newPage(); await d.route('https://aluma.aluma-school.workers.dev/**', r => r.abort());
   await d.addInitScript(() => localStorage.setItem('aluma-proto-session', JSON.stringify({ userId: 'u-noa', view: 'settings' })));
   await d.goto(BASE); await d.waitForSelector('#sharelearn');
-  ok(await d.locator('#gkey').count() === 0 && await d.locator('.dev-panel').count() === 0, 'regular users do not see the Gemini key in the settings');
-  await d.goto(BASE + '?dev=1'); await d.waitForSelector('#gkey');
-  ok(await d.locator('.dev-panel').count() === 1 && await d.evaluate(() => document.body.classList.contains('dev') && !location.search.includes('dev')), '?dev=1 turns on developer mode (and leaves the address clean)');
-  await d.click('#devoff'); await d.waitForTimeout(300);
-  ok(await d.locator('#gkey').count() === 0 && !(await d.evaluate(() => localStorage.getItem('aluma-dev'))), '"כיבוי מצב מפתח" turns it off');
+  ok(await d.locator('[data-spage="ai"], [data-spage="dev"], #gkey').count() === 0, 'regular users do not see the Gemini key in the settings');
+  await d.goto(BASE + '?dev=1'); await d.waitForSelector('[data-spage="ai"]');
+  ok(await d.locator('[data-spage="dev"]').count() === 1 && await d.evaluate(() => document.body.classList.contains('dev') && !location.search.includes('dev')), '?dev=1 turns on developer mode (and leaves the address clean)');
+  await d.click('[data-spage="dev"]'); await d.click('#devoff'); await d.waitForTimeout(300);
+  ok(await d.locator('#gkey, [data-spage="ai"]').count() === 0 && !(await d.evaluate(() => localStorage.getItem('aluma-dev'))), '"כיבוי מצב מפתח" turns it off');
   // phone: after several questions the chat still scrolls, and the newest answer ends above the question box
   const { devices } = require('playwright');
   const mc = await b.newContext({ ...devices['Pixel 7'] }); const m = await mc.newPage(); await m.route('https://aluma.aluma-school.workers.dev/**', r => r.abort());

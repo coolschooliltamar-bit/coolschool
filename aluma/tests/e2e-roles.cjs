@@ -35,8 +35,8 @@ const OUT = process.argv[2];
   const db = await d.locator('.composer form').boundingBox(); ok(db.y + db.height > 800 - 130, `desktop: composer at the bottom (${Math.round(db.y + db.height)})`);
   await d.screenshot({ path: OUT + '/desktop-chat.png' });
   await d.evaluate(() => document.querySelector('[data-go="settings"], .nav[data-v="settings"]')?.click());
-  if (!(await d.locator('#gkey').count())) { await d.goto('http://localhost:8765/aluma-demo/?dev=1'); await d.evaluate(() => { const s = JSON.parse(localStorage.getItem('aluma-demo-session') || '{}'); s.view = 'settings'; localStorage.setItem('aluma-demo-session', JSON.stringify(s)); }); await d.reload(); }
-  await d.waitForSelector('#gkey', { timeout: 5000 });
+  if (!(await d.locator('#gkey, [data-spage="ai"]').count())) { await d.goto('http://localhost:8765/aluma-demo/?dev=1'); await d.evaluate(() => { const s = JSON.parse(localStorage.getItem('aluma-demo-session') || '{}'); s.view = 'settings'; localStorage.setItem('aluma-demo-session', JSON.stringify(s)); }); await d.reload(); }
+  await d.click('[data-spage="ai"]').catch(() => {}); await d.waitForSelector('#gkey', { timeout: 5000 });
   await d.fill('#gkey', 'nope'); await d.click('#aiform button.primary'); await d.waitForTimeout(800);
   ok(!(await d.locator('#adminpanel').count()), 'a wrong password does not open the panel');
   await d.fill('#gkey', 'pw-123'); await d.click('#aiform button.primary'); await d.waitForSelector('#adminpanel');
@@ -60,7 +60,7 @@ const OUT = process.argv[2];
   // the demo school admin: settings in the account menu, the Gemini key field without developer mode
   const sa = await (await b.newContext({ viewport: { width: 1280, height: 800 } })).newPage(); await mock(sa);
   await sa.goto('http://localhost:8765/aluma-demo/?demo=admin'); await sa.waitForSelector('#mebtn');
-  await sa.click('#mebtn'); await sa.click('[data-acct="settings"]'); await sa.waitForSelector('#gkey', { timeout: 5000 });
+  await sa.click('#mebtn'); await sa.click('[data-acct="settings"]'); await sa.click('[data-spage="ai"]'); await sa.waitForSelector('#gkey', { timeout: 5000 });
   ok(!(await sa.evaluate(() => document.body.classList.contains('dev'))), 'school admin: the key field is there without developer mode');
   await sa.fill('#gkey', 'pw-123'); await sa.click('#aiform button.primary'); await sa.waitForSelector('#adminpanel');
   await sa.click('#mebtn'); ok(await sa.locator('[data-acct="admin"]').count() === 1, 'school admin: "דף ניהול" in the account menu');
@@ -68,7 +68,7 @@ const OUT = process.argv[2];
   // the same on the regular site (/aluma/), signed in with the demo school-admin account
   const ra = await (await b.newContext({ viewport: { width: 1280, height: 800 } })).newPage(); await mock(ra);
   await ra.goto('http://localhost:8765/aluma/'); await ra.waitForSelector('[data-login="u-admin"]'); await ra.click('[data-login="u-admin"]');
-  await ra.waitForSelector('#mebtn'); await ra.click('#mebtn'); await ra.click('[data-acct="settings"]'); await ra.waitForSelector('#gkey', { timeout: 5000 });
+  await ra.waitForSelector('#mebtn'); await ra.click('#mebtn'); await ra.click('[data-acct="settings"]'); await ra.click('[data-spage="ai"]'); await ra.waitForSelector('#gkey', { timeout: 5000 });
   await ra.fill('#gkey', 'pw-123'); await ra.click('#aiform button.primary'); await ra.waitForSelector('#adminpanel');
   ok(true, '/aluma/ (regular site): Michael Rosen → settings → password → admin page');
   await b.close(); console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

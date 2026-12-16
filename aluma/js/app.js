@@ -249,7 +249,7 @@ function liveContext(profile) {
   return { userId: id, role: 'student', live: true, user: { id, name: profile.name, email: profile.email, gender: null }, allowedStudentIds: [id], classIds: [],
     scopes: { grades: true, assignments: true, schedule: true, attendance: true, messages: true, send: true } };
 }
-function go(v) { view = v; document.body.classList.remove('side-open'); persistSession(); render(); window.scrollTo(0, 0); const m = document.querySelector('.main'); if (m) m.scrollTop = 0; }
+function go(v) { if (v === 'settings') setPage = null; view = v; document.body.classList.remove('side-open'); persistSession(); render(); window.scrollTo(0, 0); const m = document.querySelector('.main'); if (m) m.scrollTop = 0; }
 
 function sidebar() {
   const item = (on, ic, label, extra = '', attrs = '') => `<button class="nav ${on ? 'on' : ''}" ${attrs}>${icon(ic)}<span class="lb">${label}</span>${extra}</button>`;
@@ -1105,82 +1105,92 @@ function renderAdmin() {
     go.disabled = false; go.textContent = 'כניסה'; pw.select();
   };
 }
+// Settings: a short list (one line each, the state at a glance); the details open as a page of their own.
+var setPage = null;   // the open settings page – null = the list
+const sRow = (page, ic, title, sub, val = '', badge = '') => `<button class="srow" type="button" data-spage="${page}"><span class="sic" aria-hidden="true">${ic}</span><span class="st"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>${badge}${val ? `<span class="sval">${val}</span>` : ''}<span class="schev" aria-hidden="true">‹</span></button>`;
+const sToggle = (id, ic, title, sub, on) => `<label class="srow"><span class="sic" aria-hidden="true">${ic}</span><span class="st"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span><input type="checkbox" class="sw" role="switch" id="${id}" ${on ? 'checked' : ''}></label>`;
+const sGroup = (label, rows) => rows.filter(Boolean).length ? `<h3 class="sgl">${label}</h3><div class="sgroup">${rows.filter(Boolean).join('')}</div>` : '';
 function renderSettings() {
   const v = document.getElementById('view');
   const mem = db().memories[ctx.userId] || [];
-  let html = ctx.live ? `<section class="panel"><h2>חיבורים</h2><table class="t"><tbody>
-    <tr><td><b>Google Classroom</b><div class="hint">${esc(ctx.user.email || '')}</div></td><td>${G.LIVE.courses.length ? '<span class="tag ok">מחובר</span>' : '<span class="tag warn">מחובר, בלי כיתות</span>'}</td>
-      <td>${G.LIVE.courses.filter(c => c.role === 'student').length} כיתות כתלמיד/ה · ${G.LIVE.courses.filter(c => c.role === 'teacher').length} כמורה · ${G.LIVE.assignments.length} מטלות · ${G.LIVE.grades.length} ציונים · עודכן ${G.LIVE.fetchedAt ? ago(G.LIVE.fetchedAt) : ''}</td></tr>
-    <tr><td><b>משוב</b></td><td><span class="tag warn">לא מחובר</span></td><td>מערכת שעות, נוכחות וציוני מבחנים (Q-01)</td></tr></tbody></table>
-    ${G.LIVE.courses.length ? `<h3>הכיתות שנמצאו</h3><ul class="hint">${G.LIVE.courses.map(c => `<li>${esc(c.name)}${c.section ? ' · ' + esc(c.section) : ''} – ${c.role === 'teacher' ? 'מורה' : 'תלמיד/ה'} · ${G.LIVE.assignments.filter(a => a.subject === c.name).length} מטלות</li>`).join('')}</ul>`
-      : '<p class="hint">Google לא החזירה אף כיתה לחשבון הזה. בדקו שהחשבון רשום לכיתה ב-Classroom (classroom.google.com) – כתלמיד או כמורה – ושזה אותו חשבון שאיתו התחברתם.</p>'}
-    ${G.LIVE.errors.length ? `<h3>שגיאות בקריאה מ-Classroom</h3><ul class="err">${G.LIVE.errors.map(e => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}
-    <div class="btns"><button class="btn" id="grefresh">רענון מ-Classroom</button></div></section>` : '';
+  const pages = {}, rows = { conn: [], me: [], notif: [], priv: [], more: [] };
   if (ctx.live) {
     const svcs = Object.entries(G.SERVICES);
     const off = svcs.filter(([k]) => !G.hasService(k));
-    html += `<section class="panel"><h2>כלי Google</h2>
-    <p class="hint">Classroom מחובר תמיד (זה החשבון שאיתו נכנסתם). את שאר הכלים אפשר לחבר ולנתק מתי שרוצים.</p>
-    <table class="t"><tbody>
-      <tr><td><b>Google Classroom</b><div class="hint">כיתות, מטלות, ציונים והודעות · קריאה בלבד</div></td><td><span class="tag ok">מחובר</span></td><td></td></tr>
-      ${svcs.map(([k, sv]) => `<tr><td><b>${esc(sv.label)}</b><div class="hint">${esc(sv.desc)}</div></td>
-        <td>${G.hasService(k) ? '<span class="tag ok">מחובר</span>' : '<span class="tag">לא מחובר</span>'}</td>
-        <td>${G.hasService(k) ? `<button class="btn link" data-disc="${k}">ניתוק</button>` : ''}</td></tr>`).join('')}
-    </tbody></table>
-    <div class="btns">${off.length ? '<button class="btn primary" id="gpick">חיבור כלי Google</button>' : ''}<button class="btn" id="gdiscall">ניתוק מכל שירותי Google</button></div>
+    pages.google = { title: 'Google', html: `<p class="hint">${esc(ctx.user.email || '')} · עודכן ${G.LIVE.fetchedAt ? ago(G.LIVE.fetchedAt) : ''}</p>
+    <div class="sgroup">
+      <div class="srow"><span class="st"><b>Google Classroom</b><small>${G.LIVE.courses.length} כיתות · ${G.LIVE.assignments.length} מטלות · ${G.LIVE.grades.length} ציונים</small></span>${G.LIVE.courses.length ? '<span class="tag ok">מחובר</span>' : '<span class="tag warn">בלי כיתות</span>'}</div>
+      ${svcs.map(([k, sv]) => `<div class="srow"><span class="st"><b>${esc(sv.label)}</b><small>${esc(sv.desc)}</small></span>${G.hasService(k) ? `<button class="btn link" data-disc="${k}">ניתוק</button>` : '<span class="tag">לא מחובר</span>'}</div>`).join('')}
+    </div>
+    ${G.LIVE.courses.length ? `<details class="smore"><summary>הכיתות שנמצאו (${G.LIVE.courses.length})</summary><ul class="hint">${G.LIVE.courses.map(c => `<li>${esc(c.name)}${c.section ? ' · ' + esc(c.section) : ''} – ${c.role === 'teacher' ? 'מורה' : 'תלמיד/ה'} · ${G.LIVE.assignments.filter(a => a.subject === c.name).length} מטלות</li>`).join('')}</ul></details>`
+      : '<p class="hint">Google לא החזירה אף כיתה. בדקו שזה אותו חשבון שרשום ב-Classroom.</p>'}
+    ${G.LIVE.errors.length ? `<ul class="err">${G.LIVE.errors.map(e => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}
+    <div class="btns"><button class="btn" id="grefresh">רענון</button>${off.length ? '<button class="btn primary" id="gpick">חיבור כלי Google</button>' : ''}</div>
     <div id="gpicker" hidden>
       <h3>מה לחבר?</h3>
       <label class="pick all"><input type="checkbox" id="gall"> <b>סמן הכל</b></label>
       ${off.map(([k, sv]) => `<label class="pick"><input type="checkbox" data-pick="${k}"> <span><b>${esc(sv.label)}</b><small>${esc(sv.desc)}</small></span></label>`).join('')}
       <div class="btns"><button class="btn primary" id="gconnect" disabled>חיבור הנבחרים</button><button class="btn link" id="gcancel">ביטול</button></div>
-      <p class="hint">ייפתח חלון אחד של Google לאישור כל ההרשאות יחד.</p>
     </div>
-    <div id="svcmsg"></div></section>`;
+    <div id="svcmsg"></div>
+    <div class="sgroup sdanger"><button class="srow" type="button" id="gdiscall"><span class="st"><b>ניתוק מכל שירותי Google</b></span></button></div>` };
+    rows.conn.push(sRow('google', '🎓', 'Google', G.LIVE.courses.length ? '<span class="sdot ok"></span>מחובר · קריאה בלבד' : 'מחובר, בלי כיתות', '', G.LIVE.errors.length ? '<span class="sbadge">⚠ לבדוק</span>' : ''));
   }
-  html += devOn() || isSysAdmin() ? `<section class="panel"><h2>מנוע ה-AI</h2>
-    ${AI.viaServer() ? `<p class="hint"><b>Gemini דרך השרת של אלומה</b> – לא צריך מפתח. המפתח שמור בשרת ולא מגיע לדפדפן.${ctx.live ? ' השיחות והזיכרונות שלך נשמרים בשרת ומסונכרנים בין מכשירים.' : ''}</p><p class="hint">בודקים עם מפתח משלכם? אפשר להדביק אותו כאן, והוא יחליף את השרת בדפדפן הזה בלבד.</p>` : ''}
-    <p class="hint">${AI.enabled() ? `התשובות נוצרות ב-<b>Gemini</b>${AI.currentModel() ? ` (${esc(AI.currentModel())})` : ''}. ההרשאות עדיין נבדקות בכלים – Gemini רואה רק את מה שמותר לך.` : 'כרגע עונה מנוע מקומי פשוט. אפשר לחבר Gemini עם מפתח API.'}</p>
-    ${ctx.serverRole === 'admin' && !Roles.token() ? '<p class="hint">יש לך הרשאת מנהל: הקלידו את קוד המנהל שלך בשדה המפתח כדי לפתוח את פאנל הניהול.</p>' : ''}
+  if (devOn() || isSysAdmin()) {
+    pages.ai = { title: 'מנוע ה-AI', html: `${AI.viaServer() ? `<p class="hint"><b>Gemini דרך השרת של אלומה</b> – לא צריך מפתח. בודקים עם מפתח משלכם? הדביקו אותו כאן (בדפדפן הזה בלבד).</p>` : ''}
+    <p class="hint">${AI.enabled() ? `עונה <b>Gemini</b>${AI.currentModel() ? ` (${esc(AI.currentModel())})` : ''}. ההרשאות נבדקות בכלים.` : 'כרגע עונה מנוע מקומי פשוט.'}</p>
+    ${ctx.serverRole === 'admin' && !Roles.token() ? '<p class="hint">יש לך הרשאת מנהל: הקלידו כאן את קוד המנהל כדי לפתוח את פאנל הניהול.</p>' : ''}
     <form class="formrow" id="aiform"><label for="gkey">מפתח Gemini API</label><input type="password" id="gkey" autocomplete="off" placeholder="${AI.getKey() ? '•••••••• (שמור בדפדפן הזה)' : 'AIza…'}" style="flex:1;min-width:200px">
       <button class="btn primary">שמירה ובדיקה</button>${AI.getKey() ? '<button class="btn link" type="button" id="gkeydel">מחיקת המפתח</button>' : ''}</form><div id="aimsg"></div>
-    <h3>למידה משותפת של המנוע המהיר</h3>
-    <p class="hint">כשה-Gemini עונה על שאלה פשוטה, המנוע המהיר לומד ממנה מילים – ומשתף רק <b>מילים בודדות ואת הנושא</b> (למשל "חיבור" → מטלות) עם כל המשתמשים. לא נשלחים משפטים, שמות או מידע אישי, מילה משותפת רק אחרי ש-3 משתמשים שונים לימדו אותה, ומילים רגישות לא נשלחות אף פעם. ${sharedSize() ? `כרגע המנוע מכיר ${sharedSize()} מילים מהלמידה המשותפת.` : ''}</p>
-    <label class="pick inline"><input type="checkbox" id="sharelearn" ${(db().settings[ctx.userId] || {}).shareLearning === false ? '' : 'checked'}> <span><b>לתרום ללמידה המשותפת</b><small>אפשר לכבות בכל רגע. גם כשכבוי – המנוע ממשיך להשתמש במה שאחרים לימדו.</small></span></label>
-    <p class="hint">המפתח נשמר <b>רק בדפדפן הזה</b> ולא נכנס לקוד האתר. שימו לב: בשכבה החינמית של Gemini, Google עשויה להשתמש בתוכן לשיפור המוצרים שלה – אל תשתמשו בה עם נתונים אמיתיים של תלמידים. לפיילוט צריך שכבה בתשלום ושרת מתווך.</p></section>`
-    : `<section class="panel"><h2>למידה משותפת של המנוע המהיר</h2>
-    <p class="hint">כשה-Gemini עונה על שאלה פשוטה, המנוע המהיר לומד ממנה מילים – ומשתף רק <b>מילים בודדות ואת הנושא</b> (למשל "חיבור" → מטלות) עם כל המשתמשים. לא נשלחים משפטים, שמות או מידע אישי, מילה משותפת רק אחרי ש-3 משתמשים שונים לימדו אותה, ומילים רגישות לא נשלחות אף פעם. ${sharedSize() ? `כרגע המנוע מכיר ${sharedSize()} מילים מהלמידה המשותפת.` : ''}</p>
-    <label class="pick inline"><input type="checkbox" id="sharelearn" ${(db().settings[ctx.userId] || {}).shareLearning === false ? '' : 'checked'}> <span><b>לתרום ללמידה המשותפת</b><small>אפשר לכבות בכל רגע. גם כשכבוי – המנוע ממשיך להשתמש במה שאחרים לימדו.</small></span></label></section>`;
-  if (devOn()) html += `<section class="panel dev-panel"><h2>מצב מפתח</h2><p class="hint">פעיל בדפדפן הזה בלבד. משתמשים רגילים לא רואים את המפתח של Gemini, את שם המודל ואת התגית "תשובה מהירה".</p>
-    <label class="pick inline"><input type="checkbox" id="devtools" ${TOOLS_LOCAL ? 'checked' : ''}> <span><b>להפעיל את הכלים</b><small>במקום "Coming soon" – רק בדפדפן הזה. הדף ייטען מחדש.</small></span></label>
-    <div class="formrow"><button class="btn" id="devoff">כיבוי מצב מפתח</button></div></section>`;
+    <p class="hint">בשכבה החינמית של Gemini, Google עשויה להשתמש בתוכן – לא להשתמש בה עם נתונים אמיתיים של תלמידים.${sharedSize() ? ` המנוע המהיר מכיר ${sharedSize()} מילים מהלמידה המשותפת.` : ''}</p>` };
+    rows.more.push(sRow('ai', '✨', 'מנוע ה-AI', '', AI.enabled() ? 'Gemini' : 'מקומי'));
+  }
+  if (devOn()) {
+    pages.dev = { title: 'מצב מפתח', html: `<p class="hint">פעיל בדפדפן הזה בלבד.</p>
+    <div class="sgroup">${sToggle('devtools', '🧰', 'להפעיל את הכלים', 'במקום "Coming soon". הדף ייטען מחדש.', TOOLS_LOCAL)}</div>
+    <div class="btns"><button class="btn" id="devoff">כיבוי מצב מפתח</button></div>` };
+    rows.more.push(sRow('dev', '🛠️', 'מצב מפתח', '', 'פעיל'));
+  }
   if (ctx.role !== 'school_admin') {
     const cur = Tone.get(ctx);
-    html += `<section class="panel"><h2>איך אלומה מדברת</h2><p class="hint">הסגנון של התשובות – לא מה שהן אומרות. אפשר גם לכתוב בצ׳אט, למשל "תדברי רשמי" או "תעני יותר קצר".</p>
-      <div class="voices" role="radiogroup" aria-label="הקול של אלומה">${Tone.ORDER.map(k => { const vo = Tone.VOICES[k]; return `<label class="voice ${k === cur ? 'on' : ''}"><input type="radio" name="voice" value="${k}" ${k === cur ? 'checked' : ''}>
-        <span><b>${vo.name}</b>${k === Tone.defaultVoice(ctx) ? ' <small class="tag">ברירת מחדל</small>' : ''}<small>${vo.desc}</small><q>${vo.example}</q></span></label>`; }).join('')}</div><div id="voicemsg" aria-live="polite"></div></section>`;
+    pages.voice = { title: 'איך אלומה מדברת', html: `<div class="sgroup voices" role="radiogroup" aria-label="הקול של אלומה">${Tone.ORDER.map(k => { const vo = Tone.VOICES[k]; return `<label class="voice ${k === cur ? 'on' : ''}"><input type="radio" name="voice" value="${k}" ${k === cur ? 'checked' : ''}>
+        <span><b>${vo.name}</b>${k === Tone.defaultVoice(ctx) ? ' <small class="tag">ברירת מחדל</small>' : ''}<small>${vo.desc}</small></span><q><small>כך זה יישמע:</small>${vo.example}</q></label>`; }).join('')}</div>
+      <div id="voicemsg" aria-live="polite"></div><p class="hint">אפשר גם לכתוב בצ׳אט, למשל "תדברי רשמי".</p>` };
+    rows.me.push(sRow('voice', '🗣️', 'איך אלומה מדברת', '', Tone.VOICES[cur].name));
   }
-  html += `<section class="panel"><h2>מה אלומה זוכרת עליי</h2><p class="hint">אפשר לבקש בצ׳אט: "תזכרי שתמיד תעני לי בקצרה". מידע רגיש לא נשמר.</p>
-    ${mem.length ? `<table class="t"><tbody>${mem.map(m => `<tr><td>${esc(m.text)}</td><td style="width:90px">${fmtDate(m.at)}</td><td style="width:70px"><button class="btn link" data-delmem="${m.id}">מחיקה</button></td></tr>`).join('')}</tbody></table>` : '<p class="hint">עוד לא שמרתי כלום.</p>'}
-    <div class="formrow"><button class="btn" id="clearhist">מחיקת כל היסטוריית השיחות</button></div></section>`;
+  pages.memory = { title: 'מה אלומה זוכרת', html: `${mem.length ? `<div class="sgroup">${mem.map(m => `<div class="srow"><span class="st"><b>${esc(m.text)}</b><small>${fmtDate(m.at)}</small></span><button class="btn link" data-delmem="${m.id}">מחיקה</button></div>`).join('')}</div>` : '<p class="hint">עוד לא שמרתי כלום.</p>'}
+    <p class="hint">אפשר לבקש בצ׳אט: "תזכרי שתמיד תעני לי בקצרה". מידע רגיש לא נשמר.</p>` };
+  rows.me.push(sRow('memory', '🧠', 'מה אלומה זוכרת', '', mem.length ? String(mem.length) : 'כלום'));
+  if (ctx.role === 'teacher') {
+    const s = db().settings[ctx.userId] || {}, qf = s.quietFrom || db().policies.quietFrom, qt = s.quietTo || db().policies.quietTo;
+    pages.quiet = { title: 'שעות שקט', html: `<p class="hint">הודעות שנשלחות בשעות האלה יחכו לבוקר. השולח רואה מתי תקבלו אותן.</p>
+      <form class="formrow" id="quiet"><label>לא לשלוח הודעות בין</label><input type="time" id="qf" value="${qf}"> ל- <input type="time" id="qt" value="${qt}"><button class="btn primary">שמירה</button></form>` };
+    rows.notif.push(sRow('quiet', '🌙', 'שעות שקט', '', `${qf}–${qt}`));
+  }
   if (ctx.role === 'student') {
     const parents = db().links.filter(l => l.studentId === ctx.userId && l.status === 'active');
-    html += `<section class="panel"><h2>מי יכול לראות את המידע שלי</h2><p class="hint">הורים מקושרים רואים ציונים, מטלות, נוכחות ומערכת שעות. הם <b>לא</b> רואים את השיחות שלך עם אלומה ואת ההודעות שלך למורים.</p>
-      ${parents.length ? parents.map(l => `<div class="formrow">👤 ${esc(nameOf(l.parentId))} · קושר ${fmtDate(l.verifiedAt || l.createdAt)}</div>`).join('') : '<p class="hint">אין הורים מקושרים.</p>'}</section>`;
+    pages.privacy = { title: 'מי רואה את המידע שלי', html: `${parents.length ? `<div class="sgroup">${parents.map(l => `<div class="srow"><span class="sic" aria-hidden="true">👤</span><span class="st"><b>${esc(nameOf(l.parentId))}</b><small>קושר ${fmtDate(l.verifiedAt || l.createdAt)}</small></span></div>`).join('')}</div>` : '<p class="hint">אין הורים מקושרים.</p>'}
+      <p class="hint">הורים מקושרים רואים ציונים, מטלות, נוכחות ומערכת שעות – <b>לא</b> את השיחות שלך עם אלומה ולא את ההודעות שלך למורים.</p>` };
+    rows.priv.push(sRow('privacy', '👁️', 'מי רואה את המידע שלי', '', parents.length ? `${parents.length === 1 ? 'הורה אחד' : `${parents.length} הורים`}` : 'אף אחד'));
   }
   if (ctx.role === 'parent') {
     const links = db().links.filter(l => l.parentId === ctx.userId);
-    html += `<section class="panel"><h2>הילדים שלי</h2>
-      ${links.length ? `<table class="t"><tbody>${links.map(l => `<tr><td>${esc(nameOf(l.studentId))}</td><td>${{ active: '<span class="tag ok">פעיל</span>', pending: '<span class="tag warn">ממתין לאישור</span>', blocked: '<span class="tag bad">חסום</span>' }[l.status]}</td></tr>`).join('')}</tbody></table>` : '<p class="hint">אין ילדים מקושרים.</p>'}
-      <h3>קישור ילד בעזרת קוד מבית הספר</h3><p class="hint">את הקוד מנפיק בית הספר. אי אפשר לקשר ילד בלי קוד או אישור של בית הספר.</p>
+    pages.kids = { title: 'הילדים שלי', html: `${links.length ? `<div class="sgroup">${links.map(l => `<div class="srow"><span class="st"><b>${esc(nameOf(l.studentId))}</b></span>${{ active: '<span class="tag ok">פעיל</span>', pending: '<span class="tag warn">ממתין לאישור</span>', blocked: '<span class="tag bad">חסום</span>' }[l.status]}</div>`).join('')}</div>` : '<p class="hint">אין ילדים מקושרים.</p>'}
+      <h3>קישור ילד בקוד מבית הספר</h3>
       <form class="formrow" id="linkform"><label for="code">קוד הזמנה</label><input type="text" id="code" maxlength="9" placeholder="למשל AB12-CD34" style="text-transform:uppercase"><button class="btn primary">קישור</button></form>
-      <div id="linkmsg"></div></section>`;
+      <div id="linkmsg"></div>` };
+    rows.priv.unshift(sRow('kids', '👨‍👩‍👧', 'הילדים שלי', '', String(links.filter(l => l.status === 'active').length)));
   }
-  if (ctx.role === 'teacher') {
-    const s = db().settings[ctx.userId] || {};
-    html += `<section class="panel"><h2>שעות שקט</h2><p class="hint">הודעות שנשלחות בשעות האלה יחכו לך לבוקר. השולח רואה מתי תקבלו אותן.</p>
-      <form class="formrow" id="quiet"><label>לא לשלוח הודעות בין</label><input type="time" id="qf" value="${s.quietFrom || db().policies.quietFrom}"> ל- <input type="time" id="qt" value="${s.quietTo || db().policies.quietTo}"><button class="btn primary">שמירה</button></form></section>`;
-  }
+  rows.priv.push(sToggle('sharelearn', '🤝', 'עזרה בשיפור אלומה', 'משתפת רק מילים בודדות – בלי משפטים, שמות או מידע אישי', (db().settings[ctx.userId] || {}).shareLearning !== false));
+  rows.priv.push(`<button class="srow sdel" type="button" id="clearhist"><span class="sic" aria-hidden="true">🗑️</span><span class="st"><b>מחיקת כל השיחות</b></span></button>`);
+  if (setPage && !pages[setPage]) setPage = null;
+  const html = setPage ? `<section class="spage"><div class="sp-h"><button class="iconbtn ghost" type="button" id="spback" aria-label="חזרה להגדרות">›</button><h2>${pages[setPage].title}</h2></div>${pages[setPage].html}</section>`
+    : `<section class="slist"><h2 class="sl-h">הגדרות</h2>
+      <div class="sprof"><span class="avatar big">${esc(ctx.user.name[0])}</span><span><b>${esc(ctx.user.name)}</b><small>${esc(ROLE_NAMES[ctx.role])}${ctx.live ? ' · ' + esc(ctx.user.email || 'Google') : ' · חשבון הדגמה'}</small></span></div>
+      ${sGroup('חיבורים', rows.conn)}${sGroup('אלומה', rows.me)}${sGroup('התראות', rows.notif)}${sGroup('פרטיות', rows.priv)}${sGroup('עוד', rows.more)}</section>`;
   v.innerHTML = html;
+  v.querySelectorAll('[data-spage]').forEach(b => b.onclick = () => { setPage = b.dataset.spage; renderSettings(); window.scrollTo(0, 0); const m = document.querySelector('.main'); if (m) m.scrollTop = 0; });
+  const back = v.querySelector('#spback'); if (back) back.onclick = () => { setPage = null; renderSettings(); };
   const picker = v.querySelector('#gpicker');
   if (picker) {
     const boxes = [...picker.querySelectorAll('[data-pick]')], all = picker.querySelector('#gall'), go = picker.querySelector('#gconnect');
@@ -1225,7 +1235,7 @@ function renderSettings() {
   if (gr) gr.onclick = async () => { gr.disabled = true; gr.textContent = 'מרעננת…'; try { await G.refresh(); renderSettings(); } catch (e) { gr.disabled = false; gr.insertAdjacentHTML('afterend', `<span class="err">${esc(e.message)}</span>`); } };
   v.querySelectorAll('[data-delmem]').forEach(b => b.onclick = () => { db().memories[ctx.userId] = mem.filter(m => m.id !== b.dataset.delmem); save(); audit(ctx.userId, 'memory_deleted', {}); if (ctx.live) Cloud.push(ctx.userId); renderSettings(); });
   v.querySelectorAll('input[name=voice]').forEach(r => r.onchange = () => { Tone.set(ctx, r.value); v.querySelectorAll('.voice').forEach(l => l.classList.toggle('on', l.contains(r))); const m = v.querySelector('#voicemsg'); if (m) m.innerHTML = `<p class="sent">נשמר ✓ מעכשיו: ${Tone.VOICES[r.value].name}</p>`; });
-  v.querySelector('#clearhist').onclick = () => { if (confirm('למחוק את כל השיחות? אי אפשר לשחזר.')) { Object.keys(db().convs || {}).filter(k => k.startsWith(ctx.userId + '|')).forEach(k => delete db().convs[k]); activeConvId = null; if (ctx.live) Cloud.push(ctx.userId); save(); audit(ctx.userId, 'history_deleted', {}); alert('ההיסטוריה נמחקה.'); } };
+  const ch = v.querySelector('#clearhist'); if (ch) ch.onclick = () => { if (confirm('למחוק את כל השיחות? אי אפשר לשחזר.')) { Object.keys(db().convs || {}).filter(k => k.startsWith(ctx.userId + '|')).forEach(k => delete db().convs[k]); activeConvId = null; if (ctx.live) Cloud.push(ctx.userId); save(); audit(ctx.userId, 'history_deleted', {}); alert('ההיסטוריה נמחקה.'); } };
   const lf = v.querySelector('#linkform');
   if (lf) lf.onsubmit = e => { e.preventDefault(); linkWithCode(v.querySelector('#code').value); };
   const qf = v.querySelector('#quiet');

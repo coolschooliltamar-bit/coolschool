@@ -9,7 +9,7 @@ const BASE = 'http://localhost:8765/aluma/', OUT = process.argv[2] || '/tmp';
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.goto(BASE); await p.evaluate(() => localStorage.clear());
   await p.goto(BASE + '?demo=student'); await p.waitForSelector('#q');
-  const settings = async () => { await p.click('#acct').catch(() => {}); await p.click('[data-acct="settings"]'); await p.waitForSelector('.voices'); };
+  const settings = async () => { await p.click('#acct').catch(() => {}); await p.click('[data-acct="settings"]'); await p.click('[data-spage="voice"]'); await p.waitForSelector('.voices'); };
   await settings();
   ok(await p.locator('.voice').count() === 5, 'Settings: five voices, each with an example');
   ok(await p.locator('.voice.on input[value="friendly"]').count() === 1, 'a student starts with "חברי"');
