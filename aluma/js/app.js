@@ -1302,9 +1302,9 @@ async function bindWhatsAppSettings(v) {
   const limitNote = WA.limit(ctx).length ? `<p class="hint">מנהל הגביל את הבחירה לקבוצות: ${tags(WA.limit(ctx))}</p>` : '';
   // the picker: tick the groups; on the phone also type a name (a group appears in the list after its first notification)
   const picker = async () => {
-    const all = await WA.joined(ctx), mine = picked().map(g => g.normalize('NFC'));
+    const all = await WA.joined(ctx), mine = picked();
     return `<h3>הקבוצות שאלומה קוראת</h3>${limitNote}
-      ${all.length ? `<div class="wa-pick">${all.map(g => `<label class="pick inline"><input type="checkbox" value="${esc(g)}" ${mine.includes(g.normalize('NFC')) ? 'checked' : ''}> <span>${esc(g)}</span></label>`).join('')}</div>`
+      ${all.length ? `<div class="wa-pick">${all.map(g => `<label class="pick inline"><input type="checkbox" value="${esc(g)}" ${mine.some(m => WA.sameGroup(m, g)) ? 'checked' : ''}> <span>${esc(g)}</span></label>`).join('')}</div>`
         : `<p class="hint">${phone ? 'עוד לא הגיעו התראות מקבוצות. אפשר לחכות להודעה הבאה בקבוצה, או להקליד את שם הקבוצה בדיוק כמו בוואטסאפ:' : 'לא נמצאו קבוצות בוואטסאפ הזה.'}</p>`}
       ${phone && !WA.limit(ctx).length ? '<div class="formrow"><input id="waadd" type="text" placeholder="שם קבוצה (למשל: הורי ט׳2)" style="flex:1;min-width:160px"><button class="btn" id="waaddb" type="button">הוספה</button></div>' : ''}
       <div class="btns"><button class="btn primary" id="wasave">שמירת הבחירה</button></div><div id="wapmsg" aria-live="polite"></div>`;
@@ -1329,24 +1329,42 @@ async function bindWhatsAppSettings(v) {
       </ol></details>`;
   // trusted senders per group + alerts about changes (understood on this device – nothing goes to AI)
   const trustHTML = () => {
-    const groups = WA.reading(ctx);
-    return groups.length ? `<h3>שולחים אמינים</h3><ul class="sgroup wa-trust">${groups.map(g => { const t = WA.trustOf(g); return `<li data-g="${esc(g)}"><div class="srow"><span class="st"><b>${esc(g)}</b><small>${t.length ? 'אמינים: ' + t.map(esc).join(', ') : 'כולם אמינים'}</small></span><button class="btn link" type="button" data-trust>עריכה</button></div><div class="wa-trust-ed" hidden></div></li>`; }).join('')}</ul>
-      <p class="hint">בקבוצה שגם תלמידים כותבים בה – רק מה שהאמינים כותבים ייחשב לשינוי.</p>` : '';
+    const groups = WA.reading(ctx), chip = (n, g) => `<span class="tchip">${esc(n)}<button type="button" class="tchip-x" data-rmt="${esc(n)}" aria-label="הסרת ${esc(n)} מהאמינים" title="הסרה">✕</button></span>`;
+    return `<h3>שולחים אמינים</h3>${groups.length ? `<ul class="sgroup wa-trust">${groups.map(g => { const t = WA.trustOf(g); return `<li data-g="${esc(g)}"><div class="srow"><span class="st"><b>${esc(g)}</b><span class="tchips">${t.length ? t.map(n => chip(n, g)).join('') : '<small>כולם אמינים</small>'}</span></span><button class="btn link" type="button" data-tadd>+ הוספה</button></div><div class="wa-trust-ed" hidden></div></li>`; }).join('')}</ul>
+      <p class="hint">בקבוצה שגם תלמידים כותבים בה – רק מה שהאמינים כותבים ייחשב לשינוי.</p>` : '<p class="hint">עוד לא נבחרו קבוצות.</p>'}
+      ${WA.limit(ctx).length ? '' : `<div class="btns"><button class="btn" type="button" id="wagadd">+ הוספת קבוצה</button></div><div class="wa-gadd" id="wagaddbox" hidden></div>`}`;
   };
   const bindTrust = () => {
     const al = body.querySelector('#waalerts');
     if (al) al.onchange = async () => { await WA.setAlerts(al.checked); if (al.checked && !phone && typeof Notification !== 'undefined' && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch { /* ignore */ } } };
-    body.querySelectorAll('[data-trust]').forEach(b => b.onclick = () => {
-      const li = b.closest('li'), g = li.dataset.g, ed = li.querySelector('.wa-trust-ed'), seen = WA.senders(g).filter(n => !WA.trustOf(g).includes(n));
+    // remove one trusted sender – the others stay
+    body.querySelectorAll('[data-rmt]').forEach(b => b.onclick = async () => { const g = b.closest('li').dataset.g; await WA.setTrust(g, WA.trustOf(g).filter(n => n !== b.dataset.rmt)); draw(); });
+    // add a trusted sender: one tap on someone who wrote in the group, or type a name – the list is kept
+    body.querySelectorAll('[data-tadd]').forEach(b => b.onclick = () => {
+      const li = b.closest('li'), g = li.dataset.g, ed = li.querySelector('.wa-trust-ed'), t = WA.trustOf(g);
+      const seen = WA.senders(g).filter(n => !t.some(x => WA.sameName(x, n)));
+      if (!ed.hidden) { ed.hidden = true; return; }
       ed.hidden = false;
-      ed.innerHTML = `<label>שמות השולחים האמינים, מופרדים בפסיק (כמו שהשם מופיע בוואטסאפ)<input type="text" dir="auto" value="${esc(WA.trustOf(g).join(', '))}" placeholder="למשל: מירב צבירי"></label>
-        ${seen.length ? `<p class="hint">כתבו בקבוצה לאחרונה: ${seen.map(n => `<button class="btn chip" type="button" data-add="${esc(n)}">+ ${esc(n)}</button>`).join(' ')}</p>` : ''}
-        <div class="btns"><button class="btn primary" type="button" data-save>שמירה</button> <button class="btn" type="button" data-all>כולם אמינים</button></div>`;
-      const inp = ed.querySelector('input');
-      ed.querySelectorAll('[data-add]').forEach(x => x.onclick = () => { const v = inp.value.split(',').map(s => s.trim()).filter(Boolean); if (!v.includes(x.dataset.add)) v.push(x.dataset.add); inp.value = v.join(', '); x.remove(); });
-      ed.querySelector('[data-save]').onclick = async () => { await WA.setTrust(g, inp.value.split(',')); draw(); };
-      ed.querySelector('[data-all]').onclick = async () => { await WA.setTrust(g, []); draw(); };
+      ed.innerHTML = `${seen.length ? `<p class="hint">כתבו בקבוצה לאחרונה – לחיצה מוסיפה:</p><div class="tchips">${seen.map(n => `<button class="btn chip" type="button" data-add="${esc(n)}">+ ${esc(n)}</button>`).join(' ')}</div>` : ''}
+        <div class="formrow"><input type="text" dir="auto" placeholder="או שם כמו בוואטסאפ (למשל: מירב צבירי)" style="flex:1;min-width:150px"><button class="btn primary" type="button" data-addtyped>הוספה</button></div>
+        ${t.length ? '<div class="btns"><button class="btn link" type="button" data-all>כולם אמינים (למחוק את הרשימה)</button></div>' : ''}`;
+      const add = async n => { n = String(n || '').trim(); if (!n) return; await WA.setTrust(g, [...WA.trustOf(g), n]); draw(); };
+      ed.querySelectorAll('[data-add]').forEach(x => x.onclick = () => add(x.dataset.add));
+      const inp = ed.querySelector('input'); ed.querySelector('[data-addtyped]').onclick = () => add(inp.value); inp.onkeydown = e => { if (e.key === 'Enter') add(inp.value); };
+      const all = ed.querySelector('[data-all]'); if (all) all.onclick = async () => { if (confirm(`לבטל את רשימת האמינים של "${g}"? כל מי שכותב בקבוצה ייחשב.`)) { await WA.setTrust(g, []); draw(); } };
     });
+    // add a group to read – the groups already chosen stay
+    const gb = body.querySelector('#wagadd');
+    if (gb) gb.onclick = async () => {
+      const box = body.querySelector('#wagaddbox'); if (!box.hidden) { box.hidden = true; return; }
+      const mine = picked(), more = (await WA.joined(ctx)).filter(g => !mine.some(m => WA.sameGroup(m, g)));
+      box.hidden = false;
+      box.innerHTML = `${more.length ? `<p class="hint">קבוצות שהטלפון ראה – לחיצה מוסיפה:</p><div class="tchips">${more.map(g => `<button class="btn chip" type="button" data-gadd="${esc(g)}">+ ${esc(g)}</button>`).join(' ')}</div>` : `<p class="hint">${phone ? 'כל הקבוצות שהטלפון ראה כבר נבחרו. קבוצה חדשה מופיעה כאן אחרי ההודעה הראשונה שלה – או הקלידו את השם:' : 'כל הקבוצות כבר נבחרו.'}</p>`}
+        ${phone ? '<div class="formrow"><input type="text" dir="auto" placeholder="שם קבוצה בדיוק כמו בוואטסאפ" style="flex:1;min-width:150px"><button class="btn primary" type="button" data-gtyped>הוספה</button></div>' : ''}`;
+      const addG = async g => { g = String(g || '').trim(); if (!g) return; const cur = picked(); if (!cur.some(m => WA.sameGroup(m, g))) await WA.setChosen(ctx, [...cur, g]); draw(); };
+      box.querySelectorAll('[data-gadd]').forEach(x => x.onclick = () => addG(x.dataset.gadd));
+      const ti = box.querySelector('input'); if (ti) { box.querySelector('[data-gtyped]').onclick = () => addG(ti.value); ti.onkeydown = e => { if (e.key === 'Enter') addG(ti.value); }; }
+    };
   };
   const step2 = () => {
     let done = false; try { done = localStorage.getItem(WA_STEP2) === '1'; localStorage.setItem(WA_STEP2, '1'); } catch { /* ignore */ }

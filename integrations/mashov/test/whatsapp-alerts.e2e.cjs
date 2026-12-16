@@ -9,7 +9,7 @@ const { chromium, devices } = require('playwright');
   await c.addInitScript(() => {
     let g = []; const at = Date.now() - 300e3;
     window.Capacitor = { isNativePlatform: () => true, Plugins: { AlumaWhatsApp: {
-      status: async () => ({ enabled: true, notify: window.__notify !== false }), setGroups: async o => { g = o.groups; }, seen: async () => ({ groups: ['עדכוני מערכת ט2'] }),
+      status: async () => ({ enabled: true, notify: window.__notify !== false }), setGroups: async o => { g = o.groups; }, seen: async () => ({ groups: ['עדכוני מערכת ט2', '\u2068הורי ט2\u2069'] }),
       openSettings: async () => {}, openAppInfo: async () => {}, clear: async () => {},
       list: async () => ({ items: [
         { id: 'm1', group: 'עדכוני מערכת ט2', from: '~ מירב צבירי', text: 'המורה לאנגלית חולה היא לא תגיע היום', at },
@@ -31,11 +31,20 @@ const { chromium, devices } = require('playwright');
   let a = await ask('יש שינויים במערכת?');
   ok(/שיעור אנגלית היום \(שיעור 2.*\) – המורה חולה, כנראה אין שיעור/.test(a) && /שיעור מתמטיקה היום/.test(a), 'no trusted list yet → everyone counts: both changes understood and crossed with the timetable');
   // mark the trusted sender (tap her name), only she counts now
-  await p.click('#burger').catch(() => {}); await p.click('#mebtn'); await p.click('[data-acct="settings"]'); await p.click('[data-spage="wa"]'); await p.waitForSelector('[data-trust]', { timeout: 6000 });
-  await p.click('[data-trust]'); await p.waitForSelector('[data-add]');
+  await p.click('#burger').catch(() => {}); await p.click('#mebtn'); await p.click('[data-acct="settings"]'); await p.click('[data-spage="wa"]'); await p.waitForSelector('[data-tadd]', { timeout: 6000 });
+  await p.click('[data-tadd]'); await p.waitForSelector('[data-add]');
   ok(await p.locator('[data-add="מירב צבירי"]').count() === 1, 'the senders seen in the group can be tapped (the "~" is dropped)');
-  await p.click('[data-add="מירב צבירי"]'); await p.click('[data-save]'); await p.waitForTimeout(800);
-  ok(/אמינים: מירב צבירי/.test(await p.locator('#waset').innerText()), 'Settings: the group shows its trusted sender');
+  await p.click('[data-add="מירב צבירי"]'); await p.waitForTimeout(800);
+  ok(await p.locator('.tchip', { hasText: 'מירב צבירי' }).count() === 1, 'one tap adds her – no typing, no "save"');
+  await p.click('[data-tadd]'); await p.waitForSelector('[data-add="דני"]'); await p.click('[data-add="דני"]'); await p.waitForTimeout(800);
+  ok(await p.locator('.tchip').count() === 2, 'adding another keeps the first (nothing is retyped)');
+  await p.click('[data-rmt="דני"]'); await p.waitForTimeout(800);
+  ok(await p.locator('.tchip').count() === 1 && await p.locator('.tchip', { hasText: 'מירב צבירי' }).count() === 1, '✕ removes only that one');
+  await p.click('#wagadd'); await p.waitForSelector('[data-gadd]');
+  ok(await p.locator('[data-gadd]').count() === 1 && /הורי ט2/.test(await p.locator('#wagaddbox').innerText()), '"+ הוספת קבוצה" offers only the groups not chosen yet');
+  await p.click('[data-gadd]'); await p.waitForTimeout(900);
+  ok(await p.locator('.wa-trust > li').count() === 2 && await p.locator('.tchip', { hasText: 'מירב צבירי' }).count() === 1, 'the group is added next to the chosen one; the trusted list stays');
+  ok(await p.locator('.wa-pick input:checked').count() === 2, 'the picker shows both chosen (a name with invisible marks still counts as chosen)');
   ok(JSON.stringify(await p.evaluate(() => window.__trust)) === JSON.stringify({ 'עדכוני מערכת ט2': ['מירב צבירי'] }), 'the trusted list goes to the phone service too');
   await p.locator('#waset').screenshot({ path: OUT + '/wa-trust.png' });
   await p.evaluate(() => document.querySelector('.newchat, #newchat')?.click()); await p.waitForSelector('#q');

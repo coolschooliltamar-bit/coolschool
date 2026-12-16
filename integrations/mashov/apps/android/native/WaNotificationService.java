@@ -37,7 +37,7 @@ public class WaNotificationService extends NotificationListenerService {
 
     static String norm(String s) {
         if (s == null) return "";
-        String t = Normalizer.normalize(s, Normalizer.Form.NFC).replaceAll("[\\u200e\\u200f\\u202a-\\u202e]", "").replaceAll("[״\"׳']", "");
+        String t = Normalizer.normalize(s, Normalizer.Form.NFC).replaceAll("[\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2069\\ufeff]", "").replaceAll("[״\"׳']", "");
         return t.replaceAll("\\s+", " ").trim().toLowerCase();
     }
     static Set<String> allowed(Context c) {

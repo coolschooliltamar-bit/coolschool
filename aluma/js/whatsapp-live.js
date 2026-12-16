@@ -32,7 +32,8 @@ const androidAdapter = P => ({
 const W = () => (phone() ? androidAdapter(phone()) : globalThis.alumaWhatsApp);
 export const available = ctx => !!(ctx && ctx.whatsapp && W());
 // the groups: the user picks them (kept on this device); an admin may have limited the choice to some groups
-const nrm = s => String(s || '').normalize('NFC').replace(/[״"׳']/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+// invisible marks WhatsApp may put around a name (direction marks, isolates, zero-width) – "⁨9th grade Group A⁩" is the same group
+const nrm = s => String(s || '').normalize('NFC').replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').replace(/[״"׳']/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
 const KEY = ctx => `aluma-wa-groups|${ctx.userId}`;
 const LAST = 'aluma-wa-groups|last';   // the same choice for this device even if the account id changes (sign out / in)
 const read = k => { try { const v = localStorage.getItem(k); return v == null ? null : JSON.parse(v); } catch { return null; } };
@@ -68,6 +69,7 @@ export async function restore(ctx) {
 // WhatsApp shows a sender who is not in the contacts as "~ name" – the "~" and spaces don't matter
 const TRUST = 'aluma-wa-trust';
 const who = s => nrm(s).replace(/^[~\s]+/, '');
+export const sameGroup = (a, b) => nrm(a) === nrm(b);   // invisible marks and quotes don't matter
 export function trust() { return read(TRUST) || {}; }
 export const trustOf = g => trust()[nrm(g)] || [];
 export async function setTrust(group, names) {
@@ -81,7 +83,7 @@ export async function setTrust(group, names) {
 // never part of a word ("חיה" is not "אחיה", "דני" is not "דניאל")
 const words = s => s.replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter(Boolean);
 export function sameName(a, b) {
-  const x = words(a), y = words(b); if (!x.length || !y.length) return false;
+  const x = words(who(a)), y = words(who(b)); if (!x.length || !y.length) return false;
   const [s, l] = x.length <= y.length ? [x, y] : [y, x]; return s.every(w => l.includes(w));
 }
 export function trusted(u) {
