@@ -163,4 +163,30 @@ public final class WaUnderstand {
         r.lesson = !match.isEmpty() ? match.get(0).lesson : lessonNo;
         return r;
     }
+
+    // ---------- homework written in a group (the same scoring as homework() in wa-understand.js) ----------
+    public static final class Homework { public String subject, due, pages, exercises; public int score; }
+    static final Pattern HW_STRONG = Pattern.compile("(שיעורי בית|שיעורי-בית|ש\"ב|ש\\.ב\\.?|שיעורים ל|להכין|להגיש|הגשה|להביא|לקרוא|לסכם|לפתור|לענות על|לשנן|לחזור על|ללמוד ל(?:מבחן|בוחן)|חוברת|דף עבודה|דפי עבודה|משימה|מטלה|תרגיל|תרגילים|עמוד|עמודים|עמ'|שאלה|שאלות|סעיף|סעיפים|פרק|פרקים|בספר|במחברת|חיבור|עבודה ב|מצגת)");
+    static final Pattern HW_WEAK = Pattern.compile("(לעשות|למחר|לשיעור הבא|עד יום|עד ה-?\\d|ליום|לשבוע הבא|בבית|להשלים|השלמה|לתרגל|תרגול|אוצר מילים|מילים)");
+    static final Pattern HW_NUM = Pattern.compile("(?:^|[^\\d])(\\d{2,4})(?!\\d)");
+    static final Pattern PAGES = Pattern.compile("עמ(?:וד|ודים|')?\\s*(\\d{1,4}(?:\\s*[-–]\\s*\\d{1,4})?(?:\\s*(?:,|ו-?)\\s*\\d{1,4}(?:\\s*[-–]\\s*\\d{1,4})?)*)");
+    static final Pattern EXERCISES = Pattern.compile("(תרגיל(?:ים)?|שאל(?:ה|ות)|סעיפ(?:ים)?|סעיף)\\s*(?:מס'?\\s*)?(\\d{1,3}(?:\\s*[-–]\\s*\\d{1,3})?(?:\\s*(?:,|ו-?)\\s*\\d{1,3}(?:\\s*[-–]\\s*\\d{1,3})?)*)");
+    static final Pattern DUE_DAY = Pattern.compile("(?:עד\\s+|ל|ב)יום\\s+(ראשון|שני|שלישי|רביעי|חמישי|שישי|[אבגדהו]['\"׳״]?)(?=\\s|$|[.,!?])");
+    static int count(Pattern p, String t) { Matcher m = p.matcher(t); int n = 0; while (m.find()) n++; return n; }
+    public static Homework homework(String text, List<Lesson> lessons) {
+        String t = clean(text); if (t.isEmpty() || t.length() > 1500) return null;
+        int strong = count(HW_STRONG, t), weak = count(HW_WEAK, t);
+        String n = t.replaceAll("\\d{1,2}[:.]\\d{2}", " ").replaceAll("\\d{1,2}[./]\\d{1,2}(?:[./]\\d{2,4})?", " ");
+        int score = strong * 2 + weak + (count(HW_NUM, n) > 0 ? 1 : 0);
+        if (score < 3) return null;
+        Homework h = new Homework(); h.score = score;
+        Matcher p = PAGES.matcher(t); if (p.find()) h.pages = p.group(1).replaceAll("\\s+", "");
+        Matcher e = EXERCISES.matcher(t); if (e.find()) h.exercises = e.group(1) + " " + e.group(2).replaceAll("\\s+", "");
+        String[] s = findSubject(t, lessons); if (s != null) h.subject = s[0];
+        if (t.contains("למחר") || t.contains("עד מחר")) h.due = "מחר";
+        else { Matcher m = DUE_DAY.matcher(t); if (m.find()) { String d = m.group(1); int i = -1; for (int k = 0; k < DAYS.length; k++) if (DAYS[k].equals(d)) i = k; h.due = "יום " + (i >= 0 ? d : DAYS[DAY_LETTERS.indexOf(d.charAt(0))]); } }
+        if (h.due == null && t.contains("לשבוע הבא")) h.due = "שבוע הבא";
+        if (h.due == null && t.contains("לשיעור הבא")) h.due = "השיעור הבא";
+        return h;
+    }
 }

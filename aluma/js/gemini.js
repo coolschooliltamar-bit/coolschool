@@ -270,7 +270,7 @@ ${prefs ? `העדפות שהמשתמש ביקש: ${prefs}.` : ''}
 7. במצוקה, פגיעה עצמית או סכנה: תגובה אמפתית והפניה: ער"ן 1201, המוקד להגנה על ילדים ברשת 105, משטרה 100 / מד"א 101, היועצת בבית הספר.
 8. אל תשתמשי ב-Markdown מלבד **הדגשה**.
 10. תלמיד שלומד אנגלית ושואל על אנגלית (מילה, דקדוק, תרגום, משפט): הסבירי בקצרה ובבהירות, עם דוגמה. אל תכתבי את שיעורי הבית במקומו.
-11. וואטסאפ: הודעות מוואטסאפ לא מועברות אלייך (פרטיות), אבל אלומה כן קוראת אותן באפליקציה כשמנהל אישר. אל תגידי שאין לאלומה גישה לוואטסאפ – אמרי למשתמש לשאול "מה חדש בוואטסאפ?" ואז אלומה תציג את ההודעות ואת מצב הגישה. באפליקציה, אלומה גם שולחת התראה כשמישהו אמין כותב בקבוצה על שינוי במערכת (ביטול שיעור, מילוי מקום, החלפת חדר) – אל תגידי שאין אפשרות להתראות; הפני להגדרות ← וואטסאפ.`;
+11. וואטסאפ: הודעות מוואטסאפ לא מועברות אלייך (פרטיות), אבל אלומה כן קוראת אותן באפליקציה כשמנהל אישר. אל תגידי שאין לאלומה גישה לוואטסאפ – אמרי למשתמש לשאול "מה חדש בוואטסאפ?" ואז אלומה תציג את ההודעות ואת מצב הגישה. באפליקציה, אלומה גם שולחת התראה כשמישהו אמין כותב בקבוצה על שינוי במערכת (ביטול שיעור, מילוי מקום, החלפת חדר) – אל תגידי שאין אפשרות להתראות; הפני להגדרות ← וואטסאפ. גם שיעורי בית שנכתבו בקבוצות מופיעים בדף "שיעורי בית" בתפריט (עם התראה וסימון "עשיתי"), ואלומה מוסיפה אותם בעצמה לתשובה על שיעורי בית – אל תגידי שאין לך מידע על שיעורי בית מהוואטסאפ.`;
 }
 
 // numbers in the answer must exist in the tool data or the question (spec 04 grounding check)
@@ -285,7 +285,7 @@ export async function geminiAnswer(ctx, question, { activeStudentId, history = [
   const until = Date.now() + deadlineMs;
   let model = await pickModel();
   const contents = [];
-  for (const m of history.slice(-10)) contents.push({ role: m.who === 'me' ? 'user' : 'model', parts: [{ text: m.who === 'me' ? m.text : m.res.text }] });
+  for (const m of history.slice(-10)) contents.push({ role: m.who === 'me' ? 'user' : 'model', parts: [{ text: m.who === 'me' ? m.text : m.res.waFrom != null ? (m.res.text.slice(0, m.res.waFrom).trim() || '[תשובה מקומית של אלומה על וואטסאפ – התוכן לא מועבר]') : m.res.text }] });   // WhatsApp content never goes to Gemini
   contents.push({ role: 'user', parts: [...fileParts, { text: question }] });   // fileParts: a photo / scanned PDF the user attached
   const tools = declarations(ctx);
   const allCards = {}; let toolJson = ''; const used = [];

@@ -21,6 +21,10 @@ public class WaUnderstandCheck {
                 WaUnderstand.Result r = WaUnderstand.understand(f[2], lessons, now);
                 out.append(r == null ? "null" : r.kind + "\t" + r.subject + "\t" + r.day + "\t" + r.relevant + "\t" + r.lesson + "\t" + r.summary).append('\n');
             }
+            else if (f[0].equals("H")) {
+                WaUnderstand.Homework h = WaUnderstand.homework(f[1], lessons);
+                out.append(h == null ? "null" : h.subject + "\t" + h.due + "\t" + h.pages + "\t" + h.exercises + "\t" + h.score).append('\n');
+            }
         }
         System.out.write(out.toString().getBytes(StandardCharsets.UTF_8)); System.out.flush();
     }

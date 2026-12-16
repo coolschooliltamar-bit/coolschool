@@ -19,7 +19,7 @@ const { chromium, devices } = require('playwright');
         { id: 'h5', group: 'בדיקה כיתתית', from: 'נועה', text: "לקרוא פרק 3 בספר ולענות על שאלות 1-4 עד יום שני", at: at + 4000 },
       ].filter(o => g.includes(o.group)) }),
       saveChosen: async () => {}, getChosen: async () => ({ groups: ['עדכוני מערכת ט2'] }), setDismiss: async () => {},
-      saveTrust: async () => {}, setContext: async () => {}, setAlerts: async () => {},
+      saveTrust: async () => {}, setContext: async () => {}, setAlerts: async () => {}, setHwAlerts: async o => { window.__hw = o.on; },
     } } };
   });
   const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
@@ -34,14 +34,34 @@ const { chromium, devices } = require('playwright');
   ok(await p.locator('[data-go="homework"]:not([disabled])').count() === 1, 'it is open (not "Coming soon")');
   await p.click('[data-go="homework"]'); await p.waitForSelector('.hw-group', { timeout: 6000 }); await p.waitForTimeout(500);
   const groups = await p.$$eval('.hw-group', n => n.map(x => ({ h: x.querySelector('h3').innerText, t: x.innerText })));
-  ok(groups.length === 2 && /עדכוני מערכת ט2/.test(groups[0].h) && /בדיקה כיתתית/.test(groups[1].h), 'both groups shown (chosen + test group)');
-  const g1 = groups[0].t, g2 = (groups[1] || {}).t || '';
+  ok(groups.length === 2 && /בדיקה כיתתית/.test(groups[0].h) && /עדכוני מערכת ט2/.test(groups[1].h), 'both groups shown; the one with the newest homework is first');
+  const g1 = groups[1].t, g2 = groups[0].t;
+  ok(await p.locator('.hw-group.new').count() === 2 && /1 חדש/.test(groups[0].h), 'groups with homework not marked done glow, with a count');
+  ok(await p.evaluate(() => window.__hw) === true, 'homework alerts are on by default (also handed to the phone service)');
   ok(/עמודים 154-155/.test(g1) && /מירב צבירי/.test(g1), 'the trusted teacher\'s homework is under the group, with who sent it');
   ok(/מקצוע: מתמטיקה/.test(g1) && /עד: מחר/.test(g1) && /עמודים: 154-155/.test(g1), 'what was understood: subject, pages, due');
   ok(!/עמוד 27/.test(g1), 'a non-trusted sender\'s "homework" is not shown');
   ok(!/בוקר טוב/.test(g1) && !/אסיפת הורים/.test(g1), 'messages that are not homework are not shown');
   ok(/פרק 3/.test(g2) && /עד: יום שני/.test(g2), 'the test group (no trusted list → everyone) shows its homework');
   await p.screenshot({ path: OUT + '/wa-homework.png', fullPage: true });
+  await p.click('[data-hwdone="h5"]'); await p.waitForTimeout(400);
+  const after = await p.$$eval('.hw-group', n => n.map(x => ({ h: x.querySelector('h3').innerText, glow: x.classList.contains('new') })));
+  ok(/עדכוני מערכת ט2/.test(after[0].h) && after[0].glow && !after[1].glow, 'marked "עשיתי" → that group stops glowing and the other one moves up');
+  ok(await p.locator('.hw-item.done [data-hwdone="h5"]:checked').count() === 1, 'the done homework stays, checked and greyed');
+  await p.click('#hwalerts'); await p.waitForTimeout(300);
+  ok(await p.evaluate(() => window.__hw) === false && await p.evaluate(() => localStorage.getItem('aluma-wa-hw-alerts')) === 'off', 'the alert switch turns homework alerts off (phone service too)');
+  await p.click('#hwalerts'); await p.waitForTimeout(300);
+  await p.screenshot({ path: OUT + '/wa-homework-done.png', fullPage: true });
+  // the chat answers too
+  await p.evaluate(() => document.querySelector('.newchat, #newchat')?.click()); await p.waitForSelector('#q');
+  const ask = async q => { const n = await p.locator('.msg.ai').count(); await p.fill('#q', q); await p.press('#q', 'Enter'); await p.waitForFunction(k => { const m = document.querySelectorAll('.msg.ai'); return m.length > k && !/מבינה את השאלה/.test(m[m.length - 1].innerText); }, n, { timeout: 15000 }); let prev = ''; for (let i = 0; i < 30; i++) { await p.waitForTimeout(400); const t = await p.locator('.msg.ai').last().innerText(); if (t === prev) break; prev = t; } return prev; };
+  let a = await ask('מה שיעורי הבית?');
+  ok(/שיעורי בית מקבוצות הוואטסאפ/.test(a) && /עמ' 154-155/.test(a) && /עדכוני מערכת ט2/.test(a) && !/עמוד 27/.test(a), 'chat "מה שיעורי הבית?": the WhatsApp homework is added, trusted only ' + JSON.stringify(a.slice(-500)));
+  ok(/הכול מסומן שעשית/.test(a), 'chat: knows what was marked done');
+  a = await ask('יש שיעורי בית בוואטסאפ?');
+  ok(/שיעורי בית מקבוצות הוואטסאפ/.test(a) && /154-155/.test(a), 'asking about WhatsApp homework → the homework list (not the raw messages)');
+  const hist = await p.evaluate(() => Object.keys(localStorage).some(k => /"waFrom":\d+/.test(localStorage.getItem(k) || '')));
+  ok(hist, 'saved answers carry where the WhatsApp part starts (that part is kept out of Gemini history)');
   // kept on the device after the phone's list no longer has it
   ok(await p.evaluate(() => JSON.parse(localStorage.getItem('aluma-wa-homework') || '[]').map(u => u.id).sort().join(',')) === 'h1,h5', 'kept on this device only the homework items');
   ok(!errs.length, 'no page errors ' + errs.join(' | '));

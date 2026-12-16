@@ -31,7 +31,7 @@ import org.json.JSONObject;
  * chats, other groups, other apps – is ignored and never stored. Nothing is sent anywhere.
  */
 public class WaNotificationService extends NotificationListenerService {
-    static final String PREFS = "aluma-wa", ITEMS = "items", GROUPS = "groups", SEEN = "seen", CHOSEN = "chosen", DISMISS = "dismiss", TRUST = "trust", CONTEXT = "context", ALERTS = "alerts", ALERTED = "alerted";
+    static final String PREFS = "aluma-wa", ITEMS = "items", GROUPS = "groups", SEEN = "seen", CHOSEN = "chosen", DISMISS = "dismiss", TRUST = "trust", CONTEXT = "context", ALERTS = "alerts", ALERTED = "alerted", HW_ALERTS = "hwalerts";
     static final String CHANNEL = "aluma-changes";
     private static final int MAX = 200;
 
@@ -86,7 +86,7 @@ public class WaNotificationService extends NotificationListenerService {
             }
             text = text.trim(); if (text.isEmpty()) return;
             String id = save(this, name, from, text, at);
-            if (id != null) alert(this, id, name, from, text, at);
+            if (id != null) { alert(this, id, name, from, text, at); alertHomework(this, id, name, from, text, at); }
             // "clear what Aluma read": remove the notification from the shade (only the picked groups' – never others)
             if (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(DISMISS, false)) { try { cancelNotification(sbn.getKey()); } catch (Exception ignored) { } }
         } catch (Exception ignored) { }
@@ -131,26 +131,45 @@ public class WaNotificationService extends NotificationListenerService {
             WaUnderstand.Result r = WaUnderstand.understand(text, lessons(c), when);
             if (r == null || Boolean.FALSE.equals(r.relevant)) return;
             if (r.day.compareTo(WaUnderstand.ymd(Calendar.getInstance())) < 0) return;              // about a day that passed
-            JSONArray done = new JSONArray(sp.getString(ALERTED, "[]"));
-            for (int i = 0; i < done.length(); i++) if (id.equals(done.optString(i))) return;          // once per message
-            if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) return;
-            NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
-            if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
-                NotificationChannel ch = new NotificationChannel(CHANNEL, "שינויים במערכת", NotificationManager.IMPORTANCE_HIGH);
-                ch.setDescription("שיעור שבוטל, מילוי מקום, החלפת חדר – מהקבוצות שבחרת"); nm.createNotificationChannel(ch);
-            }
-            Intent open = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
-            PendingIntent pi = open == null ? null : PendingIntent.getActivity(c, id.hashCode(), open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-            String by = from == null || from.isEmpty() ? group : from.replaceAll("^[~\\s]+", "") + " · " + group;
-            NotificationCompat.Builder b = new NotificationCompat.Builder(c, CHANNEL).setSmallIcon(c.getApplicationInfo().icon)
-                .setContentTitle(r.summary).setContentText("וואטסאפ – " + by)
-                .setStyle(new NotificationCompat.BigTextStyle().bigText(r.summary + "\n\"" + text + "\"\n(וואטסאפ – " + by + ")"))
-                .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_REMINDER).setAutoCancel(true);
-            if (pi != null) b.setContentIntent(pi);
-            nm.notify(id.hashCode(), b.build());
-            done.put(id); JSONArray keep = new JSONArray(); for (int i = Math.max(0, done.length() - 200); i < done.length(); i++) keep.put(done.get(i));
-            sp.edit().putString(ALERTED, keep.toString()).apply();
+            post(c, id, CHANNEL, "שינויים במערכת", "שיעור שבוטל, מילוי מקום, החלפת חדר – מהקבוצות שבחרת", r.summary, group, from, text);
         } catch (Exception ignored) { }
+    }
+
+    /** homework from a trusted sender (pages, exercises, "להגיש"…) → a notification, if homework alerts are on */
+    static synchronized void alertHomework(Context c, String id, String group, String from, String text, long at) {
+        try {
+            SharedPreferences sp = c.getSharedPreferences(PREFS, MODE_PRIVATE);
+            if (!sp.getBoolean(HW_ALERTS, true) || System.currentTimeMillis() - at > 24 * 3600_000L) return;
+            if (!trusted(c, group, from)) return;
+            WaUnderstand.Homework h = WaUnderstand.homework(text, lessons(c)); if (h == null) return;
+            StringBuilder t = new StringBuilder("שיעורי בית"); if (h.subject != null) t.append(" ב").append(h.subject);
+            if (h.pages != null) t.append(" – עמ' ").append(h.pages); else if (h.exercises != null) t.append(" – ").append(h.exercises);
+            if (h.due != null) t.append(" (עד ").append(h.due).append(")");
+            post(c, id + ":hw", "aluma-homework", "שיעורי בית", "שיעורי בית שנשלחו בקבוצות שבחרת", t.toString(), group, from, text);
+        } catch (Exception ignored) { }
+    }
+    /** shows one notification, once per key */
+    static void post(Context c, String key, String channel, String chName, String chDesc, String title, String group, String from, String text) throws Exception {
+        SharedPreferences sp = c.getSharedPreferences(PREFS, MODE_PRIVATE);
+        JSONArray done = new JSONArray(sp.getString(ALERTED, "[]"));
+        for (int i = 0; i < done.length(); i++) if (key.equals(done.optString(i))) return;          // once per message
+        if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) return;
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(channel) == null) {
+            NotificationChannel ch = new NotificationChannel(channel, chName, NotificationManager.IMPORTANCE_HIGH);
+            ch.setDescription(chDesc); nm.createNotificationChannel(ch);
+        }
+        Intent open = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
+        PendingIntent pi = open == null ? null : PendingIntent.getActivity(c, key.hashCode(), open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        String by = from == null || from.isEmpty() ? group : from.replaceAll("^[~\\s]+", "") + " · " + group;
+        NotificationCompat.Builder b = new NotificationCompat.Builder(c, channel).setSmallIcon(c.getApplicationInfo().icon)
+            .setContentTitle(title).setContentText("וואטסאפ – " + by)
+            .setStyle(new NotificationCompat.BigTextStyle().bigText(title + "\n\"" + text + "\"\n(וואטסאפ – " + by + ")"))
+            .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_REMINDER).setAutoCancel(true);
+        if (pi != null) b.setContentIntent(pi);
+        nm.notify(key.hashCode(), b.build());
+        done.put(key); JSONArray keep = new JSONArray(); for (int i = Math.max(0, done.length() - 200); i < done.length(); i++) keep.put(done.get(i));
+        sp.edit().putString(ALERTED, keep.toString()).apply();
     }
 
     /** keeps a message; returns its id when it is new (null when it was kept before) */

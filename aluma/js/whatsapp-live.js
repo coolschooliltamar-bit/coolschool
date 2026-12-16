@@ -22,6 +22,7 @@ const androidAdapter = P => ({
   saveTrust: trust => P.saveTrust({ trust: JSON.stringify(trust) }),
   setContext: lessons => P.setContext({ lessons: JSON.stringify(lessons) }),
   setAlerts: on => P.setAlerts({ on }),
+  setHwAlerts: on => P.setHwAlerts({ on }),
   getChosen: async () => (await P.getChosen()) || {},
   setDismiss: on => P.setDismiss({ on }),
 });
@@ -143,7 +144,7 @@ export async function refresh(ctx) {
   if (!available(ctx)) return [];
   let list = []; try { const c = reading(ctx); list = c.length ? await W().list(c) : []; } catch { list = []; }
   LIVE.whatsapp = list; LIVE.whatsappAt = new Date().toISOString(); merge(); report(ctx, list);
-  update(); notifyHere(LIVE.waAlerts); sendContext();
+  update(); notifyHere(LIVE.waAlerts); lastCtx = ctx; notifyHomeworkHere(ctx); sendContext();
   return list;
 }
 // test groups only: send the new messages to the admin page (each one once – remembered on this device)
@@ -223,16 +224,16 @@ export function watch(ctx, onNew) {
   clearInterval(timer); if (!available(ctx)) return;
   let last = 0, first = true;
   const tick = async () => {
-    if (first) { first = false; await restore(ctx); if (mode() === 'notifications') { await setDismiss(dismissOn()); await setAlerts(alertsOn()); try { const w = W(); if (w && w.saveTrust) await w.saveTrust(trust()); } catch { /* ignore */ } } } const s = await status(); if (s.state !== 'connected') return; const l = await refresh(ctx); if (l.length !== last) { last = l.length; onNew && onNew(l); } };
+    if (first) { first = false; await restore(ctx); if (mode() === 'notifications') { await setDismiss(dismissOn()); await setAlerts(alertsOn()); await setHwAlerts(hwAlertsOn()); try { const w = W(); if (w && w.saveTrust) await w.saveTrust(trust()); } catch { /* ignore */ } } } const s = await status(); if (s.state !== 'connected') return; const l = await refresh(ctx); if (l.length !== last) { last = l.length; onNew && onNew(l); } };
   tick(); timer = setInterval(tick, 60000);
 }
 
 // ---------- homework: messages from trusted senders that look like homework, per group ----------
 // Kept on this device only (localStorage, 21 days) so they stay even after the phone's notification list rolls over.
-const HW = 'aluma-wa-homework';
+const HW = 'aluma-wa-homework', HW_DONE = 'aluma-wa-hw-done', HW_ALERTS = 'aluma-wa-hw-alerts', HW_NOTIFIED = 'aluma-wa-hw-notified';
 const HW_DAYS = 21;
-export function homeworkInfo(u) { try { return hwOf(u.text, { lessons: lessons(), now: new Date(u.at) }); } catch { return null; } }
-export function homework(ctx) {
+export function homeworkInfo(u) { try { return hwOf(u.text, { lessons: lessons() }); } catch { return null; } }
+function keepHomework() {
   const from = Date.now() - HW_DAYS * 864e5;
   const kept = (read(HW) || []).filter(u => new Date(u.at).getTime() >= from);
   const ids = new Set(kept.map(u => u.id));
@@ -243,9 +244,59 @@ export function homework(ctx) {
   }
   kept.sort((a, b) => new Date(b.at) - new Date(a.at));
   try { localStorage.setItem(HW, JSON.stringify(kept.slice(0, 300))); } catch { /* ignore */ }
-  // still-trusted only (the user may have changed the trusted list since), grouped by the groups Aluma reads
+  return kept.filter(u => trusted(u));          // still-trusted only (the trusted list may have changed since)
+}
+// "done" marks – per homework message, on this device
+export const doneSet = () => new Set(read(HW_DONE) || []);
+export function setDone(id, on) {
+  const d = doneSet(); on ? d.add(String(id)) : d.delete(String(id));
+  try { localStorage.setItem(HW_DONE, JSON.stringify([...d].slice(-500))); } catch { /* ignore */ }
+}
+// the groups Aluma reads (chosen + test groups); a group with homework not marked done comes first (newest first) and glows
+export function homework(ctx) {
+  const live = keepHomework(), done = doneSet();
   const groups = ctx && ctx.whatsapp ? reading(ctx) : [];
-  const live = kept.filter(u => trusted(u));
-  const out = groups.map(g => ({ group: g, test: isTest(ctx, g), items: live.filter(u => nrm(u.group) === nrm(g)) }));
-  return out;
+  const out = groups.map(g => {
+    const items = live.filter(u => nrm(u.group) === nrm(g)).map(u => ({ ...u, done: done.has(String(u.id)) }));
+    const open = items.filter(u => !u.done);
+    return { group: g, test: isTest(ctx, g), items, pending: open.length, latest: open.length ? Math.max(...open.map(u => new Date(u.at).getTime())) : 0 };
+  });
+  return out.map((g, i) => [g, i]).sort((a, b) => (b[0].latest - a[0].latest) || (a[1] - b[1])).map(x => x[0]);
+}
+export const pendingHomework = ctx => homework(ctx).flatMap(g => g.items.filter(u => !u.done));
+// homework alerts (the phone service shows them also when Aluma is closed; the computer: a notification here)
+export const hwAlertsOn = () => { try { return localStorage.getItem(HW_ALERTS) !== 'off'; } catch { return true; } };
+export async function setHwAlerts(on) {
+  try { localStorage.setItem(HW_ALERTS, on ? 'on' : 'off'); } catch { /* ignore */ }
+  try { const w = W(); if (w && w.setHwAlerts) await w.setHwAlerts(!!on); } catch { /* ignore */ }
+}
+export const hwSummary = u => { const i = u.info || {}; return `שיעורי בית${i.subject ? ` ב${i.subject}` : ''}${i.pages ? ` – עמ' ${i.pages}` : i.exercises ? ` – ${i.exercises}` : ''}${i.due ? ` (עד ${i.due})` : ''}`; };
+function notifyHomeworkHere(ctx) {
+  if (mode() !== 'linked' || !hwAlertsOn() || typeof Notification === 'undefined') return;
+  const done = read(HW_NOTIFIED) || [];
+  for (const u of pendingHomework(ctx).filter(u => !done.includes(String(u.id)) && Date.now() - new Date(u.at) < 24 * 3600e3).slice(0, 3)) {
+    try { new Notification('אלומה · ' + hwSummary(u), { body: `${u.text.slice(0, 140)}\n(וואטסאפ – ${u.group})`, tag: 'wa-hw-' + u.id, lang: 'he', dir: 'rtl' }); } catch { /* ignore */ }
+    done.push(String(u.id));
+  }
+  try { localStorage.setItem(HW_NOTIFIED, JSON.stringify(done.slice(-200))); } catch { /* ignore */ }
+}
+// the bell: new homework (last 2 days, not marked done), while homework alerts are on
+let lastCtx = null;
+export const homeworkReminders = () => !lastCtx || !hwAlertsOn() ? [] : pendingHomework(lastCtx).filter(u => Date.now() - new Date(u.at) < 2 * 864e5)
+  .map(u => ({ key: 'wa-hw:' + u.id, kind: 'homework', level: u.info.due === 'מחר' ? 'urgent' : 'soon', icon: 'book', at: u.at, text: `${hwSummary(u)} (וואטסאפ – ${u.group}${u.from ? `, ${String(u.from).replace(/^[~\s]+/, '')}` : ''})` }));
+// the chat: "מה שיעורי הבית?" – what the trusted senders wrote, by group (no AI)
+export const isHomeworkQuestion = t => /(שיעורי[- ]?(?:ה)?בית|ש"ב|מה (?:צריך|יש) (?:להכין|להגיש|לעשות)|מה להכין|מה להגיש|יש (?:לי )?שיעורים|שיעורים ל(?:מחר|שבוע))/.test(String(t || ''));
+export function homeworkAnswer(ctx) {
+  if (!available(ctx)) return '';
+  const groups = homework(ctx).filter(g => g.items.length);
+  if (!groups.length) return 'בקבוצות הוואטסאפ שאני קוראת עוד לא נשלחו שיעורי בית מהשולחים האמינים.';
+  const when = d => { try { return new Date(d).toLocaleString('he-IL', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch { return ''; } };
+  const lines = ['**שיעורי בית מקבוצות הוואטסאפ:**'];
+  for (const g of groups) {
+    const open = g.items.filter(u => !u.done), shown = (open.length ? open : g.items).slice(0, 4);
+    lines.push('', `**${g.group}**${open.length ? ` – ${open.length} שלא סימנת שעשית` : ' – הכול מסומן שעשית'}`);
+    for (const u of shown) lines.push(`• ${hwSummary(u)}${u.done ? ' ✓' : ''} – "${u.text.length > 120 ? u.text.slice(0, 118) + '…' : u.text}" (${String(u.from || '').replace(/^[~\s]+/, '') || 'לא ידוע'}, ${when(u.at)})`);
+  }
+  lines.push('', 'אפשר לסמן מה עשית בדף "שיעורי בית" בתפריט.');
+  return lines.join('\n');
 }

@@ -116,6 +116,17 @@ public class WaPlugin extends Plugin {
         call.resolve();
     }
 
+    /** homework alerts on/off (separate from alerts about changes) */
+    @PluginMethod
+    public void setHwAlerts(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", true));
+        getContext().getSharedPreferences(WaNotificationService.PREFS, Context.MODE_PRIVATE).edit().putBoolean(WaNotificationService.HW_ALERTS, on).apply();
+        if (on && Build.VERSION.SDK_INT >= 33 && getActivity() != null
+            && getContext().checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            androidx.core.app.ActivityCompat.requestPermissions(getActivity(), new String[]{"android.permission.POST_NOTIFICATIONS"}, 4712);
+        call.resolve();
+    }
+
     /** clear the picked groups' notifications from the shade after Aluma read them */
     @PluginMethod
     public void setDismiss(PluginCall call) {

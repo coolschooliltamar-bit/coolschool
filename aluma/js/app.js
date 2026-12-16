@@ -25,7 +25,7 @@ import * as WA from './whatsapp-live.js';
 import * as EN from './english.js';
 import * as Voice from './voice.js';
 import { DEMO_LOGOUT_BUTTON } from './config.js';
-Rem.addSource(() => WA.reminders());   // WhatsApp updates understood on the device (trusted senders) → the bell
+Rem.addSource(() => [...WA.reminders(), ...WA.homeworkReminders()]);   // WhatsApp updates + new homework understood on the device (trusted senders) → the bell
 
 const $app = document.getElementById('app');
 const live = document.getElementById('live');
@@ -419,7 +419,8 @@ function sidebar() {
   const badges = Object.values(toolBadges()).reduce((a, n) => a + n, 0);
   h += toolsOn() ? item(TOOL_VIEWS.includes(view), 'grid', 'כלים', badges ? `<span class="badge">${badges}</span>` : '', 'data-go="tools"')
     : `<button class="nav soon" disabled aria-disabled="true" title="Coming soon">${icon('grid')}<span class="lb">כלים</span><span class="soon-tag" dir="ltr">${icon('flame', 14)} Coming soon</span></button>`;
-  if (ctx.role !== 'school_admin') h += item(view === 'homework', 'book', 'שיעורי בית', '', 'data-go="homework"');   // always open, not behind the Tools switch
+  if (ctx.role !== 'school_admin') { let n = 0; try { n = WA.mode() && ctx.whatsapp ? WA.pendingHomework(ctx).length : 0; } catch { /* ignore */ }
+    h += item(view === 'homework', 'book', 'שיעורי בית', n ? `<span class="badge">${n}</span>` : '', 'data-go="homework"'); }   // always open, not behind the Tools switch
   const SHOWN = 6;
   const shown = showAllConvs ? convs : convs.slice(0, SHOWN);
   if (!showAllConvs && activeConvId && !shown.some(c => c.id === activeConvId)) { const cur = convs.find(c => c.id === activeConvId); if (cur) shown.push(cur); }
@@ -705,17 +706,21 @@ function renderHomework() {
   if (!list.length) return msg(`עוד לא בחרת קבוצות. בוחרים קבוצות (ושולחים אמינים בכל קבוצה) ב<button class="linkbtn" data-go="settings">הגדרות</button> ← וואטסאפ.`);
   const chip = (k, t) => t ? `<span class="hw-chip"><b>${k}</b> ${esc(t)}</span>` : '';
   const when = d => { try { return new Date(d).toLocaleString('he-IL', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch { return ''; } };
-  const card = u => `<article class="hw-item"><div class="hw-meta"><b>${esc(String(u.from || '').replace(/^[~\s]+/, '') || 'לא ידוע')}</b><span>${esc(when(u.at))}</span></div>
+  const card = u => `<article class="hw-item ${u.done ? 'done' : ''}"><div class="hw-meta"><b>${esc(String(u.from || '').replace(/^[~\s]+/, '') || 'לא ידוע')}</b><span>${esc(when(u.at))}</span></div>
       <div class="hw-text">${esc(u.text)}</div>
-      <div class="hw-chips">${chip('מקצוע:', u.info.subject)}${chip('עמודים:', u.info.pages)}${chip('', u.info.exercises)}${chip('עד:', u.info.due)}</div></article>`;
+      <div class="hw-chips">${chip('מקצוע:', u.info.subject)}${chip('עמודים:', u.info.pages)}${chip('', u.info.exercises)}${chip('עד:', u.info.due)}</div>
+      <label class="hw-done"><input type="checkbox" data-hwdone="${esc(String(u.id))}" ${u.done ? 'checked' : ''}> עשיתי</label></article>`;
   const trustNote = g => WA.trustOf(g).length ? `שולחים אמינים: ${esc(WA.trustOf(g).join(', '))}` : 'כל המשתתפים נחשבים אמינים (לא הוגדרו שולחים)';
   v.innerHTML = `<section class="panel">${head}
+    <label class="wa-chk hw-alerts"><input type="checkbox" id="hwalerts" ${WA.hwAlertsOn() ? 'checked' : ''}> לשלוח לי התראה כשנשלחים שיעורי בית${WA.mode() === 'notifications' ? ' (גם כשאלומה סגורה)' : ''}</label>
     <div class="btns"><button class="btn" id="hwref">${icon('refresh', 15)} רענון</button></div>
-    ${list.map(g => `<div class="hw-group"><h3>${esc(g.group)}${g.test ? ' <small class="hw-test">קבוצת בדיקה</small>' : ''}</h3>
+    ${list.map(g => `<div class="hw-group ${g.pending ? 'new' : ''}"><h3>${esc(g.group)}${g.test ? ' <small class="hw-test">קבוצת בדיקה</small>' : ''}${g.pending ? ` <span class="hw-count">${g.pending} ${g.pending === 1 ? 'חדש' : 'חדשים'}</span>` : ''}</h3>
       <div class="hint">${trustNote(g.group)}</div>
       ${g.items.length ? g.items.map(card).join('') : '<div class="hw-none">עוד לא נשלחו כאן שיעורי בית.</div>'}</div>`).join('')}</section>`;
   const r = v.querySelector('#hwref');
   if (r) r.onclick = async () => { r.disabled = true; try { await WA.refresh(ctx); } catch { /* ignore */ } renderHomework(); };
+  v.querySelector('#hwalerts').onchange = async e => { await WA.setHwAlerts(e.target.checked); refreshBell(); };
+  v.querySelectorAll('[data-hwdone]').forEach(x => x.onchange = () => { WA.setDone(x.dataset.hwdone, x.checked); refreshBell(); renderHomework(); });
 }
 function renderChat() {
   const v = document.getElementById('view');
@@ -950,8 +955,8 @@ async function ask(text, { full = false } = {}) {
     res = { text: 'כרמונז? **אגדה.** 😎', cards: [], chips: [] }; confetti();
   } else if (english && !AI.enabled() && !enHe) {
     res = { text: EN.NOT_UNDERSTOOD, cards: [], chips: ['my grades', 'homework due tomorrow', 'my schedule tomorrow'] };
-  } else if (waq) {
-    res = await WA.answer(ctx, text);
+  } else if (waq) {   // waFrom: from where the text is WhatsApp content – it is never sent to Gemini (also not as chat history)
+    res = { ...(WA.available(ctx) && WA.isHomeworkQuestion(text) ? { text: WA.homeworkAnswer(ctx), cards: [], chips: [] } : await WA.answer(ctx, text)), waFrom: 0 };
   } else if (just) {
     res = J.justifyAnswer(ctx, text, ctx.role === 'parent' ? activeStudentId : ctx.userId);
   } else if (mreq) {
@@ -1004,6 +1009,8 @@ async function ask(text, { full = false } = {}) {
     }
   }
   st.remove();
+  // "מה שיעורי הבית?" – the homework written in the WhatsApp groups is added here, on the device, after any Gemini step (never sent to it)
+  if (!waq && !wantChart && !quick && !file && !tool && WA.available(ctx) && WA.isHomeworkQuestion(text)) { const w = WA.homeworkAnswer(ctx); if (w) res = { ...res, text: `${res.text}\n\n${w}`, waFrom: res.text.length }; }
   if (!create && tool !== 'planner') Cloud.metric(fastIntent || res.fallback ? 'question_fast' : 'question_ai');
   const el = aiMsg({ ...res, text: '', cards: [] }, false); chat.appendChild(el);
   const out = el.querySelector('.ai-text'); out.classList.add('typing');

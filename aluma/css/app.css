@@ -1160,3 +1160,13 @@ button.top-brand { background: none; border: 0; padding: 0; font: inherit; font-
 .hw-chip { font-size: .8rem; padding: 2px 9px; border-radius: 999px; background: var(--chip, rgba(127,127,127,.15)); }
 .hw-none, .hw-empty { opacity: .8; padding: 8px 0; }
 .linkbtn { background: none; border: 0; padding: 0; color: var(--accent, #3b6fd8); text-decoration: underline; cursor: pointer; font: inherit; }
+.hw-group { border-radius: 14px; padding: 2px 10px 6px; margin-inline: -10px; transition: box-shadow .3s, background .3s; }
+.hw-group.new { background: rgba(59,111,216,.07); box-shadow: 0 0 0 2px #3b6fd8, 0 0 18px rgba(59,111,216,.55); animation: hwglow 2.4s ease-in-out infinite; }
+@keyframes hwglow { 50% { box-shadow: 0 0 0 2px #3b6fd8, 0 0 6px rgba(59,111,216,.25); } }
+@media (prefers-reduced-motion: reduce) { .hw-group.new { animation: none; } }
+.hw-count { font-size: .75rem; font-weight: 600; color: #fff; background: #3b6fd8; border-radius: 999px; padding: 1px 8px; vertical-align: middle; }
+.hw-item.done { opacity: .6; }
+.hw-item.done .hw-text { text-decoration: line-through; }
+.hw-done { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; font-weight: 600; cursor: pointer; }
+.hw-done input { width: 18px; height: 18px; }
+.hw-alerts { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px; }
