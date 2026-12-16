@@ -6,9 +6,9 @@
 // lessons: [{ subject, day: 'YYYY-MM-DD', lesson, start: 'HH:MM', room, teacher }] – the next days' timetable.
 
 export const SUBJECTS = [
-  ['לשון', 'לשון|הבעה'], ['מתמטיקה', 'מתמטיקה|מתימטיקה|מתמ|חשבון|גיאומטריה|גאומטריה|אלגברה'], ['אנגלית', 'אנגלית'], ['היסטוריה', 'היסטוריה'],
+  ['לשון', 'לשון|הבעה'], ['מתמטיקה', 'מתמטיקה|מתימטיקה|מתמ\'|מתמ|חשבון|גיאומטריה|גאומטריה|אלגברה'], ['אנגלית', 'אנגלית|אנג\''], ['היסטוריה', 'היסטוריה|היסט\''],
   ['תנ"ך', 'תנ"ך|תנך|תורה'], ['ספרות', 'ספרות'], ['מדעים', 'מדעים|מדע'], ['פיזיקה', 'פיזיקה'], ['כימיה', 'כימיה'],
-  ['ביולוגיה', 'ביולוגיה'], ['גאוגרפיה', 'גאוגרפיה|גיאוגרפיה|גאוגרפיה'], ['אזרחות', 'אזרחות'], ['ערבית', 'ערבית'],
+  ['ביולוגיה', 'ביולוגיה|ביו\''], ['גאוגרפיה', 'גאוגרפיה|גיאוגרפיה|גאוגרפיה|גאו\''], ['אזרחות', 'אזרחות'], ['ערבית', 'ערבית'],
   ['צרפתית', 'צרפתית'], ['חינוך גופני', 'חינוך גופני|חנ"ג|חנג|ספורט|התעמלות'], ['חינוך', 'שעת חינוך|חינוך'],
   ['מחשבים', 'מחשבים|מדעי המחשב|תקשוב'], ['אמנות', 'אמנות'], ['מוזיקה', 'מוזיקה|מוסיקה'], ['תרבות', 'תרבות'],
 ];
@@ -75,6 +75,10 @@ function findSubject(t, lessons) {
   const p = plain(t);
   for (const l of lessons) {                                     // a teacher named in the message → their subject
     for (const name of String(l.teacher || '').split(',')) { const ln = lastName(name); if (COMMON.includes(ln) && !p.includes(plain(name))) continue; if (ln.length >= 3 && new RegExp(`(^|\\s|ה|ל|ש)${ln}(\\s|$|[.,!?])`).test(p)) return { name: l.subject, from: 'teacher' }; }
+  }
+  for (const l of lessons) {                                     // "המורה דנה…", "דנה חולה היום": the first name, only about the teacher
+    const fn = plain(String(l.teacher || '').split(',')[0]).split(' ')[0];
+    if (fn.length >= 3 && !COMMON.includes(fn) && new RegExp(`(?:המורה ${fn}(?:\\s|$|[.,!?])|(?:^|\\s)${fn} (?:חולה|לא מגיע|לא תגיע|לא יגיע|נעדר|בהשתלמות|במילואים))`).test(p)) return { name: l.subject, from: 'teacher' };
   }
   const w = wordSubject(t); if (w) return { name: w, from: 'word' };
   for (const l of lessons) {                                     // a timetable subject written as is
@@ -145,6 +149,7 @@ export function understand(text, { lessons = [], now = new Date(), group = '', i
   else if (!what && kind === 'time' && hm && /לימודים/.test(t) && /(מתחיל|יתחיל)/.test(t)) summary = `${when} הלימודים מתחילים ב-${hm}`;
   else if (!what && kind === 'sub') summary = `${when} יש מילוי מקום${reason ? ` (${reason})` : ''}`;
   else if (!what) summary = `עדכון ${when}: ${short(t)}`;
+  else if (kind === 'cancel' && !R.explicit.test(tk) && !R.none.test(t)) summary = `${what} ${when}${at} – ${reason || 'המורה לא מגיע/ה'}, כנראה אין שיעור`;   // only "the teacher is ill": not proven cancelled
   else if (kind === 'cancel') summary = `${what} ${when}${at} התבטל${reason ? ` – ${reason}` : ''}`;
   else if (kind === 'sub') summary = `${what} ${when}${at} מתקיים עם מילוי מקום${reason ? ` (${reason})` : ''}`;
   else if (kind === 'room') summary = `${what} ${when}${at} עובר ל${room}`;

@@ -29,7 +29,7 @@ const { chromium, devices } = require('playwright');
   ok((await p.evaluate(() => (window.__ctx || []).length)) > 0, 'the timetable is handed to the phone service (to understand messages while Aluma is closed)');
   ok((await p.evaluate(() => window.__alerts)) === true, 'alerts about changes are on by default');
   let a = await ask('יש שינויים במערכת?');
-  ok(/שיעור אנגלית היום \(שיעור 2.*\) התבטל – המורה חולה/.test(a) && /שיעור מתמטיקה היום/.test(a), 'no trusted list yet → everyone counts: both changes understood and crossed with the timetable');
+  ok(/שיעור אנגלית היום \(שיעור 2.*\) – המורה חולה, כנראה אין שיעור/.test(a) && /שיעור מתמטיקה היום/.test(a), 'no trusted list yet → everyone counts: both changes understood and crossed with the timetable');
   // mark the trusted sender (tap her name), only she counts now
   await p.click('#burger').catch(() => {}); await p.click('#mebtn'); await p.click('[data-acct="settings"]'); await p.click('[data-spage="wa"]'); await p.waitForSelector('[data-trust]', { timeout: 6000 });
   await p.click('[data-trust]'); await p.waitForSelector('[data-add]');
@@ -52,7 +52,7 @@ const { chromium, devices } = require('playwright');
   ok(/אנדרואיד חוסם התראות מאלומה/.test(a), 'Android blocks Aluma\'s notifications → it says so and how to allow them');
   await p.click('#bell'); await p.waitForTimeout(500);
   const bell = await p.locator('body').innerText();
-  ok(/שיעור אנגלית היום \(שיעור 2.*\) התבטל/.test(bell) && /מירב צבירי/.test(bell), 'the bell shows the alert, with who wrote it');
+  ok(/שיעור אנגלית היום \(שיעור 2.*\) – המורה חולה/.test(bell) && /מירב צבירי/.test(bell), 'the bell shows the alert, with who wrote it');
   ok(!errs.length, 'no page errors ' + errs.join(' | '));
   await b.close(); console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
 })();

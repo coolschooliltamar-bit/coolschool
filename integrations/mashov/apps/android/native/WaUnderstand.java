@@ -23,9 +23,9 @@ public final class WaUnderstand {
     }
 
     static final String[][] SUBJECTS = {
-        {"לשון", "לשון|הבעה"}, {"מתמטיקה", "מתמטיקה|מתימטיקה|מתמ|חשבון|גיאומטריה|גאומטריה|אלגברה"}, {"אנגלית", "אנגלית"}, {"היסטוריה", "היסטוריה"},
+        {"לשון", "לשון|הבעה"}, {"מתמטיקה", "מתמטיקה|מתימטיקה|מתמ'|מתמ|חשבון|גיאומטריה|גאומטריה|אלגברה"}, {"אנגלית", "אנגלית|אנג'"}, {"היסטוריה", "היסטוריה|היסט'"},
         {"תנ\"ך", "תנ\"ך|תנך|תורה"}, {"ספרות", "ספרות"}, {"מדעים", "מדעים|מדע"}, {"פיזיקה", "פיזיקה"}, {"כימיה", "כימיה"},
-        {"ביולוגיה", "ביולוגיה"}, {"גאוגרפיה", "גאוגרפיה|גיאוגרפיה|גאוגרפיה"}, {"אזרחות", "אזרחות"}, {"ערבית", "ערבית"},
+        {"ביולוגיה", "ביולוגיה|ביו'"}, {"גאוגרפיה", "גאוגרפיה|גיאוגרפיה|גאוגרפיה|גאו'"}, {"אזרחות", "אזרחות"}, {"ערבית", "ערבית"},
         {"צרפתית", "צרפתית"}, {"חינוך גופני", "חינוך גופני|חנ\"ג|חנג|ספורט|התעמלות"}, {"חינוך", "שעת חינוך|חינוך"},
         {"מחשבים", "מחשבים|מדעי המחשב|תקשוב"}, {"אמנות", "אמנות"}, {"מוזיקה", "מוזיקה|מוסיקה"}, {"תרבות", "תרבות"},
     };
@@ -113,6 +113,10 @@ public final class WaUnderstand {
             String ln = lastName(name);
             if (COMMON.contains(ln) && !p.contains(plain(name))) continue;
             if (ln.length() >= 3 && Pattern.compile("(^|\\s|ה|ל|ש)" + Pattern.quote(ln) + "(\\s|$|[.,!?])").matcher(p).find()) return new String[]{l.subject, "teacher"};
+        }
+        for (Lesson l : lessons) {                                    // "המורה דנה…", "דנה חולה היום": the first name, only about the teacher
+            String fn = plain(l.teacher.split(",")[0]).split(" ")[0];
+            if (fn.length() >= 3 && !COMMON.contains(fn) && Pattern.compile("(?:המורה " + Pattern.quote(fn) + "(?:\\s|$|[.,!?])|(?:^|\\s)" + Pattern.quote(fn) + " (?:חולה|לא מגיע|לא תגיע|לא יגיע|נעדר|בהשתלמות|במילואים))").matcher(p).find()) return new String[]{l.subject, "teacher"};
         }
         String ws = wordSubject(t); if (ws != null) return new String[]{ws, "word"};
         for (Lesson l : lessons) {
@@ -217,6 +221,7 @@ public final class WaUnderstand {
         else if (what == null && "time".equals(kind) && hm != null && t.contains("לימודים") && find(STARTS, t)) summary = when + " הלימודים מתחילים ב-" + hm;
         else if (what == null && "sub".equals(kind)) summary = when + " יש מילוי מקום" + (reason.isEmpty() ? "" : " (" + reason + ")");
         else if (what == null) summary = "עדכון " + when + ": " + shortText(t);
+        else if ("cancel".equals(kind) && !find(EXPLICIT, tk) && !find(NONE, t)) summary = what + " " + when + at + " – " + (reason.isEmpty() ? "המורה לא מגיע/ה" : reason) + ", כנראה אין שיעור";   // only "the teacher is ill": not proven cancelled
         else if ("cancel".equals(kind)) summary = what + " " + when + at + " התבטל" + (reason.isEmpty() ? "" : " – " + reason);
         else if ("sub".equals(kind)) summary = what + " " + when + at + " מתקיים עם מילוי מקום" + (reason.isEmpty() ? "" : " (" + reason + ")");
         else if ("room".equals(kind)) summary = what + " " + when + at + " עובר ל" + room;
