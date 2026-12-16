@@ -35,21 +35,24 @@ public final class WaUnderstand {
         {"חמישי", "5"}, {"חמישית", "5"}, {"שישי", "6"}, {"שישית", "6"}, {"שביעי", "7"}, {"שביעית", "7"}, {"שמיני", "8"}, {"שמינית", "8"}, {"תשיעי", "9"}, {"תשיעית", "9"}, {"עשירי", "10"}, {"עשירית", "10"}};
 
     static final Pattern NORMAL = Pattern.compile("(כרגיל|כן מתקיים|כן יתקיים|כן תתקיים|לא מבוטל|לא בוטל|לא מבוטלת|לא בוטלה)");
-    static final Pattern SUB = Pattern.compile("(מילוי מקום|ממלא מקום|ממלאת מקום|מחליף|מחליפה|מורה מחליפ)");
-    static final Pattern CANCEL = Pattern.compile("(מבוטל|מבוטלת|בוטל|בוטלה|ביטול|לא יתקיים|לא תתקיים|לא מתקיים|לא מתקיימת|לא יהיה שיעור|אין שיעור(?!י| בית)|חולה|לא יגיע|לא תגיע|לא מגיע|לא מגיעה|לא יבוא|לא תבוא|נעדר|נעדרת|לא נמצא|לא נמצאת|לא אגיע|לא אספיק להגיע|לא אוכל להגיע)");
-    static final Pattern ABSENT = Pattern.compile("(חולה|לא יגיע|לא תגיע|לא מגיע|לא מגיעה|לא יבוא|לא תבוא|נעדר|נעדרת|לא נמצא|לא נמצאת|לא אגיע|לא אספיק להגיע|לא אוכל להגיע)");
-    static final Pattern SELF = Pattern.compile("(תעבדו|תעשו|לעשות|עבודה|לסיים|תלמדו|לעבוד|להיכנס לספרייה|תתחילו)");
+    static final Pattern SUB = Pattern.compile("(מילוי מקום|מ\"מ|ממלא מקום|ממלאת מקום|מחליף|מחליפה|מורה מחליפ)");
+    static final Pattern CANCEL = Pattern.compile("(מבוטל|מבוטלת|בוטל|בוטלה|ביטול|לא יתקיים|לא תתקיים|לא מתקיים|לא מתקיימת|לא יהיה שיעור|אין שיעור(?!י| בית)|חולה|לא יגיע|לא תגיע|לא מגיע|לא מגיעה|לא יבוא|לא תבוא|נעדר|נעדרת|לא נמצא|לא נמצאת|לא אגיע|לא אספיק להגיע|לא אוכל להגיע|לא אהיה)");
+    static final Pattern EXPLICIT = Pattern.compile("(מבוטל|מבוטלת|בוטל|בוטלה|ביטול|לא יתקיים|לא תתקיים|לא מתקיים|לא מתקיימת|לא יהיה שיעור|אין שיעור(?!י| בית))");
+    static final Pattern LESSON_ABBR = Pattern.compile("(?:^|\\s)ש\\.? ?\\d");
+    static final Pattern ROOM_PREFIX = Pattern.compile("^[\\s(]?[בלה]"), GRADE = Pattern.compile("^[א-ת]{1,2}['\"]?\\d{1,2}$");
+    static final Pattern ABSENT = Pattern.compile("(חולה|לא יגיע|לא תגיע|לא מגיע|לא מגיעה|לא יבוא|לא תבוא|נעדר|נעדרת|לא נמצא|לא נמצאת|לא אגיע|לא אספיק להגיע|לא אוכל להגיע|לא אהיה)");
+    static final Pattern SELF = Pattern.compile("(תעבדו|תעשו|לעשות|עבודה|לסיים|תלמדו|לעבוד|להיכנס לספרייה|תתחילו|המטלה|בקלאסרום|בקלסרום)");
     static final Pattern PAST_ABSENT = Pattern.compile("(?:מי )?ש(?:היה|הייתה|היתה|היו) (?:חולה|חולים|חסר|חסרה|חסרים)");   // "מי שהיה חולה אתמול" is not about today's teacher
-    static final Pattern EARLY = Pattern.compile("(יציאה מוקדמת|משתחררים|משחררים|מסיימים מוקדם|הולכים הביתה|יוצאים (?:היום |מחר )?מוקדם|יסתיים|תסתיים|מסתיים|מסתיימת)");
-    static final Pattern TIME = Pattern.compile("(נדחה|נדחית|הוקדם|הוקדמה|יוזז|הוזז|הוזזה|עובר לשעה|עוברת לשעה|יתחיל ב|תתחיל ב|מתחיל ב|מתחילה ב|במקום שיעור|באיחור|מאחר|מאחרת|זז|זזה|עובר ליום|עוברת ליום|נשארים עד)");
+    static final Pattern EARLY = Pattern.compile("(יציאה מוקדמת|משתחררים|משחררים|מסיימים מוקדם|הולכים הביתה|יוצאים (?:היום |מחר )?מוקדם|יסתיים|תסתיים|מסתיים|מסתיימת|יסתיימו|מסתיימים|נגמרים|ייגמרו|לומדים רק עד|לומדים עד|יוצאים ב-?\\d(?![^ ]* ?ל(?:טיול|סיור)))");
+    static final Pattern TIME = Pattern.compile("(נדחה|נדחית|נדחתה|נדחו|הוקדם|הוקדמה|יוזז|הוזז|הוזזה|עובר לשעה|עוברת לשעה|יתחיל ב|תתחיל ב|מתחיל ב|מתחילה ב|במקום שיעור|באיחור|מאחר|מאחרת|זז|זזה|עובר ליום|עוברת ליום|נשארים עד|(?:יתחיל|תתחיל|מתחיל|מתחילה|מתחילים|יתחילו)(?: היום| מחר)? (?:ב|בשעה))");
     static final Pattern MOVE = Pattern.compile("(עובר|עוברים|עוברת|יתקיים|תתקיים|מתקיים|מתקיימת|נמצאים|נהיה|יהיה|תהיה|לא ב|נפגשים|ניפגש|נפגש|שיהיו|יהיו|המחזור|השכבה|מתחילים|לומדים|נלמד)");
     static final Pattern ROOM2 = Pattern.compile("(?:עובר|עוברת|עוברים|לומדים|נלמד) (?:ל|ב)((?:כיתה|חדר) [^\\s.,!?]+(?: [^\\s.,!?]+){0,2})");
     static final Pattern ROOM = Pattern.compile("(?:^|[\\s(])(?:ב|ל|ה)?(חדר|כיתה|כתה)\\s+(\\d{1,4}[א-ת]?|[א-ת]{1,2}['\"]?\\d{1,2}|[א-ת]['\"])(?=\\s|$|[.,!?)])");
-    static final Pattern PLACE = Pattern.compile("(?:^|\\s)(?:(?:ב|ל)(מעבדה|אולם|ספרייה|ספריה|מגרש|חצר|מקלט|אודיטוריום|בית המדרש|בית מדרש|מרכז היזמות|מרכז יזמות|זום)|ב(ישיבה|חוץ))(?=\\s|$|[.,!])");
+    static final Pattern PLACE = Pattern.compile("(?:^|\\s)(?:(?:ב|ל)(מעבדה|אולם|ספרייה|ספריה|מגרש|חצר|מקלט|אודיטוריום|בית המדרש|בית מדרש|מרכז היזמות|מרכז יזמות|זום|חדר מחשבים|חדר אומנות|חדר מוזיקה|חדר מוסיקה)|ב(ישיבה|חוץ))(?=\\s|$|[.,!])");
     static final Pattern TEST = Pattern.compile("(מבחן|בוחן)");
     static final Pattern OFF = Pattern.compile("(אין לימודים|לא לומדים|יום חופשי)");
     static final Pattern NONE = Pattern.compile("(?:^|\\s)אין\\s");
-    static final Pattern EVENT = Pattern.compile("(אסיפת הורים|יום הורים|ערב הורים|מפגש הורים|מפגשי הורים|לפגוש אתכם|להיפגש איתי|להפגש איתי|להיפגש עמי|שיחה טלפונית|שיחות טלפוניות|שיחת טלפון|טיול)");
+    static final Pattern EVENT = Pattern.compile("(אסיפת הורים|יום הורים|ערב הורים|מפגש הורים|מפגשי הורים|לפגוש אתכם|להיפגש איתי|להפגש איתי|להיפגש עמי|שיחה טלפונית|שיחות טלפוניות|שיחת טלפון|טיול|סיור|לענות להודעות|לענות לטלפונים|לא זמינה|לא זמין)");
     static final Pattern LESSON_WORD = Pattern.compile("(שיעור(?!י בית| בית)|מבחן|בוחן|לימודים)");
     static final Pattern ANY_SUBJECT;
     static { StringBuilder b = new StringBuilder("("); for (int i = 0; i < SUBJECTS.length; i++) { if (i > 0) b.append('|'); b.append(SUBJECTS[i][1].replace("\"", "\"?")); } ANY_SUBJECT = Pattern.compile(b.append(')').toString()); }
@@ -126,6 +129,7 @@ public final class WaUnderstand {
     static String shortText(String s) { String c = clean(s); return c.length() > 90 ? c.substring(0, 88) + "…" : c; }
 
     public static Result understand(String text, List<Lesson> lessons, Calendar now) { return understand(text, lessons, now, ""); }
+    static final Pattern MOVED_TO = Pattern.compile("(נדח|זז|עובר|עוברת|הוזז|יוזז)[^.,!?]*\\s(?:ליום|למחר)"), STARTS = Pattern.compile("(מתחיל|יתחיל)");
     static final Pattern TM = Pattern.compile("שיעור(?:ים)? של\\s*(\\d{1,2}:\\d{2})");
     static final Pattern HHMM = Pattern.compile("(\\d{1,2}:\\d{2})");
     static final Pattern AT_HOUR = Pattern.compile("בשעה (\\d{1,2})(?![\\d:])");
@@ -134,14 +138,16 @@ public final class WaUnderstand {
         String tk = PAST_ABSENT.matcher(t).replaceAll(" ");
         String kind = find(NORMAL, t) ? "normal" : find(SUB, t) ? "sub" : find(OFF, t) ? "off" : find(CANCEL, tk) ? "cancel" : find(EARLY, t) ? "early" : find(TIME, t) ? "time" : null;
         if (kind == null && find(NONE, t) && find(ANY_SUBJECT, t)) kind = "cancel";
-        if (("cancel".equals(kind) || "sub".equals(kind)) && find(EVENT, t) && !find(LESSON_WORD, t)) return null;   // about a parents' meeting, not a lesson
+        if (("cancel".equals(kind) || "sub".equals(kind) || "time".equals(kind)) && find(EVENT, t) && !find(LESSON_WORD, t)) return null;   // about a parents' meeting, not a lesson
         if ("cancel".equals(kind) && find(ABSENT, tk) && find(SELF, t)) kind = "self";          // the teacher is away but gave work
         Matcher rm = ROOM.matcher(t), pl = PLACE.matcher(t), r2 = ROOM2.matcher(t);
         String room = null;
-        if (rm.find()) room = ("חדר".equals(rm.group(1)) ? "חדר" : "כיתה") + " " + rm.group(2);
+        boolean rmOk = rm.find() && !(!ROOM_PREFIX.matcher(rm.group(0)).find() && GRADE.matcher(rm.group(2)).find());   // "כיתה ט2 נפגשים…" names the class
+        if (rmOk) room = ("חדר".equals(rm.group(1)) ? "חדר" : "כיתה") + " " + rm.group(2);
         else if (pl.find()) room = (pl.group(1) != null ? pl.group(1) : pl.group(2)).replace("ספריה", "ספרייה");
         else if (r2.find()) room = r2.group(1);
-        if ((kind == null || "time".equals(kind)) && room != null && (find(MOVE, t) || t.contains("שיעור"))) kind = "room";
+        if ((kind == null || "time".equals(kind)) && room != null && (find(MOVE, t) || t.contains("שיעור") || find(ANY_SUBJECT, t) || find(LESSON_ABBR, t))) kind = "room";
+        if ("cancel".equals(kind) && room != null && !find(EXPLICIT, tk) && find(ABSENT, tk)) kind = "room";   // the teacher is away, the class is elsewhere
         if (kind == null) return null;
         int[] off = new int[1]; boolean[] guessed = new boolean[1];
         String rest = findDay(t, now, off, guessed);
@@ -180,15 +186,18 @@ public final class WaUnderstand {
             : find(Pattern.compile("לא (אגיע|אספיק להגיע|אוכל להגיע)"), t) ? "המורה לא מגיע/ה" : "";
         String summary;
         if ("off".equals(kind)) summary = when + " אין לימודים";
-        else if ("early".equals(kind)) summary = when + " יציאה מוקדמת: " + shortText(t);
+        else if ("early".equals(kind)) summary = when + " יציאה מוקדמת" + (hm != null ? " – ב-" + hm : lessonNo != null ? " – אחרי שיעור " + lessonNo : "");
         else if ("self".equals(kind)) summary = (what != null ? what : "השיעור") + " " + when + at + " בלי המורה – עבודה עצמית";
         else if ("room".equals(kind) && what == null) summary = "שינוי מקום " + when + ": " + room + (hm != null ? ", " + hm : "");
+        else if (what == null && "time".equals(kind) && hm != null && t.contains("לימודים") && find(STARTS, t)) summary = when + " הלימודים מתחילים ב-" + hm;
         else if (what == null) summary = "עדכון " + when + ": " + shortText(t);
         else if ("cancel".equals(kind)) summary = what + " " + when + at + " התבטל" + (reason.isEmpty() ? "" : " – " + reason);
         else if ("sub".equals(kind)) summary = what + " " + when + at + " מתקיים עם מילוי מקום" + (reason.isEmpty() ? "" : " (" + reason + ")");
         else if ("room".equals(kind)) summary = what + " " + when + at + " עובר ל" + room;
         else if ("normal".equals(kind)) summary = what + " " + when + at + " מתקיים כרגיל";
-        else summary = what + " – שינוי בזמן: " + shortText(t);
+        else if (find(MOVED_TO, t)) summary = what + " עובר " + (off[0] == 0 ? "להיום" : off[0] == 1 ? "למחר" : "ליום " + DAYS[jsDay(plusDays(now, off[0]))]);   // the day written is the NEW day
+        else if (hm != null) summary = what + " " + when + at + " – שינוי בשעה: " + hm;
+        else summary = what + " " + when + at + " – שינוי בזמן";
         Result r = new Result();
         r.kind = kind; r.subject = subject; r.day = day; r.room = room; r.reason = reason; r.summary = summary; r.relevant = relevant; r.test = test;
         r.lesson = !match.isEmpty() ? match.get(0).lesson : lessonNo;
@@ -197,12 +206,13 @@ public final class WaUnderstand {
 
     // ---------- homework written in a group (the same scoring as homework() in wa-understand.js) ----------
     public static final class Homework { public String subject, due, pages, exercises; public int score; }
-    static final Pattern HW_STRONG = Pattern.compile("(שיעורי בית|שיעורי-בית|ש\"ב|ש\\.ב\\.?|שיעורים ל|להכין|להגיש|הגשה|להביא|שיביא|תביאו|יביאו|מביאים|תעשו|תעבדו|לסיים|תסיימו|תכינו|תקראו|תעברו על|להעתיק|שישלח|תשלחו לי|הגיש|שיעור בית|צילום של הפתרונות|לשלוח לי צילום|לקרוא|לסכם|לפתור|לענות על|לשנן|לחזור על|ללמוד ל(?:מבחן|בוחן)|חוברת|דף עבודה|דפי עבודה|משימה|מטלה|תרגיל|תרגילים|עמוד|עמודים|עמ'|שאלה|שאלות|סעיף|סעיפים|פרק|פרקים|בספר|[בל]מחברת|חיבור|עבודה ב|מצגת)");
-    static final Pattern HW_WEAK = Pattern.compile("(לעשות|למחר|מחר|הערב|שבועיים|לשיעור הבא|עד יום|עד ה-?\\d|ליום|לשבוע הבא|בבית|להשלים|השלמה|לתרגל|תרגול|אוצר מילים|מילים)");
+    static final Pattern HW_STRONG = Pattern.compile("(שיעורי בית|שיעורי-בית|ש\"ב|ש\\.ב\\.?|שיעורים ל|להכין|להגיש|הגשה|להביא|שיביא|תביאו|יביאו|מביאים|תעשו|תעבדו|לסיים|תסיימו|תכינו|תקראו|תעברו על|להעתיק|שישלח|תשלחו לי|הגיש|שיעור בית|צילום של הפתרונות|לשלוח לי צילום|לקרוא|לסכם|לפתור|לענות על|לשנן|לחזור על|ללמוד ל(?:מבחן|בוחן)|חוברת|דף עבודה|דפי עבודה|דף העבודה|דפי העבודה|[Hh]omework|HW|[Ww]orkbook|[Ee]xercises?|[Ee]x\\.|[Pp]ages?|משימה|מטלה|תרגיל|תרגילים|עמוד|עמודים|עמ'|שאלה|שאלות|סעיף|סעיפים|פרק|פרקים|בספר|[בל]מחברת|חיבור|עבודה ב|מצגת)");
+    static final Pattern HW_WEAK = Pattern.compile("(לעשות|למחר|מחר|הערב|שבועיים|לשיעור הבא|עד יום|עד ה-?\\d|ליום|לשבוע הבא|בבית|להשלים|השלמה|לתרגל|תרגול|אוצר מילים|מילים|קלאסרום|קלסרום)");
     static final Pattern HW_NUM = Pattern.compile("(?:^|[^\\d])(\\d{2,4})(?!\\d)");
-    static final Pattern PAGES = Pattern.compile("עמ(?:וד|ודים|')?\\s*(\\d{1,4}(?:\\s*[-–]\\s*\\d{1,4})?(?:\\s*(?:,|ו-?)\\s*\\d{1,4}(?:\\s*[-–]\\s*\\d{1,4})?)*)");
+    static final Pattern PAGES = Pattern.compile("(?:עמ(?:וד|ודים|')?|[Pp]ages?|[Pp]\\.)\\s*(\\d{1,4}(?:\\s*[-–]\\s*\\d{1,4})?(?:\\s*(?:,|ו-?)\\s*\\d{1,4}(?:\\s*[-–]\\s*\\d{1,4})?)*)");
     static final Pattern EXERCISES = Pattern.compile("(תרגיל(?:ים)?|שאל(?:ה|ות)|סעיפ(?:ים)?|סעיף|מטל(?:ה|ות)|משימ(?:ה|ות))\\s*(?:מס'?\\s*)?(\\d{1,3}(?:\\s*[-–]\\s*\\d{1,3})?(?:\\s*(?:,|ו-?)\\s*\\d{1,3}(?:\\s*[-–]\\s*\\d{1,3})?)*)");
     static final Pattern DUE_DAY = Pattern.compile("(?:עד\\s+|ל|ב)יום\\s+(ראשון|שני|שלישי|רביעי|חמישי|שישי|[אבגדהו]['\"׳״]?)(?=\\s|$|[.,!?])");
+    static String nums(String s) { return s.replaceAll("\\s+", "").replace('–', '-').replaceAll("(?:,|ו-?)(?=\\d)", ", "); }   // "60,61 ו-62" → "60, 61, 62"
     static int count(Pattern p, String t) { Matcher m = p.matcher(t); int n = 0; while (m.find()) n++; return n; }
     public static Homework homework(String text, List<Lesson> lessons) { return homework(text, lessons, ""); }
     static final Pattern DUE_TOMORROW = Pattern.compile("(?:^|\\s|ו)מחר(?!תיים)");
@@ -216,16 +226,16 @@ public final class WaUnderstand {
         if (score < 3) return null;
         Homework h = new Homework(); h.score = score;
         StringBuilder pg = new StringBuilder(); Matcher p = PAGES.matcher(t);
-        while (p.find()) { if (pg.length() > 0) pg.append(", "); pg.append(p.group(1).replaceAll("\\s+", "")); }
+        while (p.find()) { if (pg.length() > 0) pg.append(", "); pg.append(nums(p.group(1))); }
         if (pg.length() > 0) h.pages = pg.toString();
         StringBuilder ex = new StringBuilder(); Matcher e = EXERCISES.matcher(t);
-        while (e.find()) { if (ex.length() > 0) ex.append(", "); ex.append(e.group(1)).append(' ').append(e.group(2).replaceAll("\\s+", "")); }
+        while (e.find()) { if (ex.length() > 0) ex.append(", "); ex.append(e.group(1)).append(' ').append(nums(e.group(2))); }
         if (ex.length() > 0) h.exercises = ex.toString();
         String[] s = findSubject(t, lessons); if (s != null) h.subject = s[0]; else if (group != null && !group.isEmpty()) h.subject = wordSubject(group);
         if (t.contains("למחר") || t.contains("עד מחר")) h.due = "מחר";
         else { Matcher m = DUE_DAY.matcher(t); if (m.find()) { String d = m.group(1); int i = -1; for (int k = 0; k < DAYS.length; k++) if (DAYS[k].equals(d)) i = k; h.due = "יום " + (i >= 0 ? d : DAYS[DAY_LETTERS.indexOf(d.charAt(0))]); } }
         if (h.due == null && find(DUE_TOMORROW, t)) h.due = "מחר";
-        if (h.due == null && t.contains("הערב")) h.due = "הערב";
+        if (h.due == null && (t.contains("הערב") || t.contains("בערב"))) h.due = "הערב";
         if (h.due == null && t.contains("לשבוע הבא")) h.due = "שבוע הבא";
         if (h.due == null && t.contains("לשיעור הבא")) h.due = "השיעור הבא";
         if (h.due == null && t.contains("שבועיים")) h.due = "בעוד שבועיים";

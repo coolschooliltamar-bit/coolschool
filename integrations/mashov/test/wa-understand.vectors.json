@@ -108,13 +108,13 @@
     {
       "text": "היום יציאה מוקדמת בשעה 12",
       "kind": "early",
-      "summary": "היום יציאה מוקדמת: היום יציאה מוקדמת בשעה 12"
+      "summary": "היום יציאה מוקדמת – ב-12:00"
     },
     {
       "text": "המבחן במתמטיקה נדחה ליום ראשון",
       "kind": "time",
       "subject": "מתמטיקה",
-      "summary": "המבחן במתמטיקה – שינוי בזמן: המבחן במתמטיקה נדחה ליום ראשון"
+      "summary": "המבחן במתמטיקה עובר ליום ראשון"
     },
     {
       "text": "שיעור כימיה מבוטל היום",
@@ -315,7 +315,7 @@
         "subject": "מתמטיקה",
         "due": "היום עד 15:30",
         "pages": "288, 289",
-        "exercises": "תרגיל 15, תרגילים 17,19"
+        "exercises": "תרגיל 15, תרגילים 17, 19"
       }
     },
     {
@@ -375,6 +375,54 @@
         "pages": "58-60",
         "exercises": null
       }
+    },
+    {
+      "text": "ש\"ב במתמטיקה: עמ׳ 45 תרגילים 1-8, להגשה ביום ראשון",
+      "want": {
+        "subject": "מתמטיקה",
+        "pages": "45",
+        "exercises": "תרגילים 1-8",
+        "due": "יום ראשון"
+      },
+      "src": "trained"
+    },
+    {
+      "text": "לאנגלית: Unit 5 page 32 ex. 1-4 for Sunday",
+      "want": {
+        "subject": "אנגלית",
+        "pages": "32"
+      },
+      "src": "trained"
+    },
+    {
+      "text": "להשלים את דף העבודה שחולק בכיתה עד יום ג׳",
+      "want": {
+        "due": "יום שלישי"
+      },
+      "src": "trained"
+    },
+    {
+      "text": "שיעורים להיום בערב: לפתור את שאלות 5–9 בעמוד 120",
+      "want": {
+        "pages": "120",
+        "exercises": "שאלות 5-9",
+        "due": "הערב"
+      },
+      "src": "trained"
+    },
+    {
+      "text": "לכל מי ששאל - עמודים 60, 61 ו-62",
+      "want": {
+        "pages": "60, 61, 62"
+      },
+      "src": "trained"
+    },
+    {
+      "text": "ש.ב: עמ 14-15",
+      "want": {
+        "pages": "14-15"
+      },
+      "src": "trained"
     }
   ],
   "labels": [
@@ -777,6 +825,414 @@
       "text": "מישהו יכול להזכיר לי באיזה עמוד עצרנו אתמול?",
       "homework": 0,
       "change": null
+    },
+    {
+      "text": "המורה למתמטיקה חולה היום, השיעור מבוטל",
+      "homework": 0,
+      "change": "cancel",
+      "src": "trained"
+    },
+    {
+      "text": "היי, מחר אין שיעור היסטוריה",
+      "homework": 0,
+      "change": "cancel",
+      "src": "trained"
+    },
+    {
+      "text": "שיעור אנגלית מחר יתקיים בחדר 204",
+      "homework": 0,
+      "change": "room",
+      "src": "trained"
+    },
+    {
+      "text": "בשיעור לשון היום תהיה מורה מחליפה",
+      "homework": 0,
+      "change": "sub",
+      "src": "trained"
+    },
+    {
+      "text": "מחר יציאה מוקדמת בשעה 12:30",
+      "homework": 0,
+      "change": "early",
+      "src": "trained"
+    },
+    {
+      "text": "ביום חמישי אין לימודים בגלל הבחירות",
+      "homework": 0,
+      "change": "off",
+      "src": "trained"
+    },
+    {
+      "text": "המבחן במתמטיקה נדחה ליום ראשון",
+      "homework": 0,
+      "change": "time",
+      "src": "trained"
+    },
+    {
+      "text": "השיעור השלישי מבוטל היום",
+      "homework": 0,
+      "change": "cancel",
+      "src": "trained"
+    },
+    {
+      "text": "ההסעות יוצאות היום ב-13:00 כרגיל",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "תזכורת: מחר מבחן באנגלית, להביא מחשבון",
+      "homework": 1,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "אסיפת הורים תתקיים ביום שלישי בשעה 18:00",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "אני לא מגיעה מחר לבית הספר, לשיעור אנגלית תיכנס מורה מחליפה",
+      "homework": 0,
+      "change": "sub",
+      "src": "trained"
+    },
+    {
+      "text": "ילדים, מחר אני לא מגיע. תעבדו בחוברת עמודים 40-42",
+      "homework": 1,
+      "change": "self",
+      "src": "trained"
+    },
+    {
+      "text": "שימו לב: השיעור בהיסטוריה עובר למעבדה",
+      "homework": 0,
+      "change": "room",
+      "src": "trained"
+    },
+    {
+      "text": "לא לשכוח להחזיר את טופס האישור לטיול עד יום רביעי",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "הטיול השנתי נדחה בשבוע",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "מזל טוב לנועה על הזכייה בתחרות!",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "מישהו מצא קלמר כחול בכיתה?",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "ש\"ב לשבוע הבא: לסכם את פרק 4",
+      "homework": 1,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "מחר הלימודים מתחילים בשעה 9:00 במקום 8:00",
+      "homework": 0,
+      "change": "time",
+      "src": "trained"
+    },
+    {
+      "text": "היום משתחררים אחרי השיעור הרביעי",
+      "homework": 0,
+      "change": "early",
+      "src": "trained"
+    },
+    {
+      "text": "המורה לספורט לא תגיע היום, אתם בספרייה",
+      "homework": 0,
+      "change": "room",
+      "src": "trained"
+    },
+    {
+      "text": "שיעור מתמטיקה היום מתקיים כרגיל",
+      "homework": 0,
+      "change": "normal",
+      "src": "trained"
+    },
+    {
+      "text": "חג שמח לכולם! נתראה ביום ראשון",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "להזכירכם, יש להגיש את העבודה בהיסטוריה עד מחר בחצות",
+      "homework": 1,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "תרגילים 1-5 בעמוד 88 לשיעור הבא",
+      "homework": 1,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "אני חולה היום ולא אוכל לענות להודעות",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "היום בשעה השנייה אין אנגלית",
+      "homework": 0,
+      "change": "cancel",
+      "src": "trained"
+    },
+    {
+      "text": "יום ספורט מחר – לבוא בבגדי ספורט",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "שיעור לשון יתחיל היום ב-10:30 בגלל טקס",
+      "homework": 0,
+      "change": "time",
+      "src": "trained"
+    },
+    {
+      "text": "שלום הורים, ביום רביעי תתקיים פגישה אישית עם כל הורה",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "בהצלחה במבחן מחר!",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "מחר אין לימודים – שביתה",
+      "homework": 0,
+      "change": "off",
+      "src": "trained"
+    },
+    {
+      "text": "ציונים במבחן באנגלית הועלו למשוב",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "השיעור באזרחות בוטל בגלל השתלמות מורים",
+      "homework": 0,
+      "change": "cancel",
+      "src": "trained"
+    },
+    {
+      "text": "המורה לכימיה חולה, השיעור יתקיים עם ממלאת מקום",
+      "homework": 0,
+      "change": "sub",
+      "src": "trained"
+    },
+    {
+      "text": "כיתה ט2 מחר נפגשים בשער הראשי ב-7:45 לסיור",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "בגלל המבחן הארצי מחר השיעורים יסתיימו ב-12:00",
+      "homework": 0,
+      "change": "early",
+      "src": "trained"
+    },
+    {
+      "text": "לקראת המבחן: לחזור על עמודים 10-30 בספר",
+      "homework": 1,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "אין מתמטיקה מחר!!! 🎉",
+      "homework": 0,
+      "change": "cancel",
+      "src": "trained"
+    },
+    {
+      "text": "חבר׳ה מחר אין אנגלית המורה בהשתלמות",
+      "homework": 0,
+      "change": "cancel",
+      "src": "trained"
+    },
+    {
+      "text": "שיעור 2 מבוטל",
+      "homework": 0,
+      "change": "cancel",
+      "src": "trained"
+    },
+    {
+      "text": "ש. 5 היום בחדר 12",
+      "homework": 0,
+      "change": "room",
+      "src": "trained"
+    },
+    {
+      "text": "לשון היום בחדר מחשבים 3",
+      "homework": 0,
+      "change": "room",
+      "src": "trained"
+    },
+    {
+      "text": "תלמידים יקרים, השיעור בתנ\"ך יתקיים היום בזום בשעה 16:00",
+      "homework": 0,
+      "change": "room",
+      "src": "trained"
+    },
+    {
+      "text": "בוקר טוב, אני מאחרת בכרבע שעה, תתחילו לקרוא את הטקסט",
+      "homework": 0,
+      "change": "time",
+      "src": "trained"
+    },
+    {
+      "text": "היום אני לא מגיעה. מ\"מ: רחל",
+      "homework": 0,
+      "change": "sub",
+      "src": "trained"
+    },
+    {
+      "text": "שיעור ספורט מחר בחוץ, לבוא עם כובע",
+      "homework": 0,
+      "change": "room",
+      "src": "trained"
+    },
+    {
+      "text": "יום שישי - אין לימודים",
+      "homework": 0,
+      "change": "off",
+      "src": "trained"
+    },
+    {
+      "text": "מחר לומדים רק עד השעה 11",
+      "homework": 0,
+      "change": "early",
+      "src": "trained"
+    },
+    {
+      "text": "השיעור בהיסטוריה הוקדם לשעה 8:00",
+      "homework": 0,
+      "change": "time",
+      "src": "trained"
+    },
+    {
+      "text": "מבחן בגיאוגרפיה זז ליום רביעי",
+      "homework": 0,
+      "change": "time",
+      "src": "trained"
+    },
+    {
+      "text": "לא שכחתם שמחר יש בוחן בלשון? 📚",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "שיעורי בית: תרגילים 4,5,6 עמ׳ 72",
+      "homework": 1,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "לשיעור הבא - לקרוא את הסיפור 'הכלב' ולענות על השאלות",
+      "homework": 1,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "בבקשה להעלות את המטלה לקלאסרום עד יום חמישי",
+      "homework": 1,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "מי שלא הגיש את העבודה - להגיש עד מחר",
+      "homework": 1,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "ההגשה של הפרויקט נדחתה ליום ראשון",
+      "homework": 1,
+      "change": "time",
+      "src": "trained"
+    },
+    {
+      "text": "תודה רבה לכל מי שהגיע לטקס 🙏",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "מישהו יודע אם מחר יש מבחן?",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "מחר השיעור הראשון מבוטל, מתחילים ב-8:50",
+      "homework": 0,
+      "change": "cancel",
+      "src": "trained"
+    },
+    {
+      "text": "המורה למדעים בחופשת מחלה עד סוף השבוע, יש מחליף",
+      "homework": 0,
+      "change": "sub",
+      "src": "trained"
+    },
+    {
+      "text": "ביום ראשון לא יהיה שיעור בחינוך",
+      "homework": 0,
+      "change": "cancel",
+      "src": "trained"
+    },
+    {
+      "text": "להורים: מחר יום כיף, הילדים יוצאים ב-12:00",
+      "homework": 0,
+      "change": "early",
+      "src": "trained"
+    },
+    {
+      "text": "מחר יום מורה – הלימודים יתקיימו כרגיל",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "אני חולה, לא אהיה בשיעור היום. המטלה בקלאסרום",
+      "homework": 1,
+      "change": "self",
+      "src": "trained"
+    },
+    {
+      "text": "הי לכולם, אני בהשתלמות היום אז אין שיעור",
+      "homework": 0,
+      "change": "cancel",
+      "src": "trained"
+    },
+    {
+      "text": "כל הכבוד על המבחן! ממוצע 88",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
     }
   ],
   "labelsNote": "Sample teacher messages (written for training, no real names). homework: 1 / 0 / \"*\" (either); change: the kind, null (none) or \"*\" (either)."
