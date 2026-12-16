@@ -51,6 +51,8 @@ public final class WaUnderstand {
     static final Pattern PLACE = Pattern.compile("(?:^|\\s)(?:(?:ב|ל)(מעבדה|אולם|ספרייה|ספריה|מגרש|חצר|מקלט|אודיטוריום|בית המדרש|בית מדרש|מרכז היזמות|מרכז יזמות|זום|חדר מחשבים|חדר אומנות|חדר מוזיקה|חדר מוסיקה)|ב(ישיבה|חוץ))(?=\\s|$|[.,!])");
     static final Pattern TEST = Pattern.compile("(מבחן|בוחן)");
     static final Pattern OFF = Pattern.compile("(אין לימודים|לא לומדים|יום חופשי)");
+    static final Pattern REMOTE = Pattern.compile("((?:ה|ל|ב)?למידה מרחוק|(?:ה)?לימודים מרחוק|(?:הלימודים|כל השיעורים|כל הלימודים|כל היום|בית הספר)[^.!?\\n]{0,30}(?:מרחוק|בזום|בטימס|במיט|מקוונ|אונליין))");   // the whole day online
+    static final Pattern PLATFORM = Pattern.compile("(זום|טימס|מיט|Zoom|Teams|Meet)", Pattern.CASE_INSENSITIVE);
     static final Pattern NONE = Pattern.compile("(?:^|\\s)אין\\s");
     static final Pattern EVENT = Pattern.compile("(אסיפת הורים|יום הורים|ערב הורים|מפגש הורים|מפגשי הורים|לפגוש אתכם|להיפגש איתי|להפגש איתי|להיפגש עמי|שיחה טלפונית|שיחות טלפוניות|שיחת טלפון|טיול|סיור|לענות להודעות|לענות לטלפונים|לא זמינה|לא זמין|מסיבה|למסיבה)");
     static final Pattern LESSON_WORD = Pattern.compile("(שיעור(?!י בית| בית)|מבחן|בוחן|לימודים)");
@@ -174,7 +176,7 @@ public final class WaUnderstand {
         String t = clean(text); if (t.isEmpty() || t.length() > 600) return null;
         if (find(ASK, t)) return null;                                                      // a question is not an announcement
         String tk = OTHERS.matcher(PAST_ABSENT.matcher(t).replaceAll(" ")).replaceAll(" ");   // "מי שחולה…", "הבן שלי חולה": not the teacher
-        String kind = find(NORMAL, t) ? "normal" : find(SUB, t) ? "sub" : find(OFF, t) ? "off" : find(CANCEL, tk) ? "cancel" : find(EARLY, t) ? "early" : find(TIME, t) ? "time" : null;
+        String kind = find(NORMAL, t) ? "normal" : find(REMOTE, t) && !find(ANY_SUBJECT, t) ? "remote" : find(SUB, t) ? "sub" : find(OFF, t) ? "off" : find(CANCEL, tk) ? "cancel" : find(EARLY, t) ? "early" : find(TIME, t) ? "time" : null;
         if (kind == null && find(NONE, t) && find(ANY_SUBJECT, t)) kind = "cancel";
         if (("cancel".equals(kind) || "sub".equals(kind) || "time".equals(kind)) && find(EVENT, t) && !find(LESSON_WORD, t)) return null;   // about a parents' meeting, not a lesson
         if ("time".equals(kind) && find(RIDE, t) && !find(LESSONISH, t)) return null;   // a late bus / a student who'll be late
@@ -208,7 +210,7 @@ public final class WaUnderstand {
         if (!match.isEmpty() && s != null && "word".equals(s[1]) && plain(match.get(0).subject).length() <= 20) subject = match.get(0).subject;
         Boolean relevant;
         if (lessons.isEmpty()) relevant = null;
-        else if ("early".equals(kind) || "off".equals(kind)) { boolean any = false; for (Lesson l : lessons) if (day.equals(l.day)) any = true; relevant = any ? Boolean.TRUE : null; }
+        else if ("early".equals(kind) || "off".equals(kind) || "remote".equals(kind)) { boolean any = false; for (Lesson l : lessons) if (day.equals(l.day)) any = true; relevant = any ? Boolean.TRUE : null; }
         else relevant = !match.isEmpty() ? Boolean.TRUE : subject != null ? Boolean.FALSE : null;
         boolean test = find(TEST, t);
         String what = subject != null ? (test ? "המבחן ב" : "שיעור ") + subject : lessonNo != null ? "שיעור " + lessonNo : tm != null ? "השיעור של " + tm : test ? "המבחן" : null;
@@ -227,6 +229,7 @@ public final class WaUnderstand {
             : find(Pattern.compile("לא (אגיע|אספיק להגיע|אוכל להגיע)"), t) ? "המורה לא מגיע/ה" : "";
         String summary;
         if ("off".equals(kind)) summary = when + " אין לימודים";
+        else if ("remote".equals(kind)) { Matcher pm = PLATFORM.matcher(t); String pf = null; if (pm.find()) { String g = pm.group(1).toLowerCase(); pf = "zoom".equals(g) ? "זום" : "teams".equals(g) ? "טימס" : "meet".equals(g) ? "מיט" : pm.group(1); } summary = when + " הלימודים מרחוק" + (pf != null ? " (ב" + pf + ")" : ""); }
         else if ("early".equals(kind)) summary = when + " יציאה מוקדמת" + (hm != null ? " – ב-" + hm : lessonNo != null ? " – אחרי שיעור " + lessonNo : "");
         else if ("self".equals(kind)) summary = (what != null ? what : "השיעור") + " " + when + at + " בלי המורה – עבודה עצמית";
         else if ("room".equals(kind) && what == null) summary = "שינוי מקום " + when + ": " + room + (hm != null ? ", " + hm : "");

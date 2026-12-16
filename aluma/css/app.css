@@ -928,15 +928,21 @@ button.top-brand { background: none; border: 0; padding: 0; font: inherit; font-
   border-radius: 14px; box-shadow: var(--shadow-lg); padding: 10px; z-index: 60; text-align: right; }
 .sched-h { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 8px; }
 .sched-l { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 60vh; overflow: auto; }
-.sched-l li { display: grid; grid-template-columns: 92px 1fr auto; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 8px; font-size: 14px; }
-.sched-l .sched-t { font-variant-numeric: tabular-nums; color: var(--ink2); font-size: 13px; direction: ltr; text-align: right; }
+.sched-l li { display: grid; grid-template-columns: minmax(92px, auto) 1fr auto; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 8px; font-size: 14px; }
+.sched-l .sched-t { font-variant-numeric: tabular-nums; color: var(--ink2); font-size: 13px; direction: ltr; text-align: right; white-space: nowrap; }
 .sched-l .sched-s { color: var(--ink); display: flex; flex-direction: column; }
 .sched-l .sched-s small { color: var(--gold); font-size: 12px; }
 .sched-l .sched-r { color: var(--ink2); font-size: 12px; }
 .sched-l li.past { opacity: .5; }
 .sched-l li.cur { background: color-mix(in srgb, var(--gold) 16%, transparent); box-shadow: inset 3px 0 0 var(--gold); opacity: 1; }
 .sched-l li.cur .sched-s { font-weight: 700; }
-.sched-l li.cancel .sched-s { text-decoration: line-through; color: var(--ink2); }
+.sched-l li.cancel .sched-n { text-decoration: line-through; color: var(--ink2); }
+.sched-l li.cancel { background: var(--coral-soft); }
+.sched-l li.chg { background: var(--warn-soft); }
+.sched-x { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-inline-end: 4px; border-radius: 50%; background: #C2453F; color: #fff; font-size: 11px; font-weight: 700; line-height: 1; vertical-align: middle; }
+.sched-x.maybe { background: transparent; color: #C2453F; border: 1.5px dashed currentColor; }
+:root[data-theme="dark"] .sched-x.maybe { color: #FF9C96; }
+.ev-cancel .ev-t { text-decoration: line-through; color: var(--ink2); }
 .sched-empty { margin: 6px 4px 10px; }
 .sched-week { display: block; width: 100%; margin-top: 8px; padding: 8px; text-align: center; border-top: 1px solid var(--line); border-radius: 0; }
 /* weekly timetable */

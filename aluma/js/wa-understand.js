@@ -33,6 +33,7 @@ const R = {
   place: /(?:^|\s)(?:(?:ב|ל)(מעבדה|אולם|ספרייה|ספריה|מגרש|חצר|מקלט|אודיטוריום|בית המדרש|בית מדרש|מרכז היזמות|מרכז יזמות|זום|חדר מחשבים|חדר אומנות|חדר מוזיקה|חדר מוסיקה)|ב(ישיבה|חוץ))(?=\s|$|[.,!])/,
   test: /(מבחן|בוחן)/,
   off: /(אין לימודים|לא לומדים|יום חופשי)/,
+  remote: /((?:ה|ל|ב)?למידה מרחוק|(?:ה)?לימודים מרחוק|(?:הלימודים|כל השיעורים|כל הלימודים|כל היום|בית הספר)[^.!?\n]{0,30}(?:מרחוק|בזום|בטימס|במיט|מקוונ|אונליין))/,   // the whole day online: "בגלל המצב הלימודים מחר מרחוק"
   none: /(?:^|\s)אין\s/,
   event: /(אסיפת הורים|יום הורים|ערב הורים|מפגש הורים|מפגשי הורים|לפגוש אתכם|להיפגש איתי|להפגש איתי|להיפגש עמי|שיחה טלפונית|שיחות טלפוניות|שיחת טלפון|טיול|סיור|לענות להודעות|לענות לטלפונים|לא זמינה|לא זמין|מסיבה|למסיבה)/,
   lessonWord: /(שיעור(?!י בית| בית)|מבחן|בוחן|לימודים)/,
@@ -93,7 +94,7 @@ function findSubject(t, lessons) {
   }
   return null;
 }
-const sameSubject = (a, b) => { const x = plain(a), y = plain(b); return !!x && !!y && (x.includes(y) || y.includes(x) || x.split(' ')[0] === y.split(' ')[0]); };
+export const sameSubject = (a, b) => { const x = plain(a), y = plain(b); return !!x && !!y && (x.includes(y) || y.includes(x) || x.split(' ')[0] === y.split(' ')[0]); };
 const whenWord = (off, now) => off === 0 ? 'היום' : off === 1 ? 'מחר' : `ביום ${DAYS[new Date(now.getTime() + off * 864e5).getDay()]}`;
 const short = s => { const c = clean(s); return c.length > 90 ? c.slice(0, 88) + '…' : c; };
 
@@ -113,7 +114,7 @@ export function understand(text, { lessons = [], now = new Date(), group = '', i
   }
   if (/(?:\?\s*$|(?:מישהו|מי יודע|האם|מה עם)[^?]*\?)/.test(t)) return null;                                                     // a question ("מישהו יודע אם מחר מבוטל?") is not an announcement
   const tk = t.replace(R.pastAbsent, ' ').replace(/(?:מי ש|(?:הבן|הבת|הילד|הילדה|האח|האחות) שלי )(?:חולה|חולים|לא מגיע|לא מגיעה|לא יגיע|לא תגיע)/g, ' ');   // "מי שחולה…", "הבן שלי חולה": not the teacher
-  let kind = R.normal.test(t) ? 'normal' : R.sub.test(t) ? 'sub' : R.off.test(t) ? 'off' : R.cancel.test(tk) ? 'cancel' : R.early.test(t) ? 'early' : R.time.test(t) ? 'time' : null;
+  let kind = R.normal.test(t) ? 'normal' : R.remote.test(t) && !ANY_SUBJECT.test(t) ? 'remote' : R.sub.test(t) ? 'sub' : R.off.test(t) ? 'off' : R.cancel.test(tk) ? 'cancel' : R.early.test(t) ? 'early' : R.time.test(t) ? 'time' : null;
   if (!kind && R.none.test(t) && ANY_SUBJECT.test(t)) kind = 'cancel';                 // "אין חינוך גופני מחר"
   if ((kind === 'cancel' || kind === 'sub' || kind === 'time') && R.event.test(t) && !R.lessonWord.test(t)) return null;   // "I'm ill, I can't meet you tomorrow" at the parents' evening is not about a lesson
   if (kind === 'time' && /(הסעה|ההסעה|אוטובוס|האוטובוס|רכבת|אאחר|נדחה לי(?!ום)|נדחתה לי(?!ום))/.test(t) && !/(שיעור|המורה|מבחן|בוחן)/.test(t)) return null;   // a late bus / a student who'll be late
@@ -139,7 +140,7 @@ export function understand(text, { lessons = [], now = new Date(), group = '', i
   if (lessonNo != null && match.length > 1) match = match.filter(l => Number(l.lesson) === lessonNo);
   if (match.length && s && s.from !== 'word') subject = match[0].subject;
   if (match.length && s && s.from === 'word' && plain(match[0].subject).length <= 20) subject = match[0].subject;
-  const relevant = !lessons.length ? null : kind === 'early' || kind === 'off' ? lessons.some(l => l.day === day) || null : match.length > 0 ? true : subject ? false : null;
+  const relevant = !lessons.length ? null : kind === 'early' || kind === 'off' || kind === 'remote' ? lessons.some(l => l.day === day) || null : match.length > 0 ? true : subject ? false : null;
   const test = R.test.test(t);
   const what = subject ? `${test ? 'המבחן ב' : 'שיעור '}${subject}` : lessonNo != null ? `שיעור ${lessonNo}` : tm ? `השיעור של ${tm}` : test ? 'המבחן' : null;
   const hm = (t.match(/(\d{1,2}:\d{2})/) || [])[1] || ((t.match(/בשעה (\d{1,2})(?![\d:])/) || [])[1] ? `${t.match(/בשעה (\d{1,2})(?![\d:])/)[1]}:00` : null);
@@ -150,6 +151,7 @@ export function understand(text, { lessons = [], now = new Date(), group = '', i
   const reason = /חולה/.test(t) ? 'המורה חולה' : /לא (תגיע|תבוא|מגיעה|נמצאת)/.test(t) ? 'המורה לא מגיעה' : /לא (יגיע|יבוא|מגיע|נמצא)/.test(t) ? 'המורה לא מגיע' : /(נעדר|נעדרת)/.test(t) ? 'המורה נעדר/ת' : /לא (אגיע|אספיק להגיע|אוכל להגיע)/.test(t) ? 'המורה לא מגיע/ה' : '';
   let summary;
   if (kind === 'off') summary = `${when} אין לימודים`;
+  else if (kind === 'remote') { const pm = t.match(/(זום|טימס|מיט|Zoom|Teams|Meet)/i); summary = `${when} הלימודים מרחוק${pm ? ` (ב${{ zoom: 'זום', teams: 'טימס', meet: 'מיט' }[pm[1].toLowerCase()] || pm[1]})` : ''}`; }
   else if (kind === 'early') summary = `${when} יציאה מוקדמת${hm ? ` – ב-${hm}` : lessonNo != null ? ` – אחרי שיעור ${lessonNo}` : ''}`;
   else if (kind === 'self') summary = `${what || 'השיעור'} ${when}${at} בלי המורה – עבודה עצמית`;
   else if (kind === 'room' && !what) summary = `שינוי מקום ${when}: ${room}${hm ? `, ${hm}` : ''}`;

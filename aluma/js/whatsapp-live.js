@@ -5,7 +5,7 @@
 // (ctx.whatsapp.testGroups) are reported to the admin page (Roles.reportTest; kept 48 hours on the server).
 import { LIVE } from './google.js';
 import * as Roles from './roles.js';
-import { understand, homework as hwOf, ymd } from './wa-understand.js';
+import { understand, homework as hwOf, ymd, sameSubject } from './wa-understand.js';
 
 // the phone app: Android notification access (WaNotificationService / WaPlugin) – no connection to WhatsApp at all
 const phone = () => { const C = globalThis.Capacitor; return C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.AlumaWhatsApp; };
@@ -116,6 +116,34 @@ function update() { LIVE.waAlerts = alerts(); }
 // the bell: every alert, until dismissed
 export const reminders = () => (LIVE.waAlerts || []).map(u => ({ key: 'wa:' + u.id, kind: 'change', level: u.info.day === ymd(new Date()) ? 'urgent' : 'soon', icon: 'calendar', at: u.at,
   text: `${u.info.summary} (וואטסאפ – ${u.group}${u.from ? `, ${String(u.from).replace(/^[~\s]+/, '')}` : ''})` }));
+
+// the timetable in Aluma: what the WhatsApp alerts say about one lesson (a calendar event) – the newest alert wins,
+// so "the lesson is on after all" (normal) undoes an earlier "cancelled". → null | { kind: 'cancelled'|'changed', note, from }
+export function changeFor(e) {
+  if (!e || !e.start) return null;
+  const d = new Date(e.start), day = ymd(d), start = e.allDay ? null : hm(e.start), title = e.title || e.summary || '';
+  for (const u of LIVE.waAlerts || []) {
+    const i = u.info; if (!i || i.day !== day) continue;
+    const from = `${i.summary} (וואטסאפ – ${u.group})`;
+    if (i.kind === 'off') return { kind: 'cancelled', note: 'אין לימודים', from };
+    if (i.kind === 'remote') { const p = (i.summary.match(/\((ב[^)]+)\)$/) || [])[1]; return { kind: 'changed', note: `מרחוק${p ? ' ' + p : ''}`, from }; }
+    if (i.kind === 'early') {   // "יציאה מוקדמת – ב-12:30" / "– אחרי שיעור 4": the lessons after it are off
+      const at = (i.summary.match(/ב-(\d{1,2}:\d{2})/) || [])[1], after = (i.summary.match(/אחרי שיעור (\d+)/) || [])[1];
+      const gone = at ? start && start >= at.padStart(5, '0') : after ? e.lesson != null && Number(e.lesson) > Number(after) : false;
+      if (gone) return { kind: 'cancelled', note: 'יציאה מוקדמת', from };
+      continue;
+    }
+    const same = i.subject ? sameSubject(title, i.subject) && (i.lesson == null || e.lesson == null || Number(e.lesson) === Number(i.lesson)) : i.lesson != null && e.lesson != null && Number(e.lesson) === Number(i.lesson);
+    if (!same) continue;
+    if (i.kind === 'normal') return null;
+    if (i.kind === 'cancel') return /כנראה/.test(i.summary) ? { kind: 'cancelled', note: `כנראה בוטל – ${i.reason || 'המורה לא מגיע/ה'}`, maybe: true, from } : { kind: 'cancelled', note: 'בוטל', from };
+    if (i.kind === 'sub') return { kind: 'changed', note: 'מילוי מקום', from };
+    if (i.kind === 'self') return { kind: 'changed', note: 'עבודה עצמית, בלי המורה', from };
+    if (i.kind === 'room') return { kind: 'changed', note: i.room ? `עובר ל${i.room}` : 'שינוי מקום', from };
+    if (i.kind === 'time') { const h = (i.summary.match(/שינוי בשעה: (\d{1,2}:\d{2})/) || [])[1]; return { kind: 'changed', note: /עובר (ל|ליום)/.test(i.summary) ? i.summary.replace(/^.*?(עובר .*)$/, '$1') : h ? `בשעה ${h}` : 'שינוי בזמן', from }; }
+  }
+  return null;
+}
 
 // the phone: clear the picked groups' notifications from the shade once Aluma read them (on unless turned off)
 const DIS = 'aluma-wa-dismiss';

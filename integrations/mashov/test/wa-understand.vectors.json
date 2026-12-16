@@ -364,6 +364,30 @@
       "day": "2026-12-16",
       "relevant": false,
       "summary": "שיעור פיזיקה היום מתקיים עם מילוי מקום (המורה חולה)"
+    },
+    {
+      "text": "בגלל ירי טילים הלימודים מחר מרחוק",
+      "kind": "remote",
+      "subject": null,
+      "day": "2026-12-17",
+      "relevant": true,
+      "summary": "מחר הלימודים מרחוק"
+    },
+    {
+      "text": "כל השיעורים היום בטימס",
+      "kind": "remote",
+      "subject": null,
+      "day": "2026-12-16",
+      "relevant": true,
+      "summary": "היום הלימודים מרחוק (בטימס)"
+    },
+    {
+      "text": "הודעה: מחר למידה מרחוק לכל השכבה, הקישורים בקלאסרום",
+      "kind": "remote",
+      "subject": null,
+      "day": "2026-12-17",
+      "relevant": true,
+      "summary": "מחר הלימודים מרחוק"
     }
   ],
   "homework": [

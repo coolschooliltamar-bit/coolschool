@@ -544,7 +544,7 @@ const schedOn = () => ctx && (ctx.role === 'student' || (ctx.role === 'parent' &
 function schedToday() {
   try {
     const s = T.getSchedule(ctx, { studentId: activeStudentId, dayOffsetN: 0 });
-    if (s.calendar) return { date: s.date, live: true, rows: (s.events || []).map(e => ({ start: e.allDay ? '' : fmtTime(e.start), end: e.allDay || !e.end ? '' : fmtTime(e.end), title: e.title || e.summary || '' })) };
+    if (s.calendar) return { date: s.date, live: true, rows: (s.events || []).map(e => ({ start: e.allDay ? '' : fmtTime(e.start), end: e.allDay || !e.end ? '' : fmtTime(e.end), title: e.title || e.summary || '', change: WA.changeFor(e) })) };   // WhatsApp alerts mark the lesson
     if (s.weekend) return { date: s.date, weekend: true, rows: [] };
     return { date: s.date, rows: s.data.map(l => ({ start: l.start, end: l.end, title: subjectName(l.subject), room: l.room, change: l.change })) };
   } catch { return null; }
@@ -570,7 +570,7 @@ function schedHTML() {
   const d = t.date;
   const rows = t.weekend ? '<p class="hint sched-empty">אין לימודים היום.</p>' : !t.rows.length ? `<p class="hint sched-empty">${t.live ? 'אין אירועים ביומן היום.' : 'אין שיעורים היום.'}</p>`
     : `<ul class="sched-l">${t.rows.map(r => { const cancelled = r.change && r.change.kind === 'cancelled'; const cur = !cancelled && r.start && r.start <= now && now < r.end, past = r.end && r.end <= now;
-        return `<li class="${cur ? 'cur' : ''} ${past ? 'past' : ''} ${cancelled ? 'cancel' : ''}"><span class="sched-t">${r.start}${r.end ? '–' + r.end : ''}</span><span class="sched-s">${esc(r.title)}${r.change ? `<small>${esc(r.change.note || (cancelled ? 'בוטל' : 'שינוי'))}</small>` : ''}</span>${r.room ? `<span class="sched-r">חדר ${esc(r.room)}</span>` : ''}</li>`; }).join('')}</ul>`;
+        return `<li class="${cur ? 'cur' : ''} ${past ? 'past' : ''} ${cancelled ? 'cancel' : ''} ${r.change && !cancelled ? 'chg' : ''}" ${r.change && r.change.from ? `title="${esc(r.change.from)}"` : ''}><span class="sched-t">${cancelled ? `<span class="sched-x ${r.change.maybe ? 'maybe' : ''}" aria-label="${r.change.maybe ? 'כנראה בוטל' : 'בוטל'}">✕</span>` : ''}${r.start}${r.end ? '–' + r.end : ''}</span><span class="sched-s"><span class="sched-n">${esc(r.title)}</span>${r.change ? `<small>${esc(r.change.note || (cancelled ? 'בוטל' : 'שינוי'))}</small>` : ''}</span>${r.room ? `<span class="sched-r">חדר ${esc(r.room)}</span>` : ''}</li>`; }).join('')}</ul>`;
   return `<div class="sched-h"><b>יום ${DAY_HE[d.getDay()]} · ${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}</b><button class="iconbtn ghost remind-x" id="schedclose" aria-label="סגירה" title="סגירה">✕</button></div>
     ${rows}
     ${t.live ? '' : `<button class="btn link sched-week" id="schedweek">לצפייה במערכת השעות השבועית ‹</button>`}`;
@@ -1052,7 +1052,7 @@ function cardInner(c) {
         ${c.link ? `<div class="row"><a href="${esc(c.link)}" target="_blank" rel="noopener">פתיחה ב-Classroom ↗</a></div>` : ''}${srcLine(c.source, c.fetchedAt)}</div>`;
     }
     case 'schedule': return `<div class="card sched"><table><tbody>${c.lessons.map(l => `<tr class="${l.change ? 'changed' : ''} ${l.change && l.change.kind === 'cancelled' ? 'cancelled' : ''}">
-      <td>${l.start}</td><td><b>${esc(subjectName(l.subject))}</b></td><td>${esc(nameOf(l.teacherId))}</td><td>חדר ${l.room}</td>
+      <td>${l.change && l.change.kind === 'cancelled' ? '<span class="sched-x" aria-label="בוטל">✕</span> ' : ''}${l.start}</td><td><b>${esc(subjectName(l.subject))}</b></td><td>${esc(nameOf(l.teacherId))}</td><td>חדר ${l.room}</td>
       <td>${l.change ? `<span class="tag warn">${esc(l.change.note)}</span>` : ''}</td></tr>`).join('')}</tbody></table>${srcLine(c.source, c.fetchedAt)}</div>`;
     case 'attendance': return `<div class="card list"><div class="row"><span>${fmtDate(c.date)} · ${esc(subjectName(c.subject))}</span><span class="tag ${c.status === 'absent' ? 'bad' : 'warn'}">${c.status === 'absent' ? 'היעדרות' : 'איחור'}</span></div>${srcLine(c.source, c.fetchedAt)}</div>`;
     case 'announcement': return `<div class="card ann"><div class="h">${esc(c.subject)}</div><div class="m" style="font-size:13px;color:var(--ink2)">${esc(c.teacherName)} · ${fmtDate(c.date)}</div>
@@ -1061,7 +1061,8 @@ function cardInner(c) {
     case 'list': return `<div class="card list"><b>${esc(c.title)}</b>${c.rows.map(r => `<div class="row"><span>${esc(r[0])}</span><span>${esc(r[1])}</span></div>`).join('')}</div>`;
     case 'help': return `<div class="card help">${c.lines.map(l => `<div class="line"><span>${esc(l[0])}</span><b>${esc(l[1])}</b></div>`).join('')}</div>`;
     case 'action': return actionHTML(c);
-    case 'events': return `<div class="card list"><b>${fmtDate(c.date)} · מתוך Google Calendar</b>${c.events.map(e => `<div class="row"><span>${e.allDay ? 'כל היום' : fmtTime(e.start)} · ${esc(e.title)}</span><span>${e.meet ? `<a href="${esc(e.meet)}" target="_blank" rel="noopener">Meet ↗</a>` : ''}</span></div>`).join('')}</div>`;
+    case 'events': return `<div class="card list"><b>${fmtDate(c.date)} · מתוך ${esc(G.LIVE.calSource || 'Google Calendar')}</b>${c.events.map(e => { const ch = WA.changeFor(e), x = ch && ch.kind === 'cancelled';
+      return `<div class="row ${x ? 'ev-cancel' : ''}" ${ch ? `title="${esc(ch.from)}"` : ''}><span>${x ? `<span class="sched-x ${ch.maybe ? 'maybe' : ''}" aria-label="${ch.maybe ? 'כנראה בוטל' : 'בוטל'}">✕</span> ` : ''}<span class="ev-t">${e.allDay ? 'כל היום' : fmtTime(e.start)} · ${esc(e.title)}</span>${ch ? ` <span class="tag ${x ? 'bad' : 'warn'}">${esc(ch.note)}</span>` : ''}</span><span>${e.meet ? `<a href="${esc(e.meet)}" target="_blank" rel="noopener">Meet ↗</a>` : ''}</span></div>`; }).join('')}</div>`;
     case 'files': return `<div class="card list">${c.files.map(f => `<div class="row"><span><span class="tag">${esc(f.kind)}</span> ${esc(f.name)}</span><a href="${esc(f.link)}" target="_blank" rel="noopener">פתיחה ↗</a></div>`).join('')}<div class="src">מתוך Google Drive</div></div>`;
     case 'tool': return `<div class="card toolcard"><div class="ti">${c.icon}</div><div><div class="t">${esc(c.title)}</div><div class="m">${esc(c.desc)}</div></div><button class="btn primary" data-tool="${c.tool}" data-subject="${c.subject || ''}" data-pathid="${esc(c.pathId || '')}">${esc(c.cta)}</button></div>`;
   }
