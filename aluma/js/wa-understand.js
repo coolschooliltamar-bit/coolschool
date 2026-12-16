@@ -6,7 +6,7 @@
 // lessons: [{ subject, day: 'YYYY-MM-DD', lesson, start: 'HH:MM', room, teacher }] – the next days' timetable.
 
 export const SUBJECTS = [
-  ['לשון', 'לשון|הבעה'], ['מתמטיקה', 'מתמטיקה|מתימטיקה|מתמ|חשבון'], ['אנגלית', 'אנגלית'], ['היסטוריה', 'היסטוריה'],
+  ['לשון', 'לשון|הבעה'], ['מתמטיקה', 'מתמטיקה|מתימטיקה|מתמ|חשבון|גיאומטריה|גאומטריה|אלגברה'], ['אנגלית', 'אנגלית'], ['היסטוריה', 'היסטוריה'],
   ['תנ"ך', 'תנ"ך|תנך|תורה'], ['ספרות', 'ספרות'], ['מדעים', 'מדעים|מדע'], ['פיזיקה', 'פיזיקה'], ['כימיה', 'כימיה'],
   ['ביולוגיה', 'ביולוגיה'], ['גאוגרפיה', 'גאוגרפיה|גיאוגרפיה|גאוגרפיה'], ['אזרחות', 'אזרחות'], ['ערבית', 'ערבית'],
   ['צרפתית', 'צרפתית'], ['חינוך גופני', 'חינוך גופני|חנ"ג|חנג|ספורט|התעמלות'], ['חינוך', 'שעת חינוך|חינוך'],
@@ -20,12 +20,14 @@ const ORD = { 'ראשון': 1, 'ראשונה': 1, 'שני': 2, 'שנייה': 2, 
 const R = {
   normal: /(כרגיל|כן מתקיים|כן יתקיים|כן תתקיים|לא מבוטל|לא בוטל|לא מבוטלת|לא בוטלה)/,
   sub: /(מילוי מקום|ממלא מקום|ממלאת מקום|מחליף|מחליפה|מורה מחליפ)/,
-  cancel: /(מבוטל|מבוטלת|בוטל|בוטלה|ביטול|לא יתקיים|לא תתקיים|לא מתקיים|לא מתקיימת|לא יהיה שיעור|אין שיעור|חולה|לא יגיע|לא תגיע|לא מגיע|לא מגיעה|לא יבוא|לא תבוא|נעדר|נעדרת)/,
+  cancel: /(מבוטל|מבוטלת|בוטל|בוטלה|ביטול|לא יתקיים|לא תתקיים|לא מתקיים|לא מתקיימת|לא יהיה שיעור|אין שיעור|חולה|לא יגיע|לא תגיע|לא מגיע|לא מגיעה|לא יבוא|לא תבוא|נעדר|נעדרת|לא נמצא|לא נמצאת|לא אגיע|לא אספיק להגיע|לא אוכל להגיע)/,
+  absent: /(חולה|לא יגיע|לא תגיע|לא מגיע|לא מגיעה|לא יבוא|לא תבוא|נעדר|נעדרת|לא נמצא|לא נמצאת|לא אגיע|לא אספיק להגיע|לא אוכל להגיע)/,
+  self: /(תעבדו|תעשו|לעשות|עבודה|לסיים|תלמדו|לעבוד|להיכנס לספרייה)/,
   early: /(יציאה מוקדמת|משתחררים|משחררים|מסיימים מוקדם|הולכים הביתה)/,
-  time: /(נדחה|נדחית|הוקדם|הוקדמה|יוזז|הוזז|הוזזה|עובר לשעה|עוברת לשעה|יתחיל ב|תתחיל ב|מתחיל ב|מתחילה ב|במקום שיעור)/,
-  move: /(עובר|עוברים|עוברת|יתקיים|תתקיים|מתקיים|מתקיימת|נמצאים|נהיה|יהיה|תהיה|לא ב)/,
-  room: /(?:^|[\s(])(?:ב|ל)?(חדר|כיתה)\s+([0-9א-ת][0-9א-ת"'\-]{0,6})/,
-  place: /(?:^|\s)(?:ב|ל)(מעבדה|אולם|ספרייה|ספריה|מגרש|חצר|מקלט|אודיטוריום)(?:\s|$|[.,!])/,
+  time: /(נדחה|נדחית|הוקדם|הוקדמה|יוזז|הוזז|הוזזה|עובר לשעה|עוברת לשעה|יתחיל ב|תתחיל ב|מתחיל ב|מתחילה ב|במקום שיעור|באיחור)/,
+  move: /(עובר|עוברים|עוברת|יתקיים|תתקיים|מתקיים|מתקיימת|נמצאים|נהיה|יהיה|תהיה|לא ב|נפגשים|ניפגש|נפגש|שיהיו|יהיו|המחזור|השכבה|מתחילים)/,
+  room: /(?:^|[\s(])(?:ב|ל|ה)?(חדר|כיתה|כתה)\s+(\d{1,4}[א-ת]?|[א-ת]{1,2}['"]?\d{1,2}|[א-ת]['"])(?=\s|$|[.,!?)])/,
+  place: /(?:^|\s)(?:(?:ב|ל)(מעבדה|אולם|ספרייה|ספריה|מגרש|חצר|מקלט|אודיטוריום|בית המדרש|בית מדרש|מרכז היזמות|מרכז יזמות)|ב(ישיבה))(?=\s|$|[.,!])/,
   test: /(מבחן|בוחן)/,
   off: /(אין לימודים|לא לומדים|יום חופשי)/,
   none: /(?:^|\s)אין\s/,
@@ -51,20 +53,25 @@ function findDay(t, now) {
   return { off: now.getHours() >= 15 ? nextSchool(now) : 0, rest: t, guessed: true };
 }
 function findLesson(t) {
-  let m = t.match(/שיעור(?:ים)?\s*(?:מס'?\s*)?(\d{1,2})(?!\d|:)/) || t.match(/(?:בשעה|השעה|שעה)\s+(\d{1,2})(?![\d:])/);
+  let m = t.match(/שיעור(?:ים)?\s*(?:מס'?\s*)?(\d{1,2})(?!\d|:)/) || t.match(/(?:^|\s)(?:השעה|שעה)\s+(\d{1,2})(?![\d:])/);
   if (m) { const n = Number(m[1]); return n >= 0 && n <= 12 ? n : null; }
   m = t.match(/(?:שיעור|השיעור|שעה|השעה)\s+(?:ה)?(ראשונה|ראשון|שנייה|שניה|שני|שלישית|שלישי|רביעית|רביעי|חמישית|חמישי|שישית|שישי|שביעית|שביעי|שמינית|שמיני|תשיעית|תשיעי|עשירית|עשירי)(?=\s|$|[.,!?])/);
   return m ? ORD[m[1]] : null;
 }
 const lastName = n => { const w = plain(n).split(' ').filter(x => x.length >= 2); return w.length ? w[w.length - 1] : ''; };
+// surnames that are also everyday words (a greeting at the start of a message) count only with the full name
+const COMMON = ['שלום', 'ברוך', 'חיים', 'שמש', 'זהב', 'שושן', 'דוד', 'טובה', 'יפה', 'אמת'];
+export function wordSubject(t) {
+  t = clean(t);
+  for (const [name, alt] of SUBJECTS) if (new RegExp(`(?:^|[\\s(])(?:ה|ל|ב|ו|של |המורה ל|המורה של )?(?:${alt.replace(/"/g, '"?')})(?=\\s|$|[.,!?):;])`).test(t)) return name;
+  return null;
+}
 function findSubject(t, lessons) {
   const p = plain(t);
   for (const l of lessons) {                                     // a teacher named in the message → their subject
-    for (const name of String(l.teacher || '').split(',')) { const ln = lastName(name); if (ln.length >= 3 && new RegExp(`(^|\\s|ה|ל|ש)${ln}(\\s|$|[.,!?])`).test(p)) return { name: l.subject, from: 'teacher' }; }
+    for (const name of String(l.teacher || '').split(',')) { const ln = lastName(name); if (COMMON.includes(ln) && !p.includes(plain(name))) continue; if (ln.length >= 3 && new RegExp(`(^|\\s|ה|ל|ש)${ln}(\\s|$|[.,!?])`).test(p)) return { name: l.subject, from: 'teacher' }; }
   }
-  for (const [name, alt] of SUBJECTS) {
-    if (new RegExp(`(?:^|[\\s(])(?:ה|ל|ב|ו|של |המורה ל|המורה של )?(?:${alt.replace(/"/g, '"?')})(?=\\s|$|[.,!?):;])`).test(t)) return { name, from: 'word' };
-  }
+  const w = wordSubject(t); if (w) return { name: w, from: 'word' };
   for (const l of lessons) {                                     // a timetable subject written as is
     const w = plain(l.subject).split(' ')[0]; if (w && w.length >= 3 && new RegExp(`(^|\\s|ה|ל|ב)${w}(\\s|$|[.,!?])`).test(p)) return { name: l.subject, from: 'timetable' };
   }
@@ -74,34 +81,42 @@ const sameSubject = (a, b) => { const x = plain(a), y = plain(b); return !!x && 
 const whenWord = (off, now) => off === 0 ? 'היום' : off === 1 ? 'מחר' : `ביום ${DAYS[new Date(now.getTime() + off * 864e5).getDay()]}`;
 const short = s => { const c = clean(s); return c.length > 90 ? c.slice(0, 88) + '…' : c; };
 
-export function understand(text, { lessons = [], now = new Date() } = {}) {
+export function understand(text, { lessons = [], now = new Date(), group = '' } = {}) {
   const t = clean(text); if (!t || t.length > 600) return null;
   let kind = R.normal.test(t) ? 'normal' : R.sub.test(t) ? 'sub' : R.off.test(t) ? 'off' : R.cancel.test(t) ? 'cancel' : R.early.test(t) ? 'early' : R.time.test(t) ? 'time' : null;
   if (!kind && R.none.test(t) && ANY_SUBJECT.test(t)) kind = 'cancel';                 // "אין חינוך גופני מחר"
+  if (kind === 'cancel' && R.absent.test(t) && R.self.test(t)) kind = 'self';            // the teacher is away but gave work: the lesson is on, without the teacher
   const rm = t.match(R.room), pl = t.match(R.place);
-  const room = rm ? `${rm[1] === 'כיתה' ? 'כיתה' : 'חדר'} ${rm[2].replace(/[.,!?]+$/, '')}` : pl ? pl[1].replace('ספריה', 'ספרייה') : null;
+  const room = rm ? `${rm[1] === 'חדר' ? 'חדר' : 'כיתה'} ${rm[2]}` : pl ? (pl[1] || pl[2]).replace('ספריה', 'ספרייה') : null;
   if ((!kind || kind === 'time') && room && (R.move.test(t) || /שיעור/.test(t))) kind = 'room';
   if (!kind) return null;
   const { off, rest, guessed } = findDay(t, now);
   const day = ymd(new Date(now.getTime() + off * 864e5));
   const dayLessons = lessons.filter(l => l.day === day).sort((a, b) => (a.lesson ?? 99) - (b.lesson ?? 99));
   let lessonNo = findLesson(rest);
-  const s = findSubject(rest, lessons);
+  let s = findSubject(rest, lessons);
+  const gs = !s && group ? wordSubject(group) : null; if (gs) s = { name: gs, from: 'group' };   // the group's name says the subject
+  const tm = (rest.match(/שיעור(?:ים)? של\s*(\d{1,2}:\d{2})/) || [])[1] || null;               // the lesson named by its time
   let subject = s ? s.name : null;
   let match = subject ? dayLessons.filter(l => sameSubject(l.subject, subject)) : [];
+  if (!subject && tm) { const l = dayLessons.find(x => x.start === tm.padStart(5, '0')); if (l) { subject = l.subject; match = [l]; } }
   if (!subject && lessonNo != null) { const l = dayLessons.find(x => Number(x.lesson) === lessonNo); if (l) { subject = l.subject; match = [l]; } }
   if (lessonNo != null && match.length > 1) match = match.filter(l => Number(l.lesson) === lessonNo);
   if (match.length && s && s.from !== 'word') subject = match[0].subject;
   if (match.length && s && s.from === 'word' && plain(match[0].subject).length <= 20) subject = match[0].subject;
   const relevant = !lessons.length ? null : kind === 'early' || kind === 'off' ? lessons.some(l => l.day === day) || null : match.length > 0 ? true : subject ? false : null;
   const test = R.test.test(t);
-  const what = subject ? `${test ? 'המבחן ב' : 'שיעור '}${subject}` : lessonNo != null ? `שיעור ${lessonNo}` : test ? 'המבחן' : null;
+  const what = subject ? `${test ? 'המבחן ב' : 'שיעור '}${subject}` : lessonNo != null ? `שיעור ${lessonNo}` : tm ? `השיעור של ${tm}` : test ? 'המבחן' : null;
+  const hm = (t.match(/(\d{1,2}:\d{2})/) || [])[1] || ((t.match(/בשעה (\d{1,2})(?![\d:])/) || [])[1] ? `${t.match(/בשעה (\d{1,2})(?![\d:])/)[1]}:00` : null);
+  if (kind === 'normal' && !what) return null;                                          // "הסעה כרגיל": nothing changed, nothing to say
   const when = whenWord(off, now);
   const at = match.length ? ` (שיעור ${match.map(l => l.lesson).filter(x => x != null).join(' ו-') || '?'}${match[0].start ? `, ${match[0].start}` : ''})` : '';
-  const reason = /חולה/.test(t) ? 'המורה חולה' : /לא (תגיע|תבוא|מגיעה)/.test(t) ? 'המורה לא מגיעה' : /לא (יגיע|יבוא|מגיע)/.test(t) ? 'המורה לא מגיע' : /(נעדר|נעדרת)/.test(t) ? 'המורה נעדר/ת' : '';
+  const reason = /חולה/.test(t) ? 'המורה חולה' : /לא (תגיע|תבוא|מגיעה|נמצאת)/.test(t) ? 'המורה לא מגיעה' : /לא (יגיע|יבוא|מגיע|נמצא)/.test(t) ? 'המורה לא מגיע' : /(נעדר|נעדרת)/.test(t) ? 'המורה נעדר/ת' : /לא (אגיע|אספיק להגיע|אוכל להגיע)/.test(t) ? 'המורה לא מגיע/ה' : '';
   let summary;
   if (kind === 'off') summary = `${when} אין לימודים`;
   else if (kind === 'early') summary = `${when} יציאה מוקדמת: ${short(t)}`;
+  else if (kind === 'self') summary = `${what || 'השיעור'} ${when}${at} בלי המורה – עבודה עצמית`;
+  else if (kind === 'room' && !what) summary = `שינוי מקום ${when}: ${room}${hm ? `, ${hm}` : ''}`;
   else if (!what) summary = `עדכון ${when}: ${short(t)}`;
   else if (kind === 'cancel') summary = `${what} ${when}${at} התבטל${reason ? ` – ${reason}` : ''}`;
   else if (kind === 'sub') summary = `${what} ${when}${at} מתקיים עם מילוי מקום${reason ? ` (${reason})` : ''}`;
@@ -114,23 +129,27 @@ export function understand(text, { lessons = [], now = new Date() } = {}) {
 // ---------- homework written in a group: "לשיעור הבא לפתור עמ' 154 תרגילים 3–7" ----------
 // A score from key words: strong ones (שיעורי בית, להגיש, עמודים, תרגילים…) count 2, weak ones (לעשות, למחר, a page-like
 // number…) count 1; 3 and up is homework. Also picks out the pages / exercises, the subject and when it is due.
-const HW_STRONG = /(שיעורי בית|שיעורי-בית|ש"ב|ש\.ב\.?|שיעורים ל|להכין|להגיש|הגשה|להביא|לקרוא|לסכם|לפתור|לענות על|לשנן|לחזור על|ללמוד ל(?:מבחן|בוחן)|חוברת|דף עבודה|דפי עבודה|משימה|מטלה|תרגיל|תרגילים|עמוד|עמודים|עמ'|שאלה|שאלות|סעיף|סעיפים|פרק|פרקים|בספר|במחברת|חיבור|עבודה ב|מצגת)/g;
-const HW_WEAK = /(לעשות|למחר|לשיעור הבא|עד יום|עד ה-?\d|ליום|לשבוע הבא|בבית|להשלים|השלמה|לתרגל|תרגול|אוצר מילים|מילים)/g;
+const HW_STRONG = /(שיעורי בית|שיעורי-בית|ש"ב|ש\.ב\.?|שיעורים ל|להכין|להגיש|הגשה|להביא|שיביא|תביאו|יביאו|תעשו|תעבדו|לסיים|צילום של הפתרונות|לשלוח לי צילום|לקרוא|לסכם|לפתור|לענות על|לשנן|לחזור על|ללמוד ל(?:מבחן|בוחן)|חוברת|דף עבודה|דפי עבודה|משימה|מטלה|תרגיל|תרגילים|עמוד|עמודים|עמ'|שאלה|שאלות|סעיף|סעיפים|פרק|פרקים|בספר|במחברת|חיבור|עבודה ב|מצגת)/g;
+const HW_WEAK = /(לעשות|למחר|מחר|לשיעור הבא|עד יום|עד ה-?\d|ליום|לשבוע הבא|בבית|להשלים|השלמה|לתרגל|תרגול|אוצר מילים|מילים)/g;
 const PAGES = /עמ(?:וד|ודים|')?\s*(\d{1,4}(?:\s*[-–]\s*\d{1,4})?(?:\s*(?:,|ו-?)\s*\d{1,4}(?:\s*[-–]\s*\d{1,4})?)*)/;
-const EXERCISES = /(תרגיל(?:ים)?|שאל(?:ה|ות)|סעיפ(?:ים)?|סעיף)\s*(?:מס'?\s*)?(\d{1,3}(?:\s*[-–]\s*\d{1,3})?(?:\s*(?:,|ו-?)\s*\d{1,3}(?:\s*[-–]\s*\d{1,3})?)*)/;
-export function homework(text, { lessons = [], now = new Date() } = {}) {
+const EXERCISES = /(תרגיל(?:ים)?|שאל(?:ה|ות)|סעיפ(?:ים)?|סעיף|מטל(?:ה|ות)|משימ(?:ה|ות))\s*(?:מס'?\s*)?(\d{1,3}(?:\s*[-–]\s*\d{1,3})?(?:\s*(?:,|ו-?)\s*\d{1,3}(?:\s*[-–]\s*\d{1,3})?)*)/;
+export function homework(text, { lessons = [], group = '' } = {}) {
   const t = clean(text); if (!t || t.length > 1500) return null;
   const strong = (t.match(HW_STRONG) || []).length, weak = (t.match(HW_WEAK) || []).length;
   // a number that looks like a page / exercise: 2–4 digits, not a time (10:30), a date (16.12) or a phone number
   const nums = (t.replace(/\d{1,2}[:.]\d{2}/g, ' ').replace(/\d{1,2}[./]\d{1,2}(?:[./]\d{2,4})?/g, ' ').match(/(?:^|[^\d])(\d{2,4})(?!\d)/g) || []).length;
   const score = strong * 2 + weak + (nums ? 1 : 0);
   if (score < 3) return null;
-  const p = t.match(PAGES), e = t.match(EXERCISES);
-  const s = findSubject(t, lessons);
+  const all = re => [...t.matchAll(new RegExp(re.source, 'g'))];
+  const p = all(PAGES).map(m => m[1].replace(/\s+/g, '')), e = all(EXERCISES).map(m => `${m[1]} ${m[2].replace(/\s+/g, '')}`);
+  const s = findSubject(t, lessons) || (group && wordSubject(group) ? { name: wordSubject(group) } : null);
   let due = null;
   if (/למחר|עד מחר/.test(t)) due = 'מחר';
   else { const m = t.match(/(?:עד\s+|ל|ב)יום\s+(ראשון|שני|שלישי|רביעי|חמישי|שישי|[אבגדהו]['"׳״]?)(?=\s|$|[.,!?])/); if (m) due = `יום ${DAYS.includes(m[1]) ? m[1] : DAYS[DAY_LETTERS.indexOf(m[1][0])]}`; }
+  if (!due && /(?:^|\s|ו)מחר(?!תיים)/.test(t)) due = 'מחר';
   if (!due && /לשבוע הבא/.test(t)) due = 'שבוע הבא';
   if (!due && /לשיעור הבא/.test(t)) due = 'השיעור הבא';
-  return { subject: s ? s.name : null, due, pages: p ? p[1].replace(/\s+/g, '') : null, exercises: e ? `${e[1]} ${e[2].replace(/\s+/g, '')}` : null, score };
+  if (!due && /שבועיים/.test(t)) due = 'בעוד שבועיים';
+  if (!due) { const m = t.match(/עד (?:ה)?שעה (\d{1,2}:\d{2})/); if (m) due = `היום עד ${m[1]}`; }
+  return { subject: s ? s.name : null, due, pages: p.length ? p.join(', ') : null, exercises: e.length ? e.join(', ') : null, score };
 }

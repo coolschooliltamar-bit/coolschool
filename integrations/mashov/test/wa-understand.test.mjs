@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { understand } from '../../../aluma/js/wa-understand.js';
 const V = JSON.parse(readFileSync(new URL('./wa-understand.vectors.json', import.meta.url), 'utf8'));
 for (const c of V.cases) test(`understand: ${c.text}`, () => {
-  const r = understand(c.text, { lessons: V.lessons, now: new Date(c.now || V.now) });
+  const r = understand(c.text, { lessons: V.lessons, now: new Date(c.now || V.now), group: c.group || '' });
   if (c.kind === null) return assert.equal(r, null);
   assert.ok(r, 'understood'); assert.equal(r.kind, c.kind);
   for (const k of ['subject', 'day', 'relevant', 'summary']) if (k in c) assert.equal(r[k], c[k], k);
@@ -27,4 +27,10 @@ for (const [t, want] of HW) test(`homework: ${t}`, () => {
   const r = homework(t, { lessons: V.lessons, now: new Date(V.now) });
   if (want === null) return assert.equal(r, null);
   assert.ok(r, 'homework'); for (const k of Object.keys(want)) assert.equal(r[k], want[k], k);
+});
+// real teacher messages (names and phone numbers removed): what counts as homework, and what was understood
+for (const c of V.homework || []) test(`homework (real): ${c.text.slice(0, 50)}`, () => {
+  const r = homework(c.text, { lessons: V.lessons, group: c.group || '' });
+  if (c.want === null) return assert.equal(r, null);
+  assert.ok(r, 'homework'); for (const k of Object.keys(c.want)) assert.equal(r[k], c.want[k], k);
 });

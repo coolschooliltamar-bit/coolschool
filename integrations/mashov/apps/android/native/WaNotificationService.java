@@ -146,7 +146,7 @@ public class WaNotificationService extends NotificationListenerService {
             if (!sp.getBoolean(ALERTS, true) || System.currentTimeMillis() - at > 6 * 3600_000L) return;
             if (!trusted(c, group, from)) return;
             Calendar when = Calendar.getInstance(); when.setTimeInMillis(at);
-            WaUnderstand.Result r = WaUnderstand.understand(text, lessons(c), when);
+            WaUnderstand.Result r = WaUnderstand.understand(text, lessons(c), when, group);
             if (r == null || Boolean.FALSE.equals(r.relevant)) return;
             if (r.day.compareTo(WaUnderstand.ymd(Calendar.getInstance())) < 0) return;              // about a day that passed
             post(c, id, CHANNEL, "שינויים במערכת", "שיעור שבוטל, מילוי מקום, החלפת חדר – מהקבוצות שבחרת", r.summary, group, from, text);
@@ -159,7 +159,7 @@ public class WaNotificationService extends NotificationListenerService {
             SharedPreferences sp = c.getSharedPreferences(PREFS, MODE_PRIVATE);
             if (!sp.getBoolean(HW_ALERTS, true) || System.currentTimeMillis() - at > 24 * 3600_000L) return;
             if (!trusted(c, group, from)) return;
-            WaUnderstand.Homework h = WaUnderstand.homework(text, lessons(c)); if (h == null) return;
+            WaUnderstand.Homework h = WaUnderstand.homework(text, lessons(c), group); if (h == null) return;
             StringBuilder t = new StringBuilder("שיעורי בית"); if (h.subject != null) t.append(" ב").append(h.subject);
             if (h.pages != null) t.append(" – עמ' ").append(h.pages); else if (h.exercises != null) t.append(" – ").append(h.exercises);
             if (h.due != null) t.append(" (עד ").append(h.due).append(")");

@@ -17,16 +17,18 @@ const hasJava = spawnSync('javac', ['-version']).status === 0;
 test('Java rules = JS rules', { skip: !hasJava && 'no JDK' }, () => {
   const dir = mkdtempSync(join(tmpdir(), 'wau-'));
   execFileSync('javac', ['-encoding', 'UTF-8', '-d', dir, join(here, '../apps/android/native/WaUnderstand.java'), join(here, 'WaUnderstandCheck.java')]);
-  const cases = [...V.cases.map(c => [c.now || V.now, c.text]), ...EXTRA.map(t => [V.now, t]), ...EXTRA.map(t => ['2026-12-16T18:30:00', t])];
-  const input = [...V.lessons.map(l => ['L', l.subject, l.day, l.lesson ?? '', l.start || '', l.teacher || ''].join('\t')), ...cases.map(([n, t]) => ['C', n, t].join('\t')), ...HW.map(t => ['H', t].join('\t'))].join('\n') + '\n';
+  const flat = t => t.replace(/\s+/g, ' ');   // one message per line
+  const cases = [...V.cases.map(c => [c.now || V.now, flat(c.text), c.group || '']), ...EXTRA.map(t => [V.now, t, '']), ...EXTRA.map(t => ['2026-12-16T18:30:00', t, ''])];
+  const hw = [...HW.map(t => [t, '']), ...(V.homework || []).map(c => [flat(c.text), c.group || ''])];
+  const input = [...V.lessons.map(l => ['L', l.subject, l.day, l.lesson ?? '', l.start || '', l.teacher || ''].join('\t')), ...cases.map(([n, t, g]) => ['C', n, t, g].join('\t')), ...hw.map(([t, g]) => ['H', t, g].join('\t'))].join('\n') + '\n';
   const out = execFileSync('java', ['-cp', dir, 'WaUnderstandCheck'], { input, encoding: 'utf8' }).trim().split('\n');
-  cases.forEach(([n, t], i) => {
-    const r = understand(t, { lessons: V.lessons, now: new Date(n) });
+  cases.forEach(([n, t, g], i) => {
+    const r = understand(t, { lessons: V.lessons, now: new Date(n), group: g });
     const js = r === null ? 'null' : [r.kind, r.subject, r.day, r.relevant, r.lesson ?? null, r.summary].map(x => x === undefined ? 'null' : String(x)).join('\t');
     assert.equal(out[i], js, `${n} ${t}`);
   });
-  HW.forEach((t, i) => {
-    const r = homework(t, { lessons: V.lessons });
+  hw.forEach(([t, g], i) => {
+    const r = homework(t, { lessons: V.lessons, group: g });
     const js = r === null ? 'null' : [r.subject, r.due, r.pages, r.exercises, r.score].map(x => x == null ? 'null' : String(x)).join('\t');
     assert.equal(out[cases.length + i], js, `homework: ${t}`);
   });

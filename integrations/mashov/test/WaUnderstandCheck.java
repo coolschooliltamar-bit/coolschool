@@ -18,11 +18,11 @@ public class WaUnderstandCheck {
             else if (f[0].equals("C")) {
                 String[] d = f[1].split("[-T:]"); Calendar now = Calendar.getInstance();
                 now.set(Integer.parseInt(d[0]), Integer.parseInt(d[1]) - 1, Integer.parseInt(d[2]), Integer.parseInt(d[3]), Integer.parseInt(d[4]), 0);
-                WaUnderstand.Result r = WaUnderstand.understand(f[2], lessons, now);
+                WaUnderstand.Result r = WaUnderstand.understand(f[2], lessons, now, f.length > 3 ? f[3] : "");
                 out.append(r == null ? "null" : r.kind + "\t" + r.subject + "\t" + r.day + "\t" + r.relevant + "\t" + r.lesson + "\t" + r.summary).append('\n');
             }
             else if (f[0].equals("H")) {
-                WaUnderstand.Homework h = WaUnderstand.homework(f[1], lessons);
+                WaUnderstand.Homework h = WaUnderstand.homework(f[1], lessons, f.length > 2 ? f[2] : "");
                 out.append(h == null ? "null" : h.subject + "\t" + h.due + "\t" + h.pages + "\t" + h.exercises + "\t" + h.score).append('\n');
             }
         }

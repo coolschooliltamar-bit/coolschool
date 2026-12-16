@@ -86,7 +86,7 @@ export const senders = g => [...new Set((LIVE.whatsapp || []).filter(u => nrm(u.
 // ---------- understanding: trusted updates about the timetable → alerts ----------
 const hm = d => { const x = new Date(d); return isNaN(x) ? null : `${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`; };
 export const lessons = () => (LIVE.events || []).filter(e => e && e.title && e.start).map(e => ({ subject: e.title, day: ymd(new Date(e.start)), lesson: e.lesson ?? null, start: e.allDay ? null : hm(e.start), teacher: e.teacher || '' }));
-export function understood(u) { try { return understand(u.text, { lessons: lessons(), now: new Date(u.at) }); } catch { return null; } }
+export function understood(u) { try { return understand(u.text, { lessons: lessons(), now: new Date(u.at), group: u.group || '' }); } catch { return null; } }
 // the alerts: from trusted senders, understood, about today or later, and (when the timetable is known) about your lessons
 export function alerts(list = LIVE.whatsapp || []) {
   const today = ymd(new Date());
@@ -236,7 +236,7 @@ export function watch(ctx, onNew) {
 // Kept on this device only (localStorage, 21 days) so they stay even after the phone's notification list rolls over.
 const HW = 'aluma-wa-homework', HW_DONE = 'aluma-wa-hw-done', HW_ALERTS = 'aluma-wa-hw-alerts', HW_NOTIFIED = 'aluma-wa-hw-notified';
 const HW_DAYS = 21;
-export function homeworkInfo(u) { try { return hwOf(u.text, { lessons: lessons() }); } catch { return null; } }
+export function homeworkInfo(u) { try { return hwOf(u.text, { lessons: lessons(), group: u.group || '' }); } catch { return null; } }
 function keepHomework() {
   const from = Date.now() - HW_DAYS * 864e5;
   const kept = (read(HW) || []).filter(u => new Date(u.at).getTime() >= from);
