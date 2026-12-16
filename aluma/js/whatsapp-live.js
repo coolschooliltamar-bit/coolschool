@@ -11,7 +11,7 @@ import { understand, ymd } from './wa-understand.js';
 const phone = () => { const C = globalThis.Capacitor; return C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.AlumaWhatsApp; };
 export const mode = () => (phone() ? 'notifications' : globalThis.alumaWhatsApp ? 'linked' : null);
 const androidAdapter = P => ({
-  status: async () => { const r = await P.status(); return { state: r.enabled ? 'connected' : 'off', mode: 'notifications' }; },
+  status: async () => { const r = await P.status(); return { state: r.enabled ? 'connected' : 'off', mode: 'notifications', notify: r.notify !== false }; },
   groups: async () => ((await P.seen()).groups || []),
   setGroups: groups => P.setGroups({ groups }),
   start: async (number, groups) => { await P.setGroups({ groups }); await P.openSettings(); return { state: 'waiting' }; },
@@ -168,7 +168,11 @@ export async function diagnose(ctx) {
   return d;
 }
 // "מה כתבו בקבוצה?", "יש לך גישה להודעות בוואטסאפ?", "מה חדש בוואטסאפ"
-export const isQuestion = t => /(וו?א?טס[א]?[פף]|ווצא?[פף]|וואצ[פף]|whats\s?app|ווטסאפ)/i.test(String(t || '')) || !!mode() && /(איזה|אילו|מאיזה|מאילו|לאיזה|לאילו|כמה)\s+קבוצ/.test(String(t || '')) && /(מחובר|קורא|רואה|מקבל|יש לך|גישה)/.test(String(t || ''))
+// "תתריעי לי אם שיעור מתבטל?", "את יכולה לשלוח לי התראות על שינויים?"
+const ALERT_Q = /(התראה|התראות|להתריע|תתריעי|תודיעי|להודיע לי|תעדכני אותי|לעדכן אותי|תגידי לי אם|תשלחי לי)/;
+const ALERT_ABOUT = /(שינוי|שינויים|ביטול|בוטל|מבוטל|מתבטל|שיעור|מערכת|חדר|וו?א?טס|ווצ|וואצ|קבוצ|מילוי מקום)/;
+export const isAlertQuestion = t => !!mode() && ALERT_Q.test(String(t || '')) && (ALERT_ABOUT.test(String(t || '')) || /התראות/.test(String(t || '')));   // in the app, "send me notifications" means these
+export const isQuestion = t => isAlertQuestion(t) || /(וו?א?טס[א]?[פף]|ווצא?[פף]|וואצ[פף]|whats\s?app|ווטסאפ)/i.test(String(t || '')) || !!mode() && /(איזה|אילו|מאיזה|מאילו|לאיזה|לאילו|כמה)\s+קבוצ/.test(String(t || '')) && /(מחובר|קורא|רואה|מקבל|יש לך|גישה)/.test(String(t || ''))
   || !!mode() && /(בקבוצה|בקבוצות|הקבוצה של)/.test(String(t || '')) && /(הודע|כתבו|נכתב|חדש|שלחו)/.test(String(t || ''));
 const fmt = d => { try { return new Date(d).toLocaleString('he-IL', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch { return ''; } };
 export async function answer(ctx, text) {
@@ -183,6 +187,13 @@ export async function answer(ctx, text) {
   }
   if (d.state !== 'connected') return { text: d.app === 'notifications' ? 'יש לך הרשאה לוואטסאפ ✓, אבל **"גישה להתראות" לאלומה כבויה** בטלפון. בהגדרות ← וואטסאפ לוחצים "הפעלה" ומדליקים את אלומה.' : 'יש לך הרשאה לוואטסאפ ✓, אבל המחשב **עוד לא מחובר** לוואטסאפ. בהגדרות ← וואטסאפ מקבלים קוד חיבור.', cards: [], chips };
   if (!d.groups.length) return { text: 'יש לי גישה להתראות של וואטסאפ ✓, אבל **עוד לא בחרת קבוצות** לקרוא. בהגדרות ← וואטסאפ מסמנים את הקבוצות.', cards: [], chips };
+  if (isAlertQuestion(text)) {
+    const st = await status(), names = d.groups.map(g => { const t = trustOf(g); return `- **${g}**: ${t.length ? `רק ${t.join(', ')}` : 'כל מי שכותב בקבוצה'}`; }).join('\n');
+    const last = (LIVE.waAlerts || [])[0];
+    if (!alertsOn()) return { text: 'אני יכולה – אבל **ההתראות על שינויים כבויות** אצלך. מדליקים בהגדרות ← וואטסאפ ← "לשלוח לי התראה כשנכתב על שינוי".', cards: [], chips };
+    if (st.notify === false) return { text: 'ההתראות על שינויים דלוקות אצלי ✓, אבל **אנדרואיד חוסם התראות מאלומה**. בהגדרות הטלפון ← יישומים ← אלומה ← התראות ← "אפשר התראות". אחר כך זה יעבוד גם כשאלומה סגורה.', cards: [], chips };
+    return { text: `כן – **זה כבר פועל** ✓. כשמישהו אמין כותב בקבוצה על שינוי (שיעור שבוטל, מילוי מקום, החלפת חדר, יציאה מוקדמת), אני מבינה את ההודעה, בודקת מול המערכת שלך ושולחת לך התראה${mode() === 'notifications' ? ' לטלפון – גם כשאלומה סגורה' : ''}. אם השיעור לא במערכת שלך – לא אטריד.\n\nממי אני מקבלת שינויים:\n${names}\n\nאפשר לשנות בהגדרות ← וואטסאפ ← "עריכה" ליד הקבוצה.${last ? `\n\nהשינוי האחרון שזיהיתי: **${last.info.summary}**` : ''}`, cards: [], chips };
+  }
   const items = (LIVE.whatsapp || []).slice().sort((a, b) => new Date(b.at) - new Date(a.at));
   // a group asked about by name: the whole name as its own word(s) – a one-letter group "א" is not in every question
   const words = ' ' + nrm(text).replace(/[^\p{L}\p{N} ]/gu, ' ').replace(/\s+/g, ' ') + ' ';

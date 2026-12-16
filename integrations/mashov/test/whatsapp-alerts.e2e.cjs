@@ -9,7 +9,7 @@ const { chromium, devices } = require('playwright');
   await c.addInitScript(() => {
     let g = []; const at = Date.now() - 300e3;
     window.Capacitor = { isNativePlatform: () => true, Plugins: { AlumaWhatsApp: {
-      status: async () => ({ enabled: true }), setGroups: async o => { g = o.groups; }, seen: async () => ({ groups: ['עדכוני מערכת ט2'] }),
+      status: async () => ({ enabled: true, notify: window.__notify !== false }), setGroups: async o => { g = o.groups; }, seen: async () => ({ groups: ['עדכוני מערכת ט2'] }),
       openSettings: async () => {}, openAppInfo: async () => {}, clear: async () => {},
       list: async () => ({ items: [
         { id: 'm1', group: 'עדכוני מערכת ט2', from: '~ מירב צבירי', text: 'המורה לאנגלית חולה היא לא תגיע היום', at },
@@ -43,6 +43,13 @@ const { chromium, devices } = require('playwright');
   ok(/שיעור אנגלית היום/.test(a) && !/שיעור מתמטיקה היום/.test(a), 'with a trusted list: only her update counts (the student\'s joke does not) ' + JSON.stringify(a.slice(0, 200)));
   a = await ask('מה חדש בוואטסאפ?');
   ok(/הבנתי: שיעור אנגלית היום/.test(a) && /לא מהשולחים האמינים/.test(a), 'the WhatsApp answer: what was understood, and who is not trusted ' + JSON.stringify(a.slice(0, 600)));
+  a = await ask('את יכולה לתת לי התראות אם יהיה שינוי לגבי ביטול שיעור?');
+  ok(/זה כבר פועל/.test(a) && /רק מירב צבירי/.test(a) && /גם כשאלומה סגורה/.test(a), 'asked for alerts (no "WhatsApp" in the question): it says they already work, and from whom');
+  a = await ask('אני לא רוצה לשאול אותך פה אני רוצה שתשלחי לי התראות');
+  ok(/זה כבר פועל/.test(a), '"I want you to send me notifications" → the same exact answer (not Gemini\'s "I can\'t")');
+  await p.evaluate(() => { window.__notify = false; });
+  a = await ask('תתריעי לי אם שיעור מתבטל');
+  ok(/אנדרואיד חוסם התראות מאלומה/.test(a), 'Android blocks Aluma\'s notifications → it says so and how to allow them');
   await p.click('#bell'); await p.waitForTimeout(500);
   const bell = await p.locator('body').innerText();
   ok(/שיעור אנגלית היום \(שיעור 2.*\) התבטל/.test(bell) && /מירב צבירי/.test(bell), 'the bell shows the alert, with who wrote it');

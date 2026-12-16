@@ -23,7 +23,11 @@ public class WaPlugin extends Plugin {
     private boolean enabled() { return NotificationManagerCompat.getEnabledListenerPackages(getContext()).contains(getContext().getPackageName()); }
 
     @PluginMethod
-    public void status(PluginCall call) { JSObject r = new JSObject(); r.put("enabled", enabled()); call.resolve(r); }
+    public void status(PluginCall call) {
+        JSObject r = new JSObject(); r.put("enabled", enabled());
+        r.put("notify", NotificationManagerCompat.from(getContext()).areNotificationsEnabled());   // may Aluma show notifications?
+        call.resolve(r);
+    }
 
     /** the groups an admin approved (from Aluma's server) – the service keeps only these */
     @PluginMethod
