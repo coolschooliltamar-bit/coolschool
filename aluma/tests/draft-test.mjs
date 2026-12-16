@@ -1,0 +1,23 @@
+// Drafting a message to a teacher in the fast engine: who it goes to, what it says. Usage: node aluma/tests/draft-test.mjs
+globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} }; globalThis.sessionStorage = globalThis.localStorage;
+const { routeQuestion, answer } = await import('../js/engine.js');
+const { buildContext } = await import('../js/auth.js');
+let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
+const draft = (uid, q) => { const ctx = buildContext(uid), r = routeQuestion(ctx, q); const a = answer(ctx, q, { activeStudentId: ctx.allowedStudentIds[0], intent: r.intent, routed: r.t }); return { a, c: (a.cards || []).find(x => x.type === 'action') }; };
+const CASES = [
+  ['u-noa', 'תשלחי למורה למתמטיקה שאני חולה היום', 'משה דוד', 'היעדרות', /אני חולה היום/],
+  ['u-noa', 'תכתבי למחנכת שאני לא אגיע מחר בגלל תור לרופא', 'רינה אברהם', 'היעדרות', /מחר בגלל תור לרופא/],
+  ['u-noa', 'תודיעי למורה למדעים שאני אאחר מחר', 'אלון פרץ', 'איחור', /שאאחר מחר/],
+  ['u-noa', 'אני רוצה לשאול את המורה למתמטיקה מתי המבחן', 'משה דוד', 'שאלה', /רציתי לשאול: מתי המבחן\?/],
+  ['u-noa', 'תכתבי למורה שאני לא מבינה את החומר בשברים', 'משה דוד', 'בקשת עזרה', /לא הבנתי את החומר בשברים/],
+  ['u-noa', 'תשלחי הודעה למורה לאנגלית שלא הבנתי את שיעורי הבית', 'שירן מזרחי', 'בקשת עזרה', /לא הבנתי את שיעורי הבית/],
+  ['u-noa', 'תבקשי מהמורה למתמטיקה לבדוק שוב את המבחן', 'משה דוד', 'שאלה על ציון', /הציון/],
+  ['u-noa', 'תגידי למחנכת שאני יוצאת מוקדם היום', 'רינה אברהם', 'יציאה מוקדמת', /יוצאת מוקדם היום/],
+  ['u-avi', 'תכתבי למורה למתמטיקה שדנה תאחר מחר בגלל תור לרופא', 'משה דוד', 'איחור', /דנה תאחר מחר בגלל תור לרופא/],
+];
+for (const [uid, q, to, subj, body] of CASES) { const { c } = draft(uid, q); ok(c && c.to.name === to && c.subject === subj && body.test(c.body), `${q} → ${c ? `${c.to.name} · ${c.subject}` : 'no draft'}`); }
+const th = draft('u-noa', 'תשלחי למורה להיסטוריה תודה על השיעור').c;
+ok(th && (th.body.match(/תודה/g) || []).length === 1, 'a thank-you message says "תודה" once (not again in the signature)');
+ok(!draft('u-noa', 'תשלחי למורה למתמטיקה שהוא דביל').c, 'an insulting message is not drafted');
+ok(/מסכימה/.test(draft('u-noa', 'תשלחי למורה למתמטיקה שהוא דביל').a.chips.join(' ')), '…and the suggestion speaks to the student in her gender');
+console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
