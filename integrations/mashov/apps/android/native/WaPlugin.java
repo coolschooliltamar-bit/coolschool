@@ -26,7 +26,31 @@ public class WaPlugin extends Plugin {
     public void status(PluginCall call) {
         JSObject r = new JSObject(); r.put("enabled", enabled());
         r.put("notify", NotificationManagerCompat.from(getContext()).areNotificationsEnabled());   // may Aluma show notifications?
+        // for the settings check (Android lets no app read or change ANOTHER app's notification settings – only these hints)
+        android.content.SharedPreferences sp = getContext().getSharedPreferences(WaNotificationService.PREFS, Context.MODE_PRIVATE);
+        r.put("lastAny", sp.getLong(WaNotificationService.LAST_ANY, 0));
+        r.put("enabledAt", sp.getLong(WaNotificationService.ENABLED_AT, 0));
+        r.put("seenAt", sp.getString(WaNotificationService.SEEN_AT, "{}"));
+        r.put("waInstalled", waPackage() != null);
         call.resolve(r);
+    }
+
+    private String waPackage() {
+        for (String p : new String[]{"com.whatsapp", "com.whatsapp.w4b"}) { try { getContext().getPackageManager().getPackageInfo(p, 0); return p; } catch (Exception ignored) { } }
+        return null;
+    }
+    /** opens WhatsApp's own notification settings page (the user turns "allow notifications" on there – an app cannot do it for them) */
+    @PluginMethod
+    public void openWaNotifications(PluginCall call) {
+        String p = waPackage(); if (p == null) p = "com.whatsapp";
+        try {
+            Intent i = Build.VERSION.SDK_INT >= 26 ? new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, p)
+                : new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + p));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); getContext().startActivity(i);
+        } catch (Exception e) {
+            try { Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + p)); i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); getContext().startActivity(i); } catch (Exception ignored) { }
+        }
+        call.resolve();
     }
 
     /** the groups an admin approved (from Aluma's server) – the service keeps only these */

@@ -13,7 +13,9 @@
 <uses-permission android:name="android.permission.RECORD_AUDIO" />
 <!-- alerts about timetable changes from the WhatsApp groups (Android 13+ asks once) -->
 <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-<queries><intent><action android:name="android.speech.RecognitionService" /></intent></queries>
+<queries><intent><action android:name="android.speech.RecognitionService" /></intent>
+    <!-- the WhatsApp settings check: is WhatsApp installed (to open its notification settings) -->
+    <package android:name="com.whatsapp" /><package android:name="com.whatsapp.w4b" /></queries>
 <!-- and in android/app/build.gradle, dependencies { … }:
      implementation "com.google.android.gms:play-services-auth-api-phone:18.1.0"   (SMS User Consent – when the permission was refused)
      implementation "androidx.webkit:webkit:$androidxWebkitVersion"                (login-hook.js before Mashov's scripts) -->

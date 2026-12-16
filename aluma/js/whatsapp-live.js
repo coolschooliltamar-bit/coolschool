@@ -11,7 +11,9 @@ import { understand, homework as hwOf, ymd } from './wa-understand.js';
 const phone = () => { const C = globalThis.Capacitor; return C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.AlumaWhatsApp; };
 export const mode = () => (phone() ? 'notifications' : globalThis.alumaWhatsApp ? 'linked' : null);
 const androidAdapter = P => ({
-  status: async () => { const r = await P.status(); return { state: r.enabled ? 'connected' : 'off', mode: 'notifications', notify: r.notify !== false }; },
+  status: async () => { const r = await P.status(); let seenAt = {}; try { seenAt = JSON.parse(r.seenAt || '{}'); } catch { /* ignore */ }
+    return { state: r.enabled ? 'connected' : 'off', mode: 'notifications', notify: r.notify !== false, lastAny: Number(r.lastAny) || 0, enabledAt: Number(r.enabledAt) || 0, seenAt, waInstalled: r.waInstalled !== false }; },
+  openWaNotifications: () => P.openWaNotifications && P.openWaNotifications(),
   groups: async () => ((await P.seen()).groups || []),
   setGroups: groups => P.setGroups({ groups }),
   start: async (number, groups) => { await P.setGroups({ groups }); await P.openSettings(); return { state: 'waiting' }; },
@@ -144,7 +146,7 @@ export async function refresh(ctx) {
   if (!available(ctx)) return [];
   let list = []; try { const c = reading(ctx); list = c.length ? await W().list(c) : []; } catch { list = []; }
   LIVE.whatsapp = list; LIVE.whatsappAt = new Date().toISOString(); merge(); report(ctx, list);
-  update(); notifyHere(LIVE.waAlerts); lastCtx = ctx; notifyHomeworkHere(ctx); sendContext();
+  update(); notifyHere(LIVE.waAlerts); lastCtx = ctx; notifyHomeworkHere(ctx); sendContext(); checkSetup(ctx).catch(() => {});
   return list;
 }
 // test groups only: send the new messages to the admin page (each one once – remembered on this device)
@@ -202,7 +204,9 @@ export async function answer(ctx, text) {
   const shown = (g ? items.filter(u => nrm(u.group) === nrm(g)) : items).slice(0, 6);
   const mine = chosen(ctx), tests = d.tests.filter(t => !mine.map(nrm).includes(nrm(t)));
   const list = a => a.map(x => `**${x}**`).join(', ');
-  const head = `יש לי גישה לוואטסאפ ✓ (קריאה בלבד).\n- הקבוצות שבחרת: ${mine.length ? list(mine) : 'עוד לא בחרת (הגדרות ← וואטסאפ)'}${tests.length ? `\n- קבוצות בדיקה של המנהל: ${list(tests)}` : ''}`;
+  let head = `יש לי גישה לוואטסאפ ✓ (קריאה בלבד).\n- הקבוצות שבחרת: ${mine.length ? list(mine) : 'עוד לא בחרת (הגדרות ← וואטסאפ)'}${tests.length ? `\n- קבוצות בדיקה של המנהל: ${list(tests)}` : ''}`;
+  const probs = setupProblems(ctx, await status());   // the settings check, in the answer too
+  if (probs.length) head += `\n\n**בדיקת הגדרות בטלפון:**\n${probs.map(x => '- ' + x.text.replace(/<\/?b>/g, '**').replace(/<[^>]+>/g, '')).join('\n')}\nמתקנים בלחיצה בהגדרות ← וואטסאפ.`;
   if (!shown.length) return { text: `${head}\n\nעוד לא הגיעו הודעות${g ? ` מ"${g}"` : ''} מאז שהפעלת את הגישה. אני רואה רק הודעות חדשות, ולא מקבוצות מושתקות.`, cards: [], chips };
   const line = u => { const ok = trusted(u), i = ok ? understood(u) : null;
     return `- **${u.group}**${u.from ? ` · ${u.from}` : ''} (${fmt(u.at)}): ${String(u.text || '').slice(0, 200)}${i ? `\n  ← הבנתי: **${i.summary}**` : ''}${ok ? '' : ' (לא מהשולחים האמינים – לא נחשב)'}`; };
@@ -300,3 +304,31 @@ export function homeworkAnswer(ctx) {
   lines.push('', 'אפשר לסמן מה עשית בדף "שיעורי בית" בתפריט.');
   return lines.join('\n');
 }
+
+// ---------- the settings check (phone): is WhatsApp letting Aluma see anything? ----------
+// Android lets no app read or change ANOTHER app's notification settings, so this goes by what arrives:
+// no WhatsApp notification at all for a long time → WhatsApp's notifications are probably off;
+// other chats arrive but a picked group is silent for days → that group is probably muted.
+export const openWaNotifications = () => { const w = W(); return w && w.openWaNotifications ? w.openWaNotifications() : null; };
+const H = 3600e3;
+export function setupProblems(ctx, st, now = Date.now()) {
+  const out = [];
+  if (mode() !== 'notifications' || !st || st.state !== 'connected') return out;
+  if (st.waInstalled === false) { out.push({ id: 'nowa', level: 'bad', text: 'לא מצאתי את וואטסאפ בטלפון הזה.' }); return out; }
+  const kept = Math.max(0, ...(LIVE.whatsapp || []).map(u => new Date(u.at).getTime() || 0));   // a kept message also proves notifications arrive (older app versions do not report lastAny)
+  st = { ...st, lastAny: Math.max(st.lastAny || 0, kept) };
+  const since = st.enabledAt ? now - st.enabledAt : 0, quiet = st.lastAny ? now - st.lastAny : Infinity;
+  if (!st.lastAny && since < 6 * H) out.push({ id: 'waunknown', level: 'info', fix: 'wa', text: 'שלב אחרון: לוודא ש<b>וואטסאפ מורשה להציג התראות</b> בטלפון. בלי זה אלומה לא רואה שום הודעה. במסך שנפתח מדליקים "אפשר התראות" (אפשר לבחור "שקט").' });
+  else if (quiet > 48 * H) out.push({ id: 'waoff', level: 'bad', fix: 'wa', text: `${st.lastAny ? `כבר ${Math.round(quiet / 864e5) || 2} ימים לא` : 'מאז שהפעלת את הקריאה לא'} הגיעה אף התראה מוואטסאפ – כנראה <b>וואטסאפ לא מורשה להציג התראות</b> בטלפון. במסך שנפתח מדליקים "אפשר התראות" (אפשר לבחור "שקט" – בלי צליל ובלי קפיצה).` });
+  if (quiet < 48 * H && since > 48 * H) {
+    for (const g of reading(ctx)) {
+      const at = st.seenAt && st.seenAt[nrm(g)], days = at ? (now - at) / 864e5 : null;
+      if (!at) out.push({ id: 'never:' + g, level: 'warn', text: `מהקבוצה <b>${g.replace(/[<>&]/g, '')}</b> עוד לא הגיעה אף התראה, אף שמצ׳אטים אחרים כן. בדקו שהשם זהה לשם בוואטסאפ ושהקבוצה <b>לא מושתקת</b> (בקבוצה ← השם למעלה ← התראות).` });
+      else if (days > 5) out.push({ id: 'muted:' + g, level: 'warn', text: `מהקבוצה <b>${g.replace(/[<>&]/g, '')}</b> לא הגיעה התראה כבר ${Math.floor(days)} ימים, אף שמצ׳אטים אחרים כן – ייתכן שהיא <b>מושתקת</b> בוואטסאפ (בקבוצה ← השם למעלה ← התראות ← לבטל השתקה; אפשר צליל "ללא").` });
+    }
+  }
+  if (st.notify === false && (alertsOn() || hwAlertsOn())) out.push({ id: 'aluma', level: 'warn', fix: 'aluma', text: 'אנדרואיד <b>חוסם התראות מאלומה</b>, אז לא תקבלו התראות על שינויים ושיעורי בית. בפרטי האפליקציה ← התראות ← "אפשר התראות".' });
+  return out;
+}
+export async function checkSetup(ctx) { const st = await status(); LIVE.waSetup = setupProblems(ctx, st); return LIVE.waSetup; }
+export const setupReminders = () => (LIVE.waSetup || []).filter(p => p.level === 'bad').map(p => ({ key: 'wa-setup:' + p.id + ':' + new Date().toDateString(), kind: 'setup', level: 'urgent', icon: 'alert', at: new Date().toISOString(), text: p.text.replace(/<[^>]+>/g, '') }));

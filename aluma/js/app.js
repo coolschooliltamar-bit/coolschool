@@ -25,7 +25,7 @@ import * as WA from './whatsapp-live.js';
 import * as EN from './english.js';
 import * as Voice from './voice.js';
 import { DEMO_LOGOUT_BUTTON } from './config.js';
-Rem.addSource(() => [...WA.reminders(), ...WA.homeworkReminders()]);   // WhatsApp updates + new homework understood on the device (trusted senders) → the bell
+Rem.addSource(() => [...WA.setupReminders(), ...WA.reminders(), ...WA.homeworkReminders()]);   // WhatsApp updates + new homework understood on the device (trusted senders) → the bell
 
 const $app = document.getElementById('app');
 const live = document.getElementById('live');
@@ -711,7 +711,7 @@ function renderHomework() {
       <div class="hw-chips">${chip('מקצוע:', u.info.subject)}${chip('עמודים:', u.info.pages)}${chip('', u.info.exercises)}${chip('עד:', u.info.due)}</div>
       <label class="hw-done"><input type="checkbox" data-hwdone="${esc(String(u.id))}" ${u.done ? 'checked' : ''}> עשיתי</label></article>`;
   const trustNote = g => WA.trustOf(g).length ? `שולחים אמינים: ${esc(WA.trustOf(g).join(', '))}` : 'כל המשתתפים נחשבים אמינים (לא הוגדרו שולחים)';
-  v.innerHTML = `<section class="panel">${head}
+  v.innerHTML = `<section class="panel">${head}${waSetupHTML((G.LIVE.waSetup || []).filter(p => p.level !== 'info'))}
     <label class="wa-chk hw-alerts"><input type="checkbox" id="hwalerts" ${WA.hwAlertsOn() ? 'checked' : ''}> לשלוח לי התראה כשנשלחים שיעורי בית${WA.mode() === 'notifications' ? ' (גם כשאלומה סגורה)' : ''}</label>
     <div class="btns"><button class="btn" id="hwref">${icon('refresh', 15)} רענון</button></div>
     ${list.map(g => `<div class="hw-group ${g.pending ? 'new' : ''}"><h3>${esc(g.group)}${g.test ? ' <small class="hw-test">קבוצת בדיקה</small>' : ''}${g.pending ? ` <span class="hw-count">${g.pending} ${g.pending === 1 ? 'חדש' : 'חדשים'}</span>` : ''}</h3>
@@ -719,6 +719,7 @@ function renderHomework() {
       ${g.items.length ? g.items.map(card).join('') : '<div class="hw-none">עוד לא נשלחו כאן שיעורי בית.</div>'}</div>`).join('')}</section>`;
   const r = v.querySelector('#hwref');
   if (r) r.onclick = async () => { r.disabled = true; try { await WA.refresh(ctx); } catch { /* ignore */ } renderHomework(); };
+  bindWaSetup(v);
   v.querySelector('#hwalerts').onchange = async e => { await WA.setHwAlerts(e.target.checked); refreshBell(); };
   v.querySelectorAll('[data-hwdone]').forEach(x => x.onchange = () => { WA.setDone(x.dataset.hwdone, x.checked); refreshBell(); renderHomework(); });
 }
@@ -1268,6 +1269,13 @@ function quietUntil(from, to) {
 // ---------------- settings (students / parents / teachers) ----------------
 // WhatsApp in the settings (for accounts an admin allowed): the computer links with a code, the phone reads the
 // notifications; then the USER picks the groups (an admin may have limited the choice). Read only, nothing to AI.
+// the WhatsApp settings check: what to fix, each with a button that opens the right settings page
+function waSetupHTML(list) {
+  if (!list || !list.length) return '';
+  return `<div class="wa-setup">${list.map(p => `<div class="wa-prob ${p.level}"><span aria-hidden="true">${p.level === 'info' ? 'ℹ️' : '⚠️'}</span><div>${p.text}${p.fix ? `<div class="btns"><button class="btn ${p.level === 'info' ? '' : 'primary'}" type="button" data-wafix="${p.fix}">${p.fix === 'wa' ? 'לפתוח את הגדרות ההתראות של וואטסאפ' : 'לפתוח את הגדרות אלומה'}</button></div>` : ''}</div></div>`).join('')}</div>`;
+}
+function bindWaSetup(root) { root.querySelectorAll('[data-wafix]').forEach(b => b.onclick = () => b.dataset.wafix === 'wa' ? WA.openWaNotifications() : WA.openAppInfo()); }
+const WA_STEP2 = 'aluma-wa-step2';
 async function bindWhatsAppSettings(v) {
   const body = v.querySelector('#wabody'); if (!body) return;
   const phone = WA.mode() === 'notifications';
@@ -1337,12 +1345,19 @@ async function bindWhatsAppSettings(v) {
       ed.querySelector('[data-all]').onclick = async () => { await WA.setTrust(g, []); draw(); };
     });
   };
+  const step2 = () => {
+    let done = false; try { done = localStorage.getItem(WA_STEP2) === '1'; localStorage.setItem(WA_STEP2, '1'); } catch { /* ignore */ }
+    if (done) return;
+    body.insertAdjacentHTML('afterbegin', '<p class="sent" id="wastep2">✓ הגישה פועלת. עכשיו נפתחות הגדרות ההתראות של <b>וואטסאפ</b> – מדליקים <b>"אפשר התראות"</b> (אפשר "שקט") וחוזרים לאלומה.</p>');
+    setTimeout(() => WA.openWaNotifications(), 2200);
+  };
   const draw = async () => {
     await WA.restore(ctx);
     const st = await WA.status();
     if (st.state === 'connected') {
       await WA.refresh(ctx); const n = (G.LIVE.whatsapp || []).length;
-      body.innerHTML = `<p><span class="tag ok">${phone ? 'פעיל' : 'מחובר'}</span> קריאה בלבד${phone ? ', מההתראות' : ''} · קבוצות: ${tags(picked())}</p>
+      const probs = phone ? await WA.checkSetup(ctx) : [];
+      body.innerHTML = `${waSetupHTML(probs)}<p><span class="tag ok">${phone ? 'פעיל' : 'מחובר'}</span> קריאה בלבד${phone ? ', מההתראות' : ''} · קבוצות: ${tags(picked())}</p>
         <p class="hint">אלומה קוראת רק את הקבוצות שבחרת. היא ${phone ? 'לא מתחברת לוואטסאפ, ' : ''}לא שולחת שום דבר, לא מסמנת הודעות כנקראו, ולא מעבירה אותן ל-AI. ${n === 1 ? 'נקראה הודעה אחת.' : n ? `נקראו ${n} הודעות.` : ''}</p>
         ${phone ? '<p class="hint">אם התראות של קבוצה מושתקות בוואטסאפ, אלומה לא תראה את ההודעות שלה.</p>' : ''}
         ${testNote()}
@@ -1351,7 +1366,7 @@ async function bindWhatsAppSettings(v) {
         <p class="hint">ההודעות נשארות בוואטסאפ כרגיל (לא מסומנות כנקראו) – רק ההתראה בווילון נמחקת. התראות של קבוצות אחרות וצ׳אטים פרטיים לא נוגעים בהן.</p>${quiet}` : ''}
         ${await picker()}
         <div class="btns"><button class="btn" id="waoff">${phone ? 'כיבוי ומחיקת ההודעות' : 'ניתוק וואטסאפ'}</button></div>`;
-      bindPicker(); bindTrust();
+      bindPicker(); bindTrust(); bindWaSetup(body);
       const dis = body.querySelector('#wadis'); if (dis) dis.onchange = () => WA.setDismiss(dis.checked);
       body.querySelector('#waoff').onclick = async () => { if (!confirm(phone ? 'לכבות? ההודעות שנשמרו יימחקו, ובהגדרות שייפתחו מכבים את "גישה להתראות" לאלומה.' : 'לנתק את וואטסאפ? ההודעות שנשמרו יימחקו מהמחשב.')) return; await WA.logout(); draw(); };
       return;
@@ -1363,7 +1378,7 @@ async function bindWhatsAppSettings(v) {
         <p class="hint">המתג אפור ולא נלחץ? באנדרואיד 13 ומעלה, לאפליקציה שלא מחנות Play: <button class="btn link" id="wainfo">פרטי האפליקציה</button> ← ⋮ (למעלה) ← <b>"הרשאה להגדרות מוגבלות"</b>, ואז שוב "הפעלה".</p>`;
       body.querySelector('#waon').onclick = async () => {
         await WA.start(ctx, '');
-        const poll = setInterval(async () => { if (!body.isConnected) return clearInterval(poll); const s2 = await WA.status(); if (s2.state === 'connected') { clearInterval(poll); draw(); } }, 2000);
+        const poll = setInterval(async () => { if (!body.isConnected) return clearInterval(poll); const s2 = await WA.status(); if (s2.state === 'connected') { clearInterval(poll); await draw(); step2(); } }, 2000);
       };
       body.querySelector('#wainfo').onclick = () => WA.openAppInfo();
       return;

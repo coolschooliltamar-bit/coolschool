@@ -43,7 +43,7 @@ async function settings(p) { await p.click('#burger').catch(() => {}); await p.c
   ok(sent.length === 1 && sent[0].group === 'בדיקה אלומה' && sent[0].text === 'בדיקה 1 2 3' && !JSON.stringify(reports).includes('סוד'), 'only the test-group message is reported to the admin page');
   ok(reports.every(x => x.id === 'm:000000018'), 'the report carries the account ID (the server checks the permission) ' + JSON.stringify(reports.map(x => x.id)));
   let a = await ask(p2, 'מה חדש בוואטסאפ?');
-  ok(/יש לי גישה לוואטסאפ/.test(a) && /בדיקה 1 2 3/.test(a) && !/סוד/.test(a), 'the chat: has access, lists the test-group message only');
+  ok(/יש לי גישה לוואטסאפ/.test(a) && /בדיקה 1 2 3/.test(a) && !/סוד/.test(a), 'the chat: has access, lists the test-group message only ' + JSON.stringify(a.slice(0, 700)));
   a = await ask(p2, 'לאיזה קבוצות את מחוברת?');
   ok(/הקבוצות שבחרת: הורי ט2/.test(a) && /קבוצות בדיקה של המנהל: בדיקה אלומה/.test(a), 'which groups (no "WhatsApp" in the question): the chosen groups AND the test groups, each named as such');
   a = await ask(p2, 'מה כתבו בבדיקה אלומה?');

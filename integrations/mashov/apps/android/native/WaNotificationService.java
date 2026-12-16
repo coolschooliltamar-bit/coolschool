@@ -31,7 +31,7 @@ import org.json.JSONObject;
  * chats, other groups, other apps – is ignored and never stored. Nothing is sent anywhere.
  */
 public class WaNotificationService extends NotificationListenerService {
-    static final String PREFS = "aluma-wa", ITEMS = "items", GROUPS = "groups", SEEN = "seen", CHOSEN = "chosen", DISMISS = "dismiss", TRUST = "trust", CONTEXT = "context", ALERTS = "alerts", ALERTED = "alerted", HW_ALERTS = "hwalerts";
+    static final String PREFS = "aluma-wa", ITEMS = "items", GROUPS = "groups", SEEN = "seen", CHOSEN = "chosen", DISMISS = "dismiss", TRUST = "trust", CONTEXT = "context", ALERTS = "alerts", ALERTED = "alerted", HW_ALERTS = "hwalerts", LAST_ANY = "lastAny", ENABLED_AT = "enabledAt", SEEN_AT = "seenAt";
     static final String CHANNEL = "aluma-changes";
     private static final int MAX = 200;
 
@@ -48,7 +48,23 @@ public class WaNotificationService extends NotificationListenerService {
 
     // the running service (null when notification access is off) – to read what is still in the shade
     private static WaNotificationService live;
-    @Override public void onListenerConnected() { live = this; rescan(); }
+    @Override public void onListenerConnected() {
+        live = this;
+        SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
+        if (!sp.contains(ENABLED_AT)) sp.edit().putLong(ENABLED_AT, System.currentTimeMillis()).apply();   // to tell "no WhatsApp notifications yet" from "WhatsApp's notifications are off"
+        rescan();
+    }
+    // the settings check: WHEN WhatsApp last showed a notification (any chat – only the time, nothing else) and when each group did
+    private static long lastAnySaved = 0;
+    private static final java.util.Map<String, Long> groupSaved = new java.util.HashMap<>();
+    static void markAny(Context c, long at) {
+        if (at - lastAnySaved < 60_000) return; lastAnySaved = at;
+        c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().putLong(LAST_ANY, at).apply();
+    }
+    static void markGroup(Context c, String name, long at) {
+        String k = norm(name); Long was = groupSaved.get(k); if (was != null && at - was < 60_000) return; groupSaved.put(k, at);
+        try { SharedPreferences sp = c.getSharedPreferences(PREFS, MODE_PRIVATE); JSONObject o = new JSONObject(sp.getString(SEEN_AT, "{}")); o.put(k, at); sp.edit().putString(SEEN_AT, o.toString()).apply(); } catch (Exception ignored) { }
+    }
     @Override public void onListenerDisconnected() { if (live == this) live = null; }
     /** a group was just picked (or a test group added): read its notifications that are STILL in the shade,
      *  so a message that came a moment earlier is not lost (save() skips what is already kept) */
@@ -63,6 +79,7 @@ public class WaNotificationService extends NotificationListenerService {
             String pkg = sbn.getPackageName();
             if (!"com.whatsapp".equals(pkg) && !"com.whatsapp.w4b".equals(pkg)) return;
             Notification n = sbn.getNotification(); if (n == null) return;
+            markAny(this, sbn.getPostTime());
             if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;          // the "3 new messages" summary
             Bundle x = n.extras; if (x == null) return;
             CharSequence conv = x.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE);
@@ -71,6 +88,7 @@ public class WaNotificationService extends NotificationListenerService {
             String name = conv != null ? conv.toString() : String.valueOf(x.getCharSequence(Notification.EXTRA_TITLE));
             name = name.replaceAll("\\s*\\(\\d+[^)]*\\)\\s*$", "");                  // "הורי ט׳2 (3 הודעות)" → "הורי ט׳2"
             seen(this, name);                                                        // the group's NAME only – to pick from
+            markGroup(this, name, sbn.getPostTime());
             Set<String> ok = allowed(this);
             if (!ok.contains(norm(name))) return;                                   // only the picked groups
             String from = "", text = null; long at = sbn.getPostTime();

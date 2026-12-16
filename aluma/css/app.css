@@ -1170,3 +1170,10 @@ button.top-brand { background: none; border: 0; padding: 0; font: inherit; font-
 .hw-done { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; font-weight: 600; cursor: pointer; }
 .hw-done input { width: 18px; height: 18px; }
 .hw-alerts { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px; }
+/* WhatsApp settings check */
+.wa-setup { display: grid; gap: 8px; margin: 8px 0 14px; }
+.wa-prob { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; border: 1px solid; line-height: 1.5; }
+.wa-prob.bad { border-color: #d64545; background: rgba(214,69,69,.08); }
+.wa-prob.warn { border-color: #d89a2b; background: rgba(216,154,43,.10); }
+.wa-prob.info { border-color: #3b6fd8; background: rgba(59,111,216,.08); }
+.wa-prob .btns { margin-top: 6px; }
