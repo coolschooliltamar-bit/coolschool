@@ -229,21 +229,27 @@ export async function answer(ctx, text) {
   // a group asked about by name: the whole name as its own word(s) – a one-letter group "א" is not in every question
   const words = ' ' + nrm(text).replace(/[^\p{L}\p{N} ]/gu, ' ').replace(/\s+/g, ' ') + ' ';
   const g = d.groups.filter(x => nrm(x).length >= 2 && words.includes(' ' + nrm(x) + ' ')).sort((a, b) => b.length - a.length)[0];
-  const shown = (g ? items.filter(u => nrm(u.group) === nrm(g)) : items).slice(0, 6);
+  const pool = g ? items.filter(u => nrm(u.group) === nrm(g)) : items;
+  const shown = pool.filter(trusted).slice(0, 6), hidden = pool.filter(u => !trusted(u)).length;   // only trusted senders' messages are shown
   const mine = chosen(ctx), tests = d.tests.filter(t => !mine.map(nrm).includes(nrm(t)));
   const list = a => a.map(x => `**${x}**`).join(', ');
   let head = `יש לי גישה לוואטסאפ ✓ (קריאה בלבד).\n- הקבוצות שבחרת: ${mine.length ? list(mine) : 'עוד לא בחרת (הגדרות ← וואטסאפ)'}${tests.length ? `\n- קבוצות בדיקה של המנהל: ${list(tests)}` : ''}`;
   const probs = setupProblems(ctx, await status());   // the settings check, in the answer too
   if (probs.length) head += `\n\n**בדיקת הגדרות בטלפון:**\n${probs.map(x => '- ' + x.text.replace(/<\/?b>/g, '**').replace(/<[^>]+>/g, '')).join('\n')}\nמתקנים בלחיצה בהגדרות ← וואטסאפ.`;
+  const who = (g ? [g] : mine).map(x => { const t = trustOf(x); return `- **${x}**: ${t.length ? `רק ${t.join(', ')}` : 'כל מי שכותב בקבוצה'}`; }).join('\n');
+  if (who) head += `\n\n**ממי אני קוראת:**\n${who}`;
+  const hid = hidden ? `\n\n(${hidden === 1 ? 'יש עוד הודעה אחת' : `יש עוד ${hidden} הודעות`} מאנשים שלא סימנת כאמינים – אני לא מציגה ${hidden === 1 ? 'אותה' : 'אותן'} ולא משתמשת ${hidden === 1 ? 'בה' : 'בהן'}. משנים בהגדרות ← וואטסאפ ← "עריכה" ליד הקבוצה.)` : '';
+  if (!shown.length && hidden) return { text: `${head}\n\nאין הודעות חדשות מהשולחים האמינים.${hid}`, cards: [], chips };
   if (!shown.length) return { text: `${head}\n\nעוד לא הגיעו הודעות${g ? ` מ"${g}"` : ''} מאז שהפעלת את הגישה. אני רואה רק הודעות חדשות, ולא מקבוצות מושתקות.`, cards: [], chips };
-  const line = u => { const ok = trusted(u), i = ok ? understood(u) : null;
-    return `- **${u.group}**${u.from ? ` · ${u.from}` : ''} (${fmt(u.at)}): ${String(u.text || '').slice(0, 200)}${i ? `\n  ← הבנתי: **${i.summary}**` : ''}${ok ? '' : ' (לא מהשולחים האמינים – לא נחשב)'}`; };
+  const line = u => { const i = understood(u);
+    return `- **${u.group}**${u.from ? ` · ${u.from}` : ''} (${fmt(u.at)}): ${String(u.text || '').slice(0, 200)}${i ? `\n  ← הבנתי: **${i.summary}**` : ''}`; };
   const al = (LIVE.waAlerts || []).slice(0, 3);
-  return { text: `${head}${al.length ? `\n\n**שינויים שזיהיתי:**\n${al.map(u => `- ${u.info.summary}`).join('\n')}` : ''}\n\n${g ? `ההודעות האחרונות ב"${g}":` : 'ההודעות האחרונות:'}\n${shown.map(line).join('\n')}`, cards: [], chips };
+  return { text: `${head}${al.length ? `\n\n**שינויים שזיהיתי:**\n${al.map(u => `- ${u.info.summary}`).join('\n')}` : ''}\n\n${g ? `ההודעות האחרונות ב"${g}":` : 'ההודעות האחרונות:'}\n${shown.map(line).join('\n')}${hid}`, cards: [], chips };
 }
 function merge() {
   const others = (LIVE.announcements || []).filter(a => !a.whatsapp);
-  const wa = (LIVE.whatsapp || []).map(u => ({ id: 'wa-' + u.id, whatsapp: true, subject: `וואטסאפ – ${u.group}`, body: u.text, teacherName: u.from || u.group, date: u.at, source: 'וואטסאפ', external: true }));
+  const wa = (LIVE.whatsapp || []).filter(trusted).map(u =>   // "הודעות": only trusted senders
+    ({ id: 'wa-' + u.id, whatsapp: true, subject: `וואטסאפ – ${u.group}`, body: u.text, teacherName: u.from || u.group, date: u.at, source: 'וואטסאפ', external: true }));
   LIVE.announcements = [...wa, ...others].sort((a, b) => new Date(b.date) - new Date(a.date));
 }
 // timetable changes written in the groups by trusted senders (understood) – for "יש שינויים במערכת?"
