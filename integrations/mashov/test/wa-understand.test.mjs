@@ -40,3 +40,12 @@ for (const c of V.labels || []) test(`label: ${c.text.slice(0, 50)}`, () => {
   if (c.homework !== '*') assert.equal(!!h, c.homework === 1, 'homework');
   if (c.change !== '*') assert.equal(u ? u.kind : null, c.change, 'change');
 });
+
+// a teacher's signature at the END of a message tells what she teaches; a teacher named inside the text does not
+import { signatureSubject } from '../../../aluma/js/wa-understand.js';
+test('signature: the subject the sender teaches', () => {
+  assert.equal(signatureSubject('הורים יקרים, לצערי אני חולה ולא אוכל להגיע לפגוש אתכם מחר.\nתמנע, המורה לאנגלית.'), 'אנגלית');
+  assert.equal(signatureSubject('בברכה, רינה המורה של היסטוריה'), 'היסטוריה');
+  assert.equal(signatureSubject('המורה למתמטיקה חולה היום'), null);
+  assert.equal(signatureSubject('השיעור בוטל'), null);
+});

@@ -74,6 +74,10 @@ function findLesson(t) {
 const lastName = n => { const w = plain(n).split(' ').filter(x => x.length >= 2); return w.length ? w[w.length - 1] : ''; };
 // surnames that are also everyday words (a greeting at the start of a message) count only with the full name
 const COMMON = ['שלום', 'ברוך', 'חיים', 'שמש', 'זהב', 'שושן', 'דוד', 'טובה', 'יפה', 'אמת'];
+// a teacher's signature at the end of a message ("…תמנע, המורה לאנגלית.") → the subject she teaches – so her later
+// "השיעור בוטל" (no subject written, a group named "9th grade Group A") is about her lesson
+const SIGN = /(?:^|[\s,–-])המורה (?:ל|של\s*)([^\s,.!?]+(?: [^\s,.!?]+)?)[\s.!]*$/;
+export function signatureSubject(t) { const m = clean(t).match(SIGN); return m ? wordSubject(`המורה ל${m[1]}`) : null; }
 export function wordSubject(t) {
   t = clean(t);
   for (const [name, alt] of SUBJECTS) if (new RegExp(`(?:^|[\\s(])(?:ה|ל|ב|ו|של |המורה ל|המורה של )?(?:${alt.replace(/"/g, '"?')})(?=\\s|$|[.,!?):;])`).test(t)) return name;

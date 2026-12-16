@@ -5,7 +5,7 @@
 // (ctx.whatsapp.testGroups) are reported to the admin page (Roles.reportTest; kept 48 hours on the server).
 import { LIVE } from './google.js';
 import * as Roles from './roles.js';
-import { understand, homework as hwOf, ymd, sameSubject } from './wa-understand.js';
+import { understand, homework as hwOf, ymd, sameSubject, signatureSubject } from './wa-understand.js';
 
 // the phone app: Android notification access (WaNotificationService / WaPlugin) – no connection to WhatsApp at all
 const phone = () => { const C = globalThis.Capacitor; return C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.AlumaWhatsApp; };
@@ -22,6 +22,7 @@ const androidAdapter = P => ({
   appInfo: () => P.openAppInfo(),
   saveChosen: groups => P.saveChosen({ groups }),
   saveTrust: trust => P.saveTrust({ trust: JSON.stringify(trust) }),
+  saveHints: hints => (P.saveHints ? P.saveHints({ hints: JSON.stringify(hints) }) : null),
   setContext: lessons => P.setContext({ lessons: JSON.stringify(lessons) }),
   setAlerts: on => P.setAlerts({ on }),
   setHwAlerts: on => P.setHwAlerts({ on }),
@@ -86,7 +87,21 @@ export const senders = g => [...new Set((LIVE.whatsapp || []).filter(u => nrm(u.
 // ---------- understanding: trusted updates about the timetable → alerts ----------
 const hm = d => { const x = new Date(d); return isNaN(x) ? null : `${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`; };
 export const lessons = () => (LIVE.events || []).filter(e => e && e.title && e.start).map(e => ({ subject: e.title, day: ymd(new Date(e.start)), lesson: e.lesson ?? null, start: e.allDay ? null : hm(e.start), teacher: e.teacher || '' }));
-export function understood(u) { try { return understand(u.text, { lessons: lessons(), now: new Date(u.at), group: u.group || '' }); } catch { return null; } }
+// the subject a trusted sender teaches, learned from her signature ("תמנע, המורה לאנגלית.") – per group and sender, kept
+// on this device and handed to the phone service; used when a message names no subject ("השיעור בוטל")
+const HINTS = 'aluma-wa-sender-subject';
+const hintKey = u => nrm(u.group) + '|' + who(u.from);
+function learnHints() {
+  const h = read(HINTS) || {}; let changed = false;
+  for (const u of LIVE.whatsapp || []) {
+    if (!u || !u.from || !u.text || !trusted(u)) continue;
+    const s = signatureSubject(u.text); if (s && h[hintKey(u)] !== s) { h[hintKey(u)] = s; changed = true; }
+  }
+  if (changed) { try { localStorage.setItem(HINTS, JSON.stringify(h)); } catch { /* ignore */ } try { const w = W(); if (w && w.saveHints) w.saveHints(h); } catch { /* ignore */ } }
+}
+const hintFor = u => (u && u.from ? (read(HINTS) || {})[hintKey(u)] || '' : '');
+const groupOf = u => [u.group || '', hintFor(u)].filter(Boolean).join(' ');   // the group's name + what the sender teaches
+export function understood(u) { try { return understand(u.text, { lessons: lessons(), now: new Date(u.at), group: groupOf(u) }); } catch { return null; } }
 // the alerts: from trusted senders, understood, about today or later, and (when the timetable is known) about your lessons
 export function alerts(list = LIVE.whatsapp || []) {
   const today = ymd(new Date());
@@ -112,7 +127,7 @@ function notifyHere(list) {
 }
 // the timetable goes to the phone service so it can understand messages while Aluma is closed
 async function sendContext() { try { const w = W(); if (w && w.setContext) await w.setContext(lessons().filter(l => l.day >= ymd(new Date()))); } catch { /* ignore */ } }
-function update() { LIVE.waAlerts = alerts(); }
+function update() { learnHints(); LIVE.waAlerts = alerts(); }
 // the bell: every alert, until dismissed
 export const reminders = () => (LIVE.waAlerts || []).map(u => ({ key: 'wa:' + u.id, kind: 'change', level: u.info.day === ymd(new Date()) ? 'urgent' : 'soon', icon: 'calendar', at: u.at,
   text: `${u.info.summary} (וואטסאפ – ${u.group}${u.from ? `, ${String(u.from).replace(/^[~\s]+/, '')}` : ''})` }));
@@ -262,7 +277,7 @@ export function watch(ctx, onNew) {
   clearInterval(timer); if (!available(ctx)) return;
   let last = 0, first = true;
   const tick = async () => {
-    if (first) { first = false; await restore(ctx); if (mode() === 'notifications') { await setDismiss(dismissOn()); await setAlerts(alertsOn()); await setHwAlerts(hwAlertsOn()); try { const w = W(); if (w && w.saveTrust) await w.saveTrust(trust()); } catch { /* ignore */ } } } const s = await status(); if (s.state !== 'connected') return; const l = await refresh(ctx); if (l.length !== last) { last = l.length; onNew && onNew(l); } };
+    if (first) { first = false; await restore(ctx); if (mode() === 'notifications') { await setDismiss(dismissOn()); await setAlerts(alertsOn()); await setHwAlerts(hwAlertsOn()); try { const w = W(); if (w && w.saveTrust) await w.saveTrust(trust()); if (w && w.saveHints) await w.saveHints(read(HINTS) || {}); } catch { /* ignore */ } } } const s = await status(); if (s.state !== 'connected') return; const l = await refresh(ctx); if (l.length !== last) { last = l.length; onNew && onNew(l); } };
   tick(); timer = setInterval(tick, 60000);
 }
 
@@ -270,7 +285,7 @@ export function watch(ctx, onNew) {
 // Kept on this device only (localStorage, 21 days) so they stay even after the phone's notification list rolls over.
 const HW = 'aluma-wa-homework', HW_DONE = 'aluma-wa-hw-done', HW_ALERTS = 'aluma-wa-hw-alerts', HW_NOTIFIED = 'aluma-wa-hw-notified';
 const HW_DAYS = 21;
-export function homeworkInfo(u) { try { return hwOf(u.text, { lessons: lessons(), group: u.group || '' }); } catch { return null; } }
+export function homeworkInfo(u) { try { return hwOf(u.text, { lessons: lessons(), group: groupOf(u) }); } catch { return null; } }
 function keepHomework() {
   const from = Date.now() - HW_DAYS * 864e5;
   const kept = (read(HW) || []).filter(u => new Date(u.at).getTime() >= from);

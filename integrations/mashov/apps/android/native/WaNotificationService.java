@@ -31,7 +31,7 @@ import org.json.JSONObject;
  * chats, other groups, other apps – is ignored and never stored. Nothing is sent anywhere.
  */
 public class WaNotificationService extends NotificationListenerService {
-    static final String PREFS = "aluma-wa", ITEMS = "items", GROUPS = "groups", SEEN = "seen", CHOSEN = "chosen", DISMISS = "dismiss", TRUST = "trust", CONTEXT = "context", ALERTS = "alerts", ALERTED = "alerted", HW_ALERTS = "hwalerts", LAST_ANY = "lastAny", ENABLED_AT = "enabledAt", SEEN_AT = "seenAt";
+    static final String PREFS = "aluma-wa", ITEMS = "items", GROUPS = "groups", SEEN = "seen", CHOSEN = "chosen", DISMISS = "dismiss", TRUST = "trust", HINTS = "hints", CONTEXT = "context", ALERTS = "alerts", ALERTED = "alerted", HW_ALERTS = "hwalerts", LAST_ANY = "lastAny", ENABLED_AT = "enabledAt", SEEN_AT = "seenAt";
     static final String CHANNEL = "aluma-changes";
     private static final int MAX = 200;
 
@@ -131,6 +131,16 @@ public class WaNotificationService extends NotificationListenerService {
         } catch (Exception ignored) { }
         return false;
     }
+    /** the group's name + the subject the sender teaches (learned from a signature, here or in Aluma) – same as groupOf in whatsapp-live.js */
+    static String groupOf(Context c, String group, String from, String text) {
+        try {
+            SharedPreferences sp = c.getSharedPreferences(PREFS, MODE_PRIVATE);
+            JSONObject h = new JSONObject(sp.getString(HINTS, "{}")); String key = norm(group) + "|" + who(from);
+            String s = WaUnderstand.signatureSubject(text);
+            if (s != null && !s.equals(h.optString(key, null))) { h.put(key, s); sp.edit().putString(HINTS, h.toString()).apply(); }
+            String hint = h.optString(key, ""); return hint.isEmpty() ? group : group + " " + hint;
+        } catch (Exception e) { return group; }
+    }
     static List<WaUnderstand.Lesson> lessons(Context c) {
         List<WaUnderstand.Lesson> out = new ArrayList<>();
         try {
@@ -146,7 +156,7 @@ public class WaNotificationService extends NotificationListenerService {
             if (!sp.getBoolean(ALERTS, true) || System.currentTimeMillis() - at > 6 * 3600_000L) return;
             if (!trusted(c, group, from)) return;
             Calendar when = Calendar.getInstance(); when.setTimeInMillis(at);
-            WaUnderstand.Result r = WaUnderstand.understand(text, lessons(c), when, group);
+            WaUnderstand.Result r = WaUnderstand.understand(text, lessons(c), when, groupOf(c, group, from, text));
             if (r == null || Boolean.FALSE.equals(r.relevant)) return;
             if (r.day.compareTo(WaUnderstand.ymd(Calendar.getInstance())) < 0) return;              // about a day that passed
             post(c, id, CHANNEL, "שינויים במערכת", "שיעור שבוטל, מילוי מקום, החלפת חדר – מהקבוצות שבחרת", r.summary, group, from, text);
@@ -159,7 +169,7 @@ public class WaNotificationService extends NotificationListenerService {
             SharedPreferences sp = c.getSharedPreferences(PREFS, MODE_PRIVATE);
             if (!sp.getBoolean(HW_ALERTS, true) || System.currentTimeMillis() - at > 24 * 3600_000L) return;
             if (!trusted(c, group, from)) return;
-            WaUnderstand.Homework h = WaUnderstand.homework(text, lessons(c), group); if (h == null) return;
+            WaUnderstand.Homework h = WaUnderstand.homework(text, lessons(c), groupOf(c, group, from, text)); if (h == null) return;
             StringBuilder t = new StringBuilder("שיעורי בית"); if (h.subject != null) t.append(" ב").append(h.subject);
             if (h.pages != null || h.exercises != null) t.append(" – ").append(h.pages != null ? "עמ' " + h.pages : "").append(h.pages != null && h.exercises != null ? ", " : "").append(h.exercises != null ? h.exercises : "");
             if (h.due != null) t.append(" (").append(h.due.startsWith("היום עד") || h.due.startsWith("בעוד") ? h.due : "שבוע הבא".equals(h.due) ? "לשבוע הבא" : "עד " + h.due).append(")");   // same words as hwSummary in whatsapp-live.js

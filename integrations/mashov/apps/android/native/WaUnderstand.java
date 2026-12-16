@@ -112,6 +112,9 @@ public final class WaUnderstand {
     static String lastName(String n) { String[] w = plain(n).split(" "); for (int i = w.length - 1; i >= 0; i--) if (w[i].length() >= 2) return w[i]; return ""; }
     // surnames that are also everyday words (a greeting at the start of a message) count only with the full name
     static final java.util.List<String> COMMON = java.util.Arrays.asList("שלום", "ברוך", "חיים", "שמש", "זהב", "שושן", "דוד", "טובה", "יפה", "אמת");
+    /** a teacher's signature at the end of a message ("…תמנע, המורה לאנגלית.") → the subject she teaches */
+    static final Pattern SIGN = Pattern.compile("(?:^|[\\s,–-])המורה (?:ל|של\\s*)([^\\s,.!?]+(?: [^\\s,.!?]+)?)[\\s.!]*$");
+    static String signatureSubject(String t) { Matcher m = SIGN.matcher(clean(t)); return m.find() ? wordSubject("המורה ל" + m.group(1)) : null; }
     static String wordSubject(String t) {
         t = clean(t);
         for (String[] s : SUBJECTS) {

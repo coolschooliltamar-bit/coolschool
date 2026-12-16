@@ -123,6 +123,12 @@ public class WaPlugin extends Plugin {
         getContext().getSharedPreferences(WaNotificationService.PREFS, Context.MODE_PRIVATE).edit().putString(WaNotificationService.TRUST, call.getString("trust", "{}")).apply();
         call.resolve();
     }
+    /** the subject each trusted sender teaches, learned from signatures ({ "group|sender": subject }, JSON) */
+    @PluginMethod
+    public void saveHints(PluginCall call) {
+        getContext().getSharedPreferences(WaNotificationService.PREFS, Context.MODE_PRIVATE).edit().putString(WaNotificationService.HINTS, call.getString("hints", "{}")).apply();
+        call.resolve();
+    }
     /** the next days' timetable (JSON) – to understand messages while Aluma is closed */
     @PluginMethod
     public void setContext(PluginCall call) {
