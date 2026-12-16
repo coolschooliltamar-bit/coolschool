@@ -207,7 +207,7 @@ function route(ctx, t, raw, activeStudentId, convo) {
     if (/(להתכונן|תוכנית|תכנית|ללמוד למבחן)/.test(t)) return reply('בואו נבנה תוכנית למידה לפי תאריך המבחן:', { cards: [{ type: 'tool', tool: 'planner', icon: '🗓️', title: 'תוכנית למידה', desc: 'יום אחרי יום, עד המבחן', cta: 'בניית תוכנית' }] });
     return reply(`מעולה, בואו נתרגל${subject ? ` ${subjectName(subject)}` : ''}! שיעורים קצרים של 5 שאלות, עם XP ורצף ימים.`, { cards: [{ type: 'tool', tool: 'path', subject, icon: '🧩', title: 'מסלול תרגול' + (subject ? ` · ${subjectName(subject)}` : ''), desc: 'אני ממליצה להתחיל מהמקצוע שהציונים בו נמוכים יותר', cta: 'להתחיל' }] });
   }
-  if (/(תנסח|תכתוב|תכתבי|תשלח|תשלחי|נסחי|כתבי|שלחי|תודיע|תודיעי).*(מורה|מחנ[כך]|ל(רינה|משה|שירן|אלון|מיכל|יוסי))/.test(t) || /^(הודעה|תגידי) למורה/.test(t)) {
+  if (/(תנסח|תכתוב|תכתבי|תשלח|תשלחי|נסחי|כתבי|שלחי|תודיע|תודיעי|תגיד|תגידי|תבקש|תבקשי|תשאל|תשאלי|לשאול את|לבקש מ).*(מורה|מחנ[כך]|ל(רינה|משה|שירן|אלון|מיכל|יוסי))/.test(t) || /^(הודעה|תגידי|תודה) ל(מורה|מחנכ)/.test(t)) {
     return draftRoute(ctx, t, raw, studentIds[0], convo);
   }
   const subject = findSubject(t);
@@ -626,10 +626,10 @@ function weeklySummary(ctx, sid) {
 function draftRoute(ctx, t, raw, sid, convo) {
   const u = ctx.user, stu = STUDENTS.find(s => s.id === sid);
   if (/(מטומטמ|טיפש|שונא|דביל|מגעיל|סתום|אידיוט|תמות)/.test(t)) {
-    return reply('את זה אני לא אנסח – הודעה פוגענית לא תעזור לך. רוצה שאעזור לנסח את מה שמפריע לך בצורה שתעבוד יותר טוב?', { chips: ['תנסחי למורה בנימוס שאני לא מסכים עם הציון'] });
+    return reply('את זה אני לא אנסח – הודעה פוגענית לא תעזור לך. רוצה שאעזור לנסח את מה שמפריע לך בצורה שתעבוד יותר טוב?', { chips: [`תנסחי למורה בנימוס שאני לא ${g(u, 'מסכים', 'מסכימה')} עם הציון`] });
   }
   const teachers = T.listMyTeachers(ctx, { studentId: sid });
-  const subject = findSubject(t);
+  const subject = findSubject(t) || (/(שבר|משווא|אחוז|גאומטר|גיאומטר|אלגברה|פונקצי)/.test(t) ? 'math' : /(דקדוק|אוצר מילים|grammar|vocabulary)/i.test(t) ? 'english' : null);
   let teacher = null;
   if (/מחנ[כך]/.test(t)) teacher = teachers.find(x => x.homeroom);
   if (!teacher && subject) teacher = teachers.find(x => x.subjectIds.includes(subject));
@@ -648,32 +648,45 @@ function draftRoute(ctx, t, raw, sid, convo) {
 function composeBody(ctx, t, raw, stu, teacher) {
   const u = ctx.user, parent = ctx.role === 'parent';
   const greet = /היי המורה/.test(prefs(ctx)) ? 'היי המורה,' : parent ? `שלום ${teacher.name},` : `שלום ${g(teacher, 'המורה', 'המורה')},`;
-  const sign = parent ? `תודה,\n${u.name} (${g(u, 'אבא', 'אמא')} של ${firstName(stu.name)})` : `תודה,\n${firstName(u.name)}`;
+  const who = parent ? `${u.name} (${g(u, 'אבא', 'אמא')} של ${firstName(stu.name)})` : firstName(u.name);
+  // what to say: the words after the request itself ("תשלחי הודעה למורה לאנגלית ש…" → "…")
+  const said = raw.replace(/^.*?(?:למורה|למחנכ[תת]|מהמורה|מהמחנכ[תת]|את המורה|את המחנכ[תת])(?:\s+ל\S+)?(?:\s+שלי)?\s*/, '').replace(/^(?:ש|כי |ל)/, '').replace(/[.!?]*$/, '').trim();
   const because = (raw.match(/בגלל ([^,.!?]+)/) || [])[1];
   const when = /מחר/.test(t) ? 'מחר' : 'היום';
   let line, subj;
+  let thanks = false;
   if (/(חול|לא מרגיש)/.test(t)) {
     subj = 'היעדרות';
     line = parent ? `${firstName(stu.name)} ${g(stu, 'חולה', 'חולה')} ${when} ולא ${g(stu, 'יגיע', 'תגיע')} לבית הספר.` : `אני חולה ${when} ולא אוכל להגיע לשיעור. אשלים את החומר בהקדם.`;
   } else if (/(לא אגיע|לא יגיע|לא תגיע|אעדר|יעדר|תיעדר|היעדר)/.test(t)) {
     subj = 'היעדרות';
     line = parent ? `${firstName(stu.name)} ${g(stu, 'ייעדר', 'תיעדר')} ${when}${because ? ` בגלל ${because}` : ''}.` : `לא אוכל להגיע ${when}${because ? ` בגלל ${because}` : ''}. אשלים את החומר בהקדם.`;
+  } else if (/(אאחר|יאחר|תאחר|אאחר|איחור)/.test(t)) {
+    subj = 'איחור';
+    line = parent ? `${firstName(stu.name)} ${g(stu, 'יאחר', 'תאחר')} ${when}${because ? ` בגלל ${because}` : ''}.` : `רציתי לעדכן שאאחר ${when}${because ? ` בגלל ${because}` : ''}.`;
+  } else if (/(יוצא מוקדם|יוצאת מוקדם|לצאת מוקדם|ייצא מוקדם|תצא מוקדם)/.test(t)) {
+    subj = 'יציאה מוקדמת';
+    line = parent ? `${firstName(stu.name)} ${g(stu, 'ייצא', 'תצא')} מוקדם ${when}${because ? ` בגלל ${because}` : ''}.` : `רציתי לעדכן שאני ${g(u, 'יוצא', 'יוצאת')} מוקדם ${when}${because ? ` בגלל ${because}` : ''}.`;
   } else if (/תודה/.test(t)) {
-    subj = 'תודה';
+    subj = 'תודה'; thanks = true;
     const what = (raw.match(/תודה על ([^,.!?]+)/) || [])[1];
     line = `רציתי להגיד תודה${what ? ` על ${what}` : ''}.`;
   } else if (/(הארכה|לדחות|יותר זמן)/.test(t)) {
     subj = 'בקשת הארכה';
     line = `${parent ? `רציתי לבקש עבור ${firstName(stu.name)}` : 'רציתי לבקש'} הארכה קצרה להגשת המטלה${teacher.subjects[0] ? ` ב${teacher.subjects[0]}` : ''}. אשמח לדעת אם זה אפשרי.`;
-  } else if (/(לא מסכים|לא מסכימה|ציון)/.test(t)) {
+  } else if (/(לא מבינ|לא מבין|לא הבנתי|לא הבינ|לא הבין|קשה לי|עזרה ב)/.test(t)) {
+    subj = 'בקשת עזרה';
+    const topic = (said.match(/(?:^|\s)את\s+(.{2,60})$/) || said.match(/(?:^|\s)(?:ב|עם)\s*(ה?חומר.{0,50}|שיעורי.{0,50})$/) || [])[1];
+    line = `${parent ? `${firstName(stu.name)} לא ${g(stu, 'הבין', 'הבינה')}` : 'לא הבנתי'} את ${topic || 'החומר האחרון'}. אפשר לקבוע זמן קצר לשאלות?`;
+  } else if (/(לא מסכים|לא מסכימה|ציון|לבדוק שוב|בדיקה חוזרת|ערעור)/.test(t)) {
     subj = 'שאלה על ציון';
     line = 'רציתי לשאול לגבי הציון שלי במבחן האחרון. אשמח אם נוכל לעבור עליו יחד כדי שאבין מה פספסתי.';
   } else {
-    subj = 'פנייה';
-    const content = (raw.match(/ש(.{4,})$/) || [])[1];
-    line = content ? `רציתי לעדכן ש${content.trim().replace(/[.!]*$/, '')}.` : 'רציתי לשאול שאלה קצרה.';
+    const ask = /(לשאול|תשאל)/.test(t) || /^(מה|מתי|איך|למה|האם|איפה|כמה)/.test(said);
+    subj = ask ? 'שאלה' : 'פנייה';
+    line = said.length >= 4 ? (ask ? `רציתי לשאול: ${said}?` : `רציתי לעדכן ש${said.replace(/^ש/, '')}.`) : 'רציתי לשאול שאלה קצרה.';
   }
-  return { body: `${greet}\n${line}\n${sign}`, subj };
+  return { body: `${greet}\n${line}\n${thanks ? who : `תודה,\n${who}`}`, subj };
 }
 
 // ---- teacher (spec 08) ----
