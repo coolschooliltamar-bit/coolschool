@@ -5,6 +5,7 @@
 // (ctx.whatsapp.testGroups) are reported to the admin page (Roles.reportTest; kept 48 hours on the server).
 import { LIVE } from './google.js';
 import * as Roles from './roles.js';
+import { understand, ymd } from './wa-understand.js';
 
 // the phone app: Android notification access (WaNotificationService / WaPlugin) – no connection to WhatsApp at all
 const phone = () => { const C = globalThis.Capacitor; return C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.AlumaWhatsApp; };
@@ -18,6 +19,9 @@ const androidAdapter = P => ({
   logout: async () => { await P.clear(); await P.openSettings(); },
   appInfo: () => P.openAppInfo(),
   saveChosen: groups => P.saveChosen({ groups }),
+  saveTrust: trust => P.saveTrust({ trust: JSON.stringify(trust) }),
+  setContext: lessons => P.setContext({ lessons: JSON.stringify(lessons) }),
+  setAlerts: on => P.setAlerts({ on }),
   getChosen: async () => (await P.getChosen()) || {},
   setDismiss: on => P.setDismiss({ on }),
 });
@@ -56,6 +60,60 @@ export async function restore(ctx) {
   if (!g) { try { const w = W(); g = w.getChosen ? ((await w.getChosen()).groups || []) : null; } catch { g = null; } }
   if (g && g.length) try { localStorage.setItem(KEY(ctx), JSON.stringify(g)); localStorage.setItem(LAST, JSON.stringify(g)); } catch { /* ignore */ }
 }
+// ---------- trusted senders: per group, whose updates count (empty = everyone in the group) ----------
+// WhatsApp shows a sender who is not in the contacts as "~ name" – the "~" and spaces don't matter
+const TRUST = 'aluma-wa-trust';
+const who = s => nrm(s).replace(/^[~\s]+/, '');
+export function trust() { return read(TRUST) || {}; }
+export const trustOf = g => trust()[nrm(g)] || [];
+export async function setTrust(group, names) {
+  const all = trust(), clean = [...new Set(names.map(n => String(n).replace(/^[~\s]+/, '').trim()).filter(Boolean))].slice(0, 20);
+  if (clean.length) all[nrm(group)] = clean; else delete all[nrm(group)];
+  try { localStorage.setItem(TRUST, JSON.stringify(all)); } catch { /* ignore */ }
+  try { const w = W(); if (w && w.saveTrust) await w.saveTrust(all); } catch { /* ignore */ }
+  update();
+}
+export function trusted(u) {
+  const t = trustOf(u.group); if (!t.length) return true;
+  const f = who(u.from); return !!f && t.some(n => { const x = who(n); return x && (f === x || f.includes(x) || x.includes(f)); });
+}
+// the senders seen in a group (to tap and mark as trusted)
+export const senders = g => [...new Set((LIVE.whatsapp || []).filter(u => nrm(u.group) === nrm(g) && u.from).map(u => String(u.from).replace(/^[~\s]+/, '').trim()))].slice(0, 12);
+
+// ---------- understanding: trusted updates about the timetable → alerts ----------
+const hm = d => { const x = new Date(d); return isNaN(x) ? null : `${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`; };
+export const lessons = () => (LIVE.events || []).filter(e => e && e.title && e.start).map(e => ({ subject: e.title, day: ymd(new Date(e.start)), lesson: e.lesson ?? null, start: e.allDay ? null : hm(e.start), teacher: e.teacher || '' }));
+export function understood(u) { try { return understand(u.text, { lessons: lessons(), now: new Date(u.at) }); } catch { return null; } }
+// the alerts: from trusted senders, understood, about today or later, and (when the timetable is known) about your lessons
+export function alerts(list = LIVE.whatsapp || []) {
+  const today = ymd(new Date());
+  return list.filter(u => trusted(u) && Date.now() - new Date(u.at) < 4 * 864e5).map(u => ({ ...u, info: understood(u) }))
+    .filter(u => u.info && u.info.relevant !== false && u.info.day >= today).sort((a, b) => new Date(b.at) - new Date(a.at));
+}
+const ALERTS = 'aluma-wa-alerts';
+export const alertsOn = () => { try { return localStorage.getItem(ALERTS) !== 'off'; } catch { return true; } };
+export async function setAlerts(on) {
+  try { localStorage.setItem(ALERTS, on ? 'on' : 'off'); } catch { /* ignore */ }
+  try { const w = W(); if (w && w.setAlerts) await w.setAlerts(!!on); } catch { /* ignore */ }
+}
+// the phone shows the alerts itself (WaNotificationService – also when Aluma is closed); the computer: a notification here
+const NOTIFIED = 'aluma-wa-notified';
+function notifyHere(list) {
+  if (mode() !== 'linked' || !alertsOn() || typeof Notification === 'undefined') return;
+  let done = read(NOTIFIED) || [];
+  for (const u of list.filter(u => !done.includes(String(u.id)) && Date.now() - new Date(u.at) < 6 * 3600e3).slice(0, 3)) {
+    try { new Notification('אלומה · שינוי במערכת', { body: `${u.info.summary}\n(וואטסאפ – ${u.group})`, tag: 'wa-' + u.id, lang: 'he', dir: 'rtl' }); } catch { /* ignore */ }
+    done.push(String(u.id));
+  }
+  try { localStorage.setItem(NOTIFIED, JSON.stringify(done.slice(-200))); } catch { /* ignore */ }
+}
+// the timetable goes to the phone service so it can understand messages while Aluma is closed
+async function sendContext() { try { const w = W(); if (w && w.setContext) await w.setContext(lessons().filter(l => l.day >= ymd(new Date()))); } catch { /* ignore */ } }
+function update() { LIVE.waAlerts = alerts(); }
+// the bell: every alert, until dismissed
+export const reminders = () => (LIVE.waAlerts || []).map(u => ({ key: 'wa:' + u.id, kind: 'change', level: u.info.day === ymd(new Date()) ? 'urgent' : 'soon', icon: 'calendar', at: u.at,
+  text: `${u.info.summary} (וואטסאפ – ${u.group}${u.from ? `, ${String(u.from).replace(/^[~\s]+/, '')}` : ''})` }));
+
 // the phone: clear the picked groups' notifications from the shade once Aluma read them (on unless turned off)
 const DIS = 'aluma-wa-dismiss';
 export const dismissOn = () => { try { return localStorage.getItem(DIS) !== 'off'; } catch { return true; } };
@@ -84,7 +142,9 @@ export async function logout() { try { await W().logout(); } catch { /* ignore *
 export async function refresh(ctx) {
   if (!available(ctx)) return [];
   let list = []; try { const c = reading(ctx); list = c.length ? await W().list(c) : []; } catch { list = []; }
-  LIVE.whatsapp = list; LIVE.whatsappAt = new Date().toISOString(); merge(); report(ctx, list); return list;
+  LIVE.whatsapp = list; LIVE.whatsappAt = new Date().toISOString(); merge(); report(ctx, list);
+  update(); notifyHere(LIVE.waAlerts); sendContext();
+  return list;
 }
 // test groups only: send the new messages to the admin page (each one once – remembered on this device)
 const SENT = 'aluma-wa-test-sent';
@@ -132,24 +192,26 @@ export async function answer(ctx, text) {
   const list = a => a.map(x => `**${x}**`).join(', ');
   const head = `יש לי גישה לוואטסאפ ✓ (קריאה בלבד).\n- הקבוצות שבחרת: ${mine.length ? list(mine) : 'עוד לא בחרת (הגדרות ← וואטסאפ)'}${tests.length ? `\n- קבוצות בדיקה של המנהל: ${list(tests)}` : ''}`;
   if (!shown.length) return { text: `${head}\n\nעוד לא הגיעו הודעות${g ? ` מ"${g}"` : ''} מאז שהפעלת את הגישה. אני רואה רק הודעות חדשות, ולא מקבוצות מושתקות.`, cards: [], chips };
-  return { text: `${head}\n\n${g ? `ההודעות האחרונות ב"${g}":` : 'ההודעות האחרונות:'}\n${shown.map(u => `- **${u.group}**${u.from ? ` · ${u.from}` : ''} (${fmt(u.at)}): ${String(u.text || '').slice(0, 200)}`).join('\n')}`, cards: [], chips };
+  const line = u => { const ok = trusted(u), i = ok ? understood(u) : null;
+    return `- **${u.group}**${u.from ? ` · ${u.from}` : ''} (${fmt(u.at)}): ${String(u.text || '').slice(0, 200)}${i ? `\n  ← הבנתי: **${i.summary}**` : ''}${ok ? '' : ' (לא מהשולחים האמינים – לא נחשב)'}`; };
+  const al = (LIVE.waAlerts || []).slice(0, 3);
+  return { text: `${head}${al.length ? `\n\n**שינויים שזיהיתי:**\n${al.map(u => `- ${u.info.summary}`).join('\n')}` : ''}\n\n${g ? `ההודעות האחרונות ב"${g}":` : 'ההודעות האחרונות:'}\n${shown.map(line).join('\n')}`, cards: [], chips };
 }
 function merge() {
   const others = (LIVE.announcements || []).filter(a => !a.whatsapp);
   const wa = (LIVE.whatsapp || []).map(u => ({ id: 'wa-' + u.id, whatsapp: true, subject: `וואטסאפ – ${u.group}`, body: u.text, teacherName: u.from || u.group, date: u.at, source: 'וואטסאפ', external: true }));
   LIVE.announcements = [...wa, ...others].sort((a, b) => new Date(b.date) - new Date(a.date));
 }
-// timetable changes mentioned in the approved groups in the last days ("מחר השיעור הראשון מבוטל")
-const CHANGE = /(מבוטל|מבוטלת|ביטול|בוטל|בוטלה|לא יתקיים|לא תתקיים|שינוי|שינויים|במקום|מוחלף|מחליף|מחליפה|עובר לחדר|בחדר|מתחילים ב|מסיימים ב|יציאה מוקדמת|חופשי|חופשית)/;
+// timetable changes written in the groups by trusted senders (understood) – for "יש שינויים במערכת?"
 export function changes(days = 7) {
   const from = Date.now() - days * 864e5;
-  return (LIVE.whatsapp || []).filter(u => new Date(u.at).getTime() >= from && CHANGE.test(u.text));
+  return (LIVE.whatsapp || []).filter(u => new Date(u.at).getTime() >= from && trusted(u)).map(u => ({ ...u, info: understood(u) })).filter(u => u.info && u.info.relevant !== false);
 }
 let timer = null;
 export function watch(ctx, onNew) {
   clearInterval(timer); if (!available(ctx)) return;
   let last = 0, first = true;
   const tick = async () => {
-    if (first) { first = false; await restore(ctx); if (mode() === 'notifications') await setDismiss(dismissOn()); } const s = await status(); if (s.state !== 'connected') return; const l = await refresh(ctx); if (l.length !== last) { last = l.length; onNew && onNew(l); } };
+    if (first) { first = false; await restore(ctx); if (mode() === 'notifications') { await setDismiss(dismissOn()); await setAlerts(alertsOn()); try { const w = W(); if (w && w.saveTrust) await w.saveTrust(trust()); } catch { /* ignore */ } } } const s = await status(); if (s.state !== 'connected') return; const l = await refresh(ctx); if (l.length !== last) { last = l.length; onNew && onNew(l); } };
   tick(); timer = setInterval(tick, 60000);
 }

@@ -291,8 +291,9 @@ function scheduleSmart(ctx, sid, t, sub) {
   if (/(שינוי|שינויים|ביטול|מבוטל|בוטל|החלפה)/.test(t)) {
     const found = []; for (let d = day ?? 0; d < (day ?? 0) + (day == null ? 7 : 1); d++) { const r = T.getSchedule(ctx, { studentId: sid, dayOffsetN: d }); if (r.data) r.data.filter(l => l.change).forEach(l => found.push([d, r.date, l])); }
     // timetable changes written in the approved WhatsApp groups (the Windows app; read only)
-    const wa = (LIVE.whatsapp || []).filter(u => Date.now() - new Date(u.at) < 7 * 864e5 && /(מבוטל|ביטול|בוטל|לא יתקיים|לא תתקיים|שינוי|במקום|מוחלף|מחליף|עובר לחדר|מתחילים ב|מסיימים ב|יציאה מוקדמת)/.test(u.text));
-    const waCards = wa.slice(0, 4).map(u => ({ type: 'announcement', subject: `וואטסאפ – ${u.group}`, body: u.text, teacherName: u.from || u.group, date: u.at, source: 'וואטסאפ' }));
+    // understood on the device, from the trusted senders only (whatsapp-live.js → LIVE.waAlerts)
+    const wa = LIVE.waAlerts || [];
+    const waCards = wa.slice(0, 4).map(u => ({ type: 'announcement', subject: u.info.summary, body: `"${u.text}"`, teacherName: `${u.from || ''} · וואטסאפ – ${u.group}`, date: u.at, source: 'וואטסאפ' }));
     if (!found.length && wa.length) return reply(`במערכת עצמה אין ${whose}שינויים${day == null ? ' השבוע' : ''}, אבל בקבוצות בוואטסאפ נכתב על ${wa.length === 1 ? 'שינוי' : `${wa.length} שינויים`}:`, { cards: waCards });
     if (!found.length) return reply(`אין ${whose}שינויים במערכת${day == null ? ' השבוע' : ''}.${emoji(ctx, ' ✅')}`);
     if (wa.length) {

@@ -11,6 +11,8 @@
      The SMS code uses the SMS User Consent API instead (Android asks once per message, no permission). -->
 <!-- speaking to Aluma (SpeechPlugin): the microphone, asked once, and Android's speech recognition service -->
 <uses-permission android:name="android.permission.RECORD_AUDIO" />
+<!-- alerts about timetable changes from the WhatsApp groups (Android 13+ asks once) -->
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 <queries><intent><action android:name="android.speech.RecognitionService" /></intent></queries>
 <!-- and in android/app/build.gradle, dependencies { … }:
      implementation "com.google.android.gms:play-services-auth-api-phone:18.1.0"   (SMS User Consent – when the permission was refused)

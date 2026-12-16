@@ -25,6 +25,7 @@ import * as WA from './whatsapp-live.js';
 import * as EN from './english.js';
 import * as Voice from './voice.js';
 import { DEMO_LOGOUT_BUTTON } from './config.js';
+Rem.addSource(() => WA.reminders());   // WhatsApp updates understood on the device (trusted senders) → the bell
 
 const $app = document.getElementById('app');
 const live = document.getElementById('live');
@@ -1280,6 +1281,30 @@ async function bindWhatsAppSettings(v) {
         <li>בקבוצה עצמה (השם למעלה ← התראות): <b>לא</b> "השתקה". אפשר צליל "ללא".</li>
         <li>הודעה שאתם שולחים בעצמכם לא יוצרת התראה – אלומה לא תראה אותה.</li>
       </ol></details>`;
+  // trusted senders per group + alerts about changes (understood on this device – nothing goes to AI)
+  const trustHTML = () => {
+    const groups = WA.reading(ctx);
+    return `<h3>שינויים במערכת מהקבוצות</h3>
+      <label class="pick inline"><input type="checkbox" id="waalerts" ${WA.alertsOn() ? 'checked' : ''}> <span>לשלוח לי התראה כשנכתב על שינוי – שיעור בוטל, מילוי מקום, החלפת חדר, יציאה מוקדמת</span></label>
+      <p class="hint">אלומה מבינה את ההודעה כאן ${phone ? 'בטלפון' : 'במחשב'} (בלי AI) ומצליבה עם המערכת שלך – למשל "המורה ללשון חולה" ← "שיעור לשון היום (שיעור 3) התבטל". ${phone ? 'ההתראה מגיעה גם כשאלומה סגורה.' : ''}</p>
+      <p class="hint"><b>שולחים אמינים:</b> בקבוצה שבה גם תלמידים כותבים, רושמים מי אמין (למשל המחנכת). רק מה שהם כותבים ייחשב לשינוי. בלי רשימה – כולם אמינים.</p>
+      ${groups.length ? `<ul class="wa-trust">${groups.map(g => { const t = WA.trustOf(g); return `<li data-g="${esc(g)}"><b>${esc(g)}</b> · <span class="hint">${t.length ? 'אמינים: ' + t.map(esc).join(', ') : 'כולם אמינים'}</span> <button class="btn link" type="button" data-trust>עריכה</button><div class="wa-trust-ed" hidden></div></li>`; }).join('')}</ul>` : '<p class="hint">בחרו קבוצות למטה, ואז אפשר לסמן בהן שולחים אמינים.</p>'}`;
+  };
+  const bindTrust = () => {
+    const al = body.querySelector('#waalerts');
+    if (al) al.onchange = async () => { await WA.setAlerts(al.checked); if (al.checked && !phone && typeof Notification !== 'undefined' && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch { /* ignore */ } } };
+    body.querySelectorAll('[data-trust]').forEach(b => b.onclick = () => {
+      const li = b.closest('li'), g = li.dataset.g, ed = li.querySelector('.wa-trust-ed'), seen = WA.senders(g).filter(n => !WA.trustOf(g).includes(n));
+      ed.hidden = false;
+      ed.innerHTML = `<label>שמות השולחים האמינים, מופרדים בפסיק (כמו שהשם מופיע בוואטסאפ)<input type="text" dir="auto" value="${esc(WA.trustOf(g).join(', '))}" placeholder="למשל: מירב צבירי"></label>
+        ${seen.length ? `<p class="hint">כתבו בקבוצה לאחרונה: ${seen.map(n => `<button class="btn chip" type="button" data-add="${esc(n)}">+ ${esc(n)}</button>`).join(' ')}</p>` : ''}
+        <div class="btns"><button class="btn primary" type="button" data-save>שמירה</button> <button class="btn" type="button" data-all>כולם אמינים</button></div>`;
+      const inp = ed.querySelector('input');
+      ed.querySelectorAll('[data-add]').forEach(x => x.onclick = () => { const v = inp.value.split(',').map(s => s.trim()).filter(Boolean); if (!v.includes(x.dataset.add)) v.push(x.dataset.add); inp.value = v.join(', '); x.remove(); });
+      ed.querySelector('[data-save]').onclick = async () => { await WA.setTrust(g, inp.value.split(',')); draw(); };
+      ed.querySelector('[data-all]').onclick = async () => { await WA.setTrust(g, []); draw(); };
+    });
+  };
   const draw = async () => {
     await WA.restore(ctx);
     const st = await WA.status();
@@ -1289,11 +1314,12 @@ async function bindWhatsAppSettings(v) {
         <p class="hint">אלומה קוראת רק את הקבוצות שבחרת. היא ${phone ? 'לא מתחברת לוואטסאפ, ' : ''}לא שולחת שום דבר, לא מסמנת הודעות כנקראו, ולא מעבירה אותן ל-AI. ${n === 1 ? 'נקראה הודעה אחת.' : n ? `נקראו ${n} הודעות.` : ''}</p>
         ${phone ? '<p class="hint">אם התראות של קבוצה מושתקות בוואטסאפ, אלומה לא תראה את ההודעות שלה.</p>' : ''}
         ${testNote()}
+        ${trustHTML()}
         ${phone ? `<label class="pick inline wa-dis"><input type="checkbox" id="wadis" ${WA.dismissOn() ? 'checked' : ''}> <span>לנקות מהווילון התראות של הקבוצות שבחרת אחרי שאלומה קראה אותן</span></label>
         <p class="hint">ההודעות נשארות בוואטסאפ כרגיל (לא מסומנות כנקראו) – רק ההתראה בווילון נמחקת. התראות של קבוצות אחרות וצ׳אטים פרטיים לא נוגעים בהן.</p>${quiet}` : ''}
         ${await picker()}
         <div class="btns"><button class="btn" id="waoff">${phone ? 'כיבוי ומחיקת ההודעות' : 'ניתוק וואטסאפ'}</button></div>`;
-      bindPicker();
+      bindPicker(); bindTrust();
       const dis = body.querySelector('#wadis'); if (dis) dis.onchange = () => WA.setDismiss(dis.checked);
       body.querySelector('#waoff').onclick = async () => { if (!confirm(phone ? 'לכבות? ההודעות שנשמרו יימחקו, ובהגדרות שייפתחו מכבים את "גישה להתראות" לאלומה.' : 'לנתק את וואטסאפ? ההודעות שנשמרו יימחקו מהמחשב.')) return; await WA.logout(); draw(); };
       return;

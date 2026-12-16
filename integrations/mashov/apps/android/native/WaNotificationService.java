@@ -10,8 +10,19 @@ import android.service.notification.StatusBarNotification;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import androidx.core.app.NotificationCompat;
+import org.json.JSONObject;
 
 /**
  * WhatsApp updates on the phone WITHOUT connecting to WhatsApp: Android's notification access (asked once, in the
@@ -20,7 +31,8 @@ import java.util.Set;
  * chats, other groups, other apps – is ignored and never stored. Nothing is sent anywhere.
  */
 public class WaNotificationService extends NotificationListenerService {
-    static final String PREFS = "aluma-wa", ITEMS = "items", GROUPS = "groups", SEEN = "seen", CHOSEN = "chosen", DISMISS = "dismiss";
+    static final String PREFS = "aluma-wa", ITEMS = "items", GROUPS = "groups", SEEN = "seen", CHOSEN = "chosen", DISMISS = "dismiss", TRUST = "trust", CONTEXT = "context", ALERTS = "alerts", ALERTED = "alerted";
+    static final String CHANNEL = "aluma-changes";
     private static final int MAX = 200;
 
     static String norm(String s) {
@@ -73,7 +85,8 @@ public class WaNotificationService extends NotificationListenerService {
                 text = t.toString(); int i = text.indexOf(": "); if (i > 0 && i < 40) { from = text.substring(0, i); text = text.substring(i + 2); }
             }
             text = text.trim(); if (text.isEmpty()) return;
-            save(this, name, from, text, at);
+            String id = save(this, name, from, text, at);
+            if (id != null) alert(this, id, name, from, text, at);
             // "clear what Aluma read": remove the notification from the shade (only the picked groups' – never others)
             if (getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(DISMISS, false)) { try { cancelNotification(sbn.getKey()); } catch (Exception ignored) { } }
         } catch (Exception ignored) { }
@@ -89,14 +102,67 @@ public class WaNotificationService extends NotificationListenerService {
         } catch (Exception ignored) { }
     }
 
-    static synchronized void save(Context c, String group, String from, String text, long at) throws Exception {
+    // ---------- a change in the timetable written by a trusted sender → a notification (also while Aluma is closed) ----------
+    static String who(String s) { return norm(s).replaceAll("^[~\\s]+", ""); }
+    static boolean trusted(Context c, String group, String from) {
+        try {
+            JSONObject all = new JSONObject(c.getSharedPreferences(PREFS, MODE_PRIVATE).getString(TRUST, "{}"));
+            JSONArray t = all.optJSONArray(norm(group)); if (t == null || t.length() == 0) return true;   // no list = everyone
+            String f = who(from); if (f.isEmpty()) return false;
+            for (int i = 0; i < t.length(); i++) { String x = who(t.optString(i)); if (!x.isEmpty() && (f.equals(x) || f.contains(x) || x.contains(f))) return true; }
+        } catch (Exception ignored) { }
+        return false;
+    }
+    static List<WaUnderstand.Lesson> lessons(Context c) {
+        List<WaUnderstand.Lesson> out = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(c.getSharedPreferences(PREFS, MODE_PRIVATE).getString(CONTEXT, "[]"));
+            for (int i = 0; i < a.length(); i++) { JSONObject o = a.getJSONObject(i);
+                out.add(new WaUnderstand.Lesson(o.optString("subject"), o.optString("day"), o.isNull("lesson") ? null : o.optInt("lesson"), o.isNull("start") ? null : o.optString("start"), o.optString("teacher"))); }
+        } catch (Exception ignored) { }
+        return out;
+    }
+    static synchronized void alert(Context c, String id, String group, String from, String text, long at) {
+        try {
+            SharedPreferences sp = c.getSharedPreferences(PREFS, MODE_PRIVATE);
+            if (!sp.getBoolean(ALERTS, true) || System.currentTimeMillis() - at > 6 * 3600_000L) return;
+            if (!trusted(c, group, from)) return;
+            Calendar when = Calendar.getInstance(); when.setTimeInMillis(at);
+            WaUnderstand.Result r = WaUnderstand.understand(text, lessons(c), when);
+            if (r == null || Boolean.FALSE.equals(r.relevant)) return;
+            if (r.day.compareTo(WaUnderstand.ymd(Calendar.getInstance())) < 0) return;              // about a day that passed
+            JSONArray done = new JSONArray(sp.getString(ALERTED, "[]"));
+            for (int i = 0; i < done.length(); i++) if (id.equals(done.optString(i))) return;          // once per message
+            if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) return;
+            NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
+                NotificationChannel ch = new NotificationChannel(CHANNEL, "שינויים במערכת", NotificationManager.IMPORTANCE_HIGH);
+                ch.setDescription("שיעור שבוטל, מילוי מקום, החלפת חדר – מהקבוצות שבחרת"); nm.createNotificationChannel(ch);
+            }
+            Intent open = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
+            PendingIntent pi = open == null ? null : PendingIntent.getActivity(c, id.hashCode(), open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            String by = from == null || from.isEmpty() ? group : from.replaceAll("^[~\\s]+", "") + " · " + group;
+            NotificationCompat.Builder b = new NotificationCompat.Builder(c, CHANNEL).setSmallIcon(c.getApplicationInfo().icon)
+                .setContentTitle(r.summary).setContentText("וואטסאפ – " + by)
+                .setStyle(new NotificationCompat.BigTextStyle().bigText(r.summary + "\n\"" + text + "\"\n(וואטסאפ – " + by + ")"))
+                .setPriority(NotificationCompat.PRIORITY_HIGH).setCategory(NotificationCompat.CATEGORY_REMINDER).setAutoCancel(true);
+            if (pi != null) b.setContentIntent(pi);
+            nm.notify(id.hashCode(), b.build());
+            done.put(id); JSONArray keep = new JSONArray(); for (int i = Math.max(0, done.length() - 200); i < done.length(); i++) keep.put(done.get(i));
+            sp.edit().putString(ALERTED, keep.toString()).apply();
+        } catch (Exception ignored) { }
+    }
+
+    /** keeps a message; returns its id when it is new (null when it was kept before) */
+    static synchronized String save(Context c, String group, String from, String text, long at) throws Exception {
         SharedPreferences sp = c.getSharedPreferences(PREFS, MODE_PRIVATE);
         JSONArray a = new JSONArray(sp.getString(ITEMS, "[]"));
         String id = Integer.toHexString((group + "|" + from + "|" + text + "|" + (at / 60000)).hashCode());
-        for (int i = 0; i < a.length(); i++) if (id.equals(a.getJSONObject(i).optString("id"))) return;   // the same message again (notification update)
+        for (int i = 0; i < a.length(); i++) if (id.equals(a.getJSONObject(i).optString("id"))) return null;   // the same message again (notification update)
         JSONObject o = new JSONObject(); o.put("id", id); o.put("group", group); o.put("from", from); o.put("text", text.length() > 2000 ? text.substring(0, 2000) : text); o.put("at", at);
         a.put(o);
         JSONArray keep = new JSONArray(); for (int i = Math.max(0, a.length() - MAX); i < a.length(); i++) keep.put(a.get(i));
         sp.edit().putString(ITEMS, keep.toString()).apply();
+        return id;
     }
 }

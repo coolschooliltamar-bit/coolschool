@@ -89,6 +89,29 @@ public class WaPlugin extends Plugin {
         r.put("dismiss", getContext().getSharedPreferences(WaNotificationService.PREFS, Context.MODE_PRIVATE).getBoolean(WaNotificationService.DISMISS, false));
         call.resolve(r);
     }
+    /** trusted senders per group ({ group: [names] }, JSON) – only their messages count as changes */
+    @PluginMethod
+    public void saveTrust(PluginCall call) {
+        getContext().getSharedPreferences(WaNotificationService.PREFS, Context.MODE_PRIVATE).edit().putString(WaNotificationService.TRUST, call.getString("trust", "{}")).apply();
+        call.resolve();
+    }
+    /** the next days' timetable (JSON) – to understand messages while Aluma is closed */
+    @PluginMethod
+    public void setContext(PluginCall call) {
+        getContext().getSharedPreferences(WaNotificationService.PREFS, Context.MODE_PRIVATE).edit().putString(WaNotificationService.CONTEXT, call.getString("lessons", "[]")).apply();
+        call.resolve();
+    }
+    /** alerts about changes on/off; Android 13+ asks once for permission to show notifications */
+    @PluginMethod
+    public void setAlerts(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", true));
+        getContext().getSharedPreferences(WaNotificationService.PREFS, Context.MODE_PRIVATE).edit().putBoolean(WaNotificationService.ALERTS, on).apply();
+        if (on && Build.VERSION.SDK_INT >= 33 && getActivity() != null
+            && getContext().checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            androidx.core.app.ActivityCompat.requestPermissions(getActivity(), new String[]{"android.permission.POST_NOTIFICATIONS"}, 4711);
+        call.resolve();
+    }
+
     /** clear the picked groups' notifications from the shade after Aluma read them */
     @PluginMethod
     public void setDismiss(PluginCall call) {

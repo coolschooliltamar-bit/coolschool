@@ -23,6 +23,9 @@ const sub = s => (s ? subjectName(s) : '');
 // every reminder: { key, kind, level ('urgent'|'soon'|'info'), icon, text, studentId, at }
 // the next school day (Friday and Saturday are skipped), as days from today
 export function nextSchoolDay(now = NOW) { let d = 1; while ([5, 6].includes(new Date(dayStart(now).getTime() + d * DAY).getDay())) d++; return d; }
+// more reminders from outside (the WhatsApp updates understood on the device – whatsapp-live.js)
+let EXTRA = () => [];
+export const addSource = f => { EXTRA = f; };
 export function compute(ctx, { now = NOW } = {}) {
   const next = nextSchoolDay(now), horizon = dayStart(now).getTime() + (next + 1) * DAY;   // until the end of the next school day
   const kids = ctx.role === 'parent' ? ctx.allowedStudentIds : ctx.role === 'student' ? [ctx.userId] : [];
@@ -53,6 +56,7 @@ export function compute(ctx, { now = NOW } = {}) {
         text: `${who}${whenText(c.date, now)} ב${sub(c.subject)}: ${c.note}` });
     }
   }
+  try { out.push(...EXTRA(now)); } catch { /* ignore */ }
   const rank = { urgent: 0, soon: 1, info: 2 };
   return out.sort((a, b) => rank[a.level] - rank[b.level] || new Date(a.at) - new Date(b.at));
 }
