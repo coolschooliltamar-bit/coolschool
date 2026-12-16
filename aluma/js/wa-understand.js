@@ -33,6 +33,8 @@ const R = {
   test: /(מבחן|בוחן)/,
   off: /(אין לימודים|לא לומדים|יום חופשי)/,
   none: /(?:^|\s)אין\s/,
+  event: /(אסיפת הורים|יום הורים|ערב הורים|מפגש הורים|מפגשי הורים|לפגוש אתכם|להיפגש איתי|להפגש איתי|להיפגש עמי|שיחה טלפונית|שיחות טלפוניות|שיחת טלפון|טיול)/,
+  lessonWord: /(שיעור(?!י בית| בית)|מבחן|בוחן|לימודים)/,
 };
 const ANY_SUBJECT = new RegExp(`(${SUBJECTS.map(s => s[1].replace(/"/g, '"?')).join('|')})`);
 const pad = n => String(n).padStart(2, '0');
@@ -88,6 +90,7 @@ export function understand(text, { lessons = [], now = new Date(), group = '' } 
   const tk = t.replace(R.pastAbsent, ' ');
   let kind = R.normal.test(t) ? 'normal' : R.sub.test(t) ? 'sub' : R.off.test(t) ? 'off' : R.cancel.test(tk) ? 'cancel' : R.early.test(t) ? 'early' : R.time.test(t) ? 'time' : null;
   if (!kind && R.none.test(t) && ANY_SUBJECT.test(t)) kind = 'cancel';                 // "אין חינוך גופני מחר"
+  if ((kind === 'cancel' || kind === 'sub') && R.event.test(t) && !R.lessonWord.test(t)) return null;   // "I'm ill, I can't meet you tomorrow" at the parents' evening is not about a lesson
   if (kind === 'cancel' && R.absent.test(tk) && R.self.test(t)) kind = 'self';            // the teacher is away but gave work: the lesson is on, without the teacher
   const rm = t.match(R.room), pl = t.match(R.place), r2 = t.match(R.room2);
   const room = rm ? `${rm[1] === 'חדר' ? 'חדר' : 'כיתה'} ${rm[2]}` : pl ? (pl[1] || pl[2]).replace('ספריה', 'ספרייה') : r2 ? r2[1] : null;

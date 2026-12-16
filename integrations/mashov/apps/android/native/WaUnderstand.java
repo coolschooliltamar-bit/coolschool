@@ -49,6 +49,8 @@ public final class WaUnderstand {
     static final Pattern TEST = Pattern.compile("(מבחן|בוחן)");
     static final Pattern OFF = Pattern.compile("(אין לימודים|לא לומדים|יום חופשי)");
     static final Pattern NONE = Pattern.compile("(?:^|\\s)אין\\s");
+    static final Pattern EVENT = Pattern.compile("(אסיפת הורים|יום הורים|ערב הורים|מפגש הורים|מפגשי הורים|לפגוש אתכם|להיפגש איתי|להפגש איתי|להיפגש עמי|שיחה טלפונית|שיחות טלפוניות|שיחת טלפון|טיול)");
+    static final Pattern LESSON_WORD = Pattern.compile("(שיעור(?!י בית| בית)|מבחן|בוחן|לימודים)");
     static final Pattern ANY_SUBJECT;
     static { StringBuilder b = new StringBuilder("("); for (int i = 0; i < SUBJECTS.length; i++) { if (i > 0) b.append('|'); b.append(SUBJECTS[i][1].replace("\"", "\"?")); } ANY_SUBJECT = Pattern.compile(b.append(')').toString()); }
     static final Pattern DAY_NAMED = Pattern.compile("(?:ב|ל)?יום\\s+(ראשון|שני|שלישי|רביעי|חמישי|שישי|[אבגדהו]['\"]?)(?=\\s|$|[.,!?])");
@@ -132,6 +134,7 @@ public final class WaUnderstand {
         String tk = PAST_ABSENT.matcher(t).replaceAll(" ");
         String kind = find(NORMAL, t) ? "normal" : find(SUB, t) ? "sub" : find(OFF, t) ? "off" : find(CANCEL, tk) ? "cancel" : find(EARLY, t) ? "early" : find(TIME, t) ? "time" : null;
         if (kind == null && find(NONE, t) && find(ANY_SUBJECT, t)) kind = "cancel";
+        if (("cancel".equals(kind) || "sub".equals(kind)) && find(EVENT, t) && !find(LESSON_WORD, t)) return null;   // about a parents' meeting, not a lesson
         if ("cancel".equals(kind) && find(ABSENT, tk) && find(SELF, t)) kind = "self";          // the teacher is away but gave work
         Matcher rm = ROOM.matcher(t), pl = PLACE.matcher(t), r2 = ROOM2.matcher(t);
         String room = null;
