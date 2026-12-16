@@ -285,6 +285,16 @@
     {
       "text": "אני חולה, השיעור באנגלית מחר מבוטל ואסיפת ההורים נדחית",
       "kind": "cancel"
+    },
+    {
+      "text": "בוקר טוב לכולם ☀️\nעדכונים להיום:\n1. שיעור מתמטיקה בוטל\n2. אנגלית בחדר 15",
+      "kind": "cancel",
+      "summary": "שיעור מתמטיקה היום (שיעור 1, 08:00) התבטל · שיעור אנגלית היום (שיעור 2, 08:50) עובר לחדר 15"
+    },
+    {
+      "text": "שבוע הבא אני בחופש, יהיה מחליף",
+      "kind": "sub",
+      "summary": "בשבוע הבא יש מילוי מקום"
     }
   ],
   "homework": [
@@ -1230,6 +1240,246 @@
     },
     {
       "text": "כל הכבוד על המבחן! ממוצע 88",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "בוקר טוב לכולם ☀️\nעדכונים להיום:\n1. שיעור מתמטיקה בוטל\n2. אנגלית בחדר 15",
+      "homework": 0,
+      "change": "cancel",
+      "src": "trained"
+    },
+    {
+      "text": "שלום תלמידים,\nמחר לא אהיה בבית הספר.\nבשיעור תהיה ממלאת מקום.\nתודה, המורה ללשון",
+      "homework": 0,
+      "change": "sub",
+      "src": "trained"
+    },
+    {
+      "text": "הורים יקרים, תזכורת: מחר יום שישי אין לימודים",
+      "homework": 0,
+      "change": "off",
+      "src": "trained"
+    },
+    {
+      "text": "הורים יקרים, מחר יציאה מוקדמת ב-11:30, נא לדאוג להסעות",
+      "homework": 0,
+      "change": "early",
+      "src": "trained"
+    },
+    {
+      "text": "ערב טוב, השיעור מחר יתקיים בזום. קישור יישלח בבוקר",
+      "homework": 0,
+      "change": "room",
+      "src": "trained"
+    },
+    {
+      "text": "השיעור הראשון מחר מתחיל ב-9:00 במקום ב-8:00",
+      "homework": 0,
+      "change": "time",
+      "src": "trained"
+    },
+    {
+      "text": "אל תשכחו – מחר שיעור כפול במתמטיקה",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "שיעור 4 ו-5 היום מבוטלים",
+      "homework": 0,
+      "change": "cancel",
+      "src": "trained"
+    },
+    {
+      "text": "היום לא נלמד אנגלית, אתם עם רחל בחדר 8",
+      "homework": 0,
+      "change": "room",
+      "src": "trained"
+    },
+    {
+      "text": "ביום רביעי הבא השיעור באזרחות לא יתקיים",
+      "homework": 0,
+      "change": "cancel",
+      "src": "trained"
+    },
+    {
+      "text": "שבוע הבא אני בחופש, יהיה מחליף",
+      "homework": 0,
+      "change": "sub",
+      "src": "trained"
+    },
+    {
+      "text": "ההרצאה של היום עברה לאולם",
+      "homework": 0,
+      "change": "room",
+      "src": "trained"
+    },
+    {
+      "text": "תלמידים, מחר מבחן במתמטיקה בשעה הראשונה, לא לאחר!",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "שיעורי הבית למחר: לסיים את הדף שקיבלתם",
+      "homework": 1,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "מחכה לעבודות שלכם עד יום ראשון",
+      "homework": 1,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "נא לשלוח לי את הסיכום עד 20:00 הערב",
+      "homework": 1,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "התמונות מהטיול באלבום 📸",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "למי שלא היה היום – עברנו על עמודים 30-35, להשלים",
+      "homework": 1,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "יש שינוי במערכת מחר, תסתכלו במשוב",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "המורה לביולוגיה ביקשה להודיע שהשיעור מחר מבוטל",
+      "homework": 0,
+      "change": "cancel",
+      "src": "trained"
+    },
+    {
+      "text": "מי שחולה שיישאר בבית ולא ידביק",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "יש פה מישהו שלא הגיע לשיעור אתמול?",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "הבן שלי חולה, מישהו יכול לשלוח לו את החומר?",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "תרגישי טוב המורה!",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "רפואה שלמה לאבא של יוסי",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "המחשב שלי לא עובד, לא אוכל להגיש היום",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "בטלתי את ההרשמה לחוג",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "הכדור נשאר בחצר, מישהו יכול להביא?",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "סליחה שלא הגעתי לאסיפה",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "לא מגיעה למסיבה בערב, סליחה",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "היה שיעור מעולה היום, תודה!",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "המורה אמרה שהמבחן יהיה קשה 😬",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "מישהו יודע אם השיעור מחר מבוטל?",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "שמעתי שאולי מבטלים את המבחן",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "ההסעה מאחרת היום ב-10 דקות",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "נדחה לי האוטובוס, אני אאחר קצת",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "אני בחדר 12 אם מישהו צריך",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "שכחתי את המחברת בכיתה 8",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "ביטול הרישום לטיול עד יום שני",
+      "homework": 0,
+      "change": null,
+      "src": "trained"
+    },
+    {
+      "text": "מבוטל! 😂😂",
       "homework": 0,
       "change": null,
       "src": "trained"
