@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cyber_OS · פריצת הקונסולה</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E🛡️%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="lab.css">
+<!-- התפריט והעיצוב המשותפים של אתר Cyber_OS -->
+<link rel="stylesheet" href="../assets/cyber-ui.css">
+<script src="../assets/cyber-ui.js"></script>
+<style>
+  .vault-door {
+    width: 220px; height: 220px; margin: 1rem auto; border-radius: 50%;
+    display: grid; place-items: center; font-size: 4rem;
+    background: radial-gradient(circle, #1b2944 0 40%, #0d1626 41% 62%, #1b2944 63% 66%, #0a101d 67%);
+    border: 4px solid #2a3a55; box-shadow: 0 0 30px rgba(0, 0, 0, .6), inset 0 0 25px rgba(0, 0, 0, .7);
+    transition: 1s;
+  }
+  .vault-door.open { border-color: var(--neon); box-shadow: 0 0 50px rgba(0, 255, 156, .6); transform: rotate(360deg); }
+  .vault-status { text-align: center; font-family: var(--mono); color: var(--bad); }
+  .vault-status.open { color: var(--neon); }
+  .term { direction: ltr; text-align: left; background: #02040a; border-radius: 10px; padding: .8rem 1rem; font-family: var(--mono); color: var(--neon); font-size: .92rem; }
+  .term .c { color: var(--muted); }
+</style>
+</head>
+<body>
+<div id="cx-nav"></div>
+<script src="lab.js"></script>
+<script>CyberLab.header('console');</script>
+<main>
+  <h1>💻 פריצת הקונסולה <span class="tag">// LEVEL 2</span></h1>
+  <p class="lead">הכספת של Cyber_OS נעולה, ואין עליה שום כפתור. אבל האתר נבנה ב-JavaScript, ולכל דף יש <b>קונסולה</b>: שורת פקודה שמריצה קוד בתוך הדף. מפתחים משתמשים בה לבדיקות, והאקרים כדי לחקור.</p>
+
+  <section class="panel learn">
+    <h2>📚 פתיחת הקונסולה</h2>
+    <ul class="tips">
+      <li><kbd>F12</kbd> ← לשונית <b>Console</b>. או <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>J</kbd> (במק: <kbd>⌘</kbd>+<kbd>⌥</kbd>+<kbd>J</kbd>).</li>
+      <li>מקלידים פקודה ולוחצים <kbd>Enter</kbd>. נסו לכתוב שם: <code>2 + 2</code></li>
+      <li>אם הדפדפן מבקש להקליד <code>allow pasting</code> לפני הדבקה, זה מנגנון הגנה. עדיף להקליד את הפקודות בעצמכם.</li>
+    </ul>
+    <div class="term"><span class="c">// התחילו מכאן. הקלידו בקונסולה:</span><br>help()</div>
+  </section>
+
+  <section class="panel mission">
+    <h2>דגל 1: הודעה למי שמסתכל</h2>
+    <p>כשהדף נטען, הוא כתב הודעה בקונסולה. מה מילת הקוד שמופיעה בה?</p>
+    <div id="f1"></div>
+  </section>
+
+  <section class="panel mission">
+    <h2>דגל 2: פתחו את הכספת</h2>
+    <div class="vault-door" id="door" aria-hidden="true">🔒</div>
+    <p class="vault-status" id="vault-status">LOCKED</p>
+    <p>הכספת נפתחת רק עם הפקודה <code>openVault("...")</code> והקוד הנכון. הקוד מוסתר איפשהו באובייקטים של הדף. <code>help()</code> יעזור לכם להתחיל.</p>
+    <p class="muted small" id="vault-xp">פתיחת הכספת: <span style="color:var(--warn)">+80 XP</span></p>
+  </section>
+
+  <div class="done-banner">🏆 הכספת פרוצה! הקונסולה היא כלי העבודה הכי חזק של האקר.</div>
+
+  <section class="panel learn">
+    <h2>🛡️ מה למדנו?</h2>
+    <ul class="tips">
+      <li>כל משתנה ופונקציה גלובליים בדף זמינים לכל מי שפותח קונסולה. בדיקות סודיות לא שמים בצד הלקוח.</li>
+      <li><code>atob()</code> מפענח Base64. מפתחים "מסתירים" לפעמים מפתחות כך, ותוקפים מוצאים אותם בשניות.</li>
+      <li><b>זהירות, Self-XSS:</b> אם מישהו מבקש מכם "להדביק קוד בקונסולה כדי לקבל מתנה", זאת מתקפה. הקוד ירוץ עם החשבון שלכם.</li>
+    </ul>
+  </section>
+</main>
+<script>
+(function () {
+  var S = 'font: 600 15px monospace; color: #00ff9c; background: #02040a; padding: 6px 10px; border-left: 3px solid #00ff9c;';
+  console.log('%c[CYBER_OS] חיבור מאובטח נוצר.\nסוכן, אם אתה קורא את זה, אתה במקום הנכון.\nמילת הקוד שלך: ' + atob('VEVSTUlOQUw=') + '\nלהמשך הקלד: help()', S);
+
+  window.help = function () {
+    console.log('%c[CYBER_OS] פקודות זמינות:\n  scan()            סריקת אובייקטים חשודים בדף\n  openVault("קוד")   פתיחת הכספת', S);
+    return '🛰️';
+  };
+  window.scan = function () {
+    console.log('%c[SCAN] נמצא אובייקט חשוד: window.__vault\n       נסו להקליד: __vault', S);
+    return '🔍';
+  };
+  window.__vault = {
+    owner: 'sysadmin',
+    note: 'the key is base64 encoded, do not share!',
+    key_b64: 'TkVPTi04MjAw',
+    decodeTip: 'atob(__vault.key_b64)'
+  };
+  var tries = 0;
+  window.openVault = function (code) {
+    if (CyberLab.hash(code) !== '2d6jnb2l2om') {
+      tries++;
+      console.warn('[VAULT] קוד שגוי. ניסיון ' + tries + '.' + (tries > 2 ? ' רמז: הקוד מוצפן ב-Base64 בתוך __vault' : ''));
+      return '🔒 ACCESS DENIED';
+    }
+    unlock(true);
+    return '🔓 ACCESS GRANTED';
+  };
+  function unlock(fresh) {
+    document.getElementById('door').classList.add('open');
+    document.getElementById('door').textContent = '🔓';
+    var st = document.getElementById('vault-status'); st.classList.add('open'); st.textContent = 'ACCESS GRANTED';
+    if (fresh) { CyberLab.award('console:vault', 80); console.log('%c[VAULT] הכספת נפתחה! +80 XP', S); }
+  }
+  if (CyberLab.isSolved('console:vault')) unlock(false);
+
+  CyberLab.flag('#f1', { id: 'console:log', hash: '22w9hyt8vzn', xp: 50, label: 'מילת הקוד מהקונסולה:', hint: 'פתחו את לשונית Console ורעננו את הדף. ההודעה הירוקה מופיעה מיד.' });
+  CyberLab.setPageFlags(['console:log', 'console:vault']);
+})();
+</script>
+<script>
+/* השיעור שלפני המשימה */
+CyberLab.lesson('console', {
+  "slides": [
+    {
+      "title": "JavaScript: המוח של הדף",
+      "html": "<p>HTML הוא השלד, CSS הוא העיצוב, ו-<b>JavaScript</b> הוא הקוד שגורם לדף לעשות דברים: לבדוק תשובות, להציג חלונות, לשמור נתונים.</p><div class=\"demo mono\">function hello(name) { return \"שלום \" + name; }</div>"
+    },
+    {
+      "title": "הקונסולה: שורת פקודה בתוך הדף",
+      "html": "<p>ב-<kbd>F12</kbd> ← <b>Console</b> אפשר להריץ JavaScript בתוך הדף עצמו:</p><div class=\"demo mono\">2 + 2 → 4<br>document.title → \"Cyber_OS\"<br>hello(\"סוכן\") → \"שלום סוכן\"</div><p>אפשר לקרוא כל משתנה ולהפעיל כל פונקציה שהדף הגדיר.</p>"
+    },
+    {
+      "title": "זהירות: Self-XSS",
+      "html": "<p class=\"big\">⚠️</p><p>מתקפה נפוצה: \"הדביקו את הקוד הזה בקונסולה ותקבלו מטבעות חינם!\"</p><p>הקוד רץ <b>בתוך החשבון שלכם</b>, ויכול לשלוח הודעות בשמכם או לגנוב את ההתחברות. לכן דפדפנים מציגים אזהרה ומבקשים להקליד <code>allow pasting</code>.</p><p class=\"fact\">כלל: מריצים בקונסולה רק קוד שאתם מבינים.</p>"
+    }
+  ],
+  "check": {
+    "q": "מישהו בדיסקורד מבקש שתדביקו קוד בקונסולה כדי לקבל סקין חינם. מה עושים?",
+    "opts": [
+      "מדביקים, מה כבר יכול לקרות",
+      "לא מדביקים: הקוד ירוץ עם החשבון שלי",
+      "מדביקים רק אם הוא קצר"
+    ],
+    "a": 1,
+    "why": "זאת מתקפת Self-XSS קלאסית."
+  }
+});
+</script>
+</body>
+</html>

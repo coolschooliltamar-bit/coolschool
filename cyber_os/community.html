@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html class="dark" dir="rtl" lang="he">
+<head>
+    <meta charset="utf-8"/>
+    <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Noto+Sans+Hebrew:wght@300;400;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet"/>
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+    
+    <nav class="border-b border-white/5 bg-background-dark/80 backdrop-blur-md sticky top-0 z-[1000]">
+    <div class="max-w-[1800px] mx-auto px-6 h-20 flex items-center justify-between">
+        
+        <div class="flex items-center gap-8">
+            <a href="index.html" class="flex items-center gap-3 group">
+                <div class="size-10 bg-primary rounded-xl flex items-center justify-center shadow-[0_0_15px_rgba(37,209,244,0.4)] group-hover:rotate-6 transition-transform">
+                    <span class="material-symbols-outlined text-background-dark font-bold">terminal</span>
+                </div>
+                <div class="leading-none hidden sm:block">
+                    <span class="text-lg font-display font-black text-white tracking-tighter uppercase italic">Cyber_OS</span>
+                    <span class="block text-[9px] text-primary font-mono font-bold tracking-[0.2em]">v2.4.0_STABLE</span>
+                </div>
+            </a>
+
+            <div class="hidden xl:flex items-center gap-1 bg-white/5 p-1 rounded-2xl border border-white/5">
+                <a href="index.html" class="nav-link active">לוח בקרה</a>
+                <a href="PvP_Arena.html" class="nav-link">זירה</a>
+                <a href="Skill_tree.html" class="nav-link">מיומנויות</a>
+                <a href="learning_modula.html" class="nav-link">מרכז למידה</a>
+                <a href="community.html" class="nav-link">קהילה</a>
+                <a href="missions.html" class="nav-link">משימות</a>
+                <a href="leadbored.html" class="nav-link">דירוגים</a>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-6">
+            <div class="hidden md:flex relative group">
+                <span class="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 text-sm">search</span>
+                <input type="text" placeholder="חיפוש מהיר... [/]" class="bg-surface-dark border border-white/10 rounded-xl py-2 pr-10 pl-4 text-xs text-white focus:outline-none focus:border-primary/50 w-48 transition-all"/>
+            </div>
+
+            <div class="hidden lg:flex items-center gap-4 px-4 py-2 bg-white/5 rounded-xl border border-white/5">
+                <div class="text-left">
+                    <p class="text-[9px] text-slate-500 font-bold uppercase leading-none">Global_XP</p>
+                    <p class="text-xs font-mono text-primary font-bold">124,502</p>
+                </div>
+                <div class="h-6 w-[1px] bg-white/10"></div>
+                <div class="text-left">
+                    <p class="text-[9px] text-slate-500 font-bold uppercase leading-none">Rank</p>
+                    <p class="text-xs font-mono text-secondary font-bold">#14</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button class="size-10 flex items-center justify-center rounded-xl bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-all relative">
+                    <span class="material-symbols-outlined text-xl">notifications</span>
+                    <span class="absolute top-2 right-2 size-2 bg-accent-red rounded-full border-2 border-background-dark"></span>
+                </button>
+                <a href="settings.html" class="size-10 flex items-center justify-center rounded-xl bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white transition-all">
+                    <span class="material-symbols-outlined text-xl">settings</span>
+                </a>
+            </div>
+
+            <div class="flex items-center gap-3 pl-2 border-r border-white/10 mr-2">
+                <div class="text-right hidden sm:block">
+                    <p class="text-xs font-bold text-white italic leading-none">Admin_CyberX</p>
+                    <p class="text-[10px] text-primary font-mono">Level 42</p>
+                </div>
+                <div class="size-10 rounded-lg bg-gradient-to-tr from-primary to-secondary p-[1px]">
+                    <div class="size-full bg-background-dark rounded-lg overflow-hidden border border-background-dark">
+                        <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Admin" class="w-full h-full" alt="avatar"/>
+                    </div>
+                </div>
+            </div>
+
+            <button class="xl:hidden size-10 flex items-center justify-center text-white" id="mobile-menu-btn">
+                <span class="material-symbols-outlined">menu</span>
+            </button>
+        </div>
+    </div>
+</nav>
+
+<style>
+    /* Styling for the links */
+    .nav-link {
+        padding: 0.5rem 1.25rem;
+        border-radius: 0.75rem;
+        font-size: 0.875rem;
+        font-weight: 700;
+        color: #64748b; /* text-slate-500 */
+        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        white-space: nowrap;
+    }
+
+    .nav-link:hover {
+        color: #ffffff;
+        background: rgba(255, 255, 255, 0.05);
+    }
+
+    .nav-link.active {
+        color: #25d1f4; /* primary */
+        background: rgba(37, 209, 244, 0.1);
+        box-shadow: inset 0 0 10px rgba(37, 209, 244, 0.05);
+    }
+
+    /* Directional adjustment for Hebrew RTL */
+    [dir="rtl"] .nav-link {
+        font-family: 'Noto Sans Hebrew', sans-serif;
+    }
+</style>
+
+<script>
+    // Logic to handle mobile menu (optional addition)
+    document.addEventListener('keydown', (e) => {
+        if (e.key === '/') {
+            e.preventDefault();
+            document.querySelector('input[type="text"]').focus();
+        }
+    });
+</script>
+
+    <script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "primary": "#25d1f4",
+                        "secondary": "#a855f7",
+                        "background-dark": "#0a1214",
+                        "surface-dark": "#101f22",
+                        "card-dark": "#161b22",
+                        "accent-green": "#10b981",
+                    },
+                    fontFamily: {
+                        "display": ["Space Grotesk", "Noto Sans Hebrew", "sans-serif"],
+                        "sans": ["Noto Sans Hebrew", "sans-serif"],
+                        "mono": ["Fira Code", "monospace"],
+                    },
+                }
+            }
+        }
+    </script>
+    <style>
+        .grid-bg {
+            background-image: radial-gradient(circle at 2px 2px, rgba(37, 209, 244, 0.05) 1px, transparent 0);
+            background-size: 24px 24px;
+        }
+        .guild-card-glow:hover {
+            box-shadow: 0 0 30px rgba(168, 85, 247, 0.15);
+        }
+        .glass-panel {
+            background: rgba(16, 31, 34, 0.7);
+            backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        @keyframes flow {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+        .animate-flow {
+            background-size: 200% 200%;
+            animation: flow 5s ease infinite;
+        }
+    </style>
+    <script>
+    // בדיקה מיידית - האם הסוכן מאומת?
+    (function() {
+        const agentActive = localStorage.getItem('cyber_agent_name');
+        
+        if (!agentActive) {
+            // אם אין שם סוכן ב-Storage, שלח אותו חזרה לדף הכניסה
+            // וודא שהנתיב ל-index.html נכון
+            window.location.href = 'index.html'; 
+        }
+    })();
+</script>
+<script>
+    // ... פונקציות קיימות (log, checkSession) ...
+
+    // --- 1. פונקציית עדכון הסטטיסטיקות (כאן!) ---
+    function refreshAgentStats() {
+        const xp = parseInt(localStorage.getItem('cyber_agent_xp')) || 0;
+        const agentClass = localStorage.getItem('cyber_agent_class') || 'Agent';
+        
+        // חישוב רמה
+        const level = Math.floor(Math.sqrt(xp / 100)) || 1;
+
+        // עדכון ב-Nav Bar
+        const navLevel = document.getElementById('nav-user-level');
+        if (navLevel) navLevel.innerText = `LEVEL ${level}_${agentClass.toUpperCase()}`;
+
+        // עדכון ב-index (הדרגה שליד ה-Global Rank)
+        const dashLevel = document.getElementById('index-user-level'); 
+        if (dashLevel) dashLevel.innerText = `RANK: LVL ${level}`;
+    }
+
+    // --- 2. פונקציית הוספת XP (בונוס - כדי שתוכל להשתמש בה) ---
+    function addXP(amount) {
+        let currentXP = parseInt(localStorage.getItem('cyber_agent_xp')) || 0;
+        localStorage.setItem('cyber_agent_xp', currentXP + amount);
+        refreshAgentStats(); // עדכון ויזואלי מיידי
+    }
+
+    // --- 3. הפעלה בטעינת הדף ---
+    window.onload = function() {
+        const savedName = localStorage.getItem('cyber_agent_name');
+        const isSessionValid = checkSession();
+
+        if (savedName && isSessionValid) {
+            const overlay = document.getElementById('auth-overlay');
+            if (overlay) overlay.remove();
+            document.body.classList.remove('locked');
+
+            // קריאה לפונקציית העדכון מיד עם העלייה
+            refreshAgentStats(); 
+            
+            // שאר עדכוני ה-UI...
+            document.getElementById('nav-user-name').innerText = savedName;
+            document.getElementById('nav-user-avatar').src = `https://api.dicebear.com/7.x/avataaars/svg?seed=${savedName}`;
+            localStorage.setItem('cyber_auth_time', new Date().getTime());
+        }
+    }
+</script>
+</head>
+<body class="bg-background-dark text-slate-300 font-sans min-h-screen grid-bg">
+
+    <header class="border-b border-white/5 glass-panel sticky top-0 z-50 px-8 py-4">
+        <div class="max-w-[1800px] mx-auto flex items-center justify-between">
+            <div class="flex items-center gap-12">
+                <div class="flex items-center gap-4 group cursor-pointer">
+                    <div class="size-11 bg-gradient-to-tr from-primary to-secondary rounded-xl flex items-center justify-center rotate-3 group-hover:rotate-0 transition-transform">
+                        <span class="material-symbols-outlined text-background-dark font-bold text-2xl">groups</span>
+                    </div>
+                    <div class="leading-none">
+                        <h1 class="text-xl font-display font-black text-white tracking-tighter uppercase">Community_Hub</h1>
+                        <span class="text-[10px] text-primary font-mono font-bold uppercase tracking-[0.2em]">v2.4.0_Stable</span>
+                    </div>
+                </div>
+
+            <div class="flex items-center gap-4">
+                <div class="h-10 px-4 bg-surface-dark border border-white/5 rounded-xl flex items-center gap-3">
+                    <span class="size-2 rounded-full bg-accent-green animate-pulse"></span>
+                    <span class="text-xs font-mono text-slate-400">1,402 משתמשים מחוברים</span>
+                </div>
+                <button class="size-10 flex items-center justify-center rounded-xl bg-white/5 hover:bg-white/10 text-white transition-all">
+                    <span class="material-symbols-outlined">notifications</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-[1800px] mx-auto p-8 grid grid-cols-12 gap-8">
+        
+        <aside class="col-span-12 lg:col-span-3 space-y-6">
+            <div class="glass-panel rounded-3xl p-6 border border-white/5">
+                <div class="flex items-center justify-between mb-8">
+                    <h3 class="text-lg font-bold text-white italic">מובילי הדירוג</h3>
+                    <span class="material-symbols-outlined text-primary text-sm">trending_up</span>
+                </div>
+
+                <div class="space-y-4">
+                    <div class="relative p-4 rounded-2xl bg-gradient-to-l from-primary/10 to-transparent border-r-4 border-primary group">
+                        <div class="flex items-center gap-4">
+                            <span class="text-2xl font-display font-black text-primary/30">01</span>
+                            <img src="https://api.dicebear.com/7.x/pixel-art/svg?seed=Shadow" class="size-12 rounded-lg bg-surface-dark border border-white/10" alt="top1"/>
+                            <div>
+                                <p class="text-sm font-bold text-white uppercase">Shadow_Hacker</p>
+                                <p class="text-[10px] font-mono text-primary">158,400 XP</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="p-4 rounded-2xl hover:bg-white/5 transition-all group">
+                        <div class="flex items-center gap-4">
+                            <span class="text-xl font-display font-black text-slate-700 group-hover:text-slate-500 transition-colors">02</span>
+                            <img src="https://api.dicebear.com/7.x/pixel-art/svg?seed=Cyber" class="size-10 rounded-lg bg-surface-dark border border-white/10" alt="top2"/>
+                            <div>
+                                <p class="text-sm font-bold text-slate-300 italic uppercase transition-colors">Cyber_Witch</p>
+                                <p class="text-[10px] font-mono text-slate-500">142,100 XP</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="p-4 rounded-2xl hover:bg-white/5 transition-all group">
+                        <div class="flex items-center gap-4">
+                            <span class="text-xl font-display font-black text-slate-700 group-hover:text-slate-500 transition-colors">03</span>
+                            <img src="https://api.dicebear.com/7.x/pixel-art/svg?seed=Bit" class="size-10 rounded-lg bg-surface-dark border border-white/10" alt="top3"/>
+                            <div>
+                                <p class="text-sm font-bold text-slate-300 italic uppercase transition-colors">Bit_Crusher</p>
+                                <p class="text-[10px] font-mono text-slate-500">129,000 XP</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <button class="w-full mt-8 py-3 bg-white/5 hover:bg-white/10 rounded-xl text-xs font-bold text-slate-400 transition-all uppercase tracking-widest">
+                    הצג את כל הדירוגים
+                </button>
+            </div>
+
+            <div class="glass-panel rounded-3xl p-6 border border-white/5 overflow-hidden">
+                <h3 class="text-xs font-bold text-slate-500 uppercase tracking-[0.2em] mb-6 italic">// פעילות גלובלית</h3>
+                <div class="space-y-6">
+                    <div class="flex gap-4 relative">
+                        <div class="absolute right-3 top-8 bottom-[-1.5rem] w-[1px] bg-slate-800"></div>
+                        <span class="material-symbols-outlined text-primary text-lg">bolt</span>
+                        <p class="text-xs leading-relaxed text-slate-400">
+                            <span class="text-white font-bold italic">User_99</span> השלים משימת <span class="text-secondary uppercase">Legendary</span>
+                            <br/><span class="text-[9px] font-mono text-slate-600">לפני 2 דקות</span>
+                        </p>
+                    </div>
+                    <div class="flex gap-4">
+                        <span class="material-symbols-outlined text-accent-green text-lg">add_moderator</span>
+                        <p class="text-xs leading-relaxed text-slate-400">
+                            צוות <span class="text-white font-bold italic">BitMask</span> הוקם בהצלחה
+                            <br/><span class="text-[9px] font-mono text-slate-600">לפני 14 דקות</span>
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <div class="col-span-12 lg:col-span-9 space-y-8">
+            <div class="flex flex-col md:flex-row gap-4 justify-between items-center">
+                <div class="relative w-full md:w-96">
+                    <span class="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 text-sm">search</span>
+                    <input type="text" placeholder="חפש צוות, שחקן או תג..." class="w-full bg-surface-dark border border-white/10 rounded-2xl py-3 pr-12 pl-4 text-sm text-white focus:outline-none focus:border-primary/50 transition-all shadow-2xl"/>
+                </div>
+                <div class="flex items-center gap-3 w-full md:w-auto">
+                    <button class="flex-1 md:flex-none px-6 py-3 bg-white/5 hover:bg-white/10 text-white rounded-2xl text-sm font-bold flex items-center justify-center gap-2 transition-all">
+                        <span class="material-symbols-outlined text-sm">filter_list</span>
+                        סינון
+                    </button>
+                    <button class="flex-1 md:flex-none px-8 py-3 bg-primary text-background-dark rounded-2xl text-sm font-black flex items-center justify-center gap-2 transition-all hover:scale-105 active:scale-95 shadow-[0_0_20px_rgba(37,209,244,0.3)]">
+                        <span class="material-symbols-outlined text-sm">add_circle</span>
+                        צור צוות חדש
+                    </button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="bg-card-dark border border-white/5 rounded-[2rem] p-8 group hover:border-secondary/50 transition-all guild-card-glow cursor-pointer relative overflow-hidden">
+                    <div class="absolute top-0 left-0 w-32 h-32 bg-secondary/5 blur-[60px] rounded-full -translate-x-1/2 -translate-y-1/2"></div>
+                    
+                    <div class="flex justify-between items-start mb-6 relative">
+                        <div class="size-20 bg-surface-dark rounded-2xl border border-white/10 flex items-center justify-center shadow-2xl group-hover:rotate-6 transition-transform">
+                            <div class="size-14 bg-gradient-to-tr from-secondary/50 to-primary rounded-xl flex items-center justify-center">
+                                <span class="material-symbols-outlined text-white text-3xl font-bold italic">terminal</span>
+                            </div>
+                        </div>
+                        <div class="text-left">
+                            <span class="px-3 py-1 bg-white/5 rounded-full text-[10px] font-mono text-slate-500 uppercase font-bold tracking-widest border border-white/5">Public</span>
+                        </div>
+                    </div>
+
+                    <h4 class="text-2xl font-display font-black text-white mb-2 uppercase italic tracking-tighter">Null_Pointers</h4>
+                    <p class="text-sm text-slate-500 mb-8 leading-relaxed max-w-xs">הצוות המוביל למחקר ופיתוח Zero-Day. אנחנו מחפשים שחקנים שמבינים אסמבלי ו-Reverse Engineering.</p>
+
+                    <div class="grid grid-cols-3 gap-4 mb-8">
+                        <div class="bg-background-dark/50 p-3 rounded-xl border border-white/5 text-center">
+                            <p class="text-[10px] text-slate-600 uppercase font-bold mb-1 italic">חברים</p>
+                            <p class="text-sm font-mono text-white">48/50</p>
+                        </div>
+                        <div class="bg-background-dark/50 p-3 rounded-xl border border-white/5 text-center">
+                            <p class="text-[10px] text-slate-600 uppercase font-bold mb-1 italic">רמה</p>
+                            <p class="text-sm font-mono text-secondary font-bold">Lvl 42</p>
+                        </div>
+                        <div class="bg-background-dark/50 p-3 rounded-xl border border-white/5 text-center">
+                            <p class="text-[10px] text-slate-600 uppercase font-bold mb-1 italic">ניצחונות</p>
+                            <p class="text-sm font-mono text-accent-green font-bold">812</p>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-between">
+                        <div class="flex -space-x-3 rtl:space-x-reverse">
+                            <img src="https://api.dicebear.com/7.x/pixel-art/svg?seed=1" class="size-8 rounded-full border-2 border-card-dark bg-surface-dark" alt="m1"/>
+                            <img src="https://api.dicebear.com/7.x/pixel-art/svg?seed=2" class="size-8 rounded-full border-2 border-card-dark bg-surface-dark" alt="m2"/>
+                            <img src="https://api.dicebear.com/7.x/pixel-art/svg?seed=3" class="size-8 rounded-full border-2 border-card-dark bg-surface-dark" alt="m3"/>
+                            <div class="size-8 rounded-full border-2 border-card-dark bg-slate-800 flex items-center justify-center text-[10px] text-white font-bold">+45</div>
+                        </div>
+                        <button class="px-6 py-2 bg-secondary/10 hover:bg-secondary text-secondary hover:text-black font-black text-xs rounded-xl transition-all uppercase tracking-tighter border border-secondary/20">הגש בקשה</button>
+                    </div>
+                </div>
+
+                <div class="bg-card-dark border border-white/5 rounded-[2rem] p-8 group hover:border-primary/50 transition-all guild-card-glow cursor-pointer relative overflow-hidden">
+                    <div class="flex justify-between items-start mb-6">
+                        <div class="size-20 bg-surface-dark rounded-2xl border border-white/10 flex items-center justify-center shadow-2xl group-hover:rotate-6 transition-transform">
+                            <div class="size-14 bg-gradient-to-tr from-primary/50 to-emerald-400 rounded-xl flex items-center justify-center">
+                                <span class="material-symbols-outlined text-white text-3xl font-bold italic">shield_with_heart</span>
+                            </div>
+                        </div>
+                        <div class="text-left flex flex-col items-end gap-2">
+                            <span class="px-3 py-1 bg-white/5 rounded-full text-[10px] font-mono text-slate-500 uppercase font-bold border border-white/5">Private</span>
+                            <span class="text-[9px] text-primary uppercase font-mono animate-pulse italic">In Battle</span>
+                        </div>
+                    </div>
+
+                    <h4 class="text-2xl font-display font-black text-white mb-2 uppercase italic tracking-tighter">White_Shields</h4>
+                    <p class="text-sm text-slate-500 mb-8 leading-relaxed max-w-xs">הגנה היא ההתקפה הכי טובה. אנחנו מתמקדים באבטחת שרתים ובניית חומות אש בלתי חדירות.</p>
+
+                    <div class="grid grid-cols-3 gap-4 mb-8">
+                        <div class="bg-background-dark/50 p-3 rounded-xl border border-white/5 text-center">
+                            <p class="text-[10px] text-slate-600 uppercase font-bold mb-1 italic">חברים</p>
+                            <p class="text-sm font-mono text-white">12/20</p>
+                        </div>
+                        <div class="bg-background-dark/50 p-3 rounded-xl border border-white/5 text-center">
+                            <p class="text-[10px] text-slate-600 uppercase font-bold mb-1 italic">רמה</p>
+                            <p class="text-sm font-mono text-primary font-bold">Lvl 18</p>
+                        </div>
+                        <div class="bg-background-dark/50 p-3 rounded-xl border border-white/5 text-center">
+                            <p class="text-[10px] text-slate-600 uppercase font-bold mb-1 italic">ניצחונות</p>
+                            <p class="text-sm font-mono text-accent-green font-bold">245</p>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-between">
+                        <div class="flex -space-x-3 rtl:space-x-reverse">
+                            <img src="https://api.dicebear.com/7.x/pixel-art/svg?seed=A1" class="size-8 rounded-full border-2 border-card-dark bg-surface-dark" alt="m1"/>
+                            <img src="https://api.dicebear.com/7.x/pixel-art/svg?seed=A2" class="size-8 rounded-full border-2 border-card-dark bg-surface-dark" alt="m2"/>
+                            <div class="size-8 rounded-full border-2 border-card-dark bg-slate-800 flex items-center justify-center text-[10px] text-white font-bold">+10</div>
+                        </div>
+                        <button class="px-6 py-2 bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white font-black text-xs rounded-xl transition-all uppercase tracking-tighter border border-white/5">הזמן בלבד</button>
+                    </div>
+                </div>
+
+                <div class="bg-background-dark/40 border border-dashed border-white/10 rounded-[2rem] p-8 flex flex-col items-center justify-center text-center opacity-60">
+                    <span class="material-symbols-outlined text-4xl text-slate-700 mb-4 italic">lock</span>
+                    <h5 class="text-slate-500 font-bold uppercase tracking-widest text-xs italic">צריך רמה 50 כדי לראות צוותים מסווגים</h5>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="mt-20 h-10 bg-surface-dark border-t border-white/5 flex items-center justify-between px-8 text-[10px] font-mono text-slate-500">
+        <div class="flex items-center gap-6">
+            <span class="text-primary italic"># COMMAND_CENTER: ACTIVE</span>
+            <span>NODE: 127.0.0.1:8080</span>
+        </div>
+        <div class="hidden md:flex items-center gap-6 italic">
+            <span>PING: 24ms</span>
+            <span>ENCRYPTION: AES-256-GCM</span>
+        </div>
+    </footer>
+
+</body>
+</html>

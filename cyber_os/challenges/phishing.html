@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cyber_OS · צייד הפישינג</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E🛡️%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="lab.css">
+<!-- התפריט והעיצוב המשותפים של אתר Cyber_OS -->
+<link rel="stylesheet" href="../assets/cyber-ui.css">
+<script src="../assets/cyber-ui.js"></script>
+<style>
+  .mail { display: grid; grid-template-columns: minmax(250px, 340px) 1fr; border: 1px solid #22314d; border-radius: 14px; overflow: hidden; background: #f6f8fc; color: #1f1f1f; min-height: 480px; font-family: Arial, "Segoe UI", sans-serif; }
+  .mail-top { grid-column: 1 / -1; display: flex; align-items: center; gap: .8rem; padding: .6rem 1rem; background: #fff; border-bottom: 1px solid #e3e6ea; }
+  .mail-top .logo { font-weight: 700; color: #c5221f; font-size: 1.15rem; }
+  .mail-top .search { flex: 1; background: #eaf1fb; border-radius: 24px; padding: .45rem 1rem; color: #5f6368; font-size: .9rem; }
+  .list { background: #fff; border-inline-end: 1px solid #e3e6ea; overflow: auto; max-height: 620px; }
+  .item { display: block; width: 100%; text-align: inherit; font: inherit; border: 0; background: transparent; border-bottom: 1px solid #f1f3f4; padding: .65rem .9rem; cursor: pointer; color: inherit; }
+  .item:hover { background: #f2f6fc; box-shadow: inset 0 -1px 0 #dadce0; }
+  .item.active { background: #c2e7ff; }
+  .item .from { font-weight: 700; font-size: .92rem; display: flex; justify-content: space-between; gap: .5rem; }
+  .item .from time { font-weight: 400; color: #5f6368; font-size: .8rem; }
+  .item .subj { font-size: .88rem; }
+  .item .snip { font-size: .8rem; color: #5f6368; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item.read .from, .item.read .subj { font-weight: 400; }
+  .item .badge { font-size: .75rem; border-radius: 99px; padding: 0 .45rem; }
+  .badge.phish { background: #fce8e6; color: #c5221f; }
+  .badge.safe { background: #e6f4ea; color: #137333; }
+  .view { padding: 1.1rem 1.4rem; overflow: auto; max-height: 620px; position: relative; }
+  .view h2 { color: #1f1f1f; font-size: 1.3rem; margin: 0 0 .8rem; }
+  .sender { display: flex; gap: .7rem; align-items: center; margin-bottom: 1rem; }
+  .avatar { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 700; flex: none; }
+  .sender .addr { color: #5f6368; font-size: .85rem; direction: ltr; unicode-bidi: isolate; }
+  .body { font-size: .95rem; line-height: 1.7; }
+  .body a { color: #0b57d0; }
+  .body .cta { display: inline-block; background: #0b57d0; color: #fff; padding: .5rem 1.2rem; border-radius: 6px; text-decoration: none; margin: .4rem 0; }
+  .actions { display: flex; gap: .5rem; margin-top: 1.4rem; padding-top: 1rem; border-top: 1px solid #e3e6ea; flex-wrap: wrap; }
+  .actions button { font: inherit; border-radius: 20px; padding: .45rem 1.1rem; cursor: pointer; border: 1px solid #747775; background: #fff; }
+  .actions .rep { border-color: #c5221f; color: #c5221f; }
+  .actions .rep:hover { background: #fce8e6; }
+  .actions .ok { border-color: #137333; color: #137333; }
+  .actions .ok:hover { background: #e6f4ea; }
+  .verdict { margin-top: 1rem; border-radius: 10px; padding: .8rem 1rem; font-size: .92rem; }
+  .verdict.good { background: #e6f4ea; color: #0d652d; }
+  .verdict.badv { background: #fce8e6; color: #a50e0e; }
+  .verdict ul { margin: .4rem 0 0; padding-inline-start: 1.2rem; }
+  .status { position: absolute; bottom: 0; left: 0; background: #dfe3eb; color: #202124; font-size: .8rem; padding: .15rem .6rem; direction: ltr; border-top-right-radius: 6px; display: none; font-family: var(--mono); }
+  .status.show { display: block; }
+  .empty { color: #5f6368; display: grid; place-items: center; height: 100%; text-align: center; }
+  .score { color: var(--warn); font-weight: 600; }
+  .verdict code { background: rgba(0,0,0,.07); color: inherit; }
+  @media (max-width: 760px) { .mail { grid-template-columns: 1fr; } .list { max-height: 260px; border-inline-end: 0; border-bottom: 1px solid #e3e6ea; } }
+</style>
+</head>
+<body>
+<div id="cx-nav"></div>
+<script src="lab.js"></script>
+<script>CyberLab.header('phishing');</script>
+<main>
+  <h1>🎣 צייד הפישינג <span class="tag">// LEVEL 1</span></h1>
+  <p class="lead">זאת תיבת הדואר של הסוכן. <b>3 מתוך 8 המיילים</b> הם ניסיונות פישינג: מיילים מזויפים שמנסים לגנוב סיסמה, כסף או מידע. פתחו כל מייל, העבירו את העכבר מעל הקישורים (בלי ללחוץ!) והחליטו.</p>
+  <p class="score" id="score"></p>
+
+  <div class="mail">
+    <div class="mail-top"><span class="logo">✉ CyberMail</span><span class="search">🔍 חיפוש בדואר</span></div>
+    <div class="list" id="list" role="list"></div>
+    <div class="view" id="view"><div class="empty">בחרו מייל מהרשימה כדי לקרוא אותו</div></div>
+  </div>
+
+  <div class="done-banner">🏆 תפסתם את כל 3 מיילי הפישינג! התיבה נקייה.</div>
+
+  <section class="panel learn">
+    <h2>🛡️ 7 סימנים של מייל פישינג</h2>
+    <ul class="tips">
+      <li><b>כתובת השולח:</b> השם יכול להיות כל דבר. בדקו את הכתובת עצמה: <code>g00gle</code>, <code>israe1post</code>, <code>gmail-mail.co</code>.</li>
+      <li><b>לחץ ודחיפות:</b> "החשבון יינעל תוך 24 שעות!", "דחוף, אל תספר לאף אחד".</li>
+      <li><b>הקישור לא תואם לטקסט:</b> העבירו עכבר מעל קישור. הכתובת האמיתית מופיעה בפינת המסך.</li>
+      <li><b>בקשה לסיסמה, קוד או תשלום</b>: חברות אמיתיות לא מבקשות סיסמה במייל.</li>
+      <li><b>פנייה כללית</b> ("לקוח יקר") במקום השם שלכם.</li>
+      <li><b>שגיאות כתיב וניסוח מוזר.</b></li>
+      <li><b>בקשה חריגה ממישהו מוכר</b> (המנהל רוצה כרטיסי מתנה?). בדקו מול האדם בערוץ אחר.</li>
+    </ul>
+  </section>
+</main>
+<script>
+(function () {
+  var MAILS = [
+    { id: 'm1', name: 'צוות Cyber_OS', addr: 'news@cyber-os.dev', color: '#0b8043', time: '09:12', subj: 'עדכון שבועי: 3 אתגרים חדשים במעבדה', phish: false,
+      body: '<p>היי סוכן,</p><p>השבוע הוספנו למעבדה אתגרי מורס, ASCII ופישינג. ההתקדמות שלך נשמרת אוטומטית.</p><p>נתראה בלוח המובילים,<br>צוות Cyber_OS</p>',
+      why: ['השולח והדומיין מוכרים, ואין בקשה לסיסמה, לתשלום או לפעולה דחופה.', 'אין קישורים חשודים. זה מייל מידע רגיל.'] },
+    { id: 'p1', name: 'Google Security', addr: 'security-alert@g00gle-support.com', color: '#c5221f', time: '08:47', subj: '⚠️ החשבון שלך יינעל תוך 24 שעות!', phish: true,
+      body: '<p>לקוח יקר,</p><p>זיהינו פעילות חשודה בחשבון שלך. אם לא תאמת את הסיסמה שלך תוך <b>24 שעות</b>, החשבון ימחק לצמיתות.</p><p><a class="cta" href="#" data-href="http://g00gle-support.com/verify-password">אימות החשבון עכשיו</a></p><p>תודה, צוות האבטחה</p>',
+      why: ['הדומיין הוא <code>g00gle-support.com</code> עם אפסים במקום O, לא google.com.', 'לחץ זמן ואיום ("יימחק לצמיתות").', 'פנייה כללית: "לקוח יקר".', 'הקישור מוביל ל-http (לא מאובטח) ומבקש סיסמה.', 'שגיאת כתיב: "ימחק".'] },
+    { id: 'm2', name: 'דנה לוי · מתמטיקה', addr: 'dana.levi@school.org.il', color: '#8430ce', time: 'אתמול', subj: 'שיעורי בית לשבוע הבא', phish: false,
+      body: '<p>שלום לכולם,</p><p>שיעורי הבית לשבוע הבא: עמוד 84, תרגילים 1–6. מי שצריך עזרה מוזמן להישאר אחרי השיעור ביום שלישי.</p><p>דנה</p>',
+      why: ['השולח מבית הספר, הדומיין הרשמי של בית הספר.', 'אין קישורים, אין בקשה למידע אישי, הבקשה הגיונית.'] },
+    { id: 'p2', name: 'דואר ישראל', addr: 'no-reply@israe1post-delivery.info', color: '#e37400', time: 'אתמול', subj: 'החבילה שלך מעוכבת – נדרש תשלום של 4.90 ₪', phish: true,
+      body: '<p>שלום,</p><p>החבילה שלך (מס\' IL2938475) מעוכבת במרכז המיון בגלל דמי משלוח שלא שולמו.</p><p>כדי לשחרר את החבילה יש לשלם <b>4.90 ₪</b> בכרטיס אשראי:</p><p><a class="cta" href="#" data-href="https://israe1post-delivery.info/pay?card=1">תשלום ושחרור החבילה</a></p>',
+      why: ['הדומיין <code>israe1post-delivery.info</code>: הספרה 1 במקום האות l, וסיומת info. דואר אמיתי שולח מהדומיין הרשמי שלו.', 'סכום קטן כדי שלא תחשדו, אבל המטרה היא פרטי כרטיס האשראי.', 'האם בכלל הזמנתם חבילה? מתקפה נפוצה מאוד (Smishing / פישינג חבילות).'] },
+    { id: 'm3', name: 'PlayZone', addr: 'receipts@playzone.com', color: '#1a73e8', time: 'יום ב\'', subj: 'הקבלה שלך מ-PlayZone (הזמנה 55120)', phish: false,
+      body: '<p>תודה על הרכישה!</p><p>מוצר: חבילת סקינים "Neon Pack"<br>סכום: 19.90 ₪<br>מספר הזמנה: 55120</p><p>אפשר לראות את ההזמנה בכל עת דרך <a href="#" data-href="https://www.playzone.com/account/orders">האזור האישי</a>.</p>',
+      why: ['קבלה על רכישה שאתם זוכרים, מהדומיין של החנות.', 'הקישור מוביל לאתר האמיתי (בדקו בפינת המסך) ולא מבקש סיסמה במייל.'] },
+    { id: 'p3', name: 'מנהל בית הספר', addr: 'principal.school@gmail-mail.co', color: '#5f6368', time: 'יום ב\'', subj: 'דחוף – אני צריך טובה קטנה', phish: true,
+      body: '<p>היי,</p><p>אני בישיבה ולא יכול לדבר בטלפון. אני צריך שתקנה 5 כרטיסי מתנה של 100 ₪ לפרס למצטיינים, ותשלח לי את הקודים בתשובה למייל הזה. אחזיר לך את הכסף מחר.</p><p><b>אל תספר לאף אחד</b>, זאת הפתעה.</p>',
+      why: ['הדומיין <code>gmail-mail.co</code> לא קיים אצל המנהל באמת. מנהל בית ספר כותב מהכתובת של בית הספר.', 'בקשה חריגה: כרטיסי מתנה וקודים. זאת הונאת "מנכ"ל" (CEO Fraud / BEC) מוכרת.', 'סודיות ודחיפות ("אל תספר", "אני בישיבה").', 'מה עושים? מתקשרים למנהל או פונים אליו בערוץ אחר.'] },
+    { id: 'm4', name: 'Microsoft account team', addr: 'account-security-noreply@accountprotection.microsoft.com', color: '#0078d4', time: '28/11', subj: 'התחברות חדשה לחשבון Microsoft', phish: false,
+      body: '<p>זיהינו התחברות חדשה לחשבון שלך.</p><p>מדינה: ישראל<br>דפדפן: Chrome ב-Windows</p><p>אם זה היית אתה, אפשר להתעלם מההודעה. אם לא, היכנס בעצמך לאתר הרשמי ושנה סיסמה. לעולם לא נבקש ממך את הסיסמה במייל.</p>',
+      why: ['הכתובת ארוכה, אבל הדומיין האמיתי הוא מה שבא לפני הסיומת: <code>microsoft.com</code>. זה דומיין רשמי.', 'אין קישור ללחוץ עליו, אין לחץ, והמייל ממליץ להיכנס לאתר בעצמכם.', 'זה המייל הכי מבלבל: לא כל התראת אבטחה היא פישינג.'] },
+    { id: 'm5', name: 'נועה כהן', addr: 'noa.k@gmail.com', color: '#d01884', time: '27/11', subj: 'מסיבת יום הולדת ביום שישי 🎉', phish: false,
+      body: '<p>היי!! עושה מסיבה ביום שישי ב-20:00 אצלי. תביא את מי שבא לך 😊</p><p>תאשר עד חמישי</p>',
+      why: ['חברה מוכרת, מהכתובת הרגילה שלה, בלי קישורים ובלי בקשות חשודות.'] }
+  ];
+  var PHISH_XP = 30;
+
+  var list = document.getElementById('list'), view = document.getElementById('view');
+  var state = {}; /* id -> 'phish' | 'safe' (ההחלטה הנכונה שהתקבלה) */
+  try { state = JSON.parse(sessionStorage.getItem('lab-phish')) || {}; } catch (e) { /* ignore */ }
+  MAILS.forEach(function (m) { if (m.phish && CyberLab.isSolved('phishing:' + m.id)) state[m.id] = 'phish'; });
+
+  function esc(s) { return s.replace(/[<>&]/g, function (c) { return { '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]; }); }
+  function renderList(activeId) {
+    list.innerHTML = '';
+    MAILS.forEach(function (m) {
+      var b = CyberLab.el('button', { class: 'item' + (m.id === activeId ? ' active' : '') + (state[m.id] ? ' read' : ''), type: 'button', role: 'listitem' });
+      var badge = state[m.id] === 'phish' ? '<span class="badge phish">🚩 פישינג</span>' : state[m.id] === 'safe' ? '<span class="badge safe">✔ תקין</span>' : '';
+      b.innerHTML = '<div class="from"><span>' + esc(m.name) + ' ' + badge + '</span><time>' + m.time + '</time></div><div class="subj">' + esc(m.subj) + '</div><div class="snip">' + m.body.replace(/<[^>]+>/g, ' ').slice(0, 90) + '</div>';
+      b.addEventListener('click', function () { open(m.id); });
+      list.appendChild(b);
+    });
+    var found = MAILS.filter(function (m) { return m.phish && state[m.id] === 'phish'; }).length;
+    document.getElementById('score').textContent = 'נתפסו ' + found + ' / 3 מיילי פישינג';
+  }
+  function open(id, verdict) {
+    var m = MAILS.filter(function (x) { return x.id === id; })[0];
+    renderList(id);
+    view.innerHTML =
+      '<h2>' + esc(m.subj) + '</h2>' +
+      '<div class="sender"><div class="avatar" style="background:' + m.color + '">' + m.name.charAt(0) + '</div><div><b>' + esc(m.name) + '</b><div class="addr">&lt;' + m.addr + '&gt;</div></div></div>' +
+      '<div class="body">' + m.body + '</div>' +
+      '<div class="actions"><button class="rep" type="button">🚩 דיווח כפישינג</button><button class="ok" type="button">✔ המייל תקין</button></div>' +
+      (verdict || '') +
+      '<div class="status" id="status"></div>';
+    view.querySelector('.rep').addEventListener('click', function () { decide(m, true); });
+    view.querySelector('.ok').addEventListener('click', function () { decide(m, false); });
+    var st = document.getElementById('status');
+    view.querySelectorAll('.body a').forEach(function (a) {
+      a.addEventListener('mouseenter', function () { st.textContent = a.dataset.href; st.classList.add('show'); });
+      a.addEventListener('focus', function () { st.textContent = a.dataset.href; st.classList.add('show'); });
+      a.addEventListener('mouseleave', function () { st.classList.remove('show'); });
+      a.addEventListener('blur', function () { st.classList.remove('show'); });
+      a.addEventListener('click', function (e) { e.preventDefault(); CyberLab.toast(m.phish ? '💥 לחצתם על קישור פישינג! בחיים האמיתיים הסיסמה הייתה נגנבת.' : 'הקישור אמיתי, אבל עדיף לגלוש לאתר בעצמכם.', m.phish); });
+    });
+    if (!verdict && window.innerWidth < 760) view.scrollIntoView({ behavior: 'smooth' });
+  }
+  function decide(m, saysPhish) {
+    var right = saysPhish === m.phish;
+    var html = '<div class="verdict ' + (right ? 'good' : 'badv') + '"><b>' +
+      (right ? (m.phish ? '✔ נכון! זה פישינג.' : '✔ נכון! המייל תקין.') : (m.phish ? '✘ זהירות! זה דווקא פישינג.' : '✘ לא, המייל הזה אמיתי.')) +
+      '</b><ul>' + m.why.map(function (w) { return '<li>' + w + '</li>'; }).join('') + '</ul></div>';
+    if (right) {
+      state[m.id] = m.phish ? 'phish' : 'safe';
+      try { sessionStorage.setItem('lab-phish', JSON.stringify(state)); } catch (e) { /* ignore */ }
+      if (m.phish) CyberLab.award('phishing:' + m.id, PHISH_XP);
+    } else {
+      CyberLab.toast(m.phish ? 'פספסתם פישינג!' : 'דיווח שגוי', true);
+    }
+    var allFound = MAILS.every(function (x) { return !x.phish || state[x.id] === 'phish'; });
+    if (allFound && !CyberLab.isSolved('phishing:all')) {
+      CyberLab.award('phishing:all', 60);
+    }
+    open(m.id, html);
+  }
+  CyberLab.setPageFlags(['phishing:p1', 'phishing:p2', 'phishing:p3', 'phishing:all']);
+  renderList();
+})();
+</script>
+<script>
+/* השיעור שלפני המשימה */
+CyberLab.lesson('phishing', {
+  "slides": [
+    {
+      "title": "פישינג: לדוג סיסמאות",
+      "html": "<p class=\"big\">🎣</p><p><b>פישינג</b> (Phishing, מהמילה fishing) הוא מייל, הודעה או אתר מזויפים שמתחזים למישהו שאתם סומכים עליו: בנק, בית ספר, חנות או חבר.</p><p class=\"fact\">רוב הפריצות הגדולות בעולם לא מתחילות בקוד מתוחכם, אלא באדם אחד שלחץ על קישור.</p>"
+    },
+    {
+      "title": "הטריקים הפסיכולוגיים",
+      "html": "<div class=\"two\"><div>⏰ <b>דחיפות</b><br>\"החשבון יינעל תוך 24 שעות!\"</div><div>😨 <b>פחד</b><br>\"זוהתה פעילות חשודה\"</div><div>🎁 <b>פיתוי</b><br>\"זכית באייפון!\"</div><div>🤫 <b>סמכות וסודיות</b><br>\"זה המנהל, אל תספר לאף אחד\"</div></div><p>המטרה: שתפעלו מהר, לפני שתחשבו.</p>"
+    },
+    {
+      "title": "איך בודקים מייל",
+      "html": "<ol><li><b>כתובת השולח המלאה</b>, לא רק השם. <code>g00gle-support.com</code> זה לא גוגל.</li><li><b>מעבירים עכבר מעל קישור</b> (בלי ללחוץ) ורואים לאן הוא באמת מוביל.</li><li>האם מבקשים <b>סיסמה, קוד, כסף או פרטי אשראי</b>? חברות אמיתיות לא מבקשות סיסמה במייל.</li><li>בספק? פונים לחברה או לאדם <b>בערוץ אחר</b>.</li></ol>"
+    }
+  ],
+  "check": {
+    "q": "מגיע מייל מ-\"Bank Leumi\" עם הכתובת security@leumi-verify.net שמבקש לאמת סיסמה. מה עושים?",
+    "opts": [
+      "לוחצים על הקישור ומאמתים, זה הבנק",
+      "עונים למייל ושואלים אם זה אמיתי",
+      "לא לוחצים, ונכנסים לאתר הבנק בעצמנו או מתקשרים"
+    ],
+    "a": 2,
+    "why": "הדומיין לא של הבנק, ויש בקשה לסיסמה. בודקים בערוץ אחר."
+  }
+});
+</script>
+</body>
+</html>

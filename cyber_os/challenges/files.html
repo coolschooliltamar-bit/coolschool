@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cyber_OS · קבצים מתחזים</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E🛡️%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="lab.css">
+<!-- התפריט והעיצוב המשותפים של אתר Cyber_OS -->
+<link rel="stylesheet" href="../assets/cyber-ui.css">
+<script src="../assets/cyber-ui.js"></script>
+<style>
+  .explorer { border: 1px solid #22314d; border-radius: 12px; overflow: hidden; }
+  .ex-bar { background: #111a2b; padding: .45rem .9rem; font-family: var(--mono); direction: ltr; text-align: left; color: var(--muted); font-size: .85rem; }
+  .file { display: grid; grid-template-columns: 2.2rem 1fr auto; gap: .6rem; align-items: center; padding: .55rem .9rem; border-top: 1px solid #1b2944; background: #070c17; }
+  .file .ic { font-size: 1.5rem; text-align: center; }
+  .file .nm { font-family: var(--mono); direction: ltr; text-align: left; overflow-wrap: anywhere; }
+  .file .meta { color: var(--muted); font-size: .8rem; }
+  .file .act { display: flex; gap: .35rem; }
+  .file .act .btn { padding: .25rem .7rem; font-size: .85rem; min-height: 36px; }
+  .file .why { grid-column: 2 / -1; font-size: .88rem; display: none; }
+  .file.done .why { display: block; }
+  .file.done .act { display: none; }
+  .file.bad.done { background: rgba(255, 77, 109, .07); }
+  .file.good.done { background: rgba(0, 255, 156, .05); }
+  .reveal-ext { font-size: .9rem; }
+  .opts { display: grid; gap: .4rem; }
+</style>
+</head>
+<body>
+<div id="cx-nav"></div>
+<script src="lab.js"></script>
+<script>CyberLab.header('files');</script>
+<main>
+  <h1>📎 קבצים מתחזים <span class="tag">// LEVEL 2</span></h1>
+  <p class="lead">תיקיית ההורדות מלאה בקבצים ממיילים, מהוואטסאפ ומאתרים. חלקם תמימים וחלקם תוכנות זדוניות שמתחפשות למסמך או לתמונה. החליטו לגבי כל קובץ: לפתוח או למחוק.</p>
+
+  <section class="panel mission">
+    <h2>תיקיית ההורדות</h2>
+    <label class="reveal-ext small"><input type="checkbox" id="ext" checked> הסתרת סיומות של סוגי קבצים מוכרים (כמו שחלונות עושה כברירת מחדל)</label>
+    <div class="explorer" style="margin-top:.6rem">
+      <div class="ex-bar">C:\Users\agent\Downloads</div>
+      <div id="files"></div>
+    </div>
+    <p class="small muted" id="files-score"></p>
+  </section>
+
+  <section class="panel mission">
+    <h2>שאלת אבטחה <span style="color:var(--warn);font-size:.9rem">+40 XP</span></h2>
+    <p>פתחתם קובץ Word ממייל, ולמעלה מופיע פס צהוב: <b>"Enable Content / הפעלת תוכן"</b>. מה עושים?</p>
+    <div class="opts" id="quiz"></div>
+    <p class="small muted" id="quiz-why"></p>
+  </section>
+
+  <div class="done-banner">🏆 תיקיית ההורדות נקייה. אף תוכנה זדונית לא עברה אתכם!</div>
+
+  <section class="panel learn">
+    <h2>🛡️ כללים להורדות</h2>
+    <ul class="tips">
+      <li>הפעילו בחלונות "הצגת סיומות שמות קבצים" (File name extensions). ככה <code>.pdf.exe</code> לא יעבוד עליכם.</li>
+      <li>סיומות שמריצות קוד: <code>.exe .scr .bat .cmd .js .vbs .lnk .msi .ps1</code>, ומסמכים עם מאקרו: <code>.docm .xlsm</code>.</li>
+      <li>קובץ "חינם" של משחק, צ'יט או תוכנה פרוצה הוא הדרך הכי נפוצה להידבק.</li>
+      <li>בספק? מעלים את הקובץ לסריקה (למשל VirusTotal) לפני שפותחים.</li>
+    </ul>
+  </section>
+</main>
+<script>
+(function () {
+  var FILES = [
+    { n: 'summary_history.pdf', ic: '📄', bad: false, size: '412 KB', why: 'מסמך PDF רגיל. סיומת אחת, גודל הגיוני.' },
+    { n: 'invoice_2026.pdf.exe', ic: '📄', bad: true, size: '2.1 MB', why: 'סיומת כפולה! הקובץ האמיתי הוא .exe, תוכנה. חלונות מסתיר את ‎.exe ומשאיר רק "invoice_2026.pdf", ואפילו האייקון מזויף.' },
+    { n: 'class_photo.png', ic: '🖼️', bad: false, size: '3.4 MB', why: 'תמונה רגילה.' },
+    { n: 'free_robux_generator.bat', ic: '⚙️', bad: true, size: '3 KB', why: 'קובץ .bat מריץ פקודות במחשב. ו"מחולל רובקס חינם" הוא תמיד הונאה.' },
+    { n: 'homework_answers.docm', ic: '📝', bad: true, size: '88 KB', why: 'docm = מסמך Word עם מאקרו (קוד). זאת דרך נפוצה להפיץ כופרות.' },
+    { n: 'notes.txt', ic: '🗒️', bad: false, size: '2 KB', why: 'קובץ טקסט פשוט. לא יכול להריץ קוד.' },
+    { n: 'cute_cat.scr', ic: '🐱', bad: true, size: '940 KB', why: '.scr הוא "שומר מסך", ובפועל תוכנה לכל דבר. אף תמונה של חתול לא מגיעה כ-.scr.' },
+    { n: 'presentation_final.pptx', ic: '📊', bad: false, size: '6.8 MB', why: 'מצגת רגילה בלי מאקרו (x בסוף, לא m).' },
+    { n: 'song.mp3.lnk', ic: '🎵', bad: true, size: '1 KB', why: 'קיצור דרך (.lnk) בגודל 1KB לא יכול להיות שיר. קיצורי דרך יכולים להריץ פקודות.' },
+    { n: 'minecraft_mod.zip', ic: '🗜️', bad: false, size: '14 MB', why: 'קובץ zip עצמו לא רץ. אבל בדקו מה יש בפנים לפני שמחלצים ומריצים, במיוחד ממקור לא רשמי.' }
+  ];
+  var KNOWN = /\.(exe|pdf|png|txt|pptx|docm|mp3|lnk|scr|bat|zip)$/i;
+  var answered = {}, list = document.getElementById('files'), extBox = document.getElementById('ext');
+  function shown(n) { return extBox.checked ? n.replace(KNOWN, '') : n; }
+  function render() {
+    list.innerHTML = '';
+    FILES.forEach(function (f, i) {
+      var done = answered[i] || CyberLab.isSolved('files:folder');
+      var row = CyberLab.el('div', { class: 'file ' + (f.bad ? 'bad' : 'good') + (done ? ' done' : '') });
+      row.innerHTML = '<div class="ic">' + f.ic + '</div><div><div class="nm"></div><div class="meta">' + f.size + '</div></div>' +
+        '<div class="act"><button class="btn" type="button" data-v="0">פתיחה</button><button class="btn bad" type="button" data-v="1">🗑️ מחיקה</button></div>' +
+        '<div class="why">' + (f.bad ? '<span class="no">🦠 זדוני: </span>' : '<span class="ok">✔ תקין: </span>') + f.why + '<div class="mono small muted">' + f.n + '</div></div>';
+      row.querySelector('.nm').textContent = shown(f.n);
+      row.querySelectorAll('.act .btn').forEach(function (b) {
+        b.addEventListener('click', function () {
+          var saysBad = b.dataset.v === '1';
+          if (saysBad === f.bad) { answered[i] = true; render(); check(); }
+          else CyberLab.toast(f.bad ? '💥 פתחתם תוכנה זדונית! נסו שוב.' : 'הקובץ הזה דווקא תקין. נסו שוב.', true);
+        });
+      });
+      list.appendChild(row);
+    });
+    var n = Object.keys(answered).length;
+    document.getElementById('files-score').textContent = CyberLab.isSolved('files:folder') ? '✔ התיקייה נוקתה (+80 XP)' : 'מוינו ' + n + ' / ' + FILES.length + ' קבצים';
+  }
+  function check() {
+    if (FILES.every(function (_, i) { return answered[i]; })) CyberLab.award('files:folder', 80);
+    render();
+  }
+  extBox.addEventListener('change', render);
+  render();
+
+  var OPTS = [['לוחצים "הפעלת תוכן", אחרת לא רואים את המסמך', 'זה בדיוק מה שהתוקף רוצה: הלחיצה מריצה את המאקרו.'], ['לא מפעילים. מאקרו ממייל הוא סימן אזהרה, ושואלים את השולח בערוץ אחר', null], ['מפעילים רק אם השולח מוכר', 'גם חשבון של חבר יכול להיפרץ ולשלוח קבצים זדוניים.']];
+  var quiz = document.getElementById('quiz'), why = document.getElementById('quiz-why');
+  OPTS.forEach(function (o) {
+    var b = CyberLab.el('button', { class: 'opt', type: 'button' }); b.textContent = o[0];
+    b.addEventListener('click', function () {
+      if (!o[1]) { b.classList.add('right'); quiz.querySelectorAll('.opt').forEach(function (x) { x.disabled = true; }); why.textContent = '✔ נכון! רוב הכופרות במסמכי Office מתחילות בלחיצה הזאת.'; CyberLab.award('files:macro', 40); }
+      else { b.classList.add('wrong'); b.disabled = true; why.textContent = '✘ ' + o[1]; }
+    });
+    quiz.appendChild(b);
+  });
+  if (CyberLab.isSolved('files:macro')) { quiz.children[1].classList.add('right'); quiz.querySelectorAll('.opt').forEach(function (x) { x.disabled = true; }); }
+  CyberLab.setPageFlags(['files:folder', 'files:macro']);
+})();
+</script>
+<script>
+CyberLab.lesson('files', {
+  slides: [
+    { title: 'הסיומת קובעת מה הקובץ עושה', html: '<p>הסיומת (מה שאחרי הנקודה האחרונה) אומרת למחשב איך לפתוח את הקובץ:</p><div class="two"><div>📄 <code>.pdf .txt .png .mp3</code><br>מסמכים, תמונות ושירים: נפתחים בתוכנה אחרת.</div><div>⚙️ <code>.exe .bat .scr .lnk</code><br>תוכנות ופקודות: <b>רצים</b> ויכולים לעשות כל דבר במחשב.</div></div>' },
+    { title: 'הטריק של הסיומת הכפולה', html: '<p>חלונות מסתיר כברירת מחדל סיומות מוכרות. אז הקובץ:</p><div class="demo mono" style="direction:ltr;text-align:left">invoice.pdf.exe</div><p>מוצג בתור <code>invoice.pdf</code>, עם אייקון של PDF שהתוקף בחר. לוחצים לפתוח מסמך, ומריצים תוכנה.</p><p class="fact">הפתרון: להפעיל "הצגת סיומות" בסייר הקבצים.</p>' },
+    { title: 'מאקרו: קוד בתוך מסמך', html: '<p class="big">📝⚠️</p><p>מסמכי Word ו-Excel יכולים להכיל <b>מאקרו</b>: קוד קטן שרץ כשפותחים את המסמך. קבצים עם מאקרו מסתיימים לרוב ב-<code>m</code>: <code>.docm</code>, <code>.xlsm</code>.</p><p>תוקפים שולחים "חשבונית" או "תשובות למבחן", ומבקשים ללחוץ <b>Enable Content</b>. הלחיצה הזאת היא הפריצה.</p>' }
+  ],
+  check: { q: 'קובץ בשם "photo.jpg.exe" הוא...', opts: ['תמונה', 'תוכנה שמתחפשת לתמונה', 'קובץ פגום'], a: 1, why: 'הסיומת האמיתית היא האחרונה: .exe.' }
+});
+</script>
+</body>
+</html>

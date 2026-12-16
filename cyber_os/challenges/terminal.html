@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cyber_OS · טרמינל לינוקס</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E🛡️%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="lab.css">
+<!-- התפריט והעיצוב המשותפים של אתר Cyber_OS -->
+<link rel="stylesheet" href="../assets/cyber-ui.css">
+<script src="../assets/cyber-ui.js"></script>
+<style>
+  .term-win { border: 1px solid #22314d; border-radius: 12px; overflow: hidden; box-shadow: 0 12px 40px rgba(0, 0, 0, .5); }
+  .term-bar { background: #111a2b; padding: .4rem .8rem; display: flex; gap: .4rem; align-items: center; direction: ltr; }
+  .term-bar i { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+  .term-bar span { color: var(--muted); font-family: var(--mono); font-size: .8rem; margin-left: .6rem; }
+  .term-out { direction: ltr; text-align: left; background: #02040a; color: #c9f7df; font-family: var(--mono); font-size: .92rem; padding: .8rem 1rem; height: 380px; overflow: auto; white-space: pre-wrap; word-break: break-word; cursor: text; }
+  .term-out .p { color: var(--neon); }
+  .term-out .d { color: #5aa9ff; font-weight: 700; }
+  .term-out .e { color: var(--bad); }
+  .term-out .h { color: var(--warn); }
+  .term-line { display: flex; gap: .4rem; }
+  .term-line input { flex: 1; background: transparent; border: 0; color: #fff; font: inherit; padding: 0; outline: none; box-shadow: none; direction: ltr; }
+  .cheat { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: .4rem; }
+  .cheat div { background: #070c17; border: 1px solid #1b2944; border-radius: 8px; padding: .35rem .6rem; font-size: .9rem; }
+  .cheat code { cursor: pointer; }
+</style>
+</head>
+<body>
+<div id="cx-nav"></div>
+<script src="lab.js"></script>
+<script>CyberLab.header('terminal');</script>
+<main>
+  <h1>🐧 טרמינל לינוקס <span class="tag">// LEVEL 1</span></h1>
+  <p class="lead">רוב השרתים בעולם מריצים לינוקס, ואין להם עכבר ולא חלונות. מנהלי מערכת והאקרים עובדים בהם דרך <b>טרמינל</b>: מקלידים פקודות. התחברתם לשרת של Cyber_OS. מצאו בו 4 דגלים.</p>
+
+  <section class="panel">
+    <div class="term-win">
+      <div class="term-bar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><span>agent@cyber-os: ~</span></div>
+      <div class="term-out" id="out" aria-live="polite"><div id="log"></div><div class="term-line"><span class="p" id="ps1"></span><input id="cmd" autocomplete="off" spellcheck="false" aria-label="פקודה"></div></div>
+    </div>
+    <p class="small muted">טיפ: <kbd>↑</kbd> מחזיר פקודה קודמת, <kbd>Tab</kbd> משלים שם קובץ. לחיצה על פקודה בטבלה מקלידה אותה.</p>
+    <div class="cheat" id="cheat"></div>
+  </section>
+
+  <section class="panel mission">
+    <h2>דגל 1: הקובץ הנסתר</h2>
+    <p>בתיקיית הבית שלכם יש קובץ שלא מופיע ב-<code>ls</code> רגיל. בלינוקס, קובץ ששמו מתחיל בנקודה הוא נסתר.</p>
+    <div id="f1"></div>
+  </section>
+  <section class="panel mission">
+    <h2>דגל 2: המשתמש הנוסף</h2>
+    <p>הקובץ <code>/etc/passwd</code> מכיל את כל המשתמשים בשרת. מישהו הוסיף משתמש עם גישה ל-<code>/bin/bash</code> שלא אמור להיות שם (לא root ולא agent). מה שמו?</p>
+    <div id="f2"></div>
+  </section>
+  <section class="panel mission">
+    <h2>דגל 3: הרשאות</h2>
+    <p>בתיקייה <code>missions</code> יש קובץ <code>locked.txt</code> שאין לכם הרשאה לקרוא. אבל אתם הבעלים שלו... תנו לעצמכם הרשאת קריאה עם <code>chmod</code>.</p>
+    <div id="f3"></div>
+  </section>
+  <section class="panel mission">
+    <h2>דגל 4: מחט בערימת שחת</h2>
+    <p>בקובץ <code>/var/log/system.log</code> יש מאות שורות. אחת מהן מכילה את המילה <code>FLAG</code>. מצאו אותה עם <code>grep</code>.</p>
+    <div id="f4"></div>
+  </section>
+
+  <div class="done-banner">🏆 שלטתם בטרמינל! זה הכלי מספר 1 של כל איש סייבר.</div>
+
+  <section class="panel learn">
+    <h2>🛡️ למה זה חשוב?</h2>
+    <ul class="tips">
+      <li>כמעט כל שרת, נתב ומצלמה חכמה מריצים לינוקס. גם תוקפים וגם מגינים עובדים בטרמינל.</li>
+      <li><b>הרשאות</b> (r קריאה, w כתיבה, x הרצה) הן קו ההגנה הראשון: מי מורשה לעשות מה.</li>
+      <li>משתמש לא מוכר ב-<code>/etc/passwd</code> הוא סימן קלאסי לכך שתוקף השאיר לעצמו "דלת אחורית".</li>
+    </ul>
+  </section>
+</main>
+<script>
+(function () {
+  var d = function (s) { return atob(s); };
+  var logLines = [];
+  for (var i = 0; i < 300; i++) {
+    var lv = ['INFO', 'INFO', 'INFO', 'DEBUG', 'WARN'][i % 5];
+    logLines.push('2026-11-30 0' + (i % 10) + ':' + String(10 + i % 50) + ':' + String(10 + (i * 7) % 50) + ' ' + lv + ' service[' + (1000 + i) + ']: ' + ['heartbeat ok', 'cache refreshed', 'user session renewed', 'backup chunk written', 'disk usage 61%'][i % 5]);
+  }
+  logLines.splice(187, 0, '2026-11-30 03:33:07 WARN service[1187]: ' + d('RkxBRz1HUkVQLU5JTkpB'));
+  /* מערכת הקבצים המדומה */
+  var FS = {
+    '/': { t: 'd' }, '/home': { t: 'd' }, '/home/agent': { t: 'd' }, '/etc': { t: 'd' }, '/var': { t: 'd' }, '/var/log': { t: 'd' },
+    '/home/agent/welcome.txt': { t: 'f', c: 'ברוכים הבאים לשרת, סוכן.\nלא כל הקבצים פה גלויים. נסו: ls -a' },
+    '/home/agent/.secret': { t: 'f', c: 'מצאתם את הקובץ הנסתר!\nFLAG=' + d('UEVOR1VJTg==') },
+    '/home/agent/.bash_history': { t: 'f', c: 'ls\ncd missions\ncat locked.txt\nchmod 000 locked.txt\nexit' },
+    '/home/agent/missions': { t: 'd' },
+    '/home/agent/missions/readme.txt': { t: 'f', c: 'הקובץ locked.txt נעול. רק לבעלים מותר לשנות לו הרשאות.\nרמז: chmod +r locked.txt' },
+    '/home/agent/missions/locked.txt': { t: 'f', mode: '---------', c: 'כל הכבוד! שיניתם הרשאות.\nFLAG=' + d('Q0hNT0QtTUFTVEVS') },
+    '/etc/passwd': { t: 'f', c: 'root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nwww-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\nagent:x:1000:1000:Agent:/home/agent:/bin/bash\nmysql:x:107:113:MySQL:/nonexistent:/bin/false\n' + d('Z2hvc3Q=') + ':x:0:0::/tmp/.x:/bin/bash\nsshd:x:110:65534::/run/sshd:/usr/sbin/nologin' },
+    '/etc/hostname': { t: 'f', c: 'cyber-os' },
+    '/var/log/system.log': { t: 'f', c: logLines.join('\n') }
+  };
+  var cwd = '/home/agent', hist = [], hi = 0;
+  var out = document.getElementById('out'), log = document.getElementById('log'), cmd = document.getElementById('cmd'), ps1 = document.getElementById('ps1');
+  function prompt() { return 'agent@cyber-os:' + cwd.replace('/home/agent', '~') + '$'; }
+  function esc(s) { return String(s).replace(/[<>&]/g, function (c) { return { '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]; }); }
+  function print(html) { log.insertAdjacentHTML('beforeend', html + '\n'); }
+  function resolve(p) {
+    if (!p || p === '~') return '/home/agent';
+    p = p.replace(/^~/, '/home/agent');
+    var parts = (p[0] === '/' ? p : cwd + '/' + p).split('/'), st = [];
+    parts.forEach(function (x) { if (!x || x === '.') return; if (x === '..') st.pop(); else st.push(x); });
+    return '/' + st.join('/');
+  }
+  function children(dir) {
+    var pre = dir === '/' ? '/' : dir + '/';
+    return Object.keys(FS).filter(function (k) { return k !== dir && k.indexOf(pre) === 0 && k.slice(pre.length).indexOf('/') < 0; }).map(function (k) { return k.slice(pre.length); }).sort();
+  }
+  var CMDS = {
+    help: function () { return 'פקודות: ls [-a] [-l], cd, pwd, cat, grep, chmod, whoami, id, history, clear, echo'; },
+    pwd: function () { return cwd; },
+    whoami: function () { return 'agent'; },
+    id: function () { return 'uid=1000(agent) gid=1000(agent) groups=1000(agent)'; },
+    echo: function (a) { return esc(a.join(' ')); },
+    clear: function () { log.innerHTML = ''; return null; },
+    history: function () { return hist.map(function (h, i) { return (i + 1) + '  ' + esc(h); }).join('\n'); },
+    ls: function (a) {
+      var all = a.some(function (x) { return /^-\w*a/.test(x); }), long = a.some(function (x) { return /^-\w*l/.test(x); });
+      var target = resolve(a.filter(function (x) { return x[0] !== '-'; })[0] || '.');
+      if (!FS[target]) return '<span class="e">ls: cannot access \'' + esc(target) + '\': No such file or directory</span>';
+      if (FS[target].t === 'f') return esc(target.split('/').pop());
+      var items = children(target).filter(function (n) { return all || n[0] !== '.'; });
+      if (all) items = ['.', '..'].concat(items);
+      return items.map(function (n) {
+        var full = n === '.' || n === '..' ? target : (target === '/' ? '' : target) + '/' + n, node = FS[full] || { t: 'd' };
+        var name = node.t === 'd' ? '<span class="d">' + esc(n) + '</span>' : esc(n);
+        if (!long) return name;
+        var mode = (node.t === 'd' ? 'd' : '-') + (node.mode || (node.t === 'd' ? 'rwxr-xr-x' : 'rw-r--r--'));
+        var owner = full.indexOf('/home/agent') === 0 ? 'agent agent' : 'root  root ';
+        return mode + ' 1 ' + owner + ' ' + String(node.c ? node.c.length : 4096).padStart(6) + ' Nov 30 03:12 ' + name;
+      }).join(long ? '\n' : '  ');
+    },
+    cd: function (a) {
+      var t = resolve(a[0] || '~');
+      if (!FS[t]) return '<span class="e">cd: ' + esc(a[0]) + ': No such file or directory</span>';
+      if (FS[t].t !== 'd') return '<span class="e">cd: ' + esc(a[0]) + ': Not a directory</span>';
+      cwd = t; return null;
+    },
+    cat: function (a) {
+      if (!a.length) return '<span class="e">cat: missing file operand</span>';
+      return a.map(function (f) {
+        var t = resolve(f), n = FS[t];
+        if (!n) return '<span class="e">cat: ' + esc(f) + ': No such file or directory</span>';
+        if (n.t === 'd') return '<span class="e">cat: ' + esc(f) + ': Is a directory</span>';
+        if (n.mode && n.mode[0] !== 'r') return '<span class="e">cat: ' + esc(f) + ': Permission denied</span>';
+        return esc(n.c);
+      }).join('\n');
+    },
+    grep: function (a) {
+      var flags = a.filter(function (x) { return x[0] === '-'; }), rest = a.filter(function (x) { return x[0] !== '-'; });
+      if (rest.length < 2) return '<span class="e">usage: grep [-i] PATTERN FILE</span>';
+      var pat = rest[0].replace(/^["']|["']$/g, ''), t = resolve(rest[1]), n = FS[t], ci = flags.indexOf('-i') >= 0;
+      if (!n || n.t !== 'f') return '<span class="e">grep: ' + esc(rest[1]) + ': No such file or directory</span>';
+      if (n.mode && n.mode[0] !== 'r') return '<span class="e">grep: ' + esc(rest[1]) + ': Permission denied</span>';
+      var hits = n.c.split('\n').filter(function (l) { return ci ? l.toLowerCase().indexOf(pat.toLowerCase()) >= 0 : l.indexOf(pat) >= 0; });
+      return hits.map(function (l) { return esc(l).split(esc(pat)).join('<span class="h">' + esc(pat) + '</span>'); }).join('\n');
+    },
+    chmod: function (a) {
+      if (a.length < 2) return '<span class="e">usage: chmod MODE FILE</span>';
+      var t = resolve(a[1]), n = FS[t];
+      if (!n) return '<span class="e">chmod: cannot access \'' + esc(a[1]) + '\': No such file or directory</span>';
+      if (t.indexOf('/home/agent') !== 0) return '<span class="e">chmod: changing permissions of \'' + esc(a[1]) + '\': Operation not permitted</span>';
+      var m = a[0];
+      if (/^[0-7]{3}$/.test(m)) {
+        var bits = 'rwx'; n.mode = m.split('').map(function (dg) { return [4, 2, 1].map(function (b, i) { return +dg & b ? bits[i] : '-'; }).join(''); }).join('');
+      } else if (/^[ugoa]*\+[rwx]+$/.test(m)) {
+        var add = m.split('+')[1], cur = (n.mode || 'rw-r--r--').split('');
+        if (add.indexOf('r') >= 0) cur[0] = 'r'; if (add.indexOf('w') >= 0) cur[1] = 'w'; if (add.indexOf('x') >= 0) cur[2] = 'x';
+        n.mode = cur.join('');
+      } else return '<span class="e">chmod: invalid mode: \'' + esc(m) + '\'</span>';
+      return null;
+    },
+    sudo: function () { return '<span class="e">agent is not in the sudoers file. This incident will be reported. 😉</span>'; },
+    rm: function () { return '<span class="e">rm: נחסם במעבדה. בשרת אמיתי, rm -rf הוא הדרך הכי מהירה למחוק הכול.</span>'; }
+  };
+  function run(line) {
+    print('<span class="p">' + esc(prompt()) + '</span> ' + esc(line));
+    line = line.trim(); if (!line) return;
+    hist.push(line); hi = hist.length;
+    var parts = line.match(/"[^"]*"|'[^']*'|\S+/g) || [], c = parts.shift();
+    var fn = CMDS[c];
+    var r = fn ? fn(parts) : '<span class="e">' + esc(c) + ': command not found</span>  (הקלידו help)';
+    if (r != null && r !== '') print(r);
+    ps1.textContent = prompt();
+    out.scrollTop = out.scrollHeight;
+  }
+  cmd.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { run(cmd.value); cmd.value = ''; }
+    else if (e.key === 'ArrowUp') { if (hi > 0) cmd.value = hist[--hi]; e.preventDefault(); }
+    else if (e.key === 'ArrowDown') { hi = Math.min(hist.length, hi + 1); cmd.value = hist[hi] || ''; e.preventDefault(); }
+    else if (e.key === 'Tab') {
+      e.preventDefault();
+      var words = cmd.value.split(' '), last = words.pop(), base = last.lastIndexOf('/') >= 0 ? last.slice(0, last.lastIndexOf('/') + 1) : '';
+      var dir = resolve(base || '.'), m = children(dir).filter(function (n) { return n.indexOf(last.slice(base.length)) === 0; });
+      if (m.length === 1) { words.push(base + m[0]); cmd.value = words.join(' '); }
+    }
+  });
+  out.addEventListener('click', function () { if (!window.getSelection().toString()) cmd.focus(); });
+  ps1.textContent = prompt();
+  print('<span class="h">Cyber_OS server · Linux 6.1</span>\nהקלידו <span class="p">help</span> כדי לראות פקודות.');
+
+  var CHEAT = [['ls', 'רשימת קבצים'], ['ls -a', 'כולל קבצים נסתרים'], ['ls -l', 'כולל הרשאות'], ['cd missions', 'כניסה לתיקייה'], ['cd ..', 'תיקייה אחת למעלה'], ['pwd', 'איפה אני?'], ['cat welcome.txt', 'הצגת קובץ'], ['grep root /etc/passwd', 'חיפוש בתוך קובץ'], ['chmod +r FILE', 'הוספת הרשאת קריאה']];
+  var ch = document.getElementById('cheat');
+  CHEAT.forEach(function (c) {
+    var dv = CyberLab.el('div', null, '<code>' + c[0] + '</code> ' + c[1]);
+    dv.querySelector('code').addEventListener('click', function () { cmd.value = c[0]; cmd.focus(); });
+    ch.appendChild(dv);
+  });
+
+  CyberLab.flag('#f1', { id: 'terminal:hidden', hash: '4w0bn9747l', xp: 30, label: 'מה הדגל בקובץ הנסתר?', hint: 'הקלידו ls -a, ואז cat .secret' });
+  CyberLab.flag('#f2', { id: 'terminal:passwd', hash: 'iw0p3i02fi', xp: 35, label: 'שם המשתמש החשוד:', placeholder: 'username', hint: 'cat /etc/passwd. השדה האחרון בכל שורה הוא ה-shell. חפשו משתמש עם uid 0 שאינו root.' });
+  CyberLab.flag('#f3', { id: 'terminal:chmod', hash: '1twnpoij5gn', xp: 40, label: 'הדגל שבתוך locked.txt:', hint: 'cd missions, ואז chmod +r locked.txt, ואז cat locked.txt' });
+  CyberLab.flag('#f4', { id: 'terminal:grep', hash: '1mvi1iqtise', xp: 35, label: 'הדגל מתוך הלוג:', hint: 'grep FLAG /var/log/system.log' });
+  CyberLab.setPageFlags(['terminal:hidden', 'terminal:passwd', 'terminal:chmod', 'terminal:grep']);
+})();
+</script>
+<script>
+CyberLab.lesson('terminal', {
+  slides: [
+    { title: 'מה זה טרמינל?', html: '<p class="big">⌨️</p><p>לפני שהיו חלונות ועכבר, עבדו עם מחשבים רק דרך <b>פקודות טקסט</b>. ככה עובדים עד היום עם שרתים: מתחברים מרחוק ומקלידים.</p><div class="demo mono">agent@cyber-os:~$ ls<br>welcome.txt  missions</div><p>השורה <code>agent@cyber-os:~$</code> אומרת: מי אני, באיזה מחשב, ובאיזו תיקייה (<code>~</code> = תיקיית הבית).</p>' },
+    { title: 'הפקודות הבסיסיות', html: '<div class="two"><div><code>ls</code> מה יש פה?<br><code>cd</code> עבור לתיקייה<br><code>pwd</code> איפה אני?</div><div><code>cat</code> הצג קובץ<br><code>grep</code> חפש מילה בקובץ<br><code>chmod</code> שנה הרשאות</div></div><p>קבצים שמתחילים בנקודה (<code>.secret</code>) נסתרים, ורואים אותם רק עם <code>ls -a</code>.</p>' },
+    { title: 'הרשאות: מי מורשה למה', html: '<div class="demo mono">-rw-r--r--  agent  notes.txt</div><p>שלוש קבוצות של שלוש אותיות: <b>הבעלים</b>, <b>הקבוצה</b>, <b>כל השאר</b>.</p><p><code>r</code> = קריאה, <code>w</code> = כתיבה, <code>x</code> = הרצה, <code>-</code> = אסור.</p><p class="fact">הקובץ /etc/passwd מכיל את רשימת המשתמשים. משתמש עם uid 0 הוא מנהל-על (root), ולכן תוקפים אוהבים להוסיף שם משתמש משלהם.</p>' }
+  ],
+  check: { q: 'איך רואים גם את הקבצים הנסתרים בתיקייה?', opts: ['ls', 'ls -a', 'cat -a'], a: 1, why: '-a = all, כולל קבצים שמתחילים בנקודה.' }
+});
+</script>
+</body>
+</html>

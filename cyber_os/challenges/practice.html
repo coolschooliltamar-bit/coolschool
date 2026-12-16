@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cyber_OS · זירת האימונים</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E🛡️%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="lab.css">
+<!-- התפריט והעיצוב המשותפים של אתר Cyber_OS -->
+<link rel="stylesheet" href="../assets/cyber-ui.css">
+<script src="../assets/cyber-ui.js"></script>
+<style>
+  main { max-width: 1100px; }
+  .tracks { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 1rem; }
+  .tcard { display: flex; flex-direction: column; gap: .45rem; text-decoration: none; color: inherit; background: linear-gradient(180deg, rgba(14, 22, 40, .95), rgba(8, 12, 22, .95)); border: 1px solid #1d2b47; border-radius: 18px; padding: 1rem 1.1rem; transition: .18s; }
+  .tcard:hover { transform: translateY(-3px); border-color: var(--cyan); box-shadow: 0 10px 30px rgba(0, 229, 255, .18); }
+  .tcard .ic { font-size: 2rem; }
+  .tcard h3 { margin: 0; }
+  .tcard p { margin: 0; color: var(--muted); font-size: .9rem; flex: 1; }
+  .tcard .lv { font-family: var(--mono); color: var(--neon); font-size: .9rem; }
+  .tcard .bar { height: 6px; background: #13203a; border-radius: 99px; overflow: hidden; }
+  .tcard .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--neon), var(--cyan)); }
+  .tcard.locked { opacity: .55; filter: grayscale(.6); pointer-events: none; }
+  .tcard.locked .lv { color: var(--warn); }
+  .daily { display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; }
+  .daily .box { flex: 1; min-width: 200px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: .8rem 1rem; }
+  .daily b { font-family: var(--mono); font-size: 1.4rem; color: var(--neon); }
+  .daily .bar { height: 8px; background: #13203a; border-radius: 99px; overflow: hidden; margin-top: .4rem; }
+  .daily .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--warn), var(--pink)); }
+
+  .levels { display: flex; gap: .35rem; overflow-x: auto; padding: .4rem .2rem .8rem; scroll-snap-type: x proximity; }
+  .lvl { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-family: var(--mono); font-size: .85rem; border: 1px solid #22314d; background: #070c17; color: var(--muted); cursor: pointer; scroll-snap-align: center; }
+  .lvl.done { border-color: rgba(0, 255, 156, .55); color: var(--neon); }
+  .lvl.cur { background: var(--cyan); color: #00161a; border-color: var(--cyan); box-shadow: 0 0 14px rgba(0, 229, 255, .6); font-weight: 700; }
+  .lvl.sel { outline: 2px solid var(--pink); outline-offset: 2px; }
+  .lvl:disabled { opacity: .35; cursor: not-allowed; }
+  .lvl.boss { border-style: double; border-width: 3px; }
+  .pz-head { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .5rem; }
+  .pips { display: flex; gap: .3rem; }
+  .pips i { width: 18px; height: 6px; border-radius: 99px; background: #13203a; }
+  .pips i.on { background: var(--neon); box-shadow: 0 0 6px var(--neon); }
+  .answer { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .8rem; }
+  .answer input { flex: 1; min-width: 180px; font-family: var(--mono); }
+  .choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: .5rem; margin-top: .8rem; }
+  .fb { margin-top: .8rem; border-radius: 12px; padding: .7rem .9rem; display: none; }
+  .fb.show { display: block; }
+  .fb.good { border: 1px solid var(--neon); background: rgba(0, 255, 156, .07); }
+  .fb.bad { border: 1px solid var(--bad); background: rgba(255, 77, 109, .07); }
+  .tool { margin-top: .6rem; }
+  .cipher.out { color: var(--cyan); border-color: rgba(0, 229, 255, .4); margin-top: .4rem; font-size: 1.05rem; }
+  .logbox { direction: ltr; text-align: left; background: #02040a; border: 1px solid #1b2944; border-radius: 10px; padding: .6rem .8rem; font-family: var(--mono); font-size: .78rem; max-height: 320px; overflow: auto; color: #b8c7d9; }
+  .mini-table { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: .25rem; direction: ltr; font-family: var(--mono); margin-top: .4rem; }
+  .mini-table span { background: #070c17; border: 1px solid #1b2944; border-radius: 6px; padding: .1rem .3rem; text-align: center; }
+  .mini-table b { color: var(--cyan); }
+  .blip { width: 22px; height: 22px; border-radius: 50%; background: var(--neon); opacity: .1; box-shadow: 0 0 18px 4px var(--neon); display: inline-block; }
+  .blip.on { opacity: 1; }
+  .mailcard { background: #f6f8fc; color: #1f1f1f; border-radius: 10px; padding: .7rem .9rem; margin-bottom: .6rem; }
+  .mailcard .mono { direction: ltr; unicode-bidi: isolate; color: #5f6368; }
+  .back { text-decoration: none; }
+</style>
+</head>
+<body>
+<div id="cx-nav"></div>
+<script src="lab.js"></script>
+<script src="practice.js"></script>
+<script>CyberLab.header();</script>
+<main id="app"></main>
+<script>
+(function () {
+  var P = CyberPractice, app = document.getElementById('app');
+  function esc(s) { return String(s).replace(/[<>&]/g, function (c) { return { '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]; }); }
+  function state() { var s = CyberLab.load(); s.practice = s.practice || {}; return s; }
+  function prog(s, id) { return s.practice[id] || { level: 1, n: 0 }; }
+  function rankName(xp) { var r = CyberLab.RANKS.filter(function (x) { return x.xp <= xp; }).pop(); return r ? r.name : ''; }
+
+  function list() {
+    var s = state(), st = CyberLab.streakOf(s);
+    var pct = Math.min(100, Math.round(st.todayXp / st.goal * 100));
+    app.innerHTML =
+      '<h1>🏋️ זירת האימונים <span class="tag">// ENDLESS</span></h1>' +
+      '<p class="lead">8 מסלולים, 50 שלבים בכל אחד, ותרגילים שנוצרים מחדש בכל פעם, כך שאף פעם לא נגמרים. כמו בכל תחום: מקצוענות מגיעה מתרגול יומיומי לאורך חודשים ושנים. כל שלב 10 הוא שלב "בוס".</p>' +
+      '<div class="daily"><div class="box">🔥 רצף: <b>' + st.days + '</b> ימים<div class="small muted">מרוויחים XP כל יום כדי לשמור על הרצף</div></div>' +
+      '<div class="box">🎯 היעד היומי: <b>' + Math.min(st.todayXp, st.goal) + '/' + st.goal + '</b> XP<div class="bar"><i style="width:' + pct + '%"></i></div></div></div>' +
+      '<div class="tracks" id="tracks" style="margin-top:1.2rem"></div>';
+    var box = document.getElementById('tracks');
+    P.TRACKS.forEach(function (t) {
+      var p = prog(s, t.id), locked = s.xp < t.rank, lvl = Math.min(p.level, P.LEVELS);
+      var a = CyberLab.el('a', { class: 'tcard' + (locked ? ' locked' : ''), href: '#' + t.id });
+      a.innerHTML = '<div class="ic">' + t.icon + '</div><h3>' + t.title + '</h3><p>' + t.desc + '</p>' +
+        (locked ? '<div class="lv">🔒 נפתח בדרגה "' + rankName(t.rank) + '" (' + t.rank + ' XP)</div>' :
+          '<div class="lv">' + (p.level > P.LEVELS ? '🏆 כל 50 השלבים הושלמו' : 'שלב ' + lvl + ' / ' + P.LEVELS) + '</div><div class="bar"><i style="width:' + Math.round((p.level - 1) / P.LEVELS * 100) + '%"></i></div>');
+      box.appendChild(a);
+    });
+  }
+
+  var cur = null;
+  function track(id) {
+    var t = P.TRACKS.filter(function (x) { return x.id === id; })[0];
+    if (!t) return list();
+    var s = state();
+    if (s.xp < t.rank) { list(); CyberLab.toast('המסלול הזה עדיין נעול', true); return; }
+    var p = prog(s, t.id);
+    cur = { t: t, sel: Math.min(p.level, P.LEVELS), streak: 0 };
+    app.innerHTML =
+      '<a class="btn ghost back" href="#">→ כל המסלולים</a>' +
+      '<h1>' + t.icon + ' ' + t.title + ' <span class="tag">// TRACK</span></h1><p class="lead">' + t.desc + ' <a href="' + (CyberLab.CHALLENGES.filter(function (c) { return c.id === t.from; })[0] || {}).file + '">לשיעור על הנושא ←</a></p>' +
+      '<div class="levels" id="levels" aria-label="שלבים"></div>' +
+      '<section class="panel mission" id="pz"></section>';
+    drawLevels(); puzzle();
+  }
+  function drawLevels() {
+    var s = state(), p = prog(s, cur.t.id), box = document.getElementById('levels');
+    box.innerHTML = '';
+    for (var L = 1; L <= P.LEVELS; L++) {
+      var b = CyberLab.el('button', { type: 'button', class: 'lvl' + (L < p.level ? ' done' : '') + (L === p.level ? ' cur' : '') + (L === cur.sel ? ' sel' : '') + (L % 10 === 0 ? ' boss' : ''), title: 'שלב ' + L + (L % 10 === 0 ? ' (בוס)' : '') });
+      b.textContent = L % 10 === 0 ? '★' : L;
+      if (L > p.level) b.disabled = true;
+      (function (L) { b.addEventListener('click', function () { cur.sel = L; drawLevels(); puzzle(); }); })(L);
+      box.appendChild(b);
+    }
+    var sel = box.querySelector('.sel'); if (sel) sel.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }
+  function puzzle() {
+    var s = state(), p = prog(s, cur.t.id), L = cur.sel, isFront = L === p.level && p.level <= P.LEVELS;
+    var need = P.needFor(L) + (L % 10 === 0 ? 2 : 0), done = isFront ? p.n : 0;
+    var pz = cur.t.gen(L), box = document.getElementById('pz');
+    var xp = isFront ? P.xpFor(L) * (L % 10 === 0 ? 2 : 1) : 1;
+    box.innerHTML =
+      '<div class="pz-head"><h2 style="margin:0">שלב ' + L + (L % 10 === 0 ? ' · ⭐ בוס' : '') + '</h2>' +
+      '<div class="row">' + (isFront ? '<div class="pips">' + Array.from({ length: need }, function (_, i) { return '<i class="' + (i < done ? 'on' : '') + '"></i>'; }).join('') + '</div><span class="small muted">' + done + '/' + need + '</span>' : '<span class="small muted">חזרה על שלב (+1 XP)</span>') + '</div></div>' +
+      '<div class="pz-body">' + pz.html + '</div>' +
+      (pz.kind === 'text' ? '<form class="answer"><input type="text" dir="ltr" autocomplete="off" spellcheck="false" placeholder="' + (pz.placeholder || '') + '" aria-label="תשובה"><button class="btn" type="submit">בדיקה <span class="small">+' + xp + ' XP</span></button></form>' :
+        '<div class="choices">' + pz.choices.map(function (c, i) { return '<button class="btn alt" type="button" data-c="' + i + '">' + esc(c) + '</button>'; }).join('') + '</div>') +
+      '<div class="fb" aria-live="polite"></div>';
+    if (pz.setup) pz.setup(box.querySelector('.pz-body'));
+    var answered = false;
+    function result(ok) {
+      if (answered) return; answered = true;
+      var fb = box.querySelector('.fb');
+      fb.className = 'fb show ' + (ok ? 'good' : 'bad');
+      fb.innerHTML = (ok ? '<b class="ok">✔ נכון!</b> ' : '<b class="no">✘ לא נכון.</b> ') + pz.explain + '<div style="margin-top:.6rem"><button class="btn" type="button" data-next>' + (ok ? 'לתרגיל הבא ←' : 'לנסות תרגיל אחר ←') + '</button></div>';
+      fb.querySelector('[data-next]').addEventListener('click', puzzle);
+      fb.querySelector('[data-next]').focus();
+      box.querySelectorAll('.answer input, .answer button, .choices button').forEach(function (x) { x.disabled = true; });
+      if (!ok) return;
+      CyberLab.gain(xp, false);
+      if (isFront) {
+        var s2 = state(), p2 = prog(s2, cur.t.id);
+        p2.n = (p2.n || 0) + 1;
+        if (p2.n >= need) {
+          p2.level++; p2.n = 0;
+          CyberLab.toast(p2.level > P.LEVELS ? '🏆 סיימתם את כל המסלול!' : '⬆ שלב ' + (p2.level - 1) + ' הושלם! +' + xp + ' XP');
+          cur.sel = Math.min(p2.level, P.LEVELS);
+        } else if (!(window.CyberUI && localStorage.getItem('cyber_agent_name'))) CyberLab.toast('+' + xp + ' XP');
+        s2.practice[cur.t.id] = p2; CyberLab.save(s2);
+        drawLevels();
+      } else if (!(window.CyberUI && localStorage.getItem('cyber_agent_name'))) CyberLab.toast('+1 XP');
+    }
+    var f = box.querySelector('.answer');
+    if (f) { f.addEventListener('submit', function (e) { e.preventDefault(); var v = f.querySelector('input').value; if (v.trim()) result(pz.check(v)); }); f.querySelector('input').focus({ preventScroll: true }); }
+    box.querySelectorAll('[data-c]').forEach(function (b) { b.addEventListener('click', function () { b.classList.add(+b.dataset.c === pz.correct ? 'ok' : 'no'); result(+b.dataset.c === pz.correct); }); });
+  }
+  function route() { var h = location.hash.slice(1); if (h) track(h); else list(); window.scrollTo(0, 0); }
+  window.addEventListener('hashchange', route);
+  route();
+})();
+</script>
+</body>
+</html>

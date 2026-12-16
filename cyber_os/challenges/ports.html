@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cyber_OS · סורק הפורטים</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E🛡️%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="lab.css">
+<!-- התפריט והעיצוב המשותפים של אתר Cyber_OS -->
+<link rel="stylesheet" href="../assets/cyber-ui.css">
+<script src="../assets/cyber-ui.js"></script>
+<style>
+  .scan { direction: ltr; text-align: left; background: #02040a; border: 1px solid #1b2944; border-radius: 10px; padding: .8rem 1rem; font-family: var(--mono); font-size: .9rem; white-space: pre; overflow-x: auto; min-height: 120px; color: #c9f7df; }
+  .scan .o { color: var(--neon); } .scan .h { color: var(--warn); }
+  .fw { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: .6rem; }
+  .port { display: flex; justify-content: space-between; align-items: center; gap: .5rem; background: #070c17; border: 1px solid #22314d; border-radius: 12px; padding: .6rem .8rem; }
+  .port b { font-family: var(--mono); color: var(--cyan); }
+  .port small { display: block; color: var(--muted); }
+  .port.closed { opacity: .55; border-style: dashed; }
+  .tog { font: inherit; cursor: pointer; border-radius: 99px; padding: .3rem .8rem; min-height: 36px; border: 1px solid var(--neon); color: var(--neon); background: rgba(0, 255, 156, .1); }
+  .port.closed .tog { border-color: var(--bad); color: var(--bad); background: rgba(255, 77, 109, .08); }
+  .net { display: flex; align-items: center; justify-content: center; gap: 1rem; flex-wrap: wrap; font-size: 2.2rem; margin: .5rem 0; }
+  .net span { font-size: .8rem; display: block; text-align: center; color: var(--muted); }
+</style>
+</head>
+<body>
+<div id="cx-nav"></div>
+<script src="lab.js"></script>
+<script>CyberLab.header('ports');</script>
+<main>
+  <h1>🌐 סורק הפורטים <span class="tag">// LEVEL 2</span></h1>
+  <p class="lead">לפני כל מתקפה, תוקף עושה <b>סיור</b>: אילו "דלתות" פתוחות בשרת? גם המגינים סורקים את השרתים שלהם, כדי לסגור דלתות מיותרות לפני שמישהו אחר ימצא אותן. השרת לבדיקה: <code>10.0.0.5</code> (שרת בית הספר).</p>
+
+  <section class="panel">
+    <h2>📡 סריקה</h2>
+    <div class="row"><button class="btn alt" type="button" id="scan">▶ nmap 10.0.0.5</button><span class="muted small">(סימולציה. לסרוק שרתים של אחרים בלי רשות אסור!)</span></div>
+    <div class="scan" id="scan-out" aria-live="polite">$ _</div>
+  </section>
+
+  <section class="panel mission">
+    <h2>שאלות הסיור</h2>
+    <div id="f1"></div>
+    <div id="f2"></div>
+  </section>
+
+  <section class="panel mission">
+    <h2>חומת האש</h2>
+    <p>עכשיו אתם המגינים. שרת בית הספר צריך רק אתר (גם רגיל וגם מוצפן) וגישת ניהול מאובטחת. <b>סגרו כל פורט מיותר או מסוכן</b>, ואל תסגרו את מה שצריך.</p>
+    <div class="fw" id="fw"></div>
+    <div class="row" style="margin-top:.8rem"><button class="btn" type="button" id="apply">🧱 החלת חוקי חומת האש <span class="xp">+55 XP</span></button><span id="fw-msg" class="small"></span></div>
+  </section>
+
+  <div class="done-banner">🏆 השרת מאובטח! צמצמתם את "שטח התקיפה".</div>
+
+  <section class="panel learn">
+    <h2>🛡️ מה למדנו?</h2>
+    <ul class="tips">
+      <li>כל פורט פתוח הוא שירות שאפשר לתקוף. פחות פורטים = פחות סיכון (Attack Surface).</li>
+      <li><b>Telnet ו-FTP</b> שולחים סיסמאות בטקסט גלוי. מחליפים אותם ב-SSH וב-SFTP.</li>
+      <li>RDP (שולחן עבודה מרוחק) חשוף לאינטרנט הוא אחת הדרכים הנפוצות של כופרות להיכנס לארגונים.</li>
+    </ul>
+  </section>
+</main>
+<script>
+(function () {
+  var PORTS = [
+    { p: 21, s: 'ftp', d: 'העברת קבצים, לא מוצפן', keep: false },
+    { p: 22, s: 'ssh', d: 'ניהול מרחוק, מוצפן', keep: true },
+    { p: 23, s: 'telnet', d: 'ניהול מרחוק, לא מוצפן', keep: false },
+    { p: 80, s: 'http', d: 'אתר אינטרנט', keep: true },
+    { p: 443, s: 'https', d: 'אתר אינטרנט מוצפן', keep: true },
+    { p: 3389, s: 'ms-wbt-server', d: 'שולחן עבודה מרוחק (RDP)', keep: false }
+  ];
+  var btn = document.getElementById('scan'), out = document.getElementById('scan-out');
+  btn.addEventListener('click', function () {
+    btn.disabled = true;
+    var lines = ['$ nmap 10.0.0.5', 'Starting Nmap 7.94 ( https://nmap.org )', 'Nmap scan report for school-srv (10.0.0.5)', 'Host is up (0.0021s latency).', 'Not shown: 994 closed tcp ports', 'PORT      STATE  SERVICE'];
+    PORTS.forEach(function (x) { lines.push((x.p + '/tcp').padEnd(10) + '<span class="o">open</span>   ' + x.s); });
+    lines.push('', '<span class="h">Nmap done: 1 IP address (1 host up) scanned in 2.41 seconds</span>');
+    out.innerHTML = ''; var i = 0;
+    (function next() { if (i < lines.length) { out.innerHTML += lines[i++] + '\n'; setTimeout(next, 180); } else btn.disabled = false; })();
+  });
+
+  var fw = document.getElementById('fw'), closed = {};
+  PORTS.forEach(function (x) {
+    var row = CyberLab.el('div', { class: 'port' }, '<div><b>' + x.p + '</b> · ' + x.s + '<small>' + x.d + '</small></div><button class="tog" type="button">פתוח</button>');
+    row.querySelector('.tog').addEventListener('click', function () {
+      closed[x.p] = !closed[x.p];
+      row.classList.toggle('closed', closed[x.p]);
+      this.textContent = closed[x.p] ? 'סגור' : 'פתוח';
+    });
+    fw.appendChild(row);
+  });
+  document.getElementById('apply').addEventListener('click', function () {
+    var msg = document.getElementById('fw-msg');
+    var wrongOpen = PORTS.filter(function (x) { return !x.keep && !closed[x.p]; }), wrongClosed = PORTS.filter(function (x) { return x.keep && closed[x.p]; });
+    if (!wrongOpen.length && !wrongClosed.length) {
+      msg.innerHTML = '<span class="ok">✔ מושלם: נשארו רק 22, 80 ו-443.</span>';
+      CyberLab.award('ports:firewall', 55);
+    } else if (wrongClosed.length) {
+      msg.innerHTML = '<span class="no">✘ סגרתם שירות שצריך: ' + wrongClosed.map(function (x) { return x.p; }).join(', ') + '. האתר או הניהול לא יעבדו.</span>';
+    } else {
+      msg.innerHTML = '<span class="no">✘ עדיין יש ' + wrongOpen.length + ' פורטים מסוכנים פתוחים.</span>';
+    }
+  });
+
+  CyberLab.flag('#f1', { id: 'ports:count', hash: '2gfet4owiyz', xp: 30, label: '1. כמה פורטים פתוחים מצאה הסריקה?', placeholder: '0', hint: 'הריצו את הסריקה וספרו את השורות עם open.' });
+  CyberLab.flag('#f2', { id: 'ports:telnet', hash: '197qti0bnf5', xp: 35, label: '2. מה מספר הפורט של שירות הניהול שמעביר סיסמאות בלי הצפנה?', placeholder: '00', hint: 'יש שני שירותי ניהול מרחוק: ssh (מוצפן) ו-telnet (לא מוצפן).' });
+  CyberLab.setPageFlags(['ports:count', 'ports:telnet', 'ports:firewall']);
+})();
+</script>
+<script>
+CyberLab.lesson('ports', {
+  slides: [
+    { title: 'כתובת IP: מספר הבית של המחשב', html: '<div class="net"><div>💻<span>אתם</span></div>→<div>📶<span>נתב</span></div>→<div>🌍<span>אינטרנט</span></div>→<div>🖥️<span>שרת</span></div></div><p>לכל מכשיר ברשת יש <b>כתובת IP</b>, למשל <code>10.0.0.5</code>. ככה מידע יודע לאן להגיע, כמו כתובת על מכתב.</p>' },
+    { title: 'פורט: הדלת בתוך הבית', html: '<p>בשרת אחד רצים הרבה שירותים. כל שירות מקשיב ב<b>פורט</b> אחר, כמו דירות בבניין:</p><div class="two"><div><code>80</code> אתר (http)<br><code>443</code> אתר מוצפן (https)</div><div><code>22</code> ניהול מאובטח (ssh)<br><code>23</code> ניהול ישן ולא מוצפן (telnet)</div></div><p>כתובת + פורט = <code>10.0.0.5:443</code></p>' },
+    { title: 'סריקת פורטים', html: '<p class="big">🔦</p><p>הכלי <b>nmap</b> "דופק על כל הדלתות" ובודק אילו פתוחות ואיזה שירות מאחוריהן. זה השלב הראשון של כל בדיקת חדירות.</p><p class="fact">⚖️ לסרוק שרתים של אחרים בלי אישור זה לא חוקי. סורקים רק את הרשת שלכם, או במעבדות כמו זאת.</p><p>המגינים משתמשים ב<b>חומת אש</b> (Firewall) כדי לסגור כל דלת שלא צריך.</p>' }
+  ],
+  check: { q: 'באיזה פורט משתמש בדרך כלל אתר מוצפן (https)?', opts: ['22', '80', '443'], a: 2, why: '80 הוא http רגיל, 22 הוא ssh.' }
+});
+</script>
+</body>
+</html>

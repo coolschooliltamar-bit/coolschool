@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html class="dark" dir="rtl" lang="he">
+<head>
+    <meta charset="utf-8"/>
+    <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+    <title>Cyber_OS | Virus_Archive_DeepDive</title>
+    
+    <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Noto+Sans+Hebrew:wght@300;400;500;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet"/>
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght@100..700" rel="stylesheet"/>
+    
+    <script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "primary": "#25d1f4",
+                        "secondary": "#a855f7",
+                        "background-dark": "#0a0f12",
+                        "surface-dark": "#12181b",
+                        "card-dark": "#1a2126",
+                        "accent-red": "#ef4444",
+                        "accent-green": "#22c55e",
+                        "accent-orange": "#f59e0b"
+                    },
+                    fontFamily: {
+                        "display": ["Space Grotesk", "Noto Sans Hebrew", "sans-serif"],
+                        "sans": ["Noto Sans Hebrew", "sans-serif"],
+                        "mono": ["Fira Code", "monospace"],
+                    },
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* עיצוב בר גלילה מותאם אישית למערכת הפעלה */
+        ::-webkit-scrollbar { width: 4px; height: 4px; }
+        ::-webkit-scrollbar-track { background: #0a0f12; }
+        ::-webkit-scrollbar-thumb { background: #25d1f4; border-radius: 10px; }
+
+        /* רשת קיברנטית ברקע הדף */
+        .cyber-grid {
+            background-image: 
+                linear-gradient(to right, rgba(37, 209, 244, 0.02) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(37, 209, 244, 0.02) 1px, transparent 1px);
+            background-size: 40px 40px;
+        }
+
+        /* מנגנון חסימת גישה מוחלט */
+        #auth-error { 
+            display: none; 
+            position: fixed; 
+            inset: 0; 
+            background: #0a0f12; 
+            z-index: 10000; 
+            flex-direction: column; 
+            align-items: center; 
+            justify-content: center; 
+        }
+        
+        /* עיצוב פופאפים של התראות מערכת */
+        .cyber-toast {
+            background: rgba(18, 24, 27, 0.95);
+            border-right: 4px solid #25d1f4;
+            border-left: 1px solid rgba(37, 209, 244, 0.2);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(10px);
+            transform: translateX(-150%);
+            transition: all 0.5s cubic-bezier(0.68, -0.55, 0.265, 1.55);
+        }
+        .cyber-toast.show { transform: translateX(0); }
+
+        /* קו המנחה של ציר הזמן ההיסטורי */
+        .timeline-line {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            right: 23px;
+            width: 2px;
+            background: linear-gradient(to bottom, rgba(37,209,244,0.1), #25d1f4, rgba(168,85,247,0.5), rgba(37,209,244,0.1));
+        }
+
+        /* אפקט טקסט גליץ' דינמי לכותרות */
+        .glitch-text {
+            position: relative;
+        }
+        .glitch-text::after {
+            content: attr(data-text);
+            position: absolute;
+            left: 2px; text-shadow: -1px 0 #ff00c1; top: 0;
+            color: #fff; background: #0a0f12; overflow: hidden;
+            clip: rect(0,900px,0,0); 
+            animation: noise-anim 2s infinite linear alternate-reverse;
+        }
+        @keyframes noise-anim {
+            0% { clip: rect(20px, 9999px, 66px, 0); }
+            100% { clip: rect(40px, 9999px, 5px, 0); }
+        }
+    </style>
+</head>
+<body class="bg-background-dark text-slate-300 font-sans min-h-screen cyber-grid overflow-x-hidden select-none">
+
+    <div id="notification-container" class="fixed bottom-6 left-6 z-[10001] space-y-3"></div>
+
+    <div id="auth-error" class="font-mono p-6 text-center">
+        <div class="size-20 bg-accent-red/10 border border-accent-red rounded-full flex items-center justify-center text-accent-red mb-6 animate-bounce shadow-[0_0_5px_#ef4444]">
+            <span class="material-symbols-outlined text-4xl font-bold">gpp_bad</span>
+        </div>
+        <h1 class="text-4xl font-black text-accent-red mb-2 tracking-wider">ACCESS_DENIED // קוד אבטחה 403</h1>
+        <p class="text-slate-500 max-w-md mx-auto mb-8 text-sm leading-relaxed">
+            ארכיון הסייבר ומפת האבולוציה של הוירוסים חסומים בפני משתמשים לא מורשים. אנא בצע אימות זהות פעיל בשער הראשי.
+        </p>
+        <button onclick="location.href='index.html'" class="px-8 py-4 bg-primary text-background-dark font-black text-xs rounded-xl uppercase tracking-widest hover:scale-105 active:scale-95 transition-all shadow-[0_5px_20px_rgba(37,209,244,0.3)]">
+            חזרה לשער האימות הראשי
+        </button>
+    </div>
+
+    <nav class="border-b border-white/5 bg-background-dark/80 backdrop-blur-xl sticky top-0 z-[100]">
+        <div class="max-w-[1800px] mx-auto px-8 h-20 flex items-center justify-between">
+            <div class="flex items-center gap-10">
+                <a href="index.html" class="flex items-center gap-4 group">
+                    <div class="size-11 bg-primary rounded-2xl flex items-center justify-center shadow-[0_0_20px_rgba(37,209,244,0.4)]">
+                        <span class="material-symbols-outlined text-background-dark font-black">terminal</span>
+                    </div>
+                    <div class="leading-none">
+                        <span class="text-xl font-display font-black text-white tracking-tighter uppercase italic">Cyber_OS</span>
+                        <span class="block text-[9px] text-primary font-mono font-bold tracking-[0.2em]">ARCHIVE_MODULE</span>
+                    </div>
+                </a>
+                <div class="hidden xl:flex items-center gap-1 bg-white/5 p-1 rounded-2xl border border-white/5">
+                    <a href="index.html" class="px-5 py-2.5 rounded-xl text-xs font-bold text-slate-500 hover:text-white transition-all">שער ראשי</a>
+                    <a href="map.html?auth=success" class="px-5 py-2.5 rounded-xl text-xs font-bold text-primary bg-primary/10 border border-primary/10 transition-all">ארכיון וירוסים</a>
+                    <a href="PvP_Arena.html" class="px-5 py-2.5 rounded-xl text-xs font-bold text-slate-500 hover:text-white transition-all">זירה אינטראקטיבית</a>
+                    <a href="Skill_tree.html" class="px-5 py-2.5 rounded-xl text-xs font-bold text-slate-500 hover:text-white transition-all">עץ מיומנויות</a>
+                    <a href="missions.html" class="px-5 py-2.5 rounded-xl text-xs font-bold text-slate-500 hover:text-white transition-all">משימות קוד</a>
+                </div>
+            </div>
+            <div class="flex items-center gap-4">
+                <span class="text-[10px] font-mono font-bold px-3 py-1 bg-accent-green/10 border border-accent-green/20 text-accent-green rounded-full uppercase">Secure_Session</span>
+                <button onclick="location.href='index.html'" class="size-11 flex items-center justify-center rounded-xl bg-white/5 hover:bg-white/10 text-white transition-all" title="חזרה למסך הראשי">
+                    <span class="material-symbols-outlined text-xl">grid_view</span>
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <main class="max-w-[1800px] mx-auto p-6 lg:p-10">
+        
+        <header class="mb-10 space-y-6">
+            <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+                <div>
+                    <h1 class="text-3xl font-display font-black text-white italic uppercase tracking-tighter glitch-text" data-text="MALWARE_EVOLUTION_ARCHIVE">MALWARE_EVOLUTION_ARCHIVE</h1>
+                    <p class="text-slate-500 mt-1 text-sm font-medium">מסד נתונים היסטורי מקיף ומעמיק של איומי הסייבר והנוזקות המשמעותיות ביותר בעולם הדיגיטלי.</p>
+                </div>
+                <div class="flex items-center gap-3 bg-card-dark/40 border border-white/5 p-2 rounded-2xl">
+                    <div class="px-4 text-center border-l border-white/5">
+                        <p class="text-[9px] font-mono text-slate-500 uppercase">Total_Threats_Logged</p>
+                        <p id="total-count" class="text-lg font-mono font-black text-primary">12</p>
+                    </div>
+                    <div class="px-4 text-center">
+                        <p class="text-[9px] font-mono text-slate-500 uppercase">Decryption_Status</p>
+                        <p class="text-lg font-mono font-black text-secondary">100% UNLOCKED</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-4 gap-4 bg-surface-dark/60 p-4 rounded-2xl border border-white/5">
+                <div class="relative">
+                    <span class="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 text-sm">search</span>
+                    <input type="text" id="search-input" oninput="filterArchive()" placeholder="חפש לפי שם וירוס או טקסט..." class="w-full bg-black/40 border border-white/10 rounded-xl py-3 pr-11 pl-4 text-xs text-white placeholder:text-slate-600 focus:outline-none focus:border-primary/40 focus:ring-0 transition-all"/>
+                </div>
+                <div>
+                    <select id="type-filter" onchange="filterArchive()" class="w-full bg-black/40 border border-white/10 rounded-xl py-3 px-4 text-xs text-slate-400 focus:outline-none focus:border-primary/40 focus:ring-0 cursor-pointer">
+                        <option value="all">כל קטגוריות הוירוסים</option>
+                        <option value="Ransomware">כופרה (Ransomware)</option>
+                        <option value="Wiper">נוזקת הרס (Wiper)</option>
+                        <option value="Worm">תולעת רשת (Worm)</option>
+                        <option value="APT">נוזקת מדינה / נשק סייבר (APT)</option>
+                        <option value="Trojan">סוס טרויאני (Trojan)</option>
+                        <option value="Macro">וירוס מאקרו (Macro)</option>
+                    </select>
+                </div>
+                <div>
+                    <select id="severity-filter" onchange="filterArchive()" class="w-full bg-black/40 border border-white/10 rounded-xl py-3 px-4 text-xs text-slate-400 focus:outline-none focus:border-primary/40 focus:ring-0 cursor-pointer">
+                        <option value="all">כל רמות הסיכון</option>
+                        <option value="Catastrophic">קטסטרופלי (Global Crisis)</option>
+                        <option value="Critical">קריטי (High Impact)</option>
+                        <option value="Moderate">בינוני (Moderate Damage)</option>
+                        <option value="Informational">תיאורטי / נמוך</option>
+                    </select>
+                </div>
+                <div class="flex items-center justify-end">
+                    <button onclick="resetFilters()" class="px-4 py-3 text-xs font-bold text-slate-500 hover:text-white transition-colors flex items-center gap-2">
+                        <span class="material-symbols-outlined text-sm">restart_alt</span>
+                        איפוס מסננים
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-12 gap-8 items-start">
+            
+            <div class="col-span-12 lg:col-span-5 space-y-4 relative pr-8 max-h-[75vh] overflow-y-auto pl-2">
+                <div class="timeline-line"></div>
+                <div id="virus-list-container" class="space-y-4">
+                    </div>
+            </div>
+
+            <div class="col-span-12 lg:col-span-7 bg-surface-dark/40 border border-white/5 rounded-[2.5rem] p-8 lg:p-10 sticky top-28 backdrop-blur-md relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary via-secondary to-accent-red"></div>
+                
+                <div id="empty-state" class="text-center py-24 font-mono space-y-4">
+                    <span class="material-symbols-outlined text-5xl text-slate-700 animate-pulse">analytics</span>
+                    <p class="text-xs text-slate-500 uppercase tracking-widest">Awaiting_Telemetry_Selection</p>
+                    <p class="text-sm text-slate-400 italic">בחר וירוס או תולעת מציר הזמן הימני כדי לבצע הנדסה לאחור ולחשוף את סודות המנגנון.</p>
+                </div>
+
+                <div id="telemetry-panel" class="hidden space-y-8 animate-in fade-in duration-300">
+                    
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/5 pb-6">
+                        <div class="flex items-center gap-5">
+                            <div id="telemetry-icon-box" class="size-16 rounded-2xl flex items-center justify-center text-white font-bold text-2xl shadow-lg">
+                                </div>
+                            <div>
+                                <h2 id="telemetry-name" class="text-3xl font-display font-black text-white tracking-tight uppercase italic"></h2>
+                                <div class="flex items-center gap-3 mt-1 text-xs font-mono">
+                                    <span id="telemetry-year" class="text-primary font-bold"></span>
+                                    <span class="text-slate-700">•</span>
+                                    <span id="telemetry-type" class="text-slate-400"></span>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="telemetry-badge" class="px-4 py-2 bg-white/5 border rounded-xl font-mono text-[10px] font-black uppercase tracking-widest text-center">
+                            </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 font-mono">
+                        <div class="bg-black/30 border border-white/5 p-4 rounded-xl">
+                            <p class="text-[9px] text-slate-500 uppercase">נזק מוערך גלובלי</p>
+                            <p id="telemetry-damage" class="text-base font-bold text-white mt-1"></p>
+                        </div>
+                        <div class="bg-black/30 border border-white/5 p-4 rounded-xl">
+                            <p class="text-[9px] text-slate-500 uppercase">וקטור תפוצה מרכזי</p>
+                            <p id="telemetry-vector" class="text-xs font-bold text-primary mt-2"></p>
+                        </div>
+                        <div class="bg-black/30 border border-white/5 p-4 rounded-xl">
+                            <p class="text-[9px] text-slate-500 uppercase">סטטוס איום נוכחי</p>
+                            <p id="telemetry-status" class="text-xs font-bold mt-2 flex items-center gap-2"></p>
+                        </div>
+                    </div>
+
+                    <div class="space-y-3">
+                        <h4 class="text-xs font-black text-white tracking-wider uppercase flex items-center gap-2">
+                            <span class="material-symbols-outlined text-sm text-secondary">history_edu</span>
+                            הסיפור המלא וההשפעה ההיסטורית
+                        </h4>
+                        <p id="telemetry-story" class="text-sm text-slate-400 leading-relaxed bg-black/20 p-5 rounded-2xl border border-white/5 italic">
+                            </p>
+                    </div>
+
+                    <div class="space-y-3">
+                        <h4 class="text-xs font-black text-white tracking-wider uppercase flex items-center gap-2">
+                            <span class="material-symbols-outlined text-sm text-primary">memory</span>
+                            מנגנון טכני ווקטור תקיפה (Core Mechanism)
+                        </h4>
+                        <div id="telemetry-mechanism" class="text-xs font-mono text-slate-300 bg-black/40 p-5 rounded-2xl border border-white/5 leading-relaxed space-y-3">
+                            </div>
+                    </div>
+
+                    <div class="p-6 bg-accent-green/5 border border-accent-green/20 rounded-2xl space-y-3 relative group">
+                        <div class="absolute top-4 left-4 text-accent-green/20 group-hover:text-accent-green/40 transition-colors">
+                            <span class="material-symbols-outlined text-4xl">shield</span>
+                        </div>
+                        <h4 class="text-xs font-black text-accent-green tracking-wider uppercase flex items-center gap-2">
+                            <span class="material-symbols-outlined text-sm">gpp_good</span>
+                            וקטור הבלימה והפתרון (What Stopped It?)
+                        </h4>
+                        <p id="telemetry-remediation" class="text-sm text-slate-300 leading-relaxed pr-1 font-medium">
+                            </p>
+                    </div>
+
+                    <div class="border border-white/5 bg-black/60 rounded-2xl p-4 font-mono text-xs space-y-3">
+                        <div class="flex items-center justify-between border-b border-white/5 pb-2">
+                            <span class="text-[10px] text-slate-500 uppercase tracking-widest flex items-center gap-2">
+                                <span class="size-2 rounded-full bg-primary animate-ping"></span>
+                                Live_Decryption_Sandbox
+                            </span>
+                            <span id="sandbox-status" class="text-[9px] text-slate-500">READY_TO_DECRYPT</span>
+                        </div>
+                        <div class="p-3 bg-black/90 rounded-xl text-primary text-[11px] leading-relaxed min-h-[45px] flex items-center font-mono" id="sandbox-console">
+                            > לחץ על כפתור הפענוח כדי לחלץ קטעי קוד מקוריים מליבת הנוזקה...
+                        </div>
+                        <button onclick="runSandboxDecryption()" class="w-full py-2.5 bg-white/5 hover:bg-primary/20 hover:text-primary rounded-xl font-bold transition-all border border-white/5 text-[11px] flex items-center justify-center gap-2">
+                            <span class="material-symbols-outlined text-sm">lock_open</span>
+                            הפעל אלגוריתם הנדסה לאחור (Reverse Engineering)
+                        </button>
+                    </div>
+
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <script>
+        // --- מסד הנתונים המלא והמורחב (Comprehensive Malware History Dataset) ---
+        const virusDataset = [
+            {
+                id: "wannacry",
+                name: "WannaCry",
+                year: "2017",
+                type: "Ransomware",
+                severity: "Catastrophic",
+                severityHeb: "קטסטרופלי",
+                damage: "$4.0+ מיליארד דולר",
+                vector: "EternalBlue (Exploit SMB)",
+                status: "מנוטרל / מוכל גלובלית",
+                statusColor: "accent-green",
+                icon: "lock",
+                color: "#ef4444",
+                story: "במאי 2017, מתקפת כופרה חסרת תקדים שטפה את העולם ותוך ימים ספורים השביתה מעל 200,000 מחשבים ב-150 מדינות. הנוזקה נעלה קבצים ודרשה תשלום בכלי מטבע מבוזר. המתקפה גרמה לנזק עצום במיוחד במערכת הבריאות הלאומית של בריטניה (NHS), שם הושבתו בתי חולים שלמים, אמבולנסים הופנו למסלולים חלופיים וניתוחים קריטיים בבוטלו בזמן אמת. בנוסף נפגעו חברות ענק כמו פדקס, משרדי ממשלה ברוסיה ומערכות רכבות בגרמניה.",
+                mechanism: [
+                    "> הנוזקה השתמשה בפרצת האבטחה EternalBlue (MS17-010) בפרוטוקול שיתוף הקבצים SMB של מיקרוסופט, אשר נגנבה במקור מה-NSA על ידי קבוצת ההאקרים Shadow Brokers.",
+                    "> בניגוד לכופרות רגילות הדורשות לחיצה על לינק, WannaCry שילבה מנגנון של 'תולעת עצמאית' (Worm) – ברגע שמחשב אחד ברשת נפגע, הנוזקה סרקה את הרשת הפנימית והאינטרנט והדביקה אוטומטית מחשבים פגיעים ללא כל אינטראקציה מצד המשתמש.",
+                    "> הצפנת הקבצים בוצעה באמצעות אלגוריתם שילוב חזק של RSA-2048 ו-AES-128, מה שהפך את שחזור הנתונים ללא מפתח לבלתי אפשרי לחלוטין."
+                ],
+                remediation: "המתקפה נבלמה בצורה דרמטית ומקרית לחלוטין על ידי חוקר אבטחה בריטי בן 22 בשם מרקוס האצ'ינס (הידוע כ-MalwareTech). מרקוס ניתח את קוד הנוזקה וגילה בה 'מתג השבתה' (Kill Switch) – הנוזקה ביצעה בדיקה אם דומיין אינטרנט ספציפי, ארוך ורנדומלי לחלוטין, קיים ברשת. אם הוא לא קיים, היא הצפינה; אם הוא קיים, היא הפסיקה את פעולתה. מרקוס רשם את הדומיין על שמו בעלות של $10.69 בלבד ובכך עצר את התפשטות הנוזקה ברחבי העולם באופן מיידי.",
+                sandboxCode: [
+                    "if (InternetGetConnectedState(&dwFlags, 0)) {",
+                    "  if (HttpOpenRequest(hConnect, 'GET', '/iuqerfsodp9ifjaposdfjhgosurijfaewr.com'...)) {",
+                    "    // KILL SWITCH DETECTED! EXITING MALWARE CORE LOOP",
+                    "    ExitProcess(0);",
+                    "  }",
+                    "}"
+                ]
+            },
+            {
+                id: "stuxnet",
+                name: "Stuxnet",
+                year: "2010",
+                type: "APT",
+                severity: "Catastrophic",
+                severityHeb: "קטסטרופלי",
+                damage: "השבתת תוכנית הגרעין האיראנית",
+                vector: "USB + 4 פרצות Zero-Day",
+                status: "הושמד / פג תוקף סודי",
+                statusColor: "slate-500",
+                icon: "precision_manufacturing",
+                color: "#a855f7",
+                story: "סטוקסנט נחשב לנשק הקיברנטי הצבאי המתוחכם ביותר שנחשף אי פעם. הוא פותח במבצע משותף של ארה'ב וישראל במטרה לחבל במתקן העשרת האורניום בנתנז שבאיראן ללא יריית כדור אחד. הנוזקה לא נועדה לגנוב מידע או לבקש כסף, אלא לגרום להרס פיזי מכני של תשתיות קריטיות ומבודדות.",
+                mechanism: [
+                    "> הנוזקה הוחדרה למתקן המבודד מהאינטרנט (Air-Gapped) באמצעות דיסק און קי (USB) מזוהם שהוכנס על ידי טכנאי תמים או סוכן שתול.",
+                    "> היא ניצלה מספר חסר תקדים של 4 פרצות יום-אפס (Zero-Day) במערכות הפעלה Windows כדי להתפשט ברשת באופן סמוי ללא זיהוי.",
+                    "> הנוזקה חיפשה ספציפית בקרים מתוכנתים (PLC) השולטים על מהירות סיבוב הצנטריפוגות. היא שינתה את תדר הסיבוב למהירויות קיצוניות שהרסו את המכשירים, בזמן שהיא מזייפת את נתוני הטלמטריה ומציגה למפעילים שהכל תקין לחלוטין (Rootkit)."
+                ],
+                remediation: "סטוקסנט פעל במשך חודשים ארוכים מתחת לרדאר והשמיד כ-1,000 צנטריפוגות. הוא התגלה רק לאחר שעדכון קוד אגרסיבי מדי גרם לו 'לברוח' מהמתקן בנתנז ולהתפשט למחשבים רגילים ברחבי העולם עקב טעות בגרסה. למרות שהתגלה ונותח על ידי חברות אבטחה, המשימה שלו הוכתרה כהצלחה עצומה שעיכבה את פרויקט הגרעין האיראני בשנים.",
+                sandboxCode: [
+                    "void SabotageCentrifuge(PLC_Handle h) {",
+                    "  SetFrequency(h, 1410); // Overload speed limit",
+                    "  Sleep(60000);",
+                    "  SetFrequency(h, 2);    // Drop to damaging lows",
+                    "  InjectFakeTelemetryDataLogs(); // Hide symptoms from operators",
+                    "}"
+                ]
+            },
+            {
+                id: "notpetya",
+                name: "NotPetya",
+                year: "2017",
+                type: "Wiper",
+                severity: "Catastrophic",
+                severityHeb: "קטסטרופלי",
+                damage: "$10.0+ מיליארד דולר",
+                vector: "Supply Chain (M.E.Doc Update)",
+                status: "מנוטרל היסטורית",
+                statusColor: "slate-500",
+                icon: "dangerous",
+                color: "#ef4444",
+                story: "ביוני 2017, פחות מחודשיים אחרי WannaCry, פגעה בעולם מתקפה שנראתה במקור כמו כופרה רגילה בשם Petya, אך התבררה מהר מאוד כנשק סייבר התקפי הרסני שמטרתו השמדת נתונים מוחלטת (Wiper). מאחורי המתקפה עמדה יחידת הסייבר הרוסית Sandworm שכיוונה במקור נגד אוקראינה, אך הנוזקה יצאה משליטה והשביתה מערכות מחשוב של חברות ספנות, לוגיסטיקה ובריאות בכל העולם.",
+                mechanism: [
+                    "> הנוזקה הוחדרה דרך התקפת שרשרת אספקה (Supply Chain Attack) – האקרים פרצו לשרת העדכונים של תוכנת הנהלת החשבונות האוקראינית M.E.Doc והשילו את הנוזקה כעדכון לגיטימי.",
+                    "> ברגע שנכנסה לרשת, היא השתמשה בכלי קצירת סיסמאות (Mimikatz) כדי לנוע לרוחב (Lateral Movement) במהירות מטורפת ברשת הארגונית.",
+                    "> היא הצפינה את ה-MBR (Master Boot Record) של הדיסק הקשיח וייצרה בכוונה מפתח הצפנה פיקטיבי שאינו ניתן לשחזור, כך שגם אם הקורבן שילם את הכופר – המידע אבד לנצח."
+                ],
+                remediation: "לא היה מתג השבתה ל-NotPetya. הבלימה היחידה הייתה בידוד רשתות מוחלט של חברות פגועות וכיבוי ידני של שרתים גלובליים. חברת הספנות Maersk, למשל, שחזרה את כל מערך המחשוב העולמי שלה רק בזכות שרת דומיין יחיד (Domain Controller) בגאנה שהיה מנותק מהרשת עקב הפסקת חשמל מקומית באותו זמן ובכך ניצל מהרס.",
+                sandboxCode: [
+                    "HANDLE hDisk = CreateFile('\\\\.\\PhysicalDrive0', GENERIC_WRITE...);",
+                    "BYTE garbageBuffer[512]; GenerateRandomEntropy(garbageBuffer);",
+                    "WriteFile(hDisk, garbageBuffer, 512, &dwWritten, NULL); // Destroy MBR",
+                    "RebootSystemImmediately();"
+                ]
+            },
+            {
+                id: "iloveyou",
+                name: "ILOVEYOU",
+                year: "2000",
+                type: "Worm",
+                severity: "Critical",
+                severityHeb: "קריטי",
+                damage: "$15.0 מיליארד דולר",
+                vector: "הנדסה חברתית (Email Attachment)",
+                status: "מנוטרל היסטורית",
+                statusColor: "slate-500",
+                icon: "heart_broken",
+                color: "#3b82f6",
+                story: "בשנת 2000, שני סטודנטים מהפיליפינים שחררו לעולם מכתב אהבה דיגיטלי פשוט שגרם לקריסת מערכות דואר אלקטרוני רבות ברחבי העולם, כולל בפנטגון ובפרלמנט הבריטי. המתקפה ניצלה את התמימות האנושית הבסיסית ביותר: הסקרנות והרצון להיות אהוב. היא נחשבת לאחת הדוגמאות הראשונות והחזקות ביותר להנדסה חברתית המונית.",
+                mechanism: [
+                    "> הקורבנות קיבלו מייל עם שורת הנושא 'ILOVEYOU' וקובץ מצורף בשם 'LOVE-LETTER-FOR-YOU.TXT.vbs'.",
+                    "> מערכת ההפעלה Windows הסתירה כברירת מחדל את הסיומת המקורית (.vbs) והציגה רק את הסיומת .TXT, מה שגרם למשתמשים לחשוב שמדובר בקובץ טקסט פשוט ולא בסקריפט הרצה.",
+                    "> עם הפעלתו, הסקריפט העתיק את עצמו לקבצי מערכת, מחק והחליף קבצי תמונות ומוזיקה, ושלח את המייל אוטומטית לכל רשימת אנשי הקשר של המשתמש בתוכנת Outlook."
+                ],
+                remediation: "הוירוס נעצר לאחר שחברות האנטי-וירוס הגדולות הוציאו חתימות עדכון שחוסמות את הקובץ המצורף, וספקיות אינטרנט החלו לסנן באופן אקטיבי מיילים עם שורת הנושא הזו. האירוע הוביל לשינוי תפיסתי עולמי לגבי אבטחת מיילים והסתרת סיומות קבצים ב-Windows.",
+                sandboxCode: [
+                    "Set fso = CreateObject('Scripting.FileSystemObject')",
+                    "Set out = CreateObject('Outlook.Application')",
+                    "For Each contact In out.GetNameSpace('MAPI').AddressLists(1).AddressEntries",
+                    "  mail.Subject = 'ILOVEYOU'",
+                    "  mail.Attachments.Add(Wscript.ScriptFullName)",
+                    "  mail.Send",
+                    "Next"
+                ]
+            },
+            {
+                id: "melissa",
+                name: "Melissa",
+                year: "1999",
+                type: "Macro",
+                severity: "Moderate",
+                severityHeb: "בינוני",
+                damage: "$1.2 מיליארד דולר",
+                vector: "MS Word Macro / Email",
+                status: "מנוטרל",
+                statusColor: "slate-500",
+                icon: "description",
+                color: "#10b981",
+                story: "וירוס מליסה, שנקרא על שם רקדנית אקזוטית מפלורידה, נכתב על ידי דייוויד סמית' והיה לוירוס המאקרו הראשון שהתפשט במהירות רשת עצומה. הוא הופץ דרך קבוצת דיון באינטרנט בתוך מסמך Word שהבטיח רשימת סיסמאות לאתרי מבוגרים, וגרם לעומסי ענק שהפילו שרתי מייל ארגוניים ברחבי העולם.",
+                mechanism: [
+                    "> הוירוס מבוסס על פקודות מאקרו (Macro) המובנות בתוך קבצי Microsoft Office Word.",
+                    "> ברגע שהמשתמש פתח את המסמך ואישר הפעלת פקודות מאקרו, הוירוס נכנס לפעולה, השתלט על תוכנת המייל Outlook ושלח עותק של המסמך המזוהם ל-50 האנשים הראשונים בספר הכתובות של המשתמש."
+                ],
+                remediation: "סמית' נעצר תוך פחות משבוע על ידי ה-FBI בעקבות מעקב אחר כתובת ה-IP ומאפייני ה-Metadata הנסתרים של קובץ ה-Word שהוא פרסם. הוא נידון ל-20 חודשי מאסר ושיתף פעולה עם רשויות החוק כדי לעזור להם לתפוס האקרים אחרים.",
+                sandboxCode: [
+                    "Private Sub Document_Open()",
+                    "  On Error Resume Next",
+                    "  If System.PrivateProfileString('', 'HKEY_CURRENT_USER\\Software\\Microsoft\\Office', 'Melissa') <> '...' Then",
+                    "    // REPLICATE TO FIRST 50 OUTLOOK CONTACTS VIA VISUAL BASIC MACRO",
+                    "  End If",
+                    "End Sub"
+                ]
+            },
+            {
+                id: "morris",
+                name: "Morris Worm",
+                year: "1988",
+                type: "Worm",
+                severity: "Informational",
+                severityHeb: "ראשוני",
+                damage: "קריסת רשת ARPANET המוקדמת",
+                vector: "Buffer Overflow (Fingerd / Sendmail)",
+                status: "מוצג במוזיאון",
+                statusColor: "slate-500",
+                icon: "history",
+                color: "#f59e0b",
+                story: "בשנת 1988, רוברט טאפאן מוריס, סטודנט באוניברסיטת קורנל, רצה למדוד את גודלו של האינטרנט של אותם ימים (ARPANET). הוא כתב תוכנה קטנה שמשתמשת בפרצות אבטחה כדי לעבור ממחשב למחשב. מוריס לא התכוון לגרום לנזק, אך טעות קריטית בלוגיקה של הקוד הפכה את הנוזקה לאסון המחשוב הגלובלי הראשון בהיסטוריה.",
+                mechanism: [
+                    "> התולעת ניצלה באגים מסוג גלישת חוצץ (Buffer Overflow) בשירות fingerd, פרצות ב-sendmail ובסיסמאות חלשות באמצעות מתקפת מילון.",
+                    "> הטעות הקטלנית: כדי למנוע הדבקה כפולה, התולעת בדקה אם מחשב כבר נגוע. מוריס חשש שמנהלי מערכת יזייפו את התשובה הזו כדי להגן על המחשב שלהם, ולכן הגדיר בקוד שב-1 מתוך 7 מקרים התולעת תדביק את המחשב בכל זאת. זה גרם למחשבים להזדהם שוב ושוב עד לקריסתם המלאה מחוסר משאבים."
+                ],
+                remediation: "חוקרי אבטחה מ-MIT ואוניברסיטאות נוספות ניתחו את הקוד ופיתחו פקודות הסרה וטלאי אבטחה (Patches) לשירותי הרשת הפגועים. האירוע הוביל להקמתו של ה-CERT הראשון (צוות תגובה לאירועי סייבר) והבהיר לעולם שלאינטרנט יש בעיית אבטחה מבנית.",
+                sandboxCode: [
+                    "if (check_if_infected(target) == TRUE) {",
+                    "  if (rand() % 7 == 0) { ",
+                    "    infect_anyway(target); // THE FATAL BUG THAT CRASHED THE ARPANET NETWORK LINK",
+                    "  }",
+                    "}"
+                ]
+            },
+            {
+                id: "creeper",
+                name: "Creeper",
+                year: "1971",
+                type: "Worm",
+                severity: "Informational",
+                severityHeb: "תיאורטי",
+                damage: "אין (תוכנה ניסויית)",
+                vector: "ARPANET Network Nodes",
+                status: "היסטוריה רחוקה",
+                statusColor: "slate-500",
+                icon: "token",
+                color: "#6b7280",
+                story: "קריפר הוא הוירוס/תולעת הראשון בהיסטוריה. הוא נכתב על ידי בוב תומאס כתוכנת ניסוי ארכיטקטונית במטרה לבדוק האם קוד מסוגל לנוע בצורה עצמאית בין מחשבים ברשת. התוכנה לא ביצעה שום פעולה זדונית מלבד הדפסת הודעה מתגרה על המסך.",
+                mechanism: [
+                    "> קריפר נע ברשת ARPANET הישנה בין מחשבי גדולי הממדים של חברת DEC.",
+                    "> הוא מצא מחשב אחר ברשת, העתיק את עצמו אליו, הדפיס על המסך את המשפט המפורסם: 'I'm the creeper, catch me if you can!' ואז מחק את עצמו מהמחשב הקודם."
+                ],
+                remediation: "בתגובה לקריפר, נכתבה תוכנה בשם Reaper (הקוצר) על ידי ריי טומלינסון. ריפר הייתה למעשה תוכנת האנטי-וירוס הראשונה בהיסטוריה – היא נעה ברשת באותו אופן בדיוק, חיפשה מחשבים שבהם מותקן קריפר ומחקה אותו מהם.",
+                sandboxCode: [
+                    "PRINT 'I'M THE CREEPER, CATCH ME IF YOU CAN!'",
+                    "FIND_NEXT_ARPANET_NODE(node_address)",
+                    "TRANSFER_PROCESS_TO(node_address)",
+                    "SUICIDE_CURRENT_INSTANCE();"
+                ]
+            },
+            {
+                id: "mydoom",
+                name: "MyDoom",
+                year: "2004",
+                type: "Worm",
+                severity: "Critical",
+                severityHeb: "קריטי",
+                damage: "$38.0 מיליארד דולר",
+                vector: "Mass Mailing / Peer-to-Peer",
+                status: "מנוטרל",
+                statusColor: "slate-500",
+                icon: "mail",
+                color: "#3b82f6",
+                story: "מיידום מחזיק בתואר ההיסטורי של תולעת הדואר האלקטרוני המהירה ביותר מאז ומעולם. בשיא התפשטותו בשנת 2004, הוא היה אחראי לרבע (25%!) מכלל תעבורת המיילים העולמית ברחבי האינטרנט. הנוזקה נועדה לייצר רשת בוטנט עצומה של מחשבים נגועים כדי לבצע מתקפות מניעת שירות מבוזרות (DDoS).",
+                mechanism: [
+                    "> הנוזקה הפיצה את עצמה באמצעות הודעות מייל מזויפות שנראו כמו שגיאות מערכת או הודעות משלוח (למשל: 'Mail Delivery System Error'). הקובץ המצורף הכיל סיומות כפולות מטעות.",
+                    "> בנוסף, הנוזקה סרקה את תיקיית שיתוף הקבצים של תוכנת Kazaa הפופולרית באותם ימים והעתיקה את עצמה לשם תחת שמות של תוכנות פופולריות כדי שאנשים יורידו אותה מרצונם."
+                ],
+                remediation: "מיידום הכיל תאריך תפוגה מובנה בתוך הקוד שלו (12 בפברואר 2004), שבו הופסק מנגנון ההתקפה הראשי ומנגנון ההפצה העצמית דעך. למרות זאת, הדלתות האחוריות שהוא פתח נשארו פעילות חודשים רבים לאחר מכן.",
+                sandboxCode: [
+                    "SYSTEMTIME st; GetSystemTime(&st);",
+                    "if (st.wYear == 2004 && st.wMonth == 2 && st.wDay >= 1) {",
+                    "  ExecuteLaunchDDoS_Attack('www.sco.com');",
+                    "}"
+                ]
+            },
+            {
+                id: "conficker",
+                name: "Conficker",
+                year: "2008",
+                type: "Worm",
+                severity: "Critical",
+                severityHeb: "קריטי",
+                damage: "$9.0 מיליארד דולר",
+                vector: "MS08-067 (NetAPI Exploit)",
+                status: "מנוטרל חלקי",
+                statusColor: "accent-orange",
+                icon: "hub",
+                color: "#f59e0b",
+                story: "תולעת קונפיקר הדביקה מיליוני מחשבים ממשלתיים וצבאיים ביותר מ-200 מדינות בשנת 2008. היא בנתה את אחד מרשתות הבוטנט הגדולות ביותר שנודעו, ושלטה על מערכות מחשוב של משרד ההגנה הבריטי ומטוסי קרב צרפתיים.",
+                mechanism: [
+                    "> הנוזקה ניצלה פרצה קריטית בשירות שרת הרשת של Windows (MS08-067) באמצעות שליחת חבילות RPC זדוניות מיוחדות.",
+                    "> היא השתמשה באלגוריתמי הפקת דומיינים מתקדמים (DGA) כדי ליצור אלפי כתובות אינטרנט שונות מדי יום, מה שהקשה על חוקרי אבטחה לחסום את שרתי השליטה והבקרה (C&C)."
+                ],
+                remediation: "כדי להילחם באיום, הוקם כוח משימה גלובלי מיוחד בשם Conficker Working Group, שכלל שיתוף פעולה חסר תקדים בין מיקרוסופט, חברות אבטחה, וספקיות רישום דומיינים שחסמו את כתובות ה-DGA באופן יזום בכל יום מראש.",
+                sandboxCode: [
+                    "DWORD GenerateDailyDomains(int seed) {",
+                    "  // ADVANCED DGA ALGORITHM GENERATION",
+                    "  char domain[64];",
+                    "  sprintf(domain, '%x%x.com', seed * 452, seed + 999);",
+                    "  return CallHomeToCommandServer(domain);",
+                    "}"
+                ]
+            },
+            {
+                id: "sqlslammer",
+                name: "SQL Slammer",
+                year: "2003",
+                type: "Worm",
+                severity: "Critical",
+                severityHeb: "קריטי",
+                damage: "$1.0 מיליארד דולר",
+                vector: "Buffer Overflow (UDP Port 1434)",
+                status: "מנוטרל",
+                statusColor: "slate-500",
+                icon: "database",
+                color: "#3b82f6",
+                story: "תולעת SQL Slammer הדביקה כ-75,000 שרתים תוך 10 דקות בלבד בשנת 2003, והאטה את מהירות האינטרנט העולמית בצורה דרמטית. היא גרמה להשבתת מערכות כספומטים של בנק אוף אמריקה ושיבשה את שירותי החירום 911 במדינות רבות בארה'ב.",
+                mechanism: [
+                    "> מדובר בתולעת קטנה ביותר (בגודל 376 בתים בלבד!) שנכנסה כולה בתוך חבילת רשת UDP בודדת המופנית לפורט 1434 של שרתי Microsoft SQL Server.",
+                    "> היא לא נכתבה על הדיסק הקשיח אלא חיה אך ורק בתוך זיכרון ה-RAM הזמין של המחשב, מה שהפך אותה למהירה ביותר ואפשר לה לשלוח עותקים של עצמה בקצב מטורף לכתובות IP אקראיות."
+                ],
+                remediation: "התולעת נבלמה על ידי חסימת פורט 1434 בנתבי הליבה של ספקיות האינטרנט העולמיות ועדכון גרסאות השרתים. מכיוון שהיא התקיימה רק בזיכרון, אתחול פשוט של המחשב (Reboot) ניקה את הנוזקה לחלוטין.",
+                sandboxCode: [
+                    "// 376 BYTES COMPACT MEMORY BUFFER OVERFLOW",
+                    "char udpPayload[376] = { 0x04, 0x01, 0x90, ... };",
+                    "while(TRUE) {",
+                    "  TargetIP = GenerateRandomIPAddress();",
+                    "  SendPacketUDP(TargetIP, 1434, udpPayload);",
+                    "}"
+                ]
+            },
+            {
+                id: "cryptolocker",
+                name: "CryptoLocker",
+                year: "2013",
+                type: "Ransomware",
+                severity: "Critical",
+                severityHeb: "קריטי",
+                damage: "$3.0+ מיליון דולר (ישיר)",
+                vector: "Gameover ZeuS Botnet / Email",
+                status: "מנוטרל",
+                statusColor: "slate-500",
+                icon: "enhanced_encryption",
+                color: "#ef4444",
+                story: "קריפטולוקר נחשב לאב הקדמון של מתקפות הכופרה המודרניות כפי שאנו מכירים אותן כיום. הוא פעל בסוף שנת 2013 והיה הנוזקה הראשונה שהשתמשה בהצפנה צבאית אסימטרית כדי לנעול קבצי משתמשים בצורה אמינה ודרשה תשלום כספי ישיר לשחרורם.",
+                mechanism: [
+                    "> הנוזקה השתמשה במפתח ציבורי מסוג RSA-2048 שהורד ישירות משרת השליטה והבקרה של התוקפים, והצפינה סיומות קבצים פופולריות רבות ב-AES-256.",
+                    "> המפתח הפרטי לשחרור נשמר על שרתי ההאקרים, והוצג טיימר ספירה לאחור של 72 שעות – אם התשלום לא בוצע, המפתח הושמד לצמיתות."
+                ],
+                remediation: "בשנת 2014, מבצע בינלאומי משולב של רשויות החוק בשם 'Operation Tovar' הצליח להפיל את רשת הבוטנט Gameover ZeuS שבאמצעותה הופץ הוירוס. החוקרים חילצו את מסד הנתונים של המפתחות הפרטיים ויצרו פורטל חינמי שאיפשר לכל הקורבנות לשחזר את הקבצים שלהם בחינם.",
+                sandboxCode: [
+                    "HCRYPTPROV hProv; CryptAcquireContext(&hProv, NULL, ...);",
+                    "CryptGenKey(hProv, CALG_AES_256, CRYPT_EXPORTABLE, &hKey);",
+                    "CryptEncrypt(hKey, 0, TRUE, 0, fileBuffer, &dwSize, bufSize);",
+                    "DisplayRansomNoteWindowWithTimer();"
+                ]
+            },
+            {
+                id: "zeus",
+                name: "Zeus Trojan",
+                year: "2007",
+                type: "Trojan",
+                severity: "Critical",
+                severityHeb: "קריטי",
+                damage: "$100+ מיליון דולר",
+                vector: "Phishing / Drive-by Downloads",
+                status: "קוד המקור הודלף / שונה",
+                statusColor: "accent-orange",
+                icon: "account_balance",
+                color: "#10b981",
+                story: "זאוס הוא סוס טרויאני מתוחכם ביותר שיועד לגניבת מידע בנקאי ופיננסי. הוא הדביק עשרות מיליוני מחשבים ברחבי העולם ושימש גנבי סייבר כדי לרוקן חשבונות בנק של חברות ואנשים פרטיים, כולל חברות ענק כמו אמזון, סיסקו וטארגט.",
+                mechanism: [
+                    "> הנוזקה ביצעה פקודות הזרקת דפדפן (Man-in-the-Browser) – היא שתלה קוד זדוני לתוך הדפדפן הלגיטימי של המשתמש, וכאשר המשתמש נכנס לאתר הבנק שלו, הנוזקה הציגה שדות מזויפים שביקשו את סיסמת החשבון וקוד ה-OTP.",
+                    "> היא החזיקה מנגנון קטיפת פקודות הקשה (Keystroke Logging) ומנגנון גניבת טפסים מתקדם."
+                ],
+                remediation: "הנוזקה נחלשה באופן משמעותי לאחר שיוצר הקוד המקורי הכריז על פרישתו בשנת 2010 והדליף את קוד המקור של זאוס לאינטרנט. הדלפה זו איפשרה לחברות האנטי-וירוס ללמוד את חתימות הנוזקה בצורה מעמיקה ולפתח הגנות מושלמות, אם כי הקוד שימש בסיס לנוזקות חדשות רבות.",
+                sandboxCode: [
+                    "// MAN_IN_THE_BROWSER INJECTION PROTOCOL",
+                    "void HookBrowserHTTP_Traffic(HTML_Document doc) {",
+                    "  if (ContainsString(doc.URL, 'bank_login_secure')) {",
+                    "    InjectFakeHTMLFormFields(doc, 'input_field_password_otp');",
+                    "  }",
+                    "}"
+                ]
+            }
+        ];
+
+        let selectedVirus = null;
+        let decryptInterval = null;
+
+        // --- פונקציית בדיקת אבטחה וכניסה - שימוש ב-localStorage ובדיקת קישור ---
+        function checkAccess() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const authStatus = urlParams.get('auth');
+
+            if (authStatus === 'success') {
+                localStorage.setItem('cyber_access_granted', 'true');
+            }
+
+            if (localStorage.getItem('cyber_access_granted') !== 'true') {
+                document.getElementById('auth-error').style.display = 'flex';
+                // חסימה ויזואלית מוחלטת
+                document.querySelector('main').style.display = 'none';
+                document.querySelector('nav').style.display = 'none';
+            }
+        }
+
+        // פונקציית רינדור רשימת הוירוסים לציר הזמן הימני
+        function renderVirusList(dataset) {
+            const container = document.getElementById('virus-list-container');
+            container.innerHTML = '';
+
+            if (dataset.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center font-mono py-14 text-slate-600 text-xs">
+                        [!] לא נמצאו רישומים מתאימים במאגר הארכיון.
+                    </div>`;
+                return;
+            }
+
+            dataset.forEach(virus => {
+                const isActive = selectedVirus && selectedVirus.id === virus.id;
+                const card = document.createElement('div');
+                card.onclick = () => selectVirusNode(virus.id);
+                card.className = `p-5 bg-card-dark/40 border ${isActive ? 'border-primary shadow-[0_0_20px_rgba(37,209,244,0.15)] bg-primary/5' : 'border-white/5 hover:border-white/10 hover:bg-white/5'} rounded-2xl cursor-pointer transition-all flex items-center justify-between relative group`;
+                
+                card.innerHTML = `
+                    <div class="flex items-center gap-4">
+                        <div class="size-10 rounded-xl flex items-center justify-center font-mono font-bold text-xs shadow-inner" style="background: rgba(255,255,255,0.03); color: ${virus.color}; border: 1px solid ${virus.color}40">
+                            ${virus.year}
+                        </div>
+                        <div>
+                            <h4 class="text-sm font-bold text-white group-hover:text-primary transition-colors uppercase tracking-tight">${virus.name}</h4>
+                            <p class="text-[10px] text-slate-500 font-mono mt-0.5">${virus.type} // Risk: ${virus.severityHeb}</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="material-symbols-outlined text-slate-600 text-sm group-hover:translate-x-[-4px] transition-transform">arrow_back_ios</span>
+                    </div>
+                    <div class="absolute right-[-31px] top-1/2 -translate-y-1/2 size-3 rounded-full border-2 border-background-dark bg-slate-700 group-hover:bg-primary group-hover:scale-125 transition-all z-10" style="${isActive ? 'background-color: #25d1f4; box-shadow: 0 0 10px #25d1f4;' : ''}"></div>
+                `;
+                container.appendChild(card);
+            });
+
+            document.getElementById('total-count').innerText = dataset.length < 10 ? `0${dataset.length}` : dataset.length;
+        }
+
+        // בחירת וירוס והזנת נתוני הטלמטריה למסך השמאלי
+        function selectVirusNode(id) {
+            const virus = virusDataset.find(v => v.id === id);
+            if (!virus) return;
+
+            selectedVirus = virus;
+            
+            // רינדור מחדש ללא איפוס הבחירה בשביל עדכון המחלקות האקטיביות
+            filterArchive(false); 
+
+            document.getElementById('empty-state').style.display = 'none';
+            const panel = document.getElementById('telemetry-panel');
+            panel.classList.remove('hidden');
+
+            // איפוס מסוף הסימולציה
+            document.getElementById('sandbox-console').innerHTML = `> [${virus.name}] קוד המקור חסום בפורמט בינארי. מוכן להנדסה לאחור...`;
+            document.getElementById('sandbox-status').innerText = "READY_TO_DECRYPT";
+            if (decryptInterval) clearInterval(decryptInterval);
+
+            // טעינת הנתונים הטקסטואליים לתוך האלמנטים
+            document.getElementById('telemetry-name').innerText = virus.name;
+            document.getElementById('telemetry-year').innerText = `שנת גילוי: ${virus.year}`;
+            document.getElementById('telemetry-type').innerText = `סיווג טקטי: ${virus.type}`;
+            document.getElementById('telemetry-damage').innerText = virus.damage;
+            document.getElementById('telemetry-vector').innerText = virus.vector;
+            document.getElementById('telemetry-story').innerText = virus.story;
+            document.getElementById('telemetry-remediation').innerText = virus.remediation;
+
+            // התאמה דינמית של תג רמת החומרה
+            const badge = document.getElementById('telemetry-badge');
+            badge.innerText = virus.severityHeb;
+            if (virus.severity === 'Catastrophic') {
+                badge.className = "px-3 py-1.5 bg-accent-red/10 border border-accent-red/30 text-accent-red rounded-xl font-mono text-[10px] font-black uppercase tracking-widest text-center";
+            } else if (virus.severity === 'Critical') {
+                badge.className = "px-3 py-1.5 bg-accent-orange/10 border border-accent-orange/30 text-accent-orange rounded-xl font-mono text-[10px] font-black uppercase tracking-widest text-center";
+            } else {
+                badge.className = "px-3 py-1.5 bg-primary/10 border border-primary/30 text-primary rounded-xl font-mono text-[10px] font-black uppercase tracking-widest text-center";
+            }
+
+            // עדכון המראה של קופסת האייקון
+            const iconBox = document.getElementById('telemetry-icon-box');
+            iconBox.innerHTML = `<span class="material-symbols-outlined text-2xl">${virus.icon}</span>`;
+            iconBox.style.backgroundColor = `${virus.color}15`;
+            iconBox.style.color = virus.color;
+            iconBox.style.border = `1px solid ${virus.color}30`;
+
+            // עדכון תיבת הסטטוס הנוכחי
+            const statusBox = document.getElementById('telemetry-status');
+            statusBox.innerHTML = `<span class="size-2 rounded-full bg-${virus.statusColor} animate-pulse"></span> <span>${virus.status}</span>`;
+
+            // רינדור שלבי מנגנון הפעולה הקיברנטי
+            const mechBox = document.getElementById('telemetry-mechanism');
+            mechBox.innerHTML = '';
+            virus.mechanism.forEach(line => {
+                const p = document.createElement('p');
+                p.innerText = line;
+                mechBox.appendChild(p);
+            });
+
+            showCyberNotify(`נשאבו נתוני ארכיון: ${virus.name}`, "info");
+        }
+
+        // מנגנון חיפוש וסינון משולב
+        function filterArchive(resetSelection = true) {
+            const searchQuery = document.getElementById('search-input').value.toLowerCase();
+            const typeValue = document.getElementById('type-filter').value;
+            const severityValue = document.getElementById('severity-filter').value;
+
+            const filtered = virusDataset.filter(virus => {
+                const matchesSearch = virus.name.toLowerCase().includes(searchQuery) || virus.story.toLowerCase().includes(searchQuery);
+                const matchesType = typeValue === 'all' || virus.type === typeValue;
+                const matchesSeverity = severityValue === 'all' || virus.severity === severityValue;
+                return matchesSearch && matchesType && matchesSeverity;
+            });
+
+            if (resetSelection && filtered.length > 0 && (!selectedVirus || !filtered.find(v => v.id === selectedVirus.id))) {
+                selectedVirus = null;
+                document.getElementById('empty-state').style.display = 'block';
+                document.getElementById('telemetry-panel').style.display = 'none';
+            } else if (selectedVirus) {
+                document.getElementById('telemetry-panel').style.display = 'block';
+            }
+
+            renderVirusList(filtered);
+        }
+
+        // פונקציית איפוס כל המסננים בדף
+        function resetFilters() {
+            document.getElementById('search-input').value = '';
+            document.getElementById('type-filter').value = 'all';
+            document.getElementById('severity-filter').value = 'all';
+            selectedVirus = null;
+            document.getElementById('empty-state').style.display = 'block';
+            document.getElementById('telemetry-panel').classList.add('hidden');
+            renderVirusList(virusDataset);
+            showCyberNotify("כל מסנני החיפוש אופסו", "warning");
+        }
+
+        // מיני-משחק הנדסה לאחור (Reverse Engineering Sandbox Console)
+        function runSandboxDecryption() {
+            if (!selectedVirus) return;
+            
+            const consoleBox = document.getElementById('sandbox-console');
+            const statusLabel = document.getElementById('sandbox-status');
+            
+            statusLabel.innerText = "DECRYPTING_CORE_BINARY...";
+            consoleBox.innerHTML = "> מאתחל פקודות פירוק קוד (Decompiling Binary Artifacts)...<br/>";
+            
+            let currentLine = 0;
+            const codeLines = selectedVirus.sandboxCode;
+            
+            if (decryptInterval) clearInterval(decryptInterval);
+            
+            decryptInterval = setInterval(() => {
+                if (currentLine < codeLines.length) {
+                    const lineSpan = document.createElement('div');
+                    lineSpan.className = "text-accent-green font-mono text-[10px] tracking-wide animate-in slide-in-from-right-1 mt-1";
+                    lineSpan.innerText = codeLines[currentLine];
+                    consoleBox.appendChild(lineSpan);
+                    currentLine++;
+                } else {
+                    clearInterval(decryptInterval);
+                    statusLabel.innerText = "DECRYPTION_SUCCESSFUL";
+                    
+                    const finalMsg = document.createElement('div');
+                    finalMsg.className = "text-white font-bold text-[10px] mt-2 border-t border-white/10 pt-2 text-center";
+                    finalMsg.innerText = `[+] קוד המקור הלוגי של ${selectedVirus.name} שוחזר בהצלחה!`;
+                    consoleBox.appendChild(finalMsg);
+                    
+                    showCyberNotify(`Reverse Engineering הושלם בהצלחה עבור ${selectedVirus.name}`, "success");
+                }
+            }, 600);
+        }
+
+        // מערכת התראות צפות חכמה בעיצוב סייברפונק
+        function showCyberNotify(message, type = 'info') {
+            const container = document.getElementById('notification-container');
+            const toast = document.createElement('div');
+            
+            let color = '#25d1f4'; 
+            if(type === 'error') color = '#ef4444';
+            if(type === 'success') color = '#22c55e';
+            if(type === 'warning') color = '#f59e0b';
+
+            toast.className = `cyber-toast flex items-center gap-4 p-4 rounded-xl min-w-[350px] text-white border-r-4`;
+            toast.style.borderRightColor = color;
+            
+            toast.innerHTML = `
+                <span class="material-symbols-outlined text-lg" style="color: ${color}">shield</span>
+                <div class="flex-1">
+                    <p class="text-[8px] uppercase tracking-[0.2em] font-mono font-bold opacity-40">${type}_system_log</p>
+                    <p class="text-xs font-medium tracking-tight mt-0.5">${message}</p>
+                </div>
+            `;
+
+            container.appendChild(toast);
+            setTimeout(() => toast.classList.add('show'), 50);
+            setTimeout(() => {
+                toast.classList.remove('show');
+                setTimeout(() => toast.remove(), 500);
+            }, 4000);
+        }
+
+        // אתחול וטעינת נתונים ראשונית בעת עליית הדף
+        window.onload = function() {
+            checkAccess();
+            renderVirusList(virusDataset);
+            
+            if (localStorage.getItem('cyber_access_granted') === 'true') {
+                setTimeout(() => {
+                    showCyberNotify("סוכן מוסמך זוהה. גישה מלאה לארכיון הוירוסים מאושרת.", "success");
+                }, 400);
+            }
+        };
+    </script>
+</body>
+</html>

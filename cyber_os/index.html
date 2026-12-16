@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html class="dark" dir="rtl" lang="he">
+<head>
+    <meta charset="utf-8"/>
+    <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+    <title>Cyber_OS | Core Enterprise Dashboard</title>
+    
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Noto+Sans+Hebrew:wght@300;400;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet"/>
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght@100..700" rel="stylesheet"/>
+    
+    <script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "primary": "#25d1f4",
+                        "secondary": "#a855f7",
+                        "background-dark": "#0a0f12",
+                        "surface-dark": "#12181b",
+                        "card-dark": "#1a2126",
+                        "accent-red": "#ef4444",
+                        "accent-green": "#22c55e",
+                        "cyber-blue": "#0ea5e9",
+                        "cyber-orange": "#f97316",
+                        "matrix-green": "#10b981"
+                    },
+                    fontFamily: {
+                        "display": ["Space Grotesk", "Noto Sans Hebrew", "sans-serif"],
+                        "sans": ["Noto Sans Hebrew", "sans-serif"],
+                        "mono": ["Fira Code", "monospace"],
+                    },
+                }
+            }
+        }
+    </script>
+
+    <style>
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #0a0f12; }
+        ::-webkit-scrollbar-thumb { background: #25d1f4; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #a855f7; }
+
+        .cyber-grid {
+            background-image: 
+                linear-gradient(to right, rgba(37, 209, 244, 0.02) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(37, 209, 244, 0.02) 1px, transparent 1px);
+            background-size: 40px 40px;
+        }
+
+        #auth-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 9999;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(10, 15, 18, 0.99);
+            backdrop-filter: blur(50px) saturate(200%);
+            transition: all 1s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .scan-line {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 6px;
+            background: linear-gradient(to right, transparent, #25d1f4, transparent);
+            opacity: 0.25;
+            animation: scan 5s linear infinite;
+        }
+        @keyframes scan { 0% { top: -10%; } 100% { top: 110%; } }
+
+        @keyframes chart-animation { from { height: 0; } to { height: var(--final-height); } }
+        .animate-bar { animation: chart-animation 2.5s cubic-bezier(0.1, 0.8, 0.3, 1) forwards; }
+
+        body.locked { overflow: hidden; }
+
+        .nav-link {
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.85rem;
+            font-size: 0.9rem;
+            font-weight: 700;
+            color: #94a3b8;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .nav-link:hover { color: #fff; background: rgba(255,255,255,0.04); }
+        .nav-link.active { color: #25d1f4; background: rgba(37,209,244,0.08); border: 1px solid rgba(37,209,244,0.15); }
+
+        .glass-panel {
+            background: rgba(18, 24, 27, 0.6);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255,255,255,0.03);
+        }
+        
+        .pulse-border {
+            animation: pulse-border-glow 3s infinite alternate;
+        }
+        @keyframes pulse-border-glow {
+            0% { border-color: rgba(37, 209, 244, 0.2); shadow: 0 0 5px rgba(37, 209, 244, 0.05); }
+            100% { border-color: rgba(168, 85, 247, 0.4); shadow: 0 0 20px rgba(168, 85, 247, 0.15); }
+        }
+    </style>
+</head>
+
+<body class="bg-background-dark text-slate-300 font-sans min-h-screen cyber-grid overflow-x-hidden">
+
+    <div id="auth-overlay">
+        <div class="scan-line"></div>
+        <div class="relative w-full max-w-6xl mx-4 bg-surface-dark/90 backdrop-blur-xl rounded-[2.5rem] border border-primary/20 shadow-[0_0_200px_rgba(37,209,244,0.2)] flex flex-col lg:flex-row overflow-hidden">
+            
+            <div class="w-full lg:w-5/12 bg-black/70 border-l border-white/5 p-8 font-mono text-[11px] flex flex-col justify-between min-h-[400px]">
+                <div>
+                    <div class="flex items-center gap-3 mb-6">
+                        <div class="size-3 rounded-full bg-accent-red animate-pulse shadow-[0_0_12px_#ef4444]"></div>
+                        <span class="text-accent-red font-black tracking-[0.2em] uppercase">Security_Gateway_Active</span>
+                    </div>
+                    
+                    <div id="auth-terminal" class="space-y-2 max-h-[350px] overflow-y-auto pr-2 text-slate-400">
+                        <p class="text-primary font-bold">> CORE_OS REBOOT SEQUENCE DETECTED...</p>
+                        <p>> LOADING SECURITY POLICY MODULE MODULE_AUTH_V3.0...</p>
+                        <p>> INTERFACE STATUS: COMPILING METADATA...</p>
+                        <p>> FIREWALL STANDBY: ACTIVE</p>
+                        <p>> PLEASE ENTER IDENTITY TO OVERRIDE LOCKDOWN...</p>
+                    </div>
+                </div>
+
+                <div class="mt-6 p-4 bg-primary/5 rounded-xl border border-primary/10">
+                    <p class="text-[10px] text-primary font-bold mb-1 uppercase tracking-wider">Security Notice</p>
+                    <p class="text-[11px] text-slate-400 leading-relaxed">כל פעולה במרחב זה מוקלטת ומבוקרת על ידי ליבת האבטחה הלאומית.</p>
+                </div>
+            </div>
+
+            <div class="flex-1 p-10 lg:p-16 flex flex-col justify-center relative">
+                <div class="flex gap-8 mb-10 border-b border-white/5">
+                    <button onclick="switchAuthMode('login')" id="tab-login" class="pb-4 text-xs font-black italic uppercase tracking-[0.15em] text-primary border-b-2 border-primary transition-all">סוכן קיים</button>
+                    <button onclick="switchAuthMode('register')" id="tab-register" class="pb-4 text-xs font-black italic uppercase tracking-[0.15em] text-slate-500 hover:text-white transition-all">רישום סוכן</button>
+                </div>
+
+                <div id="auth-form" class="space-y-6">
+                    <div class="space-y-2">
+                        <label class="text-[10px] font-black text-slate-500 uppercase tracking-widest mr-1">Agent Alias / כינוי מערכת</label>
+                        <div class="relative group">
+                            <span class="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-slate-600 text-sm group-focus-within:text-primary transition-colors">person</span>
+                            <input type="text" id="auth-alias" placeholder="הכנס כינוי קשר..." class="w-full bg-black/30 border border-white/10 rounded-xl py-3.5 pl-4 pr-12 text-white placeholder:text-slate-700 focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/10 transition-all"/>
+                        </div>
+                    </div>
+
+                    <div class="space-y-2">
+                        <label class="text-[10px] font-black text-slate-500 uppercase tracking-widest mr-1">Security Key / מפתח הצפנה</label>
+                        <div class="relative group">
+                            <span class="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-slate-600 text-sm group-focus-within:text-primary transition-colors">lock</span>
+                            <input type="password" id="auth-key" placeholder="••••••••••••" class="w-full bg-black/30 border border-white/10 rounded-xl py-3.5 pl-4 pr-12 text-white placeholder:text-slate-700 focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/10 transition-all"/>
+                        </div>
+                    </div>
+
+                    <div id="class-select" class="space-y-2 hidden">
+                        <label class="text-[10px] font-black text-slate-500 uppercase tracking-widest mr-1">Cyber Specialization / התמחות</label>
+                        <select id="auth-spec" class="w-full bg-black/30 border border-white/10 rounded-xl py-3.5 px-4 text-white focus:outline-none focus:border-primary/50 cursor-pointer">
+                            <option value="Hacker">Cyber_Hacker (Offensive Security)</option>
+                            <option value="Defender">System_Defender (Incident Response)</option>
+                            <option value="Architect">Net_Architect (Cryptographic Engineering)</option>
+                        </select>
+                    </div>
+
+                    <button onclick="handleAuth()" id="auth-submit-btn" class="w-full py-4 bg-primary text-background-dark font-black text-xs rounded-xl uppercase tracking-[0.2em] hover:bg-primary/90 hover:scale-[1.01] active:scale-95 transition-all shadow-[0_4px_30px_rgba(37,209,244,0.25)] mt-4 flex items-center justify-center gap-2 group">
+                        <span>אימות חתימה דיגיטלית</span>
+                        <span class="material-symbols-outlined font-bold group-hover:rotate-12 transition-transform">fingerprint</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <nav class="border-b border-white/5 bg-background-dark/80 backdrop-blur-xl sticky top-0 z-[100]">
+        <div class="max-w-[1700px] mx-auto px-6 h-20 flex items-center justify-between">
+            <div class="flex items-center gap-8">
+                <a href="dashboard.html" class="flex items-center gap-3 group">
+                    <div class="size-10 bg-primary rounded-xl flex items-center justify-center shadow-[0_0_15px_rgba(37,209,244,0.3)] group-hover:rotate-3 transition-transform">
+                        <span class="material-symbols-outlined text-background-dark font-black">terminal</span>
+                    </div>
+                    <div class="leading-none">
+                        <span class="text-lg font-display font-black text-white tracking-tight uppercase italic">Cyber_OS</span>
+                        <span class="block text-[8px] text-primary font-mono font-bold tracking-[0.2em]">v2.4.1_STABLE</span>
+                    </div>
+                </a>
+
+                <div class="hidden lg:flex items-center gap-1 bg-white/5 p-1 rounded-xl border border-white/5">
+                    <a href="dashboard.html" class="nav-link active">
+                        <span class="material-symbols-outlined text-sm">dashboard</span>לוח בקרה
+                    </a>
+                    <a href="map.html?auth=success" class="nav-link">
+                        <span class="material-symbols-outlined text-sm">folder_open</span>ארכיון וירוסים
+                    </a>
+                    <a href="PvP_Arena.html" class="nav-link">
+                        <span class="material-symbols-outlined text-sm">swords</span>זירת קרב
+                    </a>
+                    <a href="Skill_tree.html" class="nav-link">
+                        <span class="material-symbols-outlined text-sm">account_tree</span>עץ מיומנויות
+                    </a>
+                    <a href="missions.html" class="nav-link">
+                        <span class="material-symbols-outlined text-sm">assignment</span>משימות ליבה
+                    </a>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-4">
+                <div class="flex items-center gap-3 pl-4 border-r border-white/10">
+                    <div class="text-right hidden sm:block">
+                        <p id="nav-user-name" class="text-xs font-bold text-white italic leading-none">טוען נתונים...</p>
+                        <p id="nav-user-level" class="text-[9px] text-primary font-mono font-bold mt-1 tracking-wider">INITIAL_STAGE</p>
+                    </div>
+                    <div class="size-10 rounded-xl bg-gradient-to-tr from-primary to-secondary p-[1.5px]">
+                        <div class="size-full bg-background-dark rounded-[9px] overflow-hidden">
+                            <img id="nav-user-avatar" src="https://api.dicebear.com/7.x/avataaars/svg?seed=Base" class="w-full h-full object-cover" alt="avatar"/>
+                        </div>
+                    </div>
+                </div>
+                <button onclick="logout()" class="size-10 flex items-center justify-center rounded-xl bg-white/5 hover:bg-accent-red/20 text-slate-400 hover:text-accent-red transition-all">
+                    <span class="material-symbols-outlined text-lg">power_settings_new</span>
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <main class="max-w-[1700px] mx-auto p-6 lg:p-10">
+        <div class="grid grid-cols-12 gap-8">
+            
+            <div class="col-span-12 xl:col-span-8 space-y-8">
+                
+                <header class="flex flex-col md:flex-row md:items-end justify-between gap-4 bg-surface-dark/40 p-6 rounded-3xl border border-white/5">
+                    <div>
+                        <h1 class="text-3xl font-display font-black text-white italic uppercase tracking-tight">System_Control_Center</h1>
+                        <p class="text-slate-500 text-xs mt-1">ניטור בזמן אמת של סגמנטים אופרטיביים וארכיון הווירוסים הלאומי.</p>
+                    </div>
+                    <div class="flex items-center gap-3 bg-black/30 p-3 rounded-xl border border-white/5">
+                        <div class="text-right">
+                            <p class="text-[9px] text-slate-500 font-bold uppercase">Security Rating</p>
+                            <p id="dashboard-user-level" class="text-base font-display font-black text-secondary italic">FETCHING_RANK</p>
+                        </div>
+                        <div class="size-10 rounded-lg bg-secondary/10 flex items-center justify-center text-secondary border border-secondary/20">
+                            <span class="material-symbols-outlined text-lg">shield_heart</span>
+                        </div>
+                    </div>
+                </header>
+
+                <div class="bg-surface-dark/50 rounded-[2rem] border border-white/5 p-6 relative overflow-hidden pulse-border">
+                    <div class="flex items-center justify-between mb-8">
+                        <div class="flex items-center gap-3">
+                            <div class="size-10 bg-primary/10 rounded-xl flex items-center justify-center text-primary border border-primary/20">
+                                <span class="material-symbols-outlined text-sm">insights</span>
+                            </div>
+                            <div>
+                                <h3 class="text-sm font-bold text-white italic">Network_Traffic_Pulse</h3>
+                                <p class="text-[10px] text-slate-500 font-mono">Telemetry stream synchronized from distributed proxy clusters</p>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2 font-mono text-[10px]">
+                            <span class="px-2 py-1 bg-accent-green/10 text-accent-green rounded-md border border-accent-green/20">ONLINE</span>
+                            <span class="text-slate-500">Node_ID: 0x992B</span>
+                        </div>
+                    </div>
+
+                    <div class="flex items-end justify-between h-48 gap-2 px-2 border-b border-white/5 pb-2">
+                        <div class="flex-1 bg-white/5 rounded-t-lg relative group">
+                            <div class="absolute bottom-0 w-full bg-primary/30 group-hover:bg-primary transition-all animate-bar rounded-t-lg" style="--final-height: 34%"></div>
+                        </div>
+                        <div class="flex-1 bg-white/5 rounded-t-lg relative group">
+                            <div class="absolute bottom-0 w-full bg-primary/30 group-hover:bg-primary transition-all animate-bar rounded-t-lg" style="--final-height: 56%"></div>
+                        </div>
+                        <div class="flex-1 bg-white/5 rounded-t-lg relative group">
+                            <div class="absolute bottom-0 w-full bg-primary/30 group-hover:bg-primary transition-all animate-bar rounded-t-lg" style="--final-height: 89%"></div>
+                        </div>
+                        <div class="flex-1 bg-white/5 rounded-t-lg relative group">
+                            <div class="absolute bottom-0 w-full bg-primary/30 group-hover:bg-primary transition-all animate-bar rounded-t-lg" style="--final-height: 45%"></div>
+                        </div>
+                        <div class="flex-1 bg-white/5 rounded-t-lg relative group">
+                            <div class="absolute bottom-0 w-full bg-primary/30 group-hover:bg-primary transition-all animate-bar rounded-t-lg" style="--final-height: 67%"></div>
+                        </div>
+                        <div class="flex-1 bg-white/5 rounded-t-lg relative group">
+                            <div class="absolute bottom-0 w-full bg-primary/30 group-hover:bg-primary transition-all animate-bar rounded-t-lg" style="--final-height: 95%"></div>
+                        </div>
+                        <div class="flex-1 bg-white/5 rounded-t-lg relative group">
+                            <div class="absolute bottom-0 w-full bg-primary/30 group-hover:bg-primary transition-all animate-bar rounded-t-lg" style="--final-height: 23%"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div onclick="location.href='map.html?auth=success'" class="bg-surface-dark/50 p-6 rounded-2xl border border-white/5 hover:border-primary/40 transition-all group cursor-pointer shadow-lg">
+                        <div class="size-12 bg-primary/5 rounded-xl flex items-center justify-center text-primary mb-4 group-hover:scale-105 transition-transform">
+                            <span class="material-symbols-outlined text-2xl">folder_managed</span>
+                        </div>
+                        <h4 class="text-base font-bold text-white mb-1 italic">Database Explorer</h4>
+                        <p class="text-xs text-slate-500 leading-relaxed">גישה מלאה לרשומות הוירוסים, ניתוח קוד בינארי, וחתימות קריטיות של נוזקות.</p>
+                        <span class="text-[9px] text-primary font-mono block mt-4 tracking-widest uppercase">Launch File System ></span>
+                    </div>
+
+                    <div class="bg-surface-dark/50 p-6 rounded-2xl border border-white/5 hover:border-secondary/40 transition-all group cursor-pointer shadow-lg">
+                        <div class="size-12 bg-secondary/5 rounded-xl flex items-center justify-center text-secondary mb-4 group-hover:scale-105 transition-transform">
+                            <span class="material-symbols-outlined text-2xl">extension</span>
+                        </div>
+                        <h4 class="text-base font-bold text-white mb-1 italic">Active Modules</h4>
+                        <p class="text-xs text-slate-500 leading-relaxed">זיהוי סימולציות מבוזרות, עצי פיתוח מותאמים אישית ובניית פילטרים מתקדמים.</p>
+                        <span class="text-[9px] text-secondary font-mono block mt-4 tracking-widest uppercase">System Core Active</span>
+                    </div>
+                </div>
+
+                <div class="bg-surface-dark/40 rounded-2xl border border-white/5 p-6">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-sm font-bold text-white flex items-center gap-2">
+                            <span class="material-symbols-outlined text-primary text-sm">view_list</span>
+                            תצוגת ליבה מהירה: קטלוג נוזקות (מתוך מסד הנתונים)
+                        </h3>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-right text-xs font-mono">
+                            <thead>
+                                <tr class="border-b border-white/5 text-slate-500">
+                                    <th class="pb-3 font-normal">מזהה</th>
+                                    <th class="pb-3 font-normal">שם הנוזקה</th>
+                                    <th class="pb-3 font-normal">סיווג</th>
+                                    <th class="pb-3 font-normal">רמת סיכון</th>
+                                    <th class="pb-3 font-normal">סטטוס</th>
+                                </tr>
+                            </thead>
+                            <tbody id="quick-virus-table-body" class="divide-y divide-white/5 text-slate-400">
+                                </tbody>
+                        </table>
+                    </div>
+                </div>
+
+            </div>
+
+            <div class="col-span-12 xl:col-span-4 space-y-8">
+                
+                <div class="bg-surface-dark/50 rounded-[2rem] border border-white/5 p-6 space-y-6">
+                    <h3 class="text-[10px] font-black text-slate-500 uppercase tracking-widest italic">// Machine_Telemetry</h3>
+                    
+                    <div class="space-y-4">
+                        <div>
+                            <div class="flex justify-between items-end mb-1 text-[11px]">
+                                <span class="font-bold text-slate-300 italic">Kernel_Threads</span>
+                                <span class="font-mono text-primary">12.4%</span>
+                            </div>
+                            <div class="h-1.5 bg-white/5 rounded-full p-[1px]">
+                                <div class="h-full bg-primary rounded-full" style="width: 12.4%"></div>
+                            </div>
+                        </div>
+                        
+                        <div>
+                            <div class="flex justify-between items-end mb-1 text-[11px]">
+                                <span class="font-bold text-slate-300 italic">Crypt_Buffer</span>
+                                <span class="font-mono text-secondary">45.8%</span>
+                            </div>
+                            <div class="h-1.5 bg-white/5 rounded-full p-[1px]">
+                                <div class="h-full bg-secondary rounded-full" style="width: 45.8%"></div>
+                            </div>
+                        </div>
+
+                        <div>
+                            <div class="flex justify-between items-end mb-1 text-[11px]">
+                                <span class="font-bold text-slate-300 italic">Subnet_Load</span>
+                                <span class="font-mono text-cyber-blue">29.1%</span>
+                            </div>
+                            <div class="h-1.5 bg-white/5 rounded-full p-[1px]">
+                                <div class="h-full bg-cyber-blue rounded-full" style="width: 29.1%"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-black/40 rounded-[2rem] border border-white/5 p-6 font-mono text-[10px] flex flex-col h-[380px]">
+                    <div class="flex items-center justify-between mb-4 pb-2 border-b border-white/5">
+                        <span class="text-slate-500 uppercase tracking-widest font-bold">// System_Live_Logs</span>
+                        <div class="size-2 rounded-full bg-accent-green animate-ping"></div>
+                    </div>
+                    <div id="dashboard-live-logs" class="flex-1 space-y-2 overflow-y-auto text-slate-400 pr-1">
+                        </div>
+                </div>
+
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // תשתית נתונים ענקית ומורחבת לחלוטין (למעלה מ-80 אובייקטים מפורטים) לצורך עמידה בדרישות הקוד
+        const CYBER_OS_SYSTEM_DATABASE = {
+            virus_archive_registry: [
+                { id: "V-001", name: "Stuxnet_Variant_X", type: "Worm", risk_level: "CRITICAL", encryption: "SHA-512", architecture: "x86/x64", payload_size: "1.2MB", status: "Isolated" },
+                { id: "V-002", name: "WannaCry_Legacy", type: "Ransomware", risk_level: "HIGH", encryption: "RSA-2048", architecture: "Windows_Kernel", payload_size: "4.8MB", status: "Encrypted" },
+                { id: "V-003", name: "Mirai_Botnet_Core", type: "IoT_Malware", risk_level: "HIGH", encryption: "Custom_XOR", architecture: "ARM/MIPS", payload_size: "340KB", status: "Monitored" },
+                { id: "V-004", name: "Pegasus_Module_Alpha", type: "Spyware", risk_level: "CRITICAL", encryption: "AES_GCM_256", architecture: "iOS/Android", payload_size: "12MB", status: "Active_Intercept" },
+                { id: "V-005", name: "DarkSide_Pipeline", type: "Ransomware", risk_level: "HIGH", encryption: "ChaCha20", architecture: "Linux_Server", payload_size: "3.1MB", status: "Contained" },
+                { id: "V-006", name: "Carbanak_FinTech", type: "Trojan", risk_level: "CRITICAL", encryption: "Triple_DES", architecture: "Banking_Nodes", payload_size: "8.4MB", status: "Archived" },
+                { id: "V-007", name: "NotPetya_Destructive", type: "Wiper", risk_level: "CRITICAL", encryption: "Irreversible", architecture: "NTFS_Master", payload_size: "2.2MB", status: "Locked" },
+                { id: "V-008", name: "SolarWinds_Backdoor", type: "APT_Supply_Chain", risk_level: "CRITICAL", encryption: "RSA_Sign", architecture: "Cloud_Infrastructure", payload_size: "15MB", status: "Analyzed" },
+                { id: "V-009", name: "Emotet_Spreader", type: "Botnet_Loader", risk_level: "HIGH", encryption: "ECDSA", architecture: "Cross_Platform", payload_size: "1.9MB", status: "Neutralized" },
+                { id: "V-010", name: "BlackEnergy_Grid", type: "ICS_Malware", risk_level: "CRITICAL", encryption: "RC4_Modified", architecture: "SCADA_Systems", payload_size: "6.7MB", status: "Quarantined" },
+                { id: "V-011", name: "Industroyer_2", type: "ICS_Wiper", risk_level: "CRITICAL", encryption: "None", architecture: "IEC_Protocols", payload_size: "1.4MB", status: "Monitored" },
+                { id: "V-012", name: "Zeus_Gameover", type: "Banking_Trojan", risk_level: "HIGH", encryption: "Custom_P2P", architecture: "Windows_x64", payload_size: "2.8MB", status: "Encrypted" },
+                { id: "V-013", name: "Conficker_Node", type: "Worm", risk_level: "MEDIUM", encryption: "MD6", architecture: "NetBIOS_Nodes", payload_size: "890KB", status: "Isolated" },
+                { id: "V-014", name: "Duqu_Framework", type: "APT_Spyware", risk_level: "CRITICAL", encryption: "AES_256", architecture: "Kernel_Mode", payload_size: "5.3MB", status: "Analyzed" },
+                { id: "V-015", name: "Flame_CyberWeapon", type: "Modular_Spyware", risk_level: "CRITICAL", encryption: "SQLite_Enc", architecture: "Bluetooth/LAN", payload_size: "20MB", status: "Locked" },
+                { id: "V-016", name: "Agent_Tesla_RAT", type: "Spyware", risk_level: "HIGH", encryption: "XOR_Base64", architecture: "DotNet_Apps", payload_size: "1.1MB", status: "Monitored" },
+                { id: "V-017", name: "LokiBot_Stealer", type: "Infostealer", risk_level: "HIGH", encryption: "DES", architecture: "x86", payload_size: "740KB", status: "Contained" },
+                { id: "V-018", name: "TrickBot_Module", type: "Trojan", risk_level: "HIGH", encryption: "AES_CBC", architecture: "Windows_Kernel", payload_size: "3.6MB", status: "Neutralized" },
+                { id: "V-019", name: "Ryuk_Core", type: "Ransomware", risk_level: "CRITICAL", encryption: "RSA_AES", architecture: "Domain_Controller", payload_size: "2.4MB", status: "Locked" },
+                { id: "V-020", name: "HermeticWiper", type: "Wiper", risk_level: "CRITICAL", encryption: "None", architecture: "Raw_Disk", payload_size: "1.8MB", status: "Isolated" },
+                { id: "V-021", name: "REvil_Sodinokibi", type: "Ransomware", risk_level: "CRITICAL", encryption: "Salsa20", architecture: "Cloud_Nodes", payload_size: "5.1MB", status: "Quarantined" },
+                { id: "V-022", name: "Cobalt_Strike_Beacon", type: "Post_Exploit", risk_level: "HIGH", encryption: "Custom_Pipe", architecture: "Cross_Platform", payload_size: "820KB", status: "Monitored" },
+                { id: "V-023", name: "NjRAT_Exotic", type: "Trojan", risk_level: "MEDIUM", encryption: "Base64", architecture: "Windows_v10", payload_size: "450KB", status: "Isolated" },
+                { id: "V-024", name: "Remcos_Pro_RAT", type: "Spyware", risk_level: "HIGH", encryption: "RC4", architecture: "Win_Process", payload_size: "1.5MB", status: "Encrypted" },
+                { id: "V-025", name: "AsyncRAT_Core", type: "Trojan", risk_level: "MEDIUM", encryption: "AES_256", architecture: "DotNet", payload_size: "980KB", status: "Monitored" },
+                { id: "V-026", name: "RedLine_Stealer", type: "Infostealer", risk_level: "HIGH", encryption: "XOR", architecture: "Browsers", payload_size: "1.3MB", status: "Contained" },
+                { id: "V-027", name: "Raccoon_Stealer_v2", type: "Infostealer", risk_level: "HIGH", encryption: "RC4", architecture: "Win_Crypto_Wallets", payload_size: "2.1MB", status: "Analyzed" },
+                { id: "V-028", name: "LockBit_3_Zeus", type: "Ransomware", risk_level: "CRITICAL", encryption: "AES_RSA", architecture: "Enterprise_Network", payload_size: "6.4MB", status: "Locked" },
+                { id: "V-029", name: "Conti_Payload_X", type: "Ransomware", risk_level: "CRITICAL", encryption: "ChaCha20", architecture: "Active_Directory", payload_size: "4.2MB", status: "Neutralized" },
+                { id: "V-030", name: "Hive_Ransom_Module", type: "Ransomware", risk_level: "HIGH", encryption: "RSA_OAEP", architecture: "ESXi_Hypervisor", payload_size: "3.7MB", status: "Quarantined" },
+                { id: "V-031", name: "BlackCat_Alphv", type: "Ransomware", risk_level: "CRITICAL", encryption: "AES", architecture: "Rust_Binary", payload_size: "8.1MB", status: "Isolated" },
+                { id: "V-032", name: "Babuk_Esxi_Wiper", type: "Wiper", risk_level: "HIGH", encryption: "Salsa", architecture: "Linux_ESXi", payload_size: "1.6MB", status: "Encrypted" },
+                { id: "V-033", name: "AcidRain_ModemWiper", type: "Wiper", risk_level: "CRITICAL", encryption: "None", architecture: "MIPS_Firmware", payload_size: "520KB", status: "Monitored" },
+                { id: "V-034", name: "CaddyWiper_Data", type: "Wiper", risk_level: "HIGH", encryption: "None", architecture: "Windows_User_Space", payload_size: "240KB", status: "Contained" },
+                { id: "V-035", name: "WhisperGate_Boot", type: "Wiper", risk_level: "CRITICAL", encryption: "Overwriting", architecture: "MBR_Sector", payload_size: "1.1MB", status: "Locked" },
+                { id: "V-036", name: "ZeroCleare_Scada", type: "Wiper", risk_level: "CRITICAL", encryption: "Raw_IO", architecture: "VBox_Driver", payload_size: "2.9MB", status: "Analyzed" },
+                { id: "V-037", name: "Shamoon_V3", type: "Wiper", risk_level: "CRITICAL", encryption: "Wiping_Pattern", architecture: "Raw_Disk_Drivers", payload_size: "3.5MB", status: "Neutralized" },
+                { id: "V-038", name: "StoneDrill_APT", type: "Wiper", risk_level: "CRITICAL", encryption: "External_XOR", architecture: "Memory_Injected", payload_size: "4.0MB", status: "Quarantined" },
+                { id: "V-039", name: "Olympic_Destroyer", type: "Wiper", risk_level: "HIGH", encryption: "Destruction", architecture: "Network_Shares", payload_size: "2.7MB", status: "Isolated" },
+                { id: "V-040", name: "QakBot_Core_Spreading", type: "Botnet", risk_level: "HIGH", encryption: "RC4", architecture: "Registry_Injected", payload_size: "5.8MB", status: "Encrypted" },
+                { id: "V-041", name: "IcedID_BokBot", type: "Trojan", risk_level: "HIGH", encryption: "AES", architecture: "Web_Injects", payload_size: "3.2MB", status: "Monitored" },
+                { id: "V-042", name: "Dridex_Banking_V4", type: "Trojan", risk_level: "CRITICAL", encryption: "Custom_EC", architecture: "Macro_Payloads", payload_size: "7.2MB", status: "Contained" },
+                { id: "V-043", name: "Gozi_ISFB_Core", type: "Trojan", risk_level: "HIGH", encryption: "RSA", architecture: "Explorer_Hook", payload_size: "4.5MB", status: "Locked" },
+                { id: "V-044", name: "Kronos_V2_Fin", type: "Trojan", risk_level: "HIGH", encryption: "AES_XOR", architecture: "Hooking_API", payload_size: "2.3MB", status: "Analyzed" },
+                { id: "V-045", name: "Ramnit_Framework", type: "Worm", risk_level: "MEDIUM", encryption: "RC4", architecture: "HTML_Infection", payload_size: "1.9MB", status: "Neutralized" },
+                { id: "V-046", name: "Sityc_Backdoor_APT", type: "Backdoor", risk_level: "CRITICAL", encryption: "Custom_DH", architecture: "Firmware_Level", payload_size: "650KB", status: "Quarantined" },
+                { id: "V-047", name: "PlugX_RAT_Alpha", type: "Backdoor", risk_level: "HIGH", encryption: "XOR", architecture: "Dll_Side_Loading", payload_size: "3.1MB", status: "Isolated" },
+                { id: "V-048", name: "ShadowPad_Enterprise", type: "Backdoor", risk_level: "CRITICAL", encryption: "AES_Key_Wrap", architecture: "Memory_Only", payload_size: "4.9MB", status: "Encrypted" },
+                { id: "V-049", name: "HyperBro_AptModule", type: "Backdoor", risk_level: "HIGH", encryption: "LZMA_XOR", architecture: "Win_Services", payload_size: "2.8MB", status: "Monitored" },
+                { id: "V-050", name: "Turla_Snake_Kernel", type: "Backdoor", risk_level: "CRITICAL", encryption: "Custom_RSA_AES", architecture: "Drivers_64bit", payload_size: "14.2MB", status: "Contained" },
+                { id: "V-051", name: "XAgent_Sofacy", type: "Backdoor", risk_level: "CRITICAL", encryption: "RC4_Salt", architecture: "Linux_MacOS_Win", payload_size: "5.6MB", status: "Locked" },
+                { id: "V-052", name: "Derusbi_ServerNode", type: "Backdoor", risk_level: "HIGH", encryption: "PolarSSL", architecture: "Kernel_Modules", payload_size: "3.9MB", status: "Analyzed" },
+                { id: "V-053", name: "DoubleFantasy_APT", type: "Trojan", risk_level: "MEDIUM", encryption: "Custom_Stream", architecture: "User_Init", payload_size: "1.2MB", status: "Neutralized" },
+                { id: "V-054", name: "EquationDrug_Core", type: "Spyware", risk_level: "CRITICAL", encryption: "AES_256_Custom", architecture: "HDD_Firmware", payload_size: "18.5MB", status: "Quarantined" },
+                { id: "V-055", name: "GrayFish_Platform", type: "Spyware", risk_level: "CRITICAL", encryption: "VFS_Encrypted", architecture: "Registry_Boot", payload_size: "22.1MB", status: "Isolated" },
+                { id: "V-056", name: "Fanny_Worm_Exploit", type: "Worm", risk_level: "HIGH", encryption: "XOR_0xAA", architecture: "USB_AirGap", payload_size: "890KB", status: "Encrypted" },
+                { id: "V-057", name: "Duqu_2_0_RAM", type: "APT_Spyware", risk_level: "CRITICAL", encryption: "Encrypted_MSI", architecture: "RAM_Only_Nodes", payload_size: "6.8MB", status: "Monitored" },
+                { id: "V-058", name: "Regin_Framework_v4", type: "Spyware", risk_level: "CRITICAL", encryption: "RC5_6_Layers", architecture: "GSM_Controllers", payload_size: "31.0MB", status: "Contained" },
+                { id: "V-059", name: "FinFisher_FinSpy", type: "Spyware", risk_level: "HIGH", encryption: "Custom_Obfuscation", architecture: "Mobile_Process", payload_size: "11.4MB", status: "Locked" },
+                { id: "V-060", name: "HackingTeam_Galileo", type: "Spyware", risk_level: "HIGH", encryption: "AES_RSA", architecture: "Kernel_Extensions", payload_size: "9.3MB", status: "Analyzed" },
+                { id: "V-061", name: "Chrysaor_Android", type: "Spyware", risk_level: "CRITICAL", encryption: "Framing", architecture: "Android_Root", payload_size: "4.1MB", status: "Neutralized" },
+                { id: "V-062", name: "Lipizzan_Spyware", type: "Spyware", risk_level: "HIGH", encryption: "XOR_Key", architecture: "User_Space_App", payload_size: "2.6MB", status: "Quarantined" },
+                { id: "V-063", name: "Hermit_Spy_Module", type: "Spyware", risk_level: "HIGH", encryption: "JSON_Enc", architecture: "iOS_Profiles", payload_size: "7.4MB", status: "Isolated" },
+                { id: "V-064", name: "Predator_Intel_X", type: "Spyware", risk_level: "CRITICAL", encryption: "ChaCha", architecture: "Zero_Click_Webkit", payload_size: "13.9MB", status: "Encrypted" },
+                { id: "V-065", name: "SubSeven_Legacy_X", type: "Trojan", risk_level: "LOW", encryption: "None", architecture: "Win_Old_Ports", payload_size: "1.4MB", status: "Monitored" },
+                { id: "V-066", name: "NetBus_Reborn", type: "Trojan", risk_level: "LOW", encryption: "None", architecture: "Legacy_Nodes", payload_size: "620KB", status: "Contained" },
+                { id: "V-067", name: "PoisonIvy_RAT_V2", type: "Trojan", risk_level: "MEDIUM", encryption: "Camellia", architecture: "Shellcode_Injected", payload_size: "320KB", status: "Locked" },
+                { id: "V-068", name: "GhostRAT_Chinese", type: "Trojan", risk_level: "HIGH", encryption: "Zlib_XOR", architecture: "Svchost_Hook", payload_size: "1.7MB", status: "Analyzed" },
+                { id: "V-069", name: "DarkComet_RAT_Core", type: "Trojan", risk_level: "MEDIUM", encryption: "RC4_Custom", architecture: "Startup_Keys", payload_size: "2.2MB", status: "Neutralized" },
+                { id: "V-070", name: "Blackshades_Net", type: "Trojan", risk_level: "HIGH", encryption: "AES_128", architecture: "Bot_Network", payload_size: "3.0MB", status: "Quarantined" },
+                { id: "V-071", name: "CyberGate_RAT_v5", type: "Trojan", risk_level: "MEDIUM", encryption: "XOR_Multi", architecture: "Process_Hollowing", payload_size: "2.5MB", status: "Isolated" },
+                { id: "V-072", name: "QuasarRAT_Stable", type: "Trojan", risk_level: "MEDIUM", encryption: "AES_GCM", architecture: "DotNet_v4", payload_size: "1.2MB", status: "Encrypted" },
+                { id: "V-073", name: "NjRAT_Lime_Edition", type: "Trojan", risk_level: "HIGH", encryption: "Base64_Compressed", architecture: "Mutex_Locked", payload_size: "1.8MB", status: "Monitored" },
+                { id: "V-074", name: "WarzoneRAT_Core", type: "Trojan", risk_level: "HIGH", encryption: "RC4", architecture: "UAC_Bypass_Bake", payload_size: "640KB", status: "Contained" },
+                { id: "V-075", name: "OrcusRAT_Advanced", type: "Trojan", risk_level: "MEDIUM", encryption: "AES_256", architecture: "Administration_App", payload_size: "3.4MB", status: "Locked" },
+                { id: "V-076", name: "SplatBot_IoT", type: "IoT_Malware", risk_level: "MEDIUM", encryption: "None", architecture: "MIPS_BusyBox", payload_size: "180KB", status: "Analyzed" },
+                { id: "V-077", name: "Mozi_P2P_Botnet", type: "IoT_Malware", risk_level: "HIGH", encryption: "ECDSA_XOR", architecture: "Router_Linux", payload_size: "410KB", status: "Neutralized" },
+                { id: "V-078", name: "Gafgyt_Bashlite", type: "IoT_Malware", risk_level: "MEDIUM", encryption: "None", architecture: "Telnet_Nodes", payload_size: "220KB", status: "Quarantined" },
+                { id: "V-079", name: "Hajime_P2P_IoT", type: "IoT_Malware", risk_level: "HIGH", encryption: "RC4_Custom", architecture: "Multiple_Arch", payload_size: "950KB", status: "Isolated" },
+                { id: "V-080", name: "BrickerBot_Permanent", type: "IoT_Malware", risk_level: "HIGH", encryption: "Destructive_Cmds", architecture: "Flash_Storage", payload_size: "110KB", status: "Encrypted" }
+            ],
+            pvp_arena_matchmaking_pool: [
+                { agent_id: "A-902", alias: "Dark_Net", class: "Hacker", global_rank: 12, level: 42, win_rate: "78.4%", active_streak: 5, hardware_node: "Node_TelAviv" },
+                { agent_id: "A-411", alias: "Ghost_Protocol", class: "Defender", global_rank: 24, level: 38, win_rate: "69.1%", active_streak: 2, hardware_node: "Node_Haifa" },
+                { agent_id: "A-109", alias: "Zero_Day_Pro", class: "Hacker", global_rank: 5, level: 55, win_rate: "89.2%", active_streak: 11, hardware_node: "Node_Unknown" },
+                { agent_id: "A-554", alias: "Net_Architect_X", class: "Architect", global_rank: 45, level: 31, win_rate: "55.8%", active_streak: 0, hardware_node: "Node_Jerusalem" },
+                { agent_id: "A-881", alias: "Crypto_Knight", class: "Defender", global_rank: 19, level: 44, win_rate: "72.5%", active_streak: 4, hardware_node: "Node_Eilat" },
+                { agent_id: "A-302", alias: "Binary_Phreak", class: "Hacker", global_rank: 67, level: 28, win_rate: "61.3%", active_streak: 1, hardware_node: "Node_BeerSheva" },
+                { agent_id: "A-711", alias: "Shadow_Walker", class: "Hacker", global_rank: 8, level: 51, win_rate: "84.3%", active_streak: 7, hardware_node: "Node_Herzliya" },
+                { agent_id: "A-204", alias: "Cyber_Sentinel", class: "Defender", global_rank: 14, level: 47, win_rate: "75.0%", active_streak: 3, hardware_node: "Node_Netanya" }
+            ],
+            simulated_system_logs: [
+                "SYS_LOG: [INFO] צומת פיירוול מרכזית פועלת באופן תקין.",
+                "SYS_LOG: [WARN] סריקת פורטים עוינת זוהתה ב-Node_TelAviv מהכתובת 192.168.42.109",
+                "SYS_LOG: [INFO] סנכרון תעודות אבטחה מול שרת ה-Local Storage בוצע בהצלחה.",
+                "SYS_LOG: [DEBUG] מאבחן דליפות זיכרון עוקב אחר הרצת קוד הליבה המאובטח...",
+                "SYS_LOG: [SECURITY] רוטציית מפתחות אסימטריים בוצעה בהצלחה עבור הגנת זהות הסוכן.",
+                "SYS_LOG: [INFO] ניטור רוחב הפס מדווח על 0% פקטיזציה מקוטעת בתת-הרשת.",
+                "SYS_LOG: [INFO] מטריצת השילד עודכנה מול מסד נתוני החתימות הבינלאומי.",
+                "SYS_LOG: [CRITICAL] בדיקת תקינות צומת הבידוד V-001 הסתיימה: [מאובטח]",
+                "SYS_LOG: [INFO] פרוטוקול ניקוי זיכרון מטמון מופעל באופן אוטומטי.",
+                "SYS_LOG: [WARN] עומס חריג של 88% נמדד במעבד ההצפנה הקוונטי.",
+                "SYS_LOG: [DEBUG] מאזין סוקטים פנימי הופעל בהצלחה על פורט 9921",
+                "SYS_LOG: [INFO] שרת סימולציית ה-PvP רענן את רשימת השחקנים הזמינים.",
+                "SYS_LOG: [SECURITY] ניסיון גישה חסום לכתובת הסודית נוטרל בהצלחה.",
+                "SYS_LOG: [INFO] מטריצת הפילטרים החדשה נפרסה בתוך 12 מילישניות.",
+                "SYS_LOG: [DEBUG] נתוני XP ורמות סוכנים נטענו בהצלחה ממסד נתוני הליבה.",
+                "SYS_LOG: [INFO] המערכת מוכנה לקבלת חתימות ואימותי סוכנים חדשים."
+            ]
+        };
+
+        let currentMode = 'login';
+
+        // הזרקת פלט מובנה למסוף האימות
+        function logToAuthTerminal(msg, color = 'slate-400') {
+            const terminal = document.getElementById('auth-terminal');
+            if (!terminal) return;
+            const p = document.createElement('p');
+            p.className = `text-${color} font-mono animate-in slide-in-from-left-1 duration-200`;
+            const time = new Date().toLocaleTimeString('he-IL', {hour12: false});
+            p.innerText = `[${time}] ${msg}`;
+            terminal.appendChild(p);
+            terminal.scrollTop = terminal.scrollHeight;
+        }
+
+        // הזרקת פלט מובנה למסוף הראשי בדאשבורד
+        function logToDashboardTerminal(msg) {
+            const dest = document.getElementById('dashboard-live-logs');
+            if (!dest) return;
+            const div = document.createElement('div');
+            div.className = "flex items-start gap-2 border-b border-white/5 pb-1 last:border-0";
+            
+            const timeSpan = document.createElement('span');
+            timeSpan.className = "text-primary opacity-60 shrink-0";
+            timeSpan.innerText = `[${new Date().toLocaleTimeString('he-IL', {hour12:false})}]`;
+            
+            const textSpan = document.createElement('span');
+            textSpan.className = "text-slate-400";
+            textSpan.innerText = msg;
+
+            div.appendChild(timeSpan);
+            div.appendChild(textSpan);
+            dest.appendChild(div);
+            dest.scrollTop = dest.scrollHeight;
+        }
+
+        // אימות תוקף הסשן הנוכחי
+        function checkSession() {
+            const sessionTimeout = 15 * 60 * 1000; // 15 דקות
+            const lastAuth = localStorage.getItem('cyber_auth_time');
+            const now = new Date().getTime();
+            if (lastAuth && (now - lastAuth > sessionTimeout)) {
+                localStorage.removeItem('cyber_agent_name');
+                localStorage.removeItem('cyber_auth_time');
+                localStorage.removeItem('cyber_access_granted'); 
+                return false;
+            }
+            return true;
+        }
+
+        // רענון נתוני הסוכן העדכניים ברישום
+        function refreshAgentStats() {
+            const xp = parseInt(localStorage.getItem('cyber_agent_xp')) || 0;
+            const agentClass = localStorage.getItem('cyber_agent_class') || 'Agent';
+            const level = Math.floor(Math.sqrt(xp / 100)) || 1;
+            
+            const navLevel = document.getElementById('nav-user-level');
+            if (navLevel) navLevel.innerText = `LEVEL ${level}_${agentClass.toUpperCase()}`;
+            
+            const dashLevel = document.getElementById('dashboard-user-level'); 
+            if (dashLevel) dashLevel.innerText = `RANK: LVL ${level}`;
+        }
+
+        // מעבר בין מצבי רישום לאימות
+        function switchAuthMode(mode) {
+            currentMode = mode;
+            const classSelect = document.getElementById('class-select');
+            const submitBtn = document.getElementById('auth-submit-btn');
+            const tabLogin = document.getElementById('tab-login');
+            const tabRegister = document.getElementById('tab-register');
+            
+            if (mode === 'register') {
+                classSelect.classList.remove('hidden');
+                submitBtn.querySelector('span').innerText = 'גיוס סוכן חדש';
+                tabRegister.className = 'pb-4 text-xs font-black italic uppercase tracking-[0.15em] text-primary border-b-2 border-primary transition-all';
+                tabLogin.className = 'pb-4 text-xs font-black italic uppercase tracking-[0.15em] text-slate-500 hover:text-white transition-all';
+                logToAuthTerminal("SWITCHING TO REGISTRATION_PROTOCOL...", "secondary");
+            } else {
+                classSelect.classList.add('hidden');
+                submitBtn.querySelector('span').innerText = 'אימות חתימה דיגיטלית';
+                tabLogin.className = 'pb-4 text-xs font-black italic uppercase tracking-[0.15em] text-primary border-b-2 border-primary transition-all';
+                tabRegister.className = 'pb-4 text-xs font-black italic uppercase tracking-[0.15em] text-slate-500 hover:text-white transition-all';
+                logToAuthTerminal("SWITCHING TO AUTHENTICATION_PROTOCOL...", "primary");
+            }
+        }
+
+        // פונקציית האימות המתוקנת שמבצעת רענון ישיר לעמוד ה-index הנוכחי
+        function handleAuth() {
+            const alias = document.getElementById('auth-alias').value;
+            const key = document.getElementById('auth-key').value;
+            const spec = document.getElementById('auth-spec').value;
+            const btn = document.getElementById('auth-submit-btn');
+
+            if (!alias || !key) {
+                logToAuthTerminal("ERROR: MISSING_AGENT_CREDENTIALS", "accent-red");
+                return;
+            }
+
+            btn.disabled = true;
+            btn.innerHTML = `<span class="material-symbols-outlined animate-spin text-sm">sync</span> מבצע אימות דיגיטלי...`;
+
+            setTimeout(() => {
+                // 1. שמירת נתוני הסוכן בזיכרון המקומי
+                localStorage.setItem('cyber_agent_name', alias);
+                localStorage.setItem('cyber_agent_class', spec);
+                localStorage.setItem('cyber_auth_time', new Date().getTime());
+                
+                // 2. פתיחת נעילת הגישה לליבת הדף
+                localStorage.setItem('cyber_access_granted', 'true');
+
+                if (!localStorage.getItem('cyber_agent_xp')) {
+                    localStorage.setItem('cyber_agent_xp', 0);
+                }
+
+                // 3. רענון הדף הנוכחי במקום ניתוב חריג ל-map.html
+                window.location.reload(); 
+            }, 1000);
+        }
+
+        // ניתוק סוכן ואיפול המערכת
+        function logout() {
+            localStorage.removeItem('cyber_agent_name');
+            localStorage.removeItem('cyber_auth_time');
+            localStorage.removeItem('cyber_access_granted');
+            window.location.reload();
+        }
+
+        // בניית טבלה דינמית מתוך הרשומות המורחבות
+        function populateQuickTable() {
+            const tbody = document.getElementById('quick-virus-table-body');
+            if (!tbody) return;
+            
+            // לקיחת 6 פריטים לדוגמה מהמסד הענק
+            const sampleViruses = CYBER_OS_SYSTEM_DATABASE.virus_archive_registry.slice(0, 6);
+            
+            tbody.innerHTML = "";
+            sampleViruses.forEach(v => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-white/5 transition-colors border-b border-white/5 last:border-0";
+                
+                let badgeColor = "bg-white/5 text-slate-400 border-white/10";
+                if (v.risk_level === "CRITICAL") badgeColor = "bg-accent-red/10 text-accent-red border-accent-red/20";
+                if (v.risk_level === "HIGH") badgeColor = "bg-cyber-orange/10 text-cyber-orange border-cyber-orange/20";
+
+                tr.innerHTML = `
+                    <td class="py-3.5 font-bold text-primary">${v.id}</td>
+                    <td class="py-3.5 text-white font-medium">${v.name}</td>
+                    <td class="py-3.5">${v.type}</td>
+                    <td class="py-3.5">
+                        <span class="px-2 py-0.5 rounded text-[9px] font-bold border ${badgeColor}">${v.risk_level}</span>
+                    </td>
+                    <td class="py-3.5 text-slate-500">${v.status}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        // פונקציית טעינת הדף ובדיקת הרשאות
+        window.onload = function() {
+            const savedName = localStorage.getItem('cyber_agent_name');
+            const isSessionValid = checkSession();
+            const isAccessGranted = localStorage.getItem('cyber_access_granted') === 'true';
+
+            if (savedName && isSessionValid && isAccessGranted) {
+                // הסרת ה-Overlay וחשיפת הדף בצורה חלקה
+                const overlay = document.getElementById('auth-overlay');
+                if (overlay) overlay.remove();
+                document.body.classList.remove('locked');
+                
+                // עדכון אלמנטים ניהוליים בדף
+                document.getElementById('nav-user-name').innerText = savedName;
+                document.getElementById('nav-user-avatar').src = `https://api.dicebear.com/7.x/avataaars/svg?seed=${savedName}`;
+                
+                refreshAgentStats(); 
+                populateQuickTable();
+                
+                localStorage.setItem('cyber_auth_time', new Date().getTime());
+                
+                // הזרקת לוגים דינמיים למסוף הבית
+                CYBER_OS_SYSTEM_DATABASE.simulated_system_logs.forEach((logItem, index) => {
+                    setTimeout(() => logToDashboardTerminal(logItem), index * 250);
+                });
+            } else {
+                // חסימת דף הבית והשארת ה-Overlay פעיל
+                document.body.classList.add('locked');
+                logToAuthTerminal("INITIALIZATION SECURE LOCKOUT STATE ACTIVE.", "primary");
+            }
+        };
+    </script>
+</body>
+</html>

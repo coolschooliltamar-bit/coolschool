@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cyber_OS · פיצוח גיבובים</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E🛡️%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="lab.css">
+<!-- התפריט והעיצוב המשותפים של אתר Cyber_OS -->
+<link rel="stylesheet" href="../assets/cyber-ui.css">
+<script src="../assets/cyber-ui.js"></script>
+<style>
+  .hash-out { direction: ltr; text-align: left; font-family: var(--mono); font-size: .9rem; background: #02040a; border: 1px solid #1b2944; border-radius: 10px; padding: .6rem .8rem; word-break: break-all; color: var(--cyan); min-height: 2.4em; }
+  table.db { width: 100%; border-collapse: collapse; direction: ltr; font-family: var(--mono); font-size: .82rem; }
+  table.db th, table.db td { text-align: left; padding: .35rem .5rem; border-bottom: 1px solid #1b2944; }
+  table.db th { color: var(--cyan); }
+  table.db td.h { color: var(--muted); word-break: break-all; }
+  .crack { direction: ltr; text-align: left; font-family: var(--mono); font-size: .85rem; background: #02040a; border-radius: 10px; padding: .6rem .8rem; height: 170px; overflow: auto; white-space: pre; color: #9fb3c8; }
+  .crack .hit { color: var(--neon); font-weight: 700; }
+  #hin { width: 100%; font-family: var(--mono); direction: ltr; }
+</style>
+</head>
+<body>
+<div id="cx-nav"></div>
+<script src="lab.js"></script>
+<script>CyberLab.header('hashing');</script>
+<main>
+  <h1>🧮 פיצוח גיבובים <span class="tag">// LEVEL 3</span></h1>
+  <p class="lead">מאגר משתמשים של אתר משחקים דלף לרשת. הסיסמאות לא נשמרו כטקסט, אלא כ<b>גיבוב</b> (Hash) SHA-256. האם זה מספיק כדי להגן עליהן? בואו נבדוק.</p>
+
+  <section class="panel">
+    <h2>⚙️ מחשבון SHA-256</h2>
+    <input type="text" id="hin" placeholder="הקלידו טקסט" autocomplete="off" spellcheck="false">
+    <div class="hash-out" id="hout"></div>
+    <p class="small muted">נסו לשנות אות אחת בלבד ולראות כמה הגיבוב משתנה.</p>
+  </section>
+
+  <section class="panel">
+    <h2>💾 המאגר שדלף: users.db</h2>
+    <table class="db"><thead><tr><th>user</th><th>sha256(password)</th></tr></thead><tbody id="db"></tbody></table>
+  </section>
+
+  <section class="panel">
+    <h2>📚 התקפת מילון</h2>
+    <p>יש לנו רשימה של 40 סיסמאות נפוצות. נחשב את הגיבוב של כל אחת ונבדוק אם הוא מופיע במאגר.</p>
+    <button class="btn alt" type="button" id="crack">▶ הרצת התקפת מילון</button>
+    <div class="crack" id="crack-out" aria-live="polite"></div>
+  </section>
+
+  <section class="panel mission">
+    <h2>משימות הפיצוח</h2>
+    <div id="f1"></div>
+    <div id="f2"></div>
+    <div id="f3"></div>
+  </section>
+
+  <div class="done-banner">🏆 פיצחתם את המאגר. עכשיו ברור למה צריך "מלח" ופונקציות גיבוב איטיות.</div>
+
+  <section class="panel learn">
+    <h2>🛡️ איך שומרים סיסמאות נכון?</h2>
+    <ul class="tips">
+      <li><b>מלח (Salt):</b> מוסיפים לכל סיסמה מחרוזת אקראית לפני הגיבוב. ככה לשני משתמשים עם אותה סיסמה יש גיבובים שונים, ורשימות מוכנות מראש לא עוזרות.</li>
+      <li><b>גיבוב איטי:</b> bcrypt או Argon2 מחושבים לאט בכוונה, כך שמיליארד ניסיונות לוקחים שנים במקום שניות.</li>
+      <li>ובצד שלכם: סיסמה שלא מופיעה בשום מילון, כמו משפט של מילים אקראיות, לא תיפרץ בהתקפת מילון.</li>
+    </ul>
+  </section>
+</main>
+<script>
+(function () {
+  /* SHA-256 קטן ופשוט (בלי ספריות) */
+  function sha256(str) {
+    var bytes = Array.from(new TextEncoder().encode(str));
+    var K = [0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2];
+    var H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    var bitLen = bytes.length * 8;
+    bytes.push(0x80);
+    while (bytes.length % 64 !== 56) bytes.push(0);
+    for (var s = 7; s >= 0; s--) bytes.push(s > 3 ? 0 : (bitLen >>> (s * 8)) & 0xff);
+    function rotr(x, n) { return (x >>> n) | (x << (32 - n)); }
+    for (var off = 0; off < bytes.length; off += 64) {
+      var w = new Array(64);
+      for (var i = 0; i < 16; i++) w[i] = (bytes[off + i * 4] << 24) | (bytes[off + i * 4 + 1] << 16) | (bytes[off + i * 4 + 2] << 8) | bytes[off + i * 4 + 3];
+      for (i = 16; i < 64; i++) {
+        var s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+        var s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+      }
+      var a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+      for (i = 0; i < 64; i++) {
+        var S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25), ch = (e & f) ^ (~e & g);
+        var t1 = (h + S1 + ch + K[i] + w[i]) | 0;
+        var S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22), mj = (a & b) ^ (a & c) ^ (b & c);
+        var t2 = (S0 + mj) | 0;
+        h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      H = [H[0] + a, H[1] + b, H[2] + c, H[3] + d, H[4] + e, H[5] + f, H[6] + g, H[7] + h].map(function (x) { return x | 0; });
+    }
+    return H.map(function (x) { return (x >>> 0).toString(16).padStart(8, '0'); }).join('');
+  }
+
+  var hin = document.getElementById('hin'), hout = document.getElementById('hout');
+  hin.addEventListener('input', function () { hout.textContent = hin.value ? sha256(hin.value) : ''; });
+
+  var DB = [
+    ['admin', 'a941a4c4fd0c01cddef61b8be963bf4c1e2b0811c037ce3f1835fddf6ef6c223'],
+    ['noa_gamer', '6382deaf1f5dc6e792b76db4a4a7bf2ba468884e000b25e7928e621e27fb23cb'],
+    ['shadow_x', '66b5e433a0d9e12eeee3bf749ae2164535f093ca44fffeca78226d83ddd75910'],
+    ['omer.k', '6382deaf1f5dc6e792b76db4a4a7bf2ba468884e000b25e7928e621e27fb23cb'],
+    ['maya2011', '7b590fac810a109611c1112722096dea2556287191de81d8f5be87a2c13cc6ff']
+  ];
+  document.getElementById('db').innerHTML = DB.map(function (r) { return '<tr><td>' + r[0] + '</td><td class="h">' + r[1] + '</td></tr>'; }).join('');
+
+  var WORDS = ['123456', 'password', '123456789', 'qwerty', 'abc123', '111111', 'iloveyou', 'admin', 'welcome', 'monkey', 'dragon', 'letmein', 'baseball', 'master', 'shadow', 'superman', 'princess', 'starwars', 'hello', 'freedom', 'whatever', 'trustno1', 'pokemon', 'minecraft', 'batman', 'football', 'soccer', 'hockey', 'ninja', 'mustang', 'michael', 'jordan', 'hunter', 'ranger', 'buster', 'thomas', 'tigger', 'sunshine', 'charlie', 'cookie'];
+  var btn = document.getElementById('crack'), co = document.getElementById('crack-out');
+  btn.addEventListener('click', function () {
+    btn.disabled = true; co.innerHTML = ''; var i = 0, found = 0;
+    var map = {}; DB.forEach(function (r) { (map[r[1]] = map[r[1]] || []).push(r[0]); });
+    (function step() {
+      for (var k = 0; k < 2 && i < WORDS.length; k++, i++) {
+        var hsh = sha256(WORDS[i]), who = map[hsh];
+        co.innerHTML += who ? '<span class="hit">[+] ' + WORDS[i].padEnd(10) + ' ' + hsh.slice(0, 16) + '…  MATCH → ' + who.join(', ') + '</span>\n' : '[-] ' + WORDS[i].padEnd(10) + ' ' + hsh.slice(0, 16) + '…\n';
+        if (who) found += who.length;
+      }
+      co.scrollTop = co.scrollHeight;
+      if (i < WORDS.length) setTimeout(step, 60);
+      else { co.innerHTML += '\n' + found + ' / ' + DB.length + ' passwords cracked in ' + (WORDS.length * 0.000001).toFixed(5) + 's (simulated)'; btn.disabled = false; }
+    })();
+  });
+
+  CyberLab.flag('#f1', { id: 'hashing:admin', hash: 'nw0o4hap76', xp: 40, label: '1. מה הסיסמה של admin?', hint: 'הריצו את התקפת המילון וחפשו MATCH → admin.' });
+  CyberLab.flag('#f2', { id: 'hashing:shared', hash: '173fpg2xaz8', xp: 40, label: '2. לשני משתמשים במאגר יש בדיוק אותו גיבוב. מה הסיסמה המשותפת שלהם?', hint: 'השוו את העמודה sha256 בטבלה: noa_gamer ו-omer.k. ואז חפשו אותם בתוצאות ההתקפה.' });
+  CyberLab.flag('#f3', { id: 'hashing:calc', hash: '21wj9ms68q', xp: 40, label: '3. מה 4 התווים הראשונים של הגיבוב SHA-256 של הטקסט 8200?', placeholder: 'xxxx', hint: 'הקלידו 8200 במחשבון למעלה והעתיקו את 4 התווים הראשונים.' });
+  CyberLab.setPageFlags(['hashing:admin', 'hashing:shared', 'hashing:calc']);
+})();
+</script>
+<script>
+CyberLab.lesson('hashing', {
+  slides: [
+    { title: 'גיבוב: טביעת אצבע של מידע', html: '<p>פונקציית <b>גיבוב</b> (Hash) לוקחת כל טקסט, קצר או ארוך, ומחזירה "טביעת אצבע" באורך קבוע.</p><div class="demo mono">sha256("cyber") = b4bf5d7e…<br>sha256("Cyber") = f729abbf…</div><ul><li>אותו קלט ← תמיד אותו גיבוב.</li><li>שינוי של אות אחת ← גיבוב שונה לגמרי.</li><li><b>חד-כיווני:</b> אי אפשר "להחזיר" גיבוב לטקסט.</li></ul>' },
+    { title: 'למה אתרים שומרים גיבוב ולא סיסמה?', html: '<p class="big">🗄️</p><p>אתר טוב לא שומר את הסיסמה שלכם בכלל. הוא שומר רק את הגיבוב שלה. כשאתם מתחברים, הוא מגבב את מה שהקלדתם ובודק אם יצא אותו דבר.</p><p>ככה גם אם המאגר דולף, התוקף לא רואה את הסיסמאות עצמן.</p>' },
+    { title: 'אז איך בכל זאת פורצים?', html: '<p>אי אפשר להפוך גיבוב, אבל אפשר <b>לנחש</b>: לוקחים מילון של סיסמאות נפוצות, מגבבים כל אחת, ומשווים.</p><div class="demo mono">sha256("sunshine") = a941a4c4… ← MATCH!</div><p class="fact">אם לשני משתמשים יש אותו גיבוב, יש להם אותה סיסמה. לכן מוסיפים <b>מלח</b>: מחרוזת אקראית שונה לכל משתמש.</p>' }
+  ],
+  check: { q: 'אפשר לחשב מהגיבוב חזרה את הסיסמה?', opts: ['כן, עם נוסחה הפוכה', 'לא, אבל אפשר לנחש סיסמאות ולהשוות גיבובים', 'כן, אם יש מחשב חזק'], a: 1, why: 'גיבוב הוא חד-כיווני. פורצים אותו רק על ידי ניחושים.' }
+});
+</script>
+</body>
+</html>
