@@ -1,5 +1,5 @@
-// WhatsApp for Aluma: updates and timetable changes from WhatsApp groups – READ ONLY, and only the groups an admin
-// approved for this account (Aluma's admin page). Runs inside the Windows app (Node), never on a server.
+// WhatsApp for Aluma: updates and timetable changes from WhatsApp groups – READ ONLY, and only the groups the user
+// picked (an admin may limit an account to some groups on Aluma's admin page). Runs inside the Windows app (Node), never on a server.
 //  - Linking: WhatsApp's own "Link with phone number": the user types their number, Aluma shows an 8-character code,
 //    and the user enters it in WhatsApp → Linked devices → Link a device → "Link with phone number instead".
 //  - Reading: only text from the approved groups is kept (group, sender's display name, text, time; last 200),

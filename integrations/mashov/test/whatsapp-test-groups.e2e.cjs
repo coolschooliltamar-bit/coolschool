@@ -64,11 +64,12 @@ async function settings(p) { await p.click('#burger').catch(() => {}); await p.c
   const p1 = await c1.newPage(); const e1 = []; p1.on('pageerror', e => e1.push(e.message));
   await p1.route('**/gemini/roles/me', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ role: 'user', whatsapp: null }) }));
   await login(p1);
+  // since 17.12: no admin permission is needed – every account may pick its own groups (read only, on its own device)
   a = await ask(p1, 'יש לך גישה להודעות בוואטסאפ?');
-  ok(/עוד אין לי גישה לוואטסאפ/.test(a) && /לא זיהיתי את מספר תעודת הזהות/.test(a), 'no permission, ID not known (a window opened without logging in): the chat says exactly that');
+  ok(/יש לי גישה לוואטסאפ/.test(a) && !/עוד אין לי גישה/.test(a), 'no admin permission: personal access – the chat says it has access ' + JSON.stringify(a.slice(0, 160)));
   await settings(p1);
   const s1 = await p1.locator('#waset').innerText();
-  ok(/הרשאה לוואטסאפ/.test(s1) && /לא זוהתה תעודת זהות/.test(s1) && (await p1.locator('.wa-chk.no').count()) === 2, 'no permission: Settings shows the checks – the ID and the permission are missing');
+  ok(/הקבוצות שאלומה קוראת/.test(s1) && /הוספת קבוצה/.test(s1) && !/הרשאה לוואטסאפ/.test(s1), 'no admin permission: Settings lets the user pick and add groups');
   await p1.locator('#waset').screenshot({ path: OUT + '/wa-diag.png' });
   ok(!e1.length, 'no page errors ' + e1.join(' | '));
   await b.close(); console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

@@ -138,7 +138,7 @@ async function applyRole() {
   const c = ctx; if (!c) return;
   const role = await Roles.myRole(c); if (!role || ctx !== c) return;
   const before = `${roleTools}|${canAdmin()}`;
-  ctx.serverRole = role; roleTools = role === 'dev' || role === 'admin'; ctx.whatsapp = Roles.access.whatsapp;   // { readOnly, groups } or null
+  ctx.serverRole = role; roleTools = role === 'dev' || role === 'admin'; ctx.whatsapp = Roles.access.whatsapp || { readOnly: true, groups: [], testGroups: [], personal: true };   // { readOnly, groups } from an admin, else personal: every account may pick its own groups (read only, on its own device; nothing goes to AI)
   WA.watch(ctx, () => { refreshBell(); if (view === 'homework') renderHomework(); });   // WhatsApp updates (Windows app, approved groups only)
   if (role === 'admin' && ctx.live && !Roles.token()) await Roles.auto();
   if (role !== 'admin' && Roles.token() && !Roles.token().master && ctx.live) Roles.leave();
@@ -702,7 +702,6 @@ function renderHomework() {
     <p class="hint">אלומה עוברת על ההודעות בקבוצות הוואטסאפ שבחרת, ומציגה כאן רק הודעות של <b>שולחים אמינים</b> שנראות כמו שיעורי בית – לפי מילים כמו "שיעורי בית", "עמודים", "תרגילים", "להגיש", "למחר" ומספרי עמודים (154, 27). ההודעות נשמרות רק במכשיר הזה, 21 יום, ולא נשלחות לשום AI.</p>`;
   const msg = t => { v.innerHTML = `<section class="panel">${head}<div class="hw-empty">${t}</div></section>`; v.querySelector('[data-go]')?.addEventListener('click', e => go(e.currentTarget.dataset.go)); };
   if (!WA.mode()) return msg('שיעורי הבית מהוואטסאפ מופיעים באפליקציה של אלומה (בטלפון אנדרואיד או במחשב Windows), כי רק שם אלומה יכולה לקרוא את ההודעות.');
-  if (!ctx.whatsapp) return msg('עוד אין לך הרשאה לקרוא קבוצות וואטסאפ. מנהל/ת בית הספר צריך/ה לאשר את זה בדף הניהול.');
   const list = WA.homework(ctx);
   if (!list.length) return msg(`עוד לא בחרת קבוצות. בוחרים קבוצות (ושולחים אמינים בכל קבוצה) ב<button class="linkbtn" data-go="settings">הגדרות</button> ← וואטסאפ.`);
   const chip = (k, t) => t ? `<span class="hw-chip"><b>${k}</b> ${esc(t)}</span>` : '';
@@ -1017,6 +1016,8 @@ async function ask(text, { full = false } = {}) {
   st.remove();
   // "מה שיעורי הבית?" – the homework written in the WhatsApp groups is added here, on the device, after any Gemini step (never sent to it)
   if (!waq && !wantChart && !quick && !file && !tool && WA.available(ctx) && WA.isHomeworkQuestion(text)) { const w = WA.homeworkAnswer(ctx); if (w) res = { ...res, text: `${res.text}\n\n${w}`, waFrom: res.text.length }; }
+  // a day's timetable in the answer ("מה יש לי מחר/מחרתיים?") → what was written about that day in the WhatsApp groups, below it
+  if (!waq && WA.available(ctx)) { const dc = (res.cards || []).find(c => (c.type === 'events' || c.type === 'schedule') && c.date); const n = dc ? WA.dayNote(dc.date) : ''; if (n && !res.text.includes(n)) res = { ...res, text: `${res.text}\n\n${n}`, waFrom: res.waFrom ?? res.text.length }; }
   if (!create && tool !== 'planner') Cloud.metric(fastIntent || res.fallback ? 'question_fast' : 'question_ai');
   const el = aiMsg({ ...res, text: '', cards: [] }, false); chat.appendChild(el);
   const out = el.querySelector('.ai-text'); out.classList.add('typing');
@@ -1686,7 +1687,7 @@ function adminPanelHTML() {
     <p class="hint">בשרת נשמר רק גיבוב (hash) של המזהה ותווית מוסתרת – לא המייל ולא מספר תעודת הזהות. בחשבון Google השרת בודק את המייל בעצמו. בחשבונות דמו ומשוב התפקיד פותח רק את תצוגת המפתח; לפאנל הזה תמיד צריך סיסמה או קוד מנהל.</p>
     </section>
     <section class="panel admin-panel" id="wapanel"><h2>וואטסאפ – קריאה בלבד</h2>
-    <p class="hint">מי מורשה לחבר וואטסאפ לאלומה. <b>מי שמחבר בוחר בעצמו</b> מאילו קבוצות אלומה תקרא. אלומה רק <b>קוראת</b> – לא שולחת, לא עונה ולא רואה צ׳אטים אחרים. אפשר גם להגביל לקבוצות מסוימות (לא חובה).</p>
+    <p class="hint"><b>כל משתמש יכול לחבר וואטסאפ בעצמו</b> (הגדרות ← וואטסאפ) – בלי אישור מכאן; הקבוצות שהוא מוסיף נשמרות אצלו ושייכות לו. כאן מוסיפים משתמש רק כדי <b>להגביל</b> אותו לקבוצות מסוימות.</p><p class="hint"><b>מי שמחבר בוחר בעצמו</b> מאילו קבוצות אלומה תקרא. אלומה רק <b>קוראת</b> – לא שולחת, לא עונה ולא רואה צ׳אטים אחרים. אפשר גם להגביל לקבוצות מסוימות (לא חובה).</p>
     <form class="admin-add" id="waform">
       <label>סוג חשבון<select id="wkind"><option value="m">תעודת זהות (משוב)</option><option value="g">מייל Google</option><option value="d">משתמש דמו</option></select></label>
       <label>מי<input id="wid" type="text" autocomplete="off" dir="ltr" inputmode="numeric" placeholder="9 ספרות"><select id="wdemo" hidden>${[...STUDENTS, ...PARENTS, ...TEACHERS, ...ADMINS].map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></label>

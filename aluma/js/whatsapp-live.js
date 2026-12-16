@@ -1,5 +1,6 @@
-// WhatsApp updates in Aluma (the Windows app): read only, only the groups an admin approved for this account
-// (Roles → ctx.whatsapp = { readOnly, groups }). The app (main.cjs + integrations/mashov/src/whatsapp.js) reads the
+// WhatsApp updates in Aluma (the phone / Windows app): read only, only the groups this user picked. Since 17.12 every account
+// may pick its own groups without an admin (personal access); an admin may still LIMIT an account to some groups and add
+// test groups (Roles → ctx.whatsapp = { readOnly, groups, testGroups }). The app (main.cjs + integrations/mashov/src/whatsapp.js) reads the
 // groups; this file shows the updates as messages ("הודעות") and uses them for "שינויים במערכת".
 // Nothing from WhatsApp is sent to Gemini. The one exception, for checking: messages of the admin's TEST groups
 // (ctx.whatsapp.testGroups) are reported to the admin page (Roles.reportTest; kept 48 hours on the server).
@@ -167,6 +168,15 @@ export function changeFor(e) {
     if (i.kind === 'time') { const h = (i.summary.match(/שינוי בשעה: (\d{1,2}:\d{2})/) || [])[1]; return { kind: 'changed', note: /עובר (ל|ליום)/.test(i.summary) ? i.summary.replace(/^.*?(עובר .*)$/, '$1') : h ? `בשעה ${h}` : 'שינוי בזמן', from }; }
   }
   return null;
+}
+
+// "מה יש לי מחר?": what the trusted senders wrote about that day – added under the timetable in the chat (on the device,
+// after any Gemini step; never sent to it). '' when nothing was written about that day.
+export function dayNote(date) {
+  const d = date instanceof Date ? date : new Date(date); if (isNaN(d)) return '';
+  const list = (LIVE.waAlerts || []).filter(u => u.info && u.info.day === ymd(d));
+  if (!list.length) return '';
+  return `**עדכון מוואטסאפ ${list.length === 1 ? '' : `(${list.length}) `}ליום הזה:**\n${list.map(u => `- ${u.info.summary} (${u.group}${u.from ? ` – ${String(u.from).replace(/^[~\s]+/, '')}` : ''})`).join('\n')}`;
 }
 
 // the phone: clear the picked groups' notifications from the shade once Aluma read them (on unless turned off)

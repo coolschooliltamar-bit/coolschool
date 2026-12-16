@@ -17,6 +17,7 @@ const { chromium } = require('playwright');
         { id: 't2', group: 'עדכוני מערכת ט2', from: 'מירב', text: 'שיעור מתמטיקה היום מבוטל', at: at + 1000 },
         { id: 't3', group: '9th grade Group B', from: '~Rina', text: 'הורים יקרים, מחר בערב אסיפת הורים. אשמח לראות אתכם.\nרינה, המורה להיסטוריה.', at: at - 3600e3 },
         { id: 't4', group: '9th grade Group B', from: '~Rina', text: 'השיעור היום בוטל', at: at + 2000 },
+        { id: 't5', group: 'עדכוני מערכת ט2', from: 'מירב', text: 'מחר שיעור אנגלית מבוטל', at: at + 3000 },
       ].filter(o => g.includes(o.group)) }),
       saveChosen: async () => {}, getChosen: async () => ({ groups: ['עדכוני מערכת ט2', '9th grade Group B'] }), saveHints: async o => { window.__hints = JSON.parse(o.hints); }, setDismiss: async () => {},
       saveTrust: async () => {}, setContext: async () => {}, setAlerts: async () => {},
@@ -42,7 +43,10 @@ const { chromium } = require('playwright');
   await p.waitForFunction(k => document.querySelectorAll('.msg.ai').length > k && !/מבינה את השאלה/.test(document.querySelectorAll('.msg.ai')[document.querySelectorAll('.msg.ai').length - 1].innerText), n, { timeout: 15000 });
   await p.locator('.msg.ai').last().locator('.card.list .row').first().waitFor({ timeout: 15000 }); await p.waitForTimeout(800);
   const tmr = await p.$$eval('.msg.ai:last-of-type .card.list .row', rs => rs.map(r => ({ text: r.innerText.replace(/\s+/g, ' '), x: !!r.querySelector('.sched-x') })));
-  ok(tmr.length > 1 && tmr.every(r => !r.x), 'tomorrow (in the chat card): nothing is marked – the messages were about today ' + JSON.stringify(tmr.map(r => r.text)));
+  const tEng = tmr.find(r => /אנגלית/.test(r.text)), tRest = tmr.filter(r => !/אנגלית/.test(r.text));
+  ok(tEng && tEng.x && tRest.length > 0 && tRest.every(r => !r.x), 'tomorrow (in the chat card): only English, written about tomorrow, is marked ' + JSON.stringify(tmr.map(r => r.text)));
+  const tTxt = await p.locator('.msg.ai').last().locator('.ai-text').innerText();
+  ok(/עדכון מוואטסאפ/.test(tTxt) && /שיעור אנגלית מחר.*התבטל/.test(tTxt) && /עדכוני מערכת ט2/.test(tTxt) && !/היסטוריה היום/.test(tTxt), 'the chat answer itself says what the teacher wrote about tomorrow (not today\'s updates) ' + JSON.stringify(tTxt.slice(0, 300)));
   ok(!errs.length, 'no page errors ' + errs.join(' | '));
   await b.close(); console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
 })();
