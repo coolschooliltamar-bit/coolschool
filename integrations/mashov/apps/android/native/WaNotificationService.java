@@ -31,7 +31,7 @@ import org.json.JSONObject;
  * chats, other groups, other apps – is ignored and never stored. Nothing is sent anywhere.
  */
 public class WaNotificationService extends NotificationListenerService {
-    static final String PREFS = "aluma-wa", ITEMS = "items", GROUPS = "groups", SEEN = "seen", CHOSEN = "chosen", DISMISS = "dismiss", TRUST = "trust", HINTS = "hints", DISMISS_ALL = "dismissAll", CONTEXT = "context", ALERTS = "alerts", ALERTED = "alerted", HW_ALERTS = "hwalerts", LAST_ANY = "lastAny", ENABLED_AT = "enabledAt", SEEN_AT = "seenAt";
+    static final String PREFS = "aluma-wa", ITEMS = "items", GROUPS = "groups", SEEN = "seen", CHOSEN = "chosen", DISMISS = "dismiss", TRUST = "trust", HINTS = "hints", DISMISS_ALL = "dismissAll", ACCOUNTS = "accounts", CONTEXT = "context", ALERTS = "alerts", ALERTED = "alerted", HW_ALERTS = "hwalerts", LAST_ANY = "lastAny", ENABLED_AT = "enabledAt", SEEN_AT = "seenAt";
     static final String CHANNEL = "aluma-changes";
     private static final int MAX = 200;
 
@@ -40,6 +40,17 @@ public class WaNotificationService extends NotificationListenerService {
         String t = Normalizer.normalize(s, Normalizer.Form.NFC).replaceAll("[\\u00ad\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u2069\\ufeff]", "").replaceAll("[״\"׳']", "");
         return t.replaceAll("\\s+", " ").trim().toLowerCase();
     }
+    /** the groups of EVERY account that picked groups on this phone: their messages are kept, also while another
+     *  account is signed in (each account is handed only its own groups' messages – allowed() / WaPlugin.list) */
+    static Set<String> reading(Context c) {
+        Set<String> out = allowed(c);
+        try {
+            JSONObject all = new JSONObject(c.getSharedPreferences(PREFS, MODE_PRIVATE).getString(ACCOUNTS, "{}"));
+            for (java.util.Iterator<String> it = all.keys(); it.hasNext(); ) { JSONArray a = all.optJSONArray(it.next()); if (a != null) for (int i = 0; i < a.length(); i++) out.add(norm(a.getString(i))); }
+        } catch (Exception ignored) { }
+        return out;
+    }
+    /** the groups of the account using Aluma now (or the last one, after a logout) – what is shown and alerted */
     static Set<String> allowed(Context c) {
         Set<String> out = new HashSet<>();
         try { JSONArray a = new JSONArray(c.getSharedPreferences(PREFS, MODE_PRIVATE).getString(GROUPS, "[]")); for (int i = 0; i < a.length(); i++) out.add(norm(a.getString(i))); } catch (Exception ignored) { }
@@ -103,8 +114,8 @@ public class WaNotificationService extends NotificationListenerService {
             name = name.replaceAll("\\s*\\(\\d+[^)]*\\)\\s*$", "");                  // "הורי ט׳2 (3 הודעות)" → "הורי ט׳2"
             seen(this, name);                                                        // the group's NAME only – to pick from
             markGroup(this, name, sbn.getPostTime());
-            Set<String> ok = allowed(this);
-            if (!ok.contains(norm(name))) return;                                   // only the picked groups
+            Set<String> ok = reading(this);
+            if (!ok.contains(norm(name))) return;                                   // only the picked groups (of any account on this phone)
             String from = "", text = null; long at = sbn.getPostTime();
             Parcelable[] msgs = x.getParcelableArray(Notification.EXTRA_MESSAGES);
             if (msgs != null && msgs.length > 0 && msgs[msgs.length - 1] instanceof Bundle) {
@@ -176,7 +187,7 @@ public class WaNotificationService extends NotificationListenerService {
         try {
             SharedPreferences sp = c.getSharedPreferences(PREFS, MODE_PRIVATE);
             if (!sp.getBoolean(ALERTS, true) || System.currentTimeMillis() - at > 6 * 3600_000L) return;
-            if (!trusted(c, group, from)) return;
+            if (!trusted(c, group, from) || !allowed(c).contains(norm(group))) return;          // alerts: only the current account's groups
             Calendar when = Calendar.getInstance(); when.setTimeInMillis(at);
             WaUnderstand.Result r = WaUnderstand.understand(text, lessons(c), when, groupOf(c, group, from, text));
             if (r == null || Boolean.FALSE.equals(r.relevant)) return;
@@ -190,7 +201,7 @@ public class WaNotificationService extends NotificationListenerService {
         try {
             SharedPreferences sp = c.getSharedPreferences(PREFS, MODE_PRIVATE);
             if (!sp.getBoolean(HW_ALERTS, true) || System.currentTimeMillis() - at > 24 * 3600_000L) return;
-            if (!trusted(c, group, from)) return;
+            if (!trusted(c, group, from) || !allowed(c).contains(norm(group))) return;
             WaUnderstand.Homework h = WaUnderstand.homework(text, lessons(c), groupOf(c, group, from, text)); if (h == null) return;
             StringBuilder t = new StringBuilder("שיעורי בית"); if (h.subject != null) t.append(" ב").append(h.subject);
             if (h.pages != null || h.exercises != null) t.append(" – ").append(h.pages != null ? "עמ' " + h.pages : "").append(h.pages != null && h.exercises != null ? ", " : "").append(h.exercises != null ? h.exercises : "");

@@ -90,7 +90,7 @@ test('the morning summary text', () => {
 test('another account on the same phone starts with no groups and no trusted senders (a sister using Aluma)', async () => {
   const phone = { chosen: [], groups: [], trust: {} };
   globalThis.Capacitor = { isNativePlatform: () => true, Plugins: { AlumaWhatsApp: {
-    status: async () => ({ enabled: false }), setGroups: async o => { phone.groups = o.groups; }, saveChosen: async o => { phone.chosen = o.groups; },
+    status: async () => ({ enabled: false }), setGroups: async o => { phone.groups = o.groups; (phone.accounts = phone.accounts || {})[o.account] = o.groups; }, saveChosen: async o => { phone.chosen = o.groups; },
     getChosen: async () => ({ groups: phone.chosen }), saveTrust: async o => { phone.trust = JSON.parse(o.trust); }, list: async () => ({ items: [] }), seen: async () => ({ groups: [] }) } } };
   const me = { userId: 'g-mashov-1', whatsapp: { groups: [], testGroups: [] } }, sister = { userId: 'g-mashov-2', whatsapp: { groups: [], testGroups: [] } };
   localStorage.setItem('aluma-wa-groups|last', JSON.stringify(['ישן']));            // the old device-wide copy
@@ -104,6 +104,8 @@ test('another account on the same phone starts with no groups and no trusted sen
   assert.deepEqual(W.trust(), {}, 'and none of my trusted senders');
   assert.deepEqual(phone.groups, [], 'her login: the phone reads only her groups (none) – my messages are not handed to her');
   assert.deepEqual(phone.trust, {});
+  assert.deepEqual(phone.accounts['g-mashov-1'], ['שכבה ט', 'הורי ט2'], 'the phone still knows my groups per account – it keeps saving their messages while she is in');
+  assert.deepEqual(phone.accounts['g-mashov-2'], [], 'her choice is kept apart from mine');
   await W.setChosen(sister, ['כיתה ז']);
   await W.signOut();
   localStorage.removeItem('aluma-wa-groups|g-mashov-1');                               // (as if this page lost its copy)

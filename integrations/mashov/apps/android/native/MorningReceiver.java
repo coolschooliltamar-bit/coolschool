@@ -63,7 +63,7 @@ public class MorningReceiver extends BroadcastReceiver {
                 JSONObject o = items.getJSONObject(k); long at = o.optLong("at");
                 if (System.currentTimeMillis() - at > 4 * 86400_000L) continue;
                 String group = o.optString("group"), from = o.optString("from"), text = o.optString("text");
-                if (!WaNotificationService.trusted(c, group, from)) continue;
+                if (!WaNotificationService.trusted(c, group, from) || !WaNotificationService.allowed(c).contains(WaNotificationService.norm(group))) continue;
                 Calendar when = Calendar.getInstance(); when.setTimeInMillis(at);
                 WaUnderstand.Result r = WaUnderstand.understand(text, ls, when, WaNotificationService.groupOf(c, group, from, text));
                 if (r == null || Boolean.FALSE.equals(r.relevant) || !today.equals(r.day)) continue;

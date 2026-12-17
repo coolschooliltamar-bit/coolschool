@@ -57,7 +57,15 @@ public class WaPlugin extends Plugin {
     @PluginMethod
     public void setGroups(PluginCall call) {
         JSArray g = call.getArray("groups", new JSArray());
-        getContext().getSharedPreferences(WaNotificationService.PREFS, Context.MODE_PRIVATE).edit().putString(WaNotificationService.GROUPS, g.toString()).commit();
+        android.content.SharedPreferences sp = getContext().getSharedPreferences(WaNotificationService.PREFS, Context.MODE_PRIVATE);
+        android.content.SharedPreferences.Editor ed = sp.edit().putString(WaNotificationService.GROUPS, g.toString());   // the account using Aluma now
+        String account = call.getString("account", "");
+        if (!account.isEmpty()) try {                                    // and kept per account: read on, also while another account is in
+            JSONObject all = new JSONObject(sp.getString(WaNotificationService.ACCOUNTS, "{}"));
+            if (g.length() == 0) all.remove(account); else all.put(account, new JSONArray(g.toString()));
+            ed.putString(WaNotificationService.ACCOUNTS, all.toString());
+        } catch (Exception ignored) { }
+        ed.commit();
         WaNotificationService.rescan();                          // messages of these groups still in the shade
         call.resolve();
     }
