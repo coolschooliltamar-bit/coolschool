@@ -1588,13 +1588,15 @@ async function bindWhatsAppSettings(v) {
         ${testNote()}
         <h3>אפשרויות</h3>
         <div class="sgroup">${sToggle('waalerts', '🔔', 'התראה על שינוי במערכת', 'ביטול, מילוי מקום, החלפת חדר, יציאה מוקדמת', WA.alertsOn())}
-          ${phone ? sToggle('wadis', '🧹', 'לנקות התראות שנקראו', 'ההודעות נשארות בוואטסאפ, לא מסומנות כנקראו', WA.dismissOn()) : ''}</div>
+          ${phone ? sToggle('wadis', '🧹', 'לנקות התראות שנקראו', 'ההודעות נשארות בוואטסאפ, לא מסומנות כנקראו', WA.dismissOn()) : ''}
+          ${phone ? sToggle('wadisall', '🧽', 'לנקות את כל ההתראות של וואטסאפ', 'גם צ׳אטים פרטיים וקבוצות שלא נבחרו – אלומה רק מסירה אותן, לא קוראת ולא שומרת. ההודעות נשארות בוואטסאפ. שיחות לא נמחקות.', WA.dismissAllOn()) : ''}</div>
         ${trustHTML()}
         ${phone ? quiet : ''}
         <p class="slock">🔒 קריאה בלבד: רק הקבוצות שבחרת. לא שולחת, לא מסמנת כנקרא, לא עובר ל-AI.${phone ? ' קבוצה מושתקת – אלומה לא רואה אותה.' : ''}</p>
         <div class="sgroup sdanger"><button class="srow" type="button" id="waoff"><span class="st"><b>${phone ? 'כיבוי ומחיקת ההודעות' : 'ניתוק וואטסאפ'}</b></span></button></div>`;
       bindPicker(); bindTrust(); bindWaSetup(body);
       const dis = body.querySelector('#wadis'); if (dis) dis.onchange = () => WA.setDismiss(dis.checked);
+      const disAll = body.querySelector('#wadisall'); if (disAll) disAll.onchange = () => { WA.setDismissAll(disAll.checked); live.textContent = disAll.checked ? 'כל ההתראות של וואטסאפ יימחקו מהמגירה' : 'רק ההתראות שאלומה קוראת יימחקו'; };
       body.querySelector('#waoff').onclick = async () => { if (!confirm(phone ? 'לכבות? ההודעות שנשמרו יימחקו, ובהגדרות שייפתחו מכבים את "גישה להתראות" לאלומה.' : 'לנתק את וואטסאפ? ההודעות שנשמרו יימחקו מהמחשב.')) return; await WA.logout(); draw(); };
       return;
     }

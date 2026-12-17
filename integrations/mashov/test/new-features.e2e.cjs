@@ -20,7 +20,7 @@ const { chromium } = require('playwright');
     window.__morning = { set: null, digest: null, tested: 0 };
     window.Capacitor = { isNativePlatform: () => true, Plugins: {
       AlumaWhatsApp: {
-        status: async () => ({ enabled: true, notify: true }), setGroups: async o => { g = o.groups; }, seen: async () => ({ groups: ['שכבה ט'] }),
+        status: async () => ({ enabled: true, notify: true }), setGroups: async o => { g = o.groups; window.__groups = g; }, setDismissAll: async o => { window.__disAll = o.on; }, seen: async () => ({ groups: ['שכבה ט'] }),
         openSettings: async () => {}, openAppInfo: async () => {}, clear: async () => {},
         list: async () => ({ items: [{ id: 'u1', group: 'שכבה ט', from: 'חושן', text: 'היום השיעור בוטל', at }].filter(o => g.includes(o.group)) }),
         saveChosen: async () => {}, getChosen: async () => ({ groups: ['\u2063owner:g-mashov-mock-student', 'שכבה ט'] }), saveHints: async o => { window.__hints = JSON.parse(o.hints); }, setDismiss: async () => {},
@@ -48,6 +48,13 @@ const { chromium } = require('playwright');
   const pick = p.locator('#wabody input[type=checkbox]').first(); if (await pick.count() && !(await pick.isChecked())) { await pick.check(); await p.waitForTimeout(300); }
   const save = p.locator('#wabody button', { hasText: /שמירה|לקרוא/ }).first(); if (await save.count()) await save.click().catch(() => {});
   await p.waitForTimeout(1500);
+  // "לנקות את כל ההתראות של וואטסאפ": off by default, the phone is told when it is turned on
+  await settings('wa'); await p.waitForTimeout(1200);
+  const da = p.locator('#wadisall');
+  ok(await da.count() === 1 && !(await da.isChecked()), 'settings → וואטסאפ: "לנקות את כל ההתראות של וואטסאפ" (off by default)');
+  await da.check(); await p.waitForTimeout(300);
+  ok(await p.evaluate(() => window.__disAll) === true && await p.evaluate(() => localStorage.getItem('aluma-wa-dismiss-all')) === 'on', 'turned on: the phone removes every WhatsApp notification');
+  await p.click('#spback').catch(() => {});
 
   // ---------- 9. "על איזה שיעור?" ----------
   if (!school) console.log('skip 9: no lessons today (weekend)');
@@ -130,6 +137,7 @@ const { chromium } = require('playwright');
   // logout turns the lock and the morning summary off (another account may log in on this phone)
   await p.click('#burger').catch(() => {}); await p.click('#mebtn'); await p.click('#acctout');
   await p.waitForSelector('#mlogin', { timeout: 10000 }).catch(() => {});
+  ok(JSON.stringify(await p.evaluate(() => window.__groups)) === JSON.stringify(['שכבה ט']), 'logout: the phone keeps reading my groups, so the messages are there at the next login ' + JSON.stringify(await p.evaluate(() => window.__groups)));
   ok(await p.evaluate(() => !localStorage.getItem('aluma-bio-lock') && !localStorage.getItem('aluma-morning') && window.__morning.cleared === true), 'logout: the lock and the morning summary are off, the digest deleted');
   ok(!errs.length, 'no page errors ' + errs.join(' | '));
   await b.close(); console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

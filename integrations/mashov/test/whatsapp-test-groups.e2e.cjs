@@ -21,8 +21,10 @@ async function ask(p, q) {
   await p.evaluate(() => document.querySelector('.newchat, #newchat')?.click()); await p.waitForSelector('#q');
   const n = await p.locator('.msg.ai').count();
   await p.fill('#q', q); await p.press('#q', 'Enter');
-  await p.waitForFunction(k => document.querySelectorAll('.msg.ai').length > k, n, { timeout: 8000 }); await p.waitForTimeout(600);
-  return p.locator('.msg.ai').last().innerText();
+  await p.waitForFunction(k => document.querySelectorAll('.msg.ai').length > k, n, { timeout: 8000 });
+  let t = '', same = 0;                                  // the answer appears word by word: read it once it stopped changing
+  for (let i = 0; i < 40 && same < 3; i++) { await p.waitForTimeout(250); const x = await p.locator('.msg.ai').last().innerText(); same = x === t ? same + 1 : 0; t = x; }
+  return t;
 }
 async function settings(p) { await p.click('#burger').catch(() => {}); await p.click('#mebtn'); await p.click('[data-acct="settings"]'); await p.click('[data-spage="wa"]'); await p.waitForSelector('#wabody', { timeout: 5000 }); await p.waitForTimeout(800); }
 (async () => {

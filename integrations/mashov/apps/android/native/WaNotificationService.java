@@ -31,7 +31,7 @@ import org.json.JSONObject;
  * chats, other groups, other apps – is ignored and never stored. Nothing is sent anywhere.
  */
 public class WaNotificationService extends NotificationListenerService {
-    static final String PREFS = "aluma-wa", ITEMS = "items", GROUPS = "groups", SEEN = "seen", CHOSEN = "chosen", DISMISS = "dismiss", TRUST = "trust", HINTS = "hints", CONTEXT = "context", ALERTS = "alerts", ALERTED = "alerted", HW_ALERTS = "hwalerts", LAST_ANY = "lastAny", ENABLED_AT = "enabledAt", SEEN_AT = "seenAt";
+    static final String PREFS = "aluma-wa", ITEMS = "items", GROUPS = "groups", SEEN = "seen", CHOSEN = "chosen", DISMISS = "dismiss", TRUST = "trust", HINTS = "hints", DISMISS_ALL = "dismissAll", CONTEXT = "context", ALERTS = "alerts", ALERTED = "alerted", HW_ALERTS = "hwalerts", LAST_ANY = "lastAny", ENABLED_AT = "enabledAt", SEEN_AT = "seenAt";
     static final String CHANNEL = "aluma-changes";
     private static final int MAX = 200;
 
@@ -75,6 +75,20 @@ public class WaNotificationService extends NotificationListenerService {
 
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
+        handle(sbn);
+        // "לנקות את כל ההתראות של וואטסאפ" (the user's choice): every WhatsApp notification is removed from the shade –
+        // private chats and other groups too. Those are only removed, never read or kept. Calls are never touched.
+        try {
+            String pkg = sbn.getPackageName();
+            if (("com.whatsapp".equals(pkg) || "com.whatsapp.w4b".equals(pkg)) && getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(DISMISS_ALL, false)) {
+                Notification n = sbn.getNotification();
+                boolean call = n != null && (Notification.CATEGORY_CALL.equals(n.category) || (n.flags & (Notification.FLAG_ONGOING_EVENT | Notification.FLAG_FOREGROUND_SERVICE)) != 0 || n.fullScreenIntent != null);
+                if (!call) cancelNotification(sbn.getKey());
+            }
+        } catch (Exception ignored) { }
+    }
+
+    private void handle(StatusBarNotification sbn) {
         try {
             String pkg = sbn.getPackageName();
             if (!"com.whatsapp".equals(pkg) && !"com.whatsapp.w4b".equals(pkg)) return;

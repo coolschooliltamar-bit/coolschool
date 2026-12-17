@@ -98,11 +98,12 @@ test('another account on the same phone starts with no groups and no trusted sen
   assert.deepEqual(W.chosen(me), ['שכבה ט', 'הורי ט2']);
   assert.equal(localStorage.getItem('aluma-wa-groups|last'), null, 'the old shared copy is gone');
   await W.signOut();
-  assert.deepEqual(phone.groups, [], 'logout: the phone stops reading my groups');
+  assert.deepEqual(phone.groups, ['שכבה ט', 'הורי ט2'], 'logout: the phone keeps reading my groups (saved for my next login)');
   await W.restore(sister);
   assert.deepEqual(W.chosen(sister), [], 'her account: no groups of mine');
   assert.deepEqual(W.trust(), {}, 'and none of my trusted senders');
-  assert.deepEqual(phone.groups, []);
+  assert.deepEqual(phone.groups, [], 'her login: the phone reads only her groups (none) – my messages are not handed to her');
+  assert.deepEqual(phone.trust, {});
   await W.setChosen(sister, ['כיתה ז']);
   await W.signOut();
   localStorage.removeItem('aluma-wa-groups|g-mashov-1');                               // (as if this page lost its copy)

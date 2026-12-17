@@ -29,6 +29,7 @@ const androidAdapter = P => ({
   setHwAlerts: on => P.setHwAlerts({ on }),
   getChosen: async () => (await P.getChosen()) || {},
   setDismiss: on => P.setDismiss({ on }),
+  setDismissAll: on => (P.setDismissAll ? P.setDismissAll({ on }) : null),
 });
 const W = () => (phone() ? androidAdapter(phone()) : globalThis.alumaWhatsApp);
 export const available = ctx => !!(ctx && ctx.whatsapp && W());
@@ -79,11 +80,10 @@ export async function restore(ctx) {
   try { const w = W(); if (w.saveTrust) await w.saveTrust(trust()); } catch { /* ignore */ }   // the phone's alerts: this account's trusted senders
   try { await W().setGroups(reading(ctx)); } catch { /* ignore */ }                           // and only this account's groups
 }
-// logging out: the phone stops reading the groups of the account that left
-export async function signOut() {
-  owner = null; LIVE.whatsapp = []; LIVE.waAlerts = [];
-  try { const w = W(); if (w) { await w.setGroups([]); if (w.saveChosen) await w.saveChosen([]); if (w.saveTrust) await w.saveTrust({}); } } catch { /* ignore */ }
-}
+// logging out: the phone KEEPS reading that account's groups (the user's choice) and saving the messages, so they are
+// there at the next login. Only this page forgets them. Another account logging in switches the phone to ITS groups
+// (restore) – and the phone hands out only the messages of the groups it is reading now.
+export async function signOut() { owner = null; LIVE.whatsapp = []; LIVE.waAlerts = []; }
 // ---------- trusted senders: per group, whose updates count (empty = everyone in the group) ----------
 // WhatsApp shows a sender who is not in the contacts as "~ name" – the "~" and spaces don't matter
 const OLD_TRUST = 'aluma-wa-trust';   // old: one list for the whole device
@@ -259,6 +259,13 @@ export async function setDismiss(on) {
   try { localStorage.setItem(DIS, on ? 'on' : 'off'); } catch { /* ignore */ }
   try { const w = W(); if (w && w.setDismiss) await w.setDismiss(!!on); } catch { /* ignore */ }
 }
+// the phone: clear EVERY WhatsApp notification (private chats and other groups too – only removed, never read); off unless turned on
+const DIS_ALL = 'aluma-wa-dismiss-all';
+export const dismissAllOn = () => { try { return localStorage.getItem(DIS_ALL) === 'on'; } catch { return false; } };
+export async function setDismissAll(on) {
+  try { localStorage.setItem(DIS_ALL, on ? 'on' : 'off'); } catch { /* ignore */ }
+  try { const w = W(); if (w && w.setDismissAll) await w.setDismissAll(!!on); } catch { /* ignore */ }
+}
 // the groups to pick from: the computer lists the groups of this WhatsApp; the phone knows the groups it saw notifications of
 export async function joined(ctx) {
   let g = []; try { g = (await W().groups()) || []; } catch { g = []; }
@@ -369,7 +376,7 @@ export function watch(ctx, onNew) {
   clearInterval(timer); if (!available(ctx)) return;
   let last = 0, first = true;
   const tick = async () => {
-    if (first) { first = false; await restore(ctx); if (mode() === 'notifications') { await setDismiss(dismissOn()); await setAlerts(alertsOn()); await setHwAlerts(hwAlertsOn()); try { const w = W(); if (w && w.saveTrust) await w.saveTrust(trust()); if (w && w.saveHints) await w.saveHints(read(HINTS) || {}); } catch { /* ignore */ } } } const s = await status(); if (s.state !== 'connected') return; const l = await refresh(ctx); if (l.length !== last) { last = l.length; onNew && onNew(l); } };
+    if (first) { first = false; await restore(ctx); if (mode() === 'notifications') { await setDismiss(dismissOn()); await setDismissAll(dismissAllOn()); await setAlerts(alertsOn()); await setHwAlerts(hwAlertsOn()); try { const w = W(); if (w && w.saveTrust) await w.saveTrust(trust()); if (w && w.saveHints) await w.saveHints(read(HINTS) || {}); } catch { /* ignore */ } } } const s = await status(); if (s.state !== 'connected') return; const l = await refresh(ctx); if (l.length !== last) { last = l.length; onNew && onNew(l); } };
   tick(); timer = setInterval(tick, 60000);
 }
 

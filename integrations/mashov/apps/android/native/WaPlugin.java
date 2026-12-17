@@ -166,6 +166,15 @@ public class WaPlugin extends Plugin {
         call.resolve();
     }
 
+    /** remove EVERY WhatsApp notification from the shade (not only the picked groups'); calls excepted */
+    @PluginMethod
+    public void setDismissAll(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+        getContext().getSharedPreferences(WaNotificationService.PREFS, Context.MODE_PRIVATE).edit().putBoolean(WaNotificationService.DISMISS_ALL, on).commit();
+        if (on) WaNotificationService.rescan();                  // also what is already there
+        call.resolve();
+    }
+
     /** disconnect: delete the kept updates (the user turns notification access off in the settings) */
     @PluginMethod
     public void clear(PluginCall call) {
