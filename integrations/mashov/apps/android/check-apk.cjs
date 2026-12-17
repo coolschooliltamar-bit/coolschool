@@ -1,0 +1,31 @@
+// Check a built APK before sending it: the app's own start page (Mashov login), the Mashov code where the app
+// imports it, the login screen showing with no page errors, and the back button on that screen.
+// Usage: node integrations/mashov/apps/android/check-apk.cjs path/to/Aluma.apk
+const { execFileSync, spawn } = require('child_process');
+const fs = require('fs'), os = require('os'), path = require('path');
+const { chromium } = require('playwright');
+let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
+(async () => {
+  const apk = path.resolve(process.argv[2] || 'Aluma.apk');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'apk-'));
+  execFileSync('unzip', ['-q', apk, 'assets/public/*', '-d', dir]);
+  const root = path.join(dir, 'assets/public'), has = f => fs.existsSync(path.join(root, f));
+  const index = has('index.html') ? fs.readFileSync(path.join(root, 'index.html'), 'utf8') : '';
+  ok(/window\.ALUMA_MASHOV = true/.test(index) && /<base href="aluma\/">/.test(index), "the app's own start page (Mashov on, base aluma/) – not the public site's page");
+  for (const f of ['aluma/js/app.js', 'aluma/js/mashov-direct.js', 'integrations/mashov/src/auth.js', 'integrations/mashov/src/client.js', 'integrations/mashov/src/live.js'])
+    ok(has(f), `in the APK: ${f}`);
+  ok(!has('integrations/mashov/src/server.js') && !has('aluma/tests'), 'no server or test files');
+  const port = 8790 + Math.floor(Math.random() * 100);
+  const srv = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], { cwd: root, stdio: 'ignore' });
+  await new Promise(r => setTimeout(r, 800));
+  const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 412, height: 900 } })).newPage();
+  const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.route(/^https?:\/\/(?!127\.0\.0\.1)/, r => r.abort());   // offline: only the app's own files
+  await p.goto(`http://127.0.0.1:${port}/`); await p.waitForTimeout(2500);
+  const text = await p.evaluate(() => document.body.innerText);
+  ok(/התחברות עם משוב/.test(text) && await p.locator('input[type=password]').count() > 0, 'the login screen shows the Mashov login');
+  ok(await p.evaluate(() => typeof window.alumaBack === 'function' && window.alumaBack()) === 'exit', 'back button on the login screen: ask before leaving');
+  ok(!errs.length, 'no page errors ' + errs.join(' | '));
+  await b.close(); srv.kill(); fs.rmSync(dir, { recursive: true, force: true });
+  console.log(fails ? `${fails} FAILED – do not send this APK` : 'APK OK'); process.exit(fails ? 1 : 0);
+})();
