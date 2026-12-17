@@ -1250,3 +1250,5 @@ ul.sgroup.wa-trust .wa-trust-ed { padding: 0 14px 12px; }
 .tchip-x { border: 0; background: transparent; color: var(--ink2); width: 22px; height: 22px; border-radius: 50%; cursor: pointer; font-size: 12px; line-height: 1; }
 .tchip-x:hover, .tchip-x:focus-visible { background: var(--coral-soft); color: #C2453F; }
 .wa-trust-ed, .wa-gadd { padding: 8px 12px 12px; display: grid; gap: 8px; }
+.sched-wa { display: flex; gap: 6px; align-items: flex-start; margin: 8px 4px 0; padding: 8px 10px; border-radius: 8px; background: var(--warn-soft); font-size: 13px; color: var(--ink); }
+.sched-wa small { color: var(--ink2); }
