@@ -573,7 +573,6 @@ function schedHTML() {
         return `<li class="${cur ? 'cur' : ''} ${past ? 'past' : ''} ${cancelled ? 'cancel' : ''} ${r.change && !cancelled ? 'chg' : ''}" ${r.change && r.change.from ? `title="${esc(r.change.from)}"` : ''}><span class="sched-t">${cancelled ? `<span class="sched-x ${r.change.maybe ? 'maybe' : ''}" aria-label="${r.change.maybe ? 'כנראה בוטל' : 'בוטל'}">✕</span>` : ''}${r.start}${r.end ? '–' + r.end : ''}</span><span class="sched-s"><span class="sched-n">${esc(r.title)}</span>${r.change ? `<small>${esc(r.change.note || (cancelled ? 'בוטל' : 'שינוי'))}</small>` : ''}</span>${r.room ? `<span class="sched-r">חדר ${esc(r.room)}</span>` : ''}</li>`; }).join('')}</ul>`;
   return `<div class="sched-h"><b>יום ${DAY_HE[d.getDay()]} · ${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}</b><button class="iconbtn ghost remind-x" id="schedclose" aria-label="סגירה" title="סגירה">✕</button></div>
     ${rows}
-    ${WA.available(ctx) ? WA.unplaced(d).map(u => `<p class="sched-wa">${icon('alert', 14)} <span>בוואטסאפ נכתב "${esc(u.text)}" – <b>לא כתוב על איזה שיעור</b>, אז לא סימנתי. <small>(${esc(u.group)}${u.from ? ' – ' + esc(u.from) : ''})</small></span></p>`).join('') : ''}
     ${t.live ? '' : `<button class="btn link sched-week" id="schedweek">לצפייה במערכת השעות השבועית ‹</button>`}`;
 }
 function weekHTML() {

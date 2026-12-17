@@ -172,12 +172,6 @@ export function changeFor(e) {
   return null;
 }
 
-// updates about a day that name no lesson ("השיעור בוטל" – which one?): nothing can be marked, so the timetable says so
-export function unplaced(date) {
-  const d = date instanceof Date ? date : new Date(date); if (isNaN(d)) return [];
-  return (LIVE.waAlerts || []).filter(u => u.info && u.info.day === ymd(d) && !u.info.subject && u.info.lesson == null && !['off', 'remote', 'early', 'normal'].includes(u.info.kind))
-    .map(u => ({ text: String(u.text || '').slice(0, 80), group: u.group, from: String(u.from || '').replace(/^[~\s]+/, '') }));
-}
 // "מה יש לי מחר?": what the trusted senders wrote about that day – added under the timetable in the chat (on the device,
 // after any Gemini step; never sent to it). '' when nothing was written about that day.
 export function dayNote(date) {

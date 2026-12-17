@@ -17,7 +17,6 @@ const { chromium } = require('playwright');
         { id: 't2', group: 'עדכוני מערכת ט2', from: 'מירב', text: 'שיעור מתמטיקה היום מבוטל', at: at + 1000 },
         { id: 't3', group: '9th grade Group B', from: '~Rina', text: 'הורים יקרים, מחר בערב אסיפת הורים. אשמח לראות אתכם.\nרינה, המורה להיסטוריה.', at: at - 3600e3 },
         { id: 't4', group: '9th grade Group B', from: '~Rina', text: 'השיעור היום בוטל', at: at + 2000 },
-        { id: 't6', group: 'עדכוני מערכת ט2', from: 'דני', text: 'היום השיעור בוטל', at: at + 2500 },
         { id: 't5', group: 'עדכוני מערכת ט2', from: 'מירב', text: 'מחר שיעור אנגלית מבוטל', at: at + 3000 },
       ].filter(o => g.includes(o.group)) }),
       saveChosen: async () => {}, getChosen: async () => ({ groups: ['עדכוני מערכת ט2', '9th grade Group B'] }), saveHints: async o => { window.__hints = JSON.parse(o.hints); }, setDismiss: async () => {},
@@ -35,8 +34,6 @@ const { chromium } = require('playwright');
   const math = rows.find(r => /מתמטיקה/.test(r.text)), eng = rows.find(r => /אנגלית/.test(r.text)), hist = rows.find(r => /היסטוריה/.test(r.text)), rest = rows.filter(r => !/מתמטיקה|אנגלית|היסטוריה/.test(r.text));
   ok(math && math.x && !math.maybe && /cancel/.test(math.cls) && /בוטל/.test(math.text), 'the cancelled lesson: a full ✕, struck through, "בוטל" ' + JSON.stringify(math));
   ok(eng && eng.maybe && /cancel/.test(eng.cls) && /כנראה בוטל – המורה חולה/.test(eng.text), 'only "the teacher is ill": a dashed ✕ and "כנראה בוטל" ' + JSON.stringify(eng));
-  const wa = await p.locator('.sched-wa').allInnerTexts();
-  ok(wa.length === 1 && /היום השיעור בוטל/.test(wa[0]) && /לא כתוב על איזה שיעור/.test(wa[0]) && /דני/.test(wa[0]), '"השיעור בוטל" with no lesson and no known teacher: nothing is guessed, the panel says which message and why ' + JSON.stringify(wa));
   ok(math && /וואטסאפ – עדכוני מערכת ט2/.test(math.title), 'pointing at it shows the alert and the group it came from');
   ok(hist && hist.x && !hist.maybe && /בוטל/.test(hist.text), '"השיעור היום בוטל" with no subject, from a teacher who signed "המורה להיסטוריה" before: her lesson is marked ' + JSON.stringify(hist));
   ok(JSON.stringify(await p.evaluate(() => window.__hints)) === JSON.stringify({ '9th grade group b|rina': 'היסטוריה' }), 'what she teaches is handed to the phone service too ' + JSON.stringify(await p.evaluate(() => window.__hints)));
