@@ -11,9 +11,10 @@ test('trusted senders match by whole words, not parts of a name', () => {
 // invisible direction marks WhatsApp puts around an English group name on a Hebrew phone ("⁨9th grade Group A⁩") made
 // the group's trusted list not found → everyone counted as trusted (a real bug, 16.12)
 test('a group name with invisible marks is the same group – its trusted list applies', async () => {
-  const store = { 'aluma-wa-trust': JSON.stringify({ '9th grade group a': ['~ Timna'] }) };
+  const store = { 'aluma-wa-trust|g-1': JSON.stringify({ '9th grade group a': ['~ Timna'] }) };   // (per account)
   globalThis.localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem() {} };
-  const { trusted } = await import('../../../aluma/js/whatsapp-live.js');
+  const { trusted, chosen } = await import('../../../aluma/js/whatsapp-live.js');
+  chosen({ userId: 'g-1', whatsapp: {} });
   for (const g of ['9th grade Group A', '\u20689th grade Group A\u2069', '\u200e9th grade Group A']) {
     assert.equal(trusted({ group: g, from: '~אחיה' }), false, JSON.stringify(g));
     assert.equal(trusted({ group: g, from: '\u2068~ Timna\u2069' }), true, JSON.stringify(g));

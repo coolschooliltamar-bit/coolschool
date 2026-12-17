@@ -6,7 +6,7 @@
 // (ctx.whatsapp.testGroups) are reported to the admin page (Roles.reportTest; kept 48 hours on the server).
 import { LIVE } from './google.js';
 import * as Roles from './roles.js';
-import { understand, homework as hwOf, ymd, sameSubject, signatureSubject } from './wa-understand.js';
+import { understand, homework as hwOf, ymd, sameSubject, signatureSubject, wordSubject } from './wa-understand.js';
 
 // the phone app: Android notification access (WaNotificationService / WaPlugin) – no connection to WhatsApp at all
 const phone = () => { const C = globalThis.Capacitor; return C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.AlumaWhatsApp; };
@@ -35,8 +35,13 @@ export const available = ctx => !!(ctx && ctx.whatsapp && W());
 // the groups: the user picks them (kept on this device); an admin may have limited the choice to some groups
 // invisible marks WhatsApp may put around a name (direction marks, isolates, zero-width) – "⁨9th grade Group A⁩" is the same group
 const nrm = s => String(s || '').normalize('NFC').replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').replace(/[״"׳']/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+// Everything a user picks is kept PER ACCOUNT: another account on the same phone (a sister, a parent) starts with no
+// groups and no trusted senders – never with the previous account's. The phone's own copy carries the account it belongs to.
 const KEY = ctx => `aluma-wa-groups|${ctx.userId}`;
-const LAST = 'aluma-wa-groups|last';   // the same choice for this device even if the account id changes (sign out / in)
+const OLD_LAST = 'aluma-wa-groups|last';   // old: one choice for the whole device – no longer used (it leaked between accounts)
+const OWNER = '\u2063owner:';              // the first item of the phone's copy: whose choice it is
+let owner = null;                           // the account Aluma is showing now
+const own = ctx => { if (ctx && ctx.userId && owner !== ctx.userId) owner = ctx.userId; };
 const read = k => { try { const v = localStorage.getItem(k); return v == null ? null : JSON.parse(v); } catch { return null; } };
 export const limit = ctx => (ctx.whatsapp && ctx.whatsapp.groups) || [];
 // the admin's test groups: always read (on top of the user's choice), and their messages go to the admin page
@@ -48,35 +53,57 @@ export function reading(ctx) {
   return out;
 }
 export function chosen(ctx) {
-  const c = read(KEY(ctx)) || read(LAST) || [];
+  own(ctx);
+  const c = read(KEY(ctx)) || [];
   const L = limit(ctx).map(nrm);
   return L.length ? c.filter(g => L.includes(nrm(g))) : c;
 }
 export async function setChosen(ctx, groups) {
   const clean = [...new Set(groups.map(g => String(g).trim()).filter(Boolean))].slice(0, 30);
-  try { localStorage.setItem(KEY(ctx), JSON.stringify(clean)); localStorage.setItem(LAST, JSON.stringify(clean)); } catch { /* ignore */ }
-  try { const w = W(); if (w.saveChosen) await w.saveChosen(clean); } catch { /* ignore */ }   // the phone keeps it too (updates, sign out/in)
+  own(ctx);
+  try { localStorage.setItem(KEY(ctx), JSON.stringify(clean)); } catch { /* ignore */ }
+  try { const w = W(); if (w.saveChosen) await w.saveChosen([OWNER + ctx.userId, ...clean]); } catch { /* ignore */ }   // the phone keeps it too (an update), marked with the account
   try { await W().setGroups(reading(ctx)); } catch { /* ignore */ }
   return refresh(ctx);
 }
 // after an update or signing in again: bring back the groups chosen on this device
+// only this account's own choice – the phone's copy counts only if it is marked as this account's
 export async function restore(ctx) {
-  if (read(KEY(ctx)) || !W()) return;
-  let g = read(LAST);
-  if (!g) { try { const w = W(); g = w.getChosen ? ((await w.getChosen()).groups || []) : null; } catch { g = null; } }
-  if (g && g.length) try { localStorage.setItem(KEY(ctx), JSON.stringify(g)); localStorage.setItem(LAST, JSON.stringify(g)); } catch { /* ignore */ }
+  own(ctx);
+  try { localStorage.removeItem(OLD_LAST); } catch { /* ignore */ }
+  if (!W()) return;
+  if (!read(KEY(ctx))) {
+    let g = null; try { const w = W(); g = w.getChosen ? ((await w.getChosen()).groups || []) : null; } catch { g = null; }
+    if (g && g[0] === OWNER + ctx.userId && g.length > 1) try { localStorage.setItem(KEY(ctx), JSON.stringify(g.slice(1))); } catch { /* ignore */ }
+  }
+  try { const w = W(); if (w.saveTrust) await w.saveTrust(trust()); } catch { /* ignore */ }   // the phone's alerts: this account's trusted senders
+  try { await W().setGroups(reading(ctx)); } catch { /* ignore */ }                           // and only this account's groups
+}
+// logging out: the phone stops reading the groups of the account that left
+export async function signOut() {
+  owner = null; LIVE.whatsapp = []; LIVE.waAlerts = [];
+  try { const w = W(); if (w) { await w.setGroups([]); if (w.saveChosen) await w.saveChosen([]); if (w.saveTrust) await w.saveTrust({}); } } catch { /* ignore */ }
 }
 // ---------- trusted senders: per group, whose updates count (empty = everyone in the group) ----------
 // WhatsApp shows a sender who is not in the contacts as "~ name" – the "~" and spaces don't matter
-const TRUST = 'aluma-wa-trust';
+const OLD_TRUST = 'aluma-wa-trust';   // old: one list for the whole device
+const TRUST = () => `aluma-wa-trust|${owner || '-'}`;
 const who = s => nrm(s).replace(/^[~\s]+/, '');
 export const sameGroup = (a, b) => nrm(a) === nrm(b);   // invisible marks and quotes don't matter
-export function trust() { return read(TRUST) || {}; }
+export function trust() {
+  const mine = read(TRUST()); if (mine || !owner) return mine || {};
+  // first time after the update: from the old device-wide list, only the groups this account picked itself
+  const old = read(OLD_TRUST); if (!old) return {};
+  const ch = (read(`aluma-wa-groups|${owner}`) || []).map(nrm), out = {};
+  for (const [g, n] of Object.entries(old)) if (ch.includes(g)) out[g] = n;
+  try { localStorage.setItem(TRUST(), JSON.stringify(out)); } catch { /* ignore */ }
+  return out;
+}
 export const trustOf = g => trust()[nrm(g)] || [];
 export async function setTrust(group, names) {
   const all = trust(), clean = [...new Set(names.map(n => String(n).replace(/^[~\s]+/, '').trim()).filter(Boolean))].slice(0, 20);
   if (clean.length) all[nrm(group)] = clean; else delete all[nrm(group)];
-  try { localStorage.setItem(TRUST, JSON.stringify(all)); } catch { /* ignore */ }
+  try { localStorage.setItem(TRUST(), JSON.stringify(all)); } catch { /* ignore */ }
   try { const w = W(); if (w && w.saveTrust) await w.saveTrust(all); } catch { /* ignore */ }
   update();
 }
@@ -111,7 +138,41 @@ function learnHints() {
 }
 const hintFor = u => (u && u.from ? (read(HINTS) || {})[hintKey(u)] || '' : '');
 const groupOf = u => [u.group || '', hintFor(u)].filter(Boolean).join(' ');   // the group's name + what the sender teaches
-export function understood(u) { try { return understand(u.text, { lessons: lessons(), now: new Date(u.at), group: groupOf(u) }); } catch { return null; } }
+export function understood(u) { try { return placed(u, understand(u.text, { lessons: lessons(), now: new Date(u.at), group: groupOf(u) })); } catch { return null; } }
+// ---------- "על איזה שיעור?": an update that names no lesson ("השיעור בוטל") – the user picks the lesson in one tap ----------
+// Kept on this device only: { [message id]: { subject, lesson, start } | { none: true } }. The sender's subject is learned too
+// (like a signature), so their next "השיעור בוטל" is placed by itself – here and in the phone's alerts.
+const PLACED = 'aluma-wa-placed';
+const SURE = /(מבוטל|מבוטלת|בוטל|בוטלה|ביטול|לא יתקיים|לא תתקיים|לא מתקיים|לא מתקיימת|אין שיעור|לא יהיה שיעור)/;
+const DAY_NAMES = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+const dayWord = day => { const t = ymd(new Date()), m = ymd(new Date(Date.now() + 864e5)); return day === t ? 'היום' : day === m ? 'מחר' : `ביום ${DAY_NAMES[new Date(day + 'T12:00').getDay()]}`; };
+function placed(u, info) {
+  if (!info) return info;
+  const p = (read(PLACED) || {})[String(u.id)]; if (!p || p.none) return info;   // (picked for this message: wins over a learned subject)
+  const at = p.lesson != null ? ` (שיעור ${p.lesson}${p.start ? `, ${p.start}` : ''})` : '';
+  const what = `שיעור ${p.subject} ${dayWord(info.day)}${at}`;
+  const sure = SURE.test(String(u.text || ''));
+  const summary = info.kind === 'cancel' ? (sure ? `${what} התבטל${info.reason ? ` – ${info.reason}` : ''}` : `${what} – ${info.reason || 'המורה לא מגיע/ה'}, כנראה אין שיעור`)
+    : info.kind === 'sub' ? `${what} מתקיים עם מילוי מקום` : info.kind === 'self' ? `${what} בלי המורה – עבודה עצמית`
+    : info.kind === 'room' ? `${what} עובר ל${info.room || 'מקום אחר'}` : info.kind === 'time' ? `${what} – שינוי בזמן` : `${what}: ${info.summary}`;
+  return { ...info, subject: p.subject, lesson: p.lesson, start: p.start || null, picked: true, relevant: true, summary };
+}
+// the lessons of one day, to pick from
+export const lessonsOn = day => lessons().filter(l => l.day === day).sort((a, b) => (a.lesson ?? 99) - (b.lesson ?? 99) || String(a.start).localeCompare(String(b.start)));
+// i: the index in lessonsOn(day), or null = "not about my lessons" (the note goes away)
+export function place(id, day, i) {
+  const all = read(PLACED) || {}, l = i == null ? null : lessonsOn(day)[i];
+  all[String(id)] = l ? { subject: l.subject, lesson: l.lesson ?? null, start: l.start || null } : { none: true };
+  const keep = Object.fromEntries(Object.entries(all).slice(-300));
+  try { localStorage.setItem(PLACED, JSON.stringify(keep)); } catch { /* ignore */ }
+  const u = (LIVE.whatsapp || []).find(x => String(x.id) === String(id)), s = l ? wordSubject(l.subject) : null;
+  if (u && u.from && s) {                                       // the sender teaches this subject: remembered for next time
+    const h = read(HINTS) || {}; h[hintKey(u)] = s;
+    try { localStorage.setItem(HINTS, JSON.stringify(h)); } catch { /* ignore */ }
+    try { const w = W(); if (w && w.saveHints) w.saveHints(h); } catch { /* ignore */ }
+  }
+  update();
+}
 // the alerts: from trusted senders, understood, about today or later, and (when the timetable is known) about your lessons
 export function alerts(list = LIVE.whatsapp || []) {
   const today = ymd(new Date());
@@ -139,7 +200,8 @@ function notifyHere(list) {
 async function sendContext() { try { const w = W(); if (w && w.setContext) await w.setContext(lessons().filter(l => l.day >= ymd(new Date()))); } catch { /* ignore */ } }
 function update() { learnHints(); LIVE.waAlerts = alerts(); }
 // the bell: every alert, until dismissed
-export const reminders = () => (LIVE.waAlerts || []).map(u => ({ key: 'wa:' + u.id, kind: 'change', level: u.info.day === ymd(new Date()) ? 'urgent' : 'soon', icon: 'calendar', at: u.at,
+export const reminders = () => (LIVE.waAlerts || []).filter(u => !((read(PLACED) || {})[String(u.id)] || {}).none).map(u => ({ key: 'wa:' + u.id, kind: 'change', level: u.info.day === ymd(new Date()) ? 'urgent' : 'soon', icon: 'calendar', at: u.at,
+  place: isUnplaced(u) && lessonsOn(u.info.day).length ? { id: u.id, day: u.info.day } : null,
   text: `${u.info.summary} (וואטסאפ – ${u.group}${u.from ? `, ${String(u.from).replace(/^[~\s]+/, '')}` : ''})` }));
 
 // the timetable in Aluma: what the WhatsApp alerts say about one lesson (a calendar event) – the newest alert wins,
@@ -159,7 +221,7 @@ export function changeFor(e) {
       if (gone) return { kind: 'cancelled', note: 'יציאה מוקדמת', from };
       continue;
     }
-    const one = i.lesson != null && e.lesson != null && LESSON_NAMED.test(u.text || '');   // "השיעור השני בוטל" → only that one; else every lesson of the subject that day
+    const one = i.lesson != null && e.lesson != null && (i.picked || LESSON_NAMED.test(u.text || ''));   // "השיעור השני בוטל" → only that one; else every lesson of the subject that day
     const same = i.subject ? sameSubject(title, i.subject) && (!one || Number(e.lesson) === Number(i.lesson)) : i.lesson != null && e.lesson != null && Number(e.lesson) === Number(i.lesson);
     if (!same) continue;
     if (i.kind === 'normal') return null;
@@ -172,11 +234,14 @@ export function changeFor(e) {
   return null;
 }
 
+const isUnplaced = u => !!u.info && !u.info.subject && u.info.lesson == null && !['off', 'remote', 'early', 'normal'].includes(u.info.kind) && !((read(PLACED) || {})[String(u.id)] || {}).none;
+// the morning summary: what the trusted senders wrote about today
+export const todayUpdates = () => (LIVE.waAlerts || []).filter(u => u.info && u.info.day === ymd(new Date())).map(u => u.info.summary);
 // updates about a day that name no lesson ("השיעור בוטל" – which one?): nothing can be marked, so the timetable says so
 export function unplaced(date) {
   const d = date instanceof Date ? date : new Date(date); if (isNaN(d)) return [];
-  return (LIVE.waAlerts || []).filter(u => u.info && u.info.day === ymd(d) && !u.info.subject && u.info.lesson == null && !['off', 'remote', 'early', 'normal'].includes(u.info.kind))
-    .map(u => ({ text: String(u.text || '').slice(0, 80), group: u.group, from: String(u.from || '').replace(/^[~\s]+/, '') }));
+  return (LIVE.waAlerts || []).filter(isUnplaced).filter(u => u.info.day === ymd(d))
+    .map(u => ({ id: u.id, day: u.info.day, text: String(u.text || '').slice(0, 80), group: u.group, from: String(u.from || '').replace(/^[~\s]+/, '') }));
 }
 // "מה יש לי מחר?": what the trusted senders wrote about that day – added under the timetable in the chat (on the device,
 // after any Gemini step; never sent to it). '' when nothing was written about that day.

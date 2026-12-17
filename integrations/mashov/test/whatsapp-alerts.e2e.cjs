@@ -16,7 +16,7 @@ const { chromium, devices } = require('playwright');
         { id: 'm2', group: 'עדכוני מערכת ט2', from: 'דני', text: 'שיעור מתמטיקה מבוטל היום חחח', at: at + 1000 },
         { id: 'm3', group: 'עדכוני מערכת ט2', from: 'דני', text: 'מישהו יודע מה שיעורי הבית?', at: at + 2000 },
       ].filter(o => g.includes(o.group)) }),
-      saveChosen: async () => {}, getChosen: async () => ({ groups: ['עדכוני מערכת ט2'] }), setDismiss: async () => {},
+      saveChosen: async () => {}, getChosen: async () => ({ groups: ['\u2063owner:g-mashov-mock-student', 'עדכוני מערכת ט2'] }), setDismiss: async () => {},
       saveTrust: async o => { window.__trust = JSON.parse(o.trust); }, setContext: async o => { window.__ctx = JSON.parse(o.lessons); }, setAlerts: async o => { window.__alerts = o.on; },
     } } };
   });

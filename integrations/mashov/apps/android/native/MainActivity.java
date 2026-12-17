@@ -15,6 +15,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(MashovLoginPlugin.class);   // login through Mashov's own site (SMS / unified login)
         registerPlugin(SpeechPlugin.class);        // speaking to Aluma: Android speech recognition, words shown while speaking
         registerPlugin(WaPlugin.class);            // WhatsApp updates from notifications (approved groups, read only)
+        registerPlugin(BioPlugin.class);           // the fingerprint lock (the phone's own fingerprint / screen-lock code)
+        registerPlugin(MorningPlugin.class);       // the morning summary (settings + the digest of the next days)
         super.onCreate(savedInstanceState);
         // the back button: the page closes what is open or goes back one screen; on the first screen we ask before leaving
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {

@@ -85,3 +85,41 @@ export function notifyNew(ctx, list = active(ctx)) {
   if (n) save();
   return n;
 }
+
+// ---------- the morning summary: one notification on school mornings ----------
+// digest(): for each of the next days, what the morning notification will say – the phone keeps it (the app may be
+// closed in the morning) and adds the WhatsApp updates it understood itself. Built on the device; sent nowhere.
+const ymdOf = d => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+export function digest(ctx, { lessonsOn = () => [], days = 7, now = new Date() } = {}) {
+  const out = {};
+  const kids = ctx.role === 'parent' ? ctx.allowedStudentIds : ctx.role === 'student' ? [ctx.userId] : [];
+  const safe = f => { try { return f(); } catch { return null; } };
+  for (let k = 0; k <= days; k++) {
+    const day = ymdOf(new Date(dayStart(now).getTime() + k * DAY + 12 * 3600e3));
+    const ls = safe(() => lessonsOn(day)) || [];
+    const f = ls.find(l => l.start) || ls[0];
+    out[day] = { lessons: ls.length, first: f ? `${f.start ? f.start + ' ' : ''}${f.subject}` : '', lines: [] };
+  }
+  for (const sid of kids) {
+    const who = kids.length > 1 ? `${first(sid)}: ` : '';
+    const seen = new Set(), add = (day, line) => { const e = out[day]; if (!e || seen.has(day + line)) return; seen.add(day + line); e.lines.push(who + line); };
+    for (const x of (safe(() => T.getUpcomingTests(ctx, { studentId: sid, days: days + 1 })) || { data: [] }).data) add(ymdOf(x.date), `${x.title}${x.subject ? ` ב${sub(x.subject)}` : ''}`);
+    for (const a of (safe(() => T.getAssignments(ctx, { studentId: sid, quiet: true })) || { data: [] }).data) {
+      if (a.status === 'submitted' || !a.due || new Date(a.due) < dayStart(now)) continue;
+      if (!seen.has(ymdOf(a.due) + a.title + (a.subject ? ` ב${sub(a.subject)}` : ''))) add(ymdOf(a.due), `להגיש: ${a.title}${a.subject ? ` (${sub(a.subject)})` : ''}`);
+    }
+    for (let k = 0; k <= days; k++) for (const c of safe(() => T.scheduleChanges(ctx, { studentId: sid, dayOffsetN: k })) || []) add(ymdOf(c.date), `${sub(c.subject)}: ${c.note}`);
+  }
+  for (const e of Object.values(out)) e.lines = e.lines.slice(0, 6);
+  return out;
+}
+// the notification's text: { title, body } – or null on a day with nothing at all (a weekend, a holiday)
+export function morningText(entry, wa = [], { savedAt = null, now = new Date() } = {}) {
+  const e = entry || { lessons: 0, first: '', lines: [] };
+  if (!e.lessons && !e.lines.length && !wa.length) return null;
+  const lines = [...wa.map(t => `• ${t}`), ...e.lines.map(t => `• ${t}`)];
+  if (!wa.length && !e.lines.length) lines.push('אין שינויים ידועים היום.');
+  if (e.first) lines.push(`השיעור הראשון: ${e.first}`);
+  if (savedAt && now - new Date(savedAt) > 36 * 3600e3) lines.push('(המידע ממשוב לא עודכן יותר מיום – פתחו את אלומה לעדכון)');
+  return { title: wa.length ? 'בוקר טוב – יש שינויים היום' : 'בוקר טוב – מה יש היום', body: lines.join('\n') };
+}

@@ -18,7 +18,7 @@ const { chromium, devices } = require('playwright');
         { id: 'h4', group: 'עדכוני מערכת ט2', from: '~ מירב צבירי', text: 'מחר בשעה 10:30 אסיפת הורים', at: at + 3000 },
         { id: 'h5', group: 'בדיקה כיתתית', from: 'נועה', text: "לקרוא פרק 3 בספר ולענות על שאלות 1-4 עד יום שני", at: at + 4000 },
       ].filter(o => g.includes(o.group)) }),
-      saveChosen: async () => {}, getChosen: async () => ({ groups: ['עדכוני מערכת ט2'] }), setDismiss: async () => {},
+      saveChosen: async () => {}, getChosen: async () => ({ groups: ['\u2063owner:g-mashov-mock-student', 'עדכוני מערכת ט2'] }), setDismiss: async () => {},
       saveTrust: async () => {}, setContext: async () => {}, setAlerts: async () => {}, setHwAlerts: async o => { window.__hw = o.on; },
     } } };
   });

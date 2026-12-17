@@ -35,7 +35,7 @@ export const SNAP_DAYS = 7;
 const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
 const unb64 = t => Uint8Array.from(atob(t), ch => ch.charCodeAt(0));
 const subtle = () => globalThis.crypto && globalThis.crypto.subtle;
-async function clearSnap() { const v = vault(); try { if (v) await v.clear(SNAP_KEY); } catch { /* ignore */ } try { localStorage.removeItem(SNAP_DATA); } catch { /* ignore */ } }
+async function clearSnap() { const v = vault(); try { if (v) await v.clear(SNAP_KEY); } catch { /* ignore */ } try { localStorage.removeItem(SNAP_DATA); localStorage.removeItem('aluma-mashov-justify-queue'); } catch { /* ignore */ } }
 async function setKeep(on) {
   const v = vault(); if (!v) return;
   try { if (on) await v.save('1', KEEP_KEY); else { await v.clear(KEEP_KEY); await clearSnap(); } } catch { /* ignore */ }
@@ -44,13 +44,32 @@ async function kept() { const v = vault(); if (!v) return false; try { return (a
 async function saveSnap(d) {
   if (!subtle() || !(await kept())) return;
   try {
-    const v = vault(); let raw = await v.load(SNAP_KEY);
-    if (!raw) { raw = b64(crypto.getRandomValues(new Uint8Array(32))); if (!(await v.save(raw, SNAP_KEY))) return; }
-    const key = await subtle().importKey('raw', unb64(raw), 'AES-GCM', false, ['encrypt']);
+    const key = await snapKey(true); if (!key) return;
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const ct = await subtle().encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify({ v: 1, savedAt: new Date().toISOString(), d, id: lastId })));
     localStorage.setItem(SNAP_DATA, JSON.stringify({ iv: b64(iv), ct: b64(new Uint8Array(ct)) }));
   } catch { /* no storage / too big: no copy */ }
+}
+// the AES key of the saved copy (made on first use) – also locks the queue of justification requests below
+async function snapKey(create) {
+  const v = vault(); if (!v || !subtle()) return null;
+  let raw = await v.load(SNAP_KEY);
+  if (!raw && create) { raw = b64(crypto.getRandomValues(new Uint8Array(32))); if (!(await v.save(raw, SNAP_KEY))) return null; }
+  return raw ? subtle().importKey('raw', unb64(raw), 'AES-GCM', false, ['encrypt', 'decrypt']) : null;
+}
+async function seal(name, obj) {
+  const key = await snapKey(true); if (!key) return false;
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await subtle().encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(obj)));
+  localStorage.setItem(name, JSON.stringify({ iv: b64(iv), ct: b64(new Uint8Array(ct)) }));
+  return true;
+}
+async function unseal(name) {
+  try {
+    const box = JSON.parse(localStorage.getItem(name) || 'null'); if (!box) return null;
+    const key = await snapKey(false); if (!key) return null;
+    return JSON.parse(new TextDecoder().decode(await subtle().decrypt({ name: 'AES-GCM', iv: unb64(box.iv) }, key, unb64(box.ct))));
+  } catch { return null; }
 }
 async function readSnap() {
   const v = vault(); if (!v || !subtle()) return null;
@@ -96,11 +115,47 @@ function apply(d) {
   });
 }
 // Mashov data in the same shape as Google's live data (google.js LIVE), so every screen of Aluma works with it
+export let loadedAt = null;                  // when the data on screen came from Mashov
 export async function load() {
   const d = await call('live');
-  apply(d); offline = null;
+  apply(d); offline = null; loadedAt = new Date().toISOString();
   await saveSnap(d);
   return d.profile;
+}
+
+// the app is open and a refresh found no internet: the data on screen stays, marked as the copy from loadedAt
+export const markOffline = () => { offline = offline || { savedAt: loadedAt || (LIVE.fetchedAt ? new Date(LIVE.fetchedAt).toISOString() : new Date().toISOString()) }; };
+// new data while the app is open (the session is still on); an ended session → the error says so (isAuthError)
+export const refresh = () => {
+  if (noNetNow()) return Promise.reject(new Error('אין חיבור לאינטרנט'));
+  return limit(load(), LOAD_MS, 'משוב לא סיים לשלוח את המידע בזמן');
+};
+
+// ---------- justification requests approved with no internet: kept (encrypted, like the saved copy) and sent later ----------
+// Only in the apps with "להישאר מחובר" (the vault); for this account only (its ID); logout deletes them; 7 days at most.
+const QUEUE = 'aluma-mashov-justify-queue';
+export const QUEUE_DAYS = 7;
+export const canQueue = async () => !!subtle() && (await kept());
+async function readQueue() { const q = await unseal(QUEUE); return Array.isArray(q) ? q : []; }
+async function writeQueue(q) { if (!q.length) { try { localStorage.removeItem(QUEUE); } catch { /* ignore */ } return true; } return seal(QUEUE, q); }
+export async function queueJustify(body, labels = []) {
+  if (!(await canQueue())) return null;
+  const item = { id: 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), tz: lastId || '', at: new Date().toISOString(), body, labels };
+  const q = await readQueue(); q.push(item);
+  return (await writeQueue(q)) ? item : null;
+}
+export async function queuedJustify() { return (await readQueue()).filter(x => (x.tz || '') === (lastId || '')); }
+export async function dropJustify(id) { const q = await readQueue(); await writeQueue(q.filter(x => x.id !== id)); }
+// send what waits: [{ item, out }] for those Mashov answered; too old → dropped ({ item, expired: true }); no internet → kept
+export async function flushJustify(now = Date.now()) {
+  const done = [];
+  for (const item of await queuedJustify()) {
+    if (now - Date.parse(item.at) > QUEUE_DAYS * 864e5) { await dropJustify(item.id); done.push({ item, expired: true }); continue; }
+    let out;
+    try { out = await justify(item.body); } catch { break; }   // still no connection / the session ended: try later
+    await dropJustify(item.id); done.push({ item, out });
+  }
+  return done;
 }
 
 // justification requests: sent to Mashov only after the user pressed "אישור ושליחה" – { results: [{ day, code, ok, id, verified, error }] }

@@ -20,7 +20,7 @@ const { chromium } = require('playwright');
         { id: 't6', group: 'עדכוני מערכת ט2', from: 'דני', text: 'היום השיעור בוטל', at: at + 2500 },
         { id: 't5', group: 'עדכוני מערכת ט2', from: 'מירב', text: 'מחר שיעור אנגלית מבוטל', at: at + 3000 },
       ].filter(o => g.includes(o.group)) }),
-      saveChosen: async () => {}, getChosen: async () => ({ groups: ['עדכוני מערכת ט2', '9th grade Group B'] }), saveHints: async o => { window.__hints = JSON.parse(o.hints); }, setDismiss: async () => {},
+      saveChosen: async () => {}, getChosen: async () => ({ groups: ['\u2063owner:g-mashov-mock-student', 'עדכוני מערכת ט2', '9th grade Group B'] }), saveHints: async o => { window.__hints = JSON.parse(o.hints); }, setDismiss: async () => {},
       saveTrust: async () => {}, setContext: async () => {}, setAlerts: async () => {},
     } } };
   });

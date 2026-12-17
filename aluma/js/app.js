@@ -25,6 +25,8 @@ import * as J from './justify.js';
 import * as WA from './whatsapp-live.js';
 import * as EN from './english.js';
 import * as Voice from './voice.js';
+import * as Lock from './lock.js';
+import * as Morning from './morning.js';
 import { DEMO_LOGOUT_BUTTON } from './config.js';
 Rem.addSource(() => [...WA.setupReminders(), ...WA.reminders(), ...WA.homeworkReminders()]);   // WhatsApp updates + new homework understood on the device (trusted senders) → the bell
 
@@ -78,7 +80,13 @@ function followKeyboard() {
 }
 // /aluma-demo/ is the same site with demo accounts only: no Google sign-in at all
 const NO_GOOGLE = window.ALUMA_NO_GOOGLE === true;
+// the fingerprint lock (phone app, if turned on): nothing of the account is shown before it opens
 function boot() {
+  if (Lock.on()) { Lock.gate(mark(56)).then(boot2); return; }
+  boot2();
+}
+Lock.watch(mark(56));
+function boot2() {
   followKeyboard();
   devFromLink(); document.body.classList.toggle('dev', devOn());
   demoFromLink();
@@ -147,7 +155,7 @@ async function syncNow() {
   try {
     const prof = await MashovLive.reconnect();
     if (!prof) throw new Error('אין התחברות שמורה');
-    syncing = false; AI.setOffline(false); freshData(prof);
+    syncing = false; AI.setOffline(false); freshData(prof); sendQueued();
   } catch (e) {
     syncing = false;
     if (MashovLive.isAuthError(e)) { await MashovLive.logout(); ctx = null; mashovNote = 'משוב לא קיבל את ההתחברות השמורה – התחברו שוב.'; return renderLogin(); }
@@ -156,9 +164,11 @@ async function syncNow() {
 }
 // new data from Mashov while the user is inside: same screen, never redrawn mid-answer
 function freshData(prof) {
+  lastFresh = Date.now();
   if (!ctx || !ctx.mashov) return startLive(prof);
   const v = view, conv = activeConvId, sp = setPage;
   ctx = liveContext(prof); activeStudentId = ctx.userId; view = v; activeConvId = conv; setPage = sp;
+  pushMorning();
   if (busy) { updateBar(); applyRole(); return; }
   const q = document.getElementById('q'), typed = q ? q.value : '', focused = q && document.activeElement === q;   // what the user started typing stays
   render();
@@ -180,6 +190,7 @@ async function tryReconnect() {
     if (!prof) return;
     stopNet(); AI.setOffline(false);
     await freshData(prof);                         // inside (the saved copy): same screen; from the "no internet" screen: in
+    sendQueued();
   } catch (e) {
     if (!MashovLive.isAuthError(e)) return;        // still no internet – try again later
     stopNet(); AI.setOffline(false);
@@ -195,6 +206,67 @@ async function startLive(prof) {
   ctx = liveContext(prof); activeStudentId = ctx.userId; activeConvId = null; view = 'chat';
   await Cloud.pull(ctx.userId);
   audit(ctx.userId, 'login', {}); render(); startReminders(); Cloud.metric('visit'); applyRole();
+  if (ctx.mashov) { lastFresh = Date.now(); keepFresh(); if (!MashovLive.offline && !syncing) sendQueued(); pushMorning(); }
+}
+// the morning summary: the next days for the phone, after every update from Mashov; the Windows app shows it itself
+function pushMorning() { if (ctx && ctx.mashov) Morning.push(ctx, { lessonsOn: WA.lessonsOn, savedAt: MashovLive.offline ? MashovLive.offline.savedAt : new Date().toISOString() }); }
+setInterval(() => { if (ctx && ctx.mashov) Morning.tick(ctx, { lessonsOn: WA.lessonsOn, wa: WA.todayUpdates }); }, 60e3);
+// ---------- new data from Mashov while the app is open: every 30 minutes, and on coming back to the app after 5+ minutes ----------
+const REFRESH_MS = 30 * 60e3, BACK_MS = 5 * 60e3;
+let refreshTimer = null, refreshing = false, lastFresh = 0;
+function keepFresh() { clearInterval(refreshTimer); refreshTimer = setInterval(() => refreshMashov(), REFRESH_MS); }
+function stopFresh() { clearInterval(refreshTimer); refreshTimer = null; }
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && ctx && ctx.mashov && Date.now() - lastFresh >= BACK_MS) refreshMashov();
+});
+async function refreshMashov() {
+  if (!ctx || !ctx.mashov || refreshing || syncing || reconnecting) return;
+  if (MashovLive.offline) return tryReconnect();               // no internet: the usual "connect again"
+  if (busy) return;                                             // never mid-answer; the next turn will do it
+  refreshing = true; const c = ctx;
+  try {
+    let prof;
+    try { prof = await MashovLive.refresh(); }
+    catch (e) {
+      if (!MashovLive.isAuthError(e)) throw e;
+      prof = await MashovLive.reconnect();                      // Mashov ended the session: log in again with what this device kept
+      if (!prof) { lastFresh = Date.now(); return; }            // nothing kept: the data on screen stays
+    }
+    if (ctx !== c) return;
+    freshData(prof); sendQueued();
+  } catch (e) {
+    if (ctx !== c) return;
+    if (MashovLive.isAuthError(e)) { stopFresh(); await MashovLive.logout(); ctx = null; mashovNote = 'משוב לא קיבל את ההתחברות השמורה – התחברו שוב.'; return renderLogin(); }
+    MashovLive.markOffline(); AI.setOffline(true); watchNet(); updateBar();   // no internet: the data on screen stays, marked
+  } finally { refreshing = false; }
+}
+// ---------- justification requests approved with no internet: sent by themselves once Mashov answers ----------
+let flushing = false;
+async function sendQueued() {
+  if (flushing || !ctx || !ctx.mashov || MashovLive.offline) return;
+  flushing = true;
+  try {
+    const done = await MashovLive.flushJustify();
+    for (const { item, out, expired } of done) {
+      if (expired) { toast(`בקשת ההצדקה מ${whenHe(item.at)} לא נשלחה – עברו יותר מ־${MashovLive.QUEUE_DAYS} ימים. אפשר לבקש שוב.`, 'err'); continue; }
+      const res = new Map(((out && out.results) || []).map(r => [`${r.day}|${r.code ?? ''}|${r.lesson ?? ''}`, r]));
+      let ok = 0; for (const l of item.labels || []) { const r = res.get(l.g); if (r && r.ok) { ok++; J.markSent(l.k); } }
+      const n = (item.labels || []).length || 1;
+      toast(ok === n ? `${n === 1 ? 'בקשת ההצדקה ששמרתי בלי אינטרנט נשלחה' : `${n} בקשות ההצדקה ששמרתי בלי אינטרנט נשלחו`} ונקלטו במשוב ✓`
+        : ok ? `מהבקשות ששמרתי בלי אינטרנט נקלטו במשוב ${ok} מתוך ${n}. את השאר אפשר לשלוח במשוב עצמו.`
+        : 'בקשת ההצדקה ששמרתי בלי אינטרנט נשלחה, אבל משוב לא קלט אותה. אפשר לשלוח אותה במשוב עצמו.', ok === n ? 'ok' : 'err');
+      document.querySelectorAll(`[data-qid="${item.id}"]`).forEach(el => { el.innerHTML = `<p class="${ok === n ? 'ok' : 'err'}">${ok === n ? 'נשלחה ונקלטה במשוב ✓' : `נקלטו ${ok} מתוך ${n}`}</p>`; });
+    }
+  } catch { /* try again next time */ } finally { flushing = false; }
+}
+// a short message at the bottom of the screen (also read by screen readers)
+function toast(text, kind = 'ok') {
+  let box = document.getElementById('toasts');
+  if (!box) { box = document.createElement('div'); box.id = 'toasts'; box.className = 'toasts'; document.body.append(box); }
+  const t = document.createElement('div'); t.className = `toast ${kind}`; t.setAttribute('role', 'status');
+  t.innerHTML = `<span>${esc(text)}</span><button class="iconbtn ghost" type="button" aria-label="סגירה">✕</button>`;
+  t.querySelector('button').onclick = () => t.remove();
+  box.append(t); setTimeout(() => t.remove(), 12e3);
 }
 // roles from the server: a developer can use the Tools; an admin also gets "דף ניהול" in the account menu
 // (a Google admin goes straight in – the server checks the account; a demo / Mashov admin types their code there)
@@ -527,7 +599,7 @@ function sideUser() {
       <span class="avatar">${esc(ctx.user.name[0])}</span><span class="who-t"><b>${esc(ctx.user.name)}</b><small>${esc(ROLE_NAMES[ctx.role])}</small></span><span class="acct-chev up" aria-hidden="true">⌃</span></button>
   </div></div>`;
 }
-function logout() { stopNet(); syncing = false; AI.setOffline(false); audit(ctx.userId, 'logout', {}); if (ctx.mashov) MashovLive.logout(); else if (ctx.live) G.signOut(); setSession(null); ctx = null; document.body.classList.remove('side-open'); renderLogin(); }
+function logout() { stopNet(); stopFresh(); syncing = false; Lock.off(); Morning.clear(); WA.signOut(); AI.setOffline(false); audit(ctx.userId, 'logout', {}); if (ctx.mashov) MashovLive.logout(); else if (ctx.live) G.signOut(); setSession(null); ctx = null; document.body.classList.remove('side-open'); renderLogin(); }
 function toggleTheme() {
   const th = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   document.documentElement.dataset.theme = th; try { localStorage.setItem('aluma-theme', JSON.stringify(th)); } catch { /* ignore */ }
@@ -648,7 +720,7 @@ function schedHTML() {
         return `<li class="${cur ? 'cur' : ''} ${past ? 'past' : ''} ${cancelled ? 'cancel' : ''} ${r.change && !cancelled ? 'chg' : ''}" ${r.change && r.change.from ? `title="${esc(r.change.from)}"` : ''}><span class="sched-t">${cancelled ? `<span class="sched-x ${r.change.maybe ? 'maybe' : ''}" aria-label="${r.change.maybe ? 'כנראה בוטל' : 'בוטל'}">✕</span>` : ''}${r.start}${r.end ? '–' + r.end : ''}</span><span class="sched-s"><span class="sched-n">${esc(r.title)}</span>${r.change ? `<small>${esc(r.change.note || (cancelled ? 'בוטל' : 'שינוי'))}</small>` : ''}</span>${r.room ? `<span class="sched-r">חדר ${esc(r.room)}</span>` : ''}</li>`; }).join('')}</ul>`;
   return `<div class="sched-h"><b>יום ${DAY_HE[d.getDay()]} · ${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}</b><button class="iconbtn ghost remind-x" id="schedclose" aria-label="סגירה" title="סגירה">✕</button></div>
     ${rows}
-    ${WA.available(ctx) ? WA.unplaced(d).map(u => `<p class="sched-wa">${icon('alert', 14)} <span>בוואטסאפ נכתב "${esc(u.text)}" – <b>לא כתוב על איזה שיעור</b>, אז לא סימנתי. <small>(${esc(u.group)}${u.from ? ' – ' + esc(u.from) : ''})</small></span></p>`).join('') : ''}
+    ${WA.available(ctx) ? WA.unplaced(d).map(u => `<div class="sched-wa">${icon('alert', 14)} <span>בוואטסאפ נכתב "${esc(u.text)}" – <b>לא כתוב על איזה שיעור</b>, אז עוד לא סימנתי. <small>(${esc(u.group)}${u.from ? ' – ' + esc(u.from) : ''})</small>${pickHTML(u.id, u.day)}</span></div>`).join('') : ''}
     ${t.live ? '' : `<button class="btn link sched-week" id="schedweek">לצפייה במערכת השעות השבועית ‹</button>`}`;
 }
 function weekHTML() {
@@ -676,10 +748,28 @@ function openWeek() {
 }
 function bindSched() {
   const btn = document.getElementById('schedbtn'), box = document.getElementById('schedbox'); if (!btn) return;
-  btn.onclick = e => { e.stopPropagation(); const open = box.hidden; closePop(); if (!open) return;
-    box.innerHTML = schedHTML(); box.hidden = false; btn.setAttribute('aria-expanded', 'true');
+  const fill = () => {
+    box.innerHTML = schedHTML();
     box.querySelector('#schedclose').onclick = () => { closePop(); btn.focus(); };
-    const w = box.querySelector('#schedweek'); if (w) w.onclick = openWeek; };
+    const w = box.querySelector('#schedweek'); if (w) w.onclick = openWeek;
+    bindPick(box, fill);
+  };
+  btn.onclick = e => { e.stopPropagation(); const open = box.hidden; closePop(); if (!open) return;
+    fill(); box.hidden = false; btn.setAttribute('aria-expanded', 'true'); };
+}
+// "על איזה שיעור?" – a WhatsApp update that names no lesson: one tap on the lesson marks it (and Aluma learns the sender)
+function pickHTML(id, day) {
+  const ls = WA.lessonsOn(day); if (!ls.length) return '';
+  return `<span class="wa-pick" role="group" aria-label="על איזה שיעור מדובר?"><b>על איזה שיעור?</b>${ls.map((l, i) => `<button class="chip" type="button" data-pick-id="${esc(String(id))}" data-pick-day="${esc(day)}" data-pick-i="${i}">${l.lesson != null ? `${esc(String(l.lesson))} · ` : ''}${esc(l.subject)}${l.start ? ` <small>${esc(l.start)}</small>` : ''}</button>`).join('')}<button class="chip ghost" type="button" data-pick-id="${esc(String(id))}" data-pick-day="${esc(day)}" data-pick-i="">לא קשור אליי</button></span>`;
+}
+function bindPick(root, after) {
+  root.querySelectorAll('[data-pick-id]').forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    const i = b.dataset.pickI === '' ? null : +b.dataset.pickI;
+    WA.place(b.dataset.pickId, b.dataset.pickDay, i);
+    live.textContent = i == null ? 'הוסתר' : 'סומן במערכת השעות';
+    refreshBell(); after();
+  });
 }
 // keep the clock and the current lesson fresh
 setInterval(() => { const b = document.getElementById('schedbtn'); if (!b || !schedOn()) return; const t = schedToday();
@@ -690,7 +780,7 @@ function remindHTML() {
   const list = Rem.active(ctx);
   const nOn = Rem.notifyOn(ctx);
   return `<div class="remind-h"><div class="remind-top"><b>תזכורות</b><button class="iconbtn ghost remind-x" id="remclose" aria-label="סגירת התזכורות" title="סגירה">✕</button></div><span class="hint">אלומה בודקת בשבילך מבחנים, הגשות ושינויים</span></div>
-    ${list.length ? `<ul class="remind-l">${list.map(r => `<li class="rem ${r.level}">${icon(r.icon, 16)}<span>${esc(r.text)}</span><button class="iconbtn ghost" data-dismiss="${esc(r.key)}" aria-label="הסתרת התזכורת">✕</button></li>`).join('')}</ul>` : '<p class="hint remind-empty">אין כרגע תזכורות. כשיתקרב מבחן או הגשה – זה יופיע כאן.</p>'}
+    ${list.length ? `<ul class="remind-l">${list.map(r => `<li class="rem ${r.level}">${icon(r.icon, 16)}<span>${esc(r.text)}${r.place ? pickHTML(r.place.id, r.place.day) : ''}</span><button class="iconbtn ghost" data-dismiss="${esc(r.key)}" aria-label="הסתרת התזכורת">✕</button></li>`).join('')}</ul>` : '<p class="hint remind-empty">אין כרגע תזכורות. כשיתקרב מבחן או הגשה – זה יופיע כאן.</p>'}
     <div class="remind-f">${typeof Notification === 'undefined' ? '' : nOn ? '<button class="btn link" id="notifyoff">כיבוי התראות בדפדפן</button>' : '<button class="btn" id="notifyon">' + icon('bell', 14) + ' התראות בדפדפן</button>'}<button class="btn link" id="remall">הצגת תזכורות שהוסתרו</button></div>`;
 }
 function bindRemind() {
@@ -698,6 +788,7 @@ function bindRemind() {
   const fill = () => {
     box.innerHTML = remindHTML();
     box.querySelectorAll('[data-dismiss]').forEach(b => b.onclick = () => { Rem.dismiss(ctx, b.dataset.dismiss); refreshBell(); fill(); });
+    bindPick(box, fill);
     const on = box.querySelector('#notifyon'); if (on) on.onclick = async () => { try { await Rem.enableNotify(ctx); Rem.notifyNew(ctx); } catch (e) { live.textContent = e.message; alert(e.message); } fill(); };
     const off = box.querySelector('#notifyoff'); if (off) off.onclick = () => { Rem.disableNotify(ctx); fill(); };
     box.querySelector('#remall').onclick = () => { Rem.restoreAll(ctx); refreshBell(); fill(); };
@@ -1290,9 +1381,22 @@ function sendJustify(el, c, picks, type, remark) {
   el.querySelector('[data-jback]').onclick = () => { const fresh = document.createElement('div'); fresh.innerHTML = justifyHTML(c); const card = fresh.firstElementChild; el.replaceWith(card); bindJustify(card); };
   el.querySelector('[data-jsend]').onclick = async e => {
     const b = e.currentTarget; b.disabled = true; b.textContent = 'שולחת למשוב…'; el.querySelector('[data-jback]').remove();
+    const body = { items: picks.map(p => ({ day: p.date, code: p.code, lesson: p.lesson })), reasonId, remark };
+    // no internet: kept on the device and sent by itself when Mashov answers again
+    const later = async err => {
+      const item = await MashovLive.queueJustify(body, picks.map(p => ({ k: p.key, g: gk(p), label: label(p) })));
+      b.remove();
+      if (!item) { msg.innerHTML = `<p class="err">לא נשלח: ${esc(err ? err.message : 'אין חיבור לאינטרנט')}</p>`; return; }
+      el.querySelectorAll('.jreq-st').forEach(st => (st.textContent = 'ממתינה לאינטרנט'));
+      msg.innerHTML = `<div data-qid="${esc(item.id)}"><p class="hint">אין אינטרנט עכשיו. ${picks.length === 1 ? 'הבקשה נשמרה' : 'הבקשות נשמרו'} במכשיר (מוצפן) ו${picks.length === 1 ? 'תישלח' : 'יישלחו'} למשוב לבד כשהחיבור יחזור – תופיע הודעה כשזה קורה.</p>
+        <div class="btns"><button class="btn link" type="button" data-qdrop>ביטול השליחה</button></div></div>`;
+      msg.querySelector('[data-qdrop]').onclick = async () => { await MashovLive.dropJustify(item.id); msg.innerHTML = '<p class="hint">השליחה בוטלה – שום דבר לא נשלח למשוב.</p>'; el.querySelectorAll('.jreq-st').forEach(st => (st.textContent = 'לא נשלח')); live.textContent = 'השליחה בוטלה'; };
+      live.textContent = 'הבקשה נשמרה ותישלח כשיחזור האינטרנט';
+    };
+    if (MashovLive.offline) return later(null);
     let out;
-    try { out = await MashovLive.justify({ items: picks.map(p => ({ day: p.date, code: p.code, lesson: p.lesson })), reasonId, remark }); }
-    catch (err) { b.remove(); msg.innerHTML = `<p class="err">לא נשלח: ${esc(err.message)}</p>`; return; }
+    try { out = await MashovLive.justify(body); }
+    catch (err) { if (!MashovLive.isAuthError(err) && !err.status) return later(err); /* no answer at all (not Mashov saying no): later */ b.remove(); msg.innerHTML = `<p class="err">לא נשלח: ${esc(err.message)}</p>`; return; }
     b.remove();
     const res = new Map((out.results || []).map(r => [`${r.day}|${r.code ?? ''}|${r.lesson ?? ''}`, r]));
     let okN = 0;
@@ -1680,6 +1784,15 @@ function renderSettings() {
     <p class="hint">אפשר לבקש בצ׳אט: "תזכרי שתמיד תעני לי בקצרה". מידע רגיש לא נשמר.</p>` };
   rows.me.push(sRow('memory', '🧠', 'מה אלומה זוכרת', '', mem.length ? String(mem.length) : 'כלום'));
   if (ctx.mashov) rows.me.push(sToggle('mai', '✨', 'תשובות חכמות (Gemini)', `לשאלות מסובכות. השאלה והנתונים הרלוונטיים נשלחים ל-Google.${MashovLive.offline ? ' כרגע אין אינטרנט – יחזור כשיהיה חיבור.' : ''}`, AI.wanted()));
+  if (ctx.mashov && Morning.supported()) {
+    const m = Morning.settings();
+    pages.morning = { title: 'סיכום בוקר', html: `<p class="hint">התראה אחת בבוקר של יום לימודים: שיעורים שבוטלו או השתנו (ממשוב ומהקבוצות בוואטסאפ ששולחים אמינים כתבו בהן), מבחנים והגשות של היום, והשיעור הראשון.${Morning.native() ? ' מגיעה גם כשאלומה סגורה – לפי המידע מהעדכון האחרון ממשוב.' : ' במחשב היא מוצגת כשאלומה פתוחה בשעה הזאת (או כשפותחים אותה מאוחר יותר באותו בוקר).'} הכול נבנה במכשיר ולא נשלח לשום מקום.</p>
+      <div class="sgroup">${sToggle('mon', '🌅', 'סיכום בוקר', '', m.on)}
+        <label class="srow"><span class="sic" aria-hidden="true">⏰</span><span class="st"><b>בשעה</b></span><input type="time" id="mat" value="${esc(m.at)}" ${m.on ? '' : 'disabled'}></label></div>
+      <div class="btns"><button class="btn" id="mtest" ${m.on ? '' : 'disabled'}>לשלוח דוגמה עכשיו</button></div><div id="mmsg" aria-live="polite"></div>` };
+    rows.notif.push(sRow('morning', '🌅', 'סיכום בוקר', '', m.on ? m.at : 'כבוי'));
+  }
+  if (ctx.mashov && Lock.supported()) rows.priv.unshift(sToggle('biolock', '🔒', 'נעילה בטביעת אצבע', `בכל פתיחה של אלומה, וכשחוזרים אליה אחרי ${Math.round(Lock.AWAY_MS / 60e3)} דקות – טביעת האצבע של הטלפון (או קוד הנעילה שלו). אלומה לא שומרת את טביעת האצבע.`, Lock.on()));
   if (ctx.role === 'teacher') {
     const s = db().settings[ctx.userId] || {}, qf = s.quietFrom || db().policies.quietFrom, qt = s.quietTo || db().policies.quietTo;
     pages.quiet = { title: 'שעות שקט', html: `<p class="hint">הודעות שנשלחות בשעות האלה יחכו לבוקר. השולח רואה מתי תקבלו אותן.</p>
@@ -1751,6 +1864,18 @@ function renderSettings() {
   const doff = v.querySelector('#devoff'); if (doff) doff.onclick = () => { setDev(false); render(); };
   const kd = v.querySelector('#gkeydel'); if (kd) kd.onclick = () => { AI.setKey(''); render(); };
   const mai = v.querySelector('#mai'); if (mai) mai.onclick = () => { AI.setMashovAI(!AI.wanted()); renderSettings(); };
+  const bl = v.querySelector('#biolock');
+  if (bl) bl.onchange = async () => {
+    if (!bl.checked) { Lock.off(); live.textContent = 'הנעילה כובתה'; return; }
+    bl.disabled = true;
+    try { await Lock.enable(); live.textContent = 'הנעילה הופעלה'; }
+    catch (e) { bl.checked = false; alert(e.message); }
+    bl.disabled = false;
+  };
+  const mon = v.querySelector('#mon'), mat = v.querySelector('#mat'), mtest = v.querySelector('#mtest'), mmsg = v.querySelector('#mmsg');
+  if (mon) mon.onchange = async () => { await Morning.set(mon.checked, mat.value || '07:00'); mat.disabled = mtest.disabled = !mon.checked; if (mon.checked) pushMorning(); live.textContent = mon.checked ? `סיכום הבוקר יגיע ב-${mat.value}` : 'סיכום הבוקר כובה'; };
+  if (mat) mat.onchange = async () => { if (/^\d{2}:\d{2}$/.test(mat.value)) { await Morning.set(mon.checked, mat.value); live.textContent = `סיכום הבוקר יגיע ב-${mat.value}`; } };
+  if (mtest) mtest.onclick = async () => { mmsg.innerHTML = ''; try { await Morning.example(ctx, { lessonsOn: WA.lessonsOn, wa: WA.todayUpdates() }); mmsg.innerHTML = '<p class="sent">נשלחה התראה לדוגמה ✓</p>'; } catch (e) { mmsg.innerHTML = `<p class="err">${esc(e.message)}</p>`; } };
   if (WA.available(ctx) || WA.mode()) bindWhatsAppSettings(v);
   const wb = v.querySelector('#wabadge');
   if (wb && WA.available(ctx) && WA.mode() === 'notifications') WA.status().then(st => st.state === 'connected' ? WA.checkSetup(ctx) : []).then(pr => { if (wb.isConnected && pr.some(x => x.level !== 'info')) wb.hidden = false; }).catch(() => {});

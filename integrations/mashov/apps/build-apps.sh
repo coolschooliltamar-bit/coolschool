@@ -34,6 +34,7 @@ android() {
   sed -i -E "s/versionCode [0-9]+/versionCode $VC/; s/versionName \"[^\"]+\"/versionName \"$V\"/" "$G"
   ( cd "$A" && npx cap sync android >/dev/null 2>&1 ) || die "cap sync failed"
   cp "$HERE/android/native/"*.java "$A/android/app/src/main/java/il/aluma/app/"
+  node "$HERE/android/patch-native.mjs" "$A/android/app" >/dev/null || die "could not add the native entries (manifest / gradle)"
   ( cd "$A/android" && ./gradlew assembleDebug -q > "$A/gradle.log" 2>&1 ) || { tail -20 "$A/gradle.log"; die "gradle failed (log: $A/gradle.log)"; }
   rm -f "$OUT/Aluma.apk"; cp "$A/android/app/build/outputs/apk/debug/app-debug.apk" "$OUT/Aluma.apk.check"
   if node "$HERE/android/check-apk.cjs" "$OUT/Aluma.apk.check"; then mv "$OUT/Aluma.apk.check" "$OUT/Aluma.apk"; echo "✓ $OUT/Aluma.apk"

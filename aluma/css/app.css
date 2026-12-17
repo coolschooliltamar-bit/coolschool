@@ -1263,3 +1263,20 @@ ul.sgroup.wa-trust .wa-trust-ed { padding: 0 14px 12px; }
 .offbar.sync svg { animation: offspin 1.2s linear infinite; }
 @keyframes offspin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .offbar.sync svg { animation: none; } }
+
+/* short messages at the bottom (a justification request sent after the internet came back, …) */
+.toasts { position: fixed; inset-inline: 0; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 80; pointer-events: none; padding: 0 16px; }
+.toast { pointer-events: auto; display: flex; align-items: center; gap: 8px; max-width: 520px; width: 100%; padding: 10px 12px; border-radius: 12px; background: var(--card, #fff); color: var(--ink, #111); border: 1px solid var(--line, #ddd); border-inline-start: 4px solid var(--ok, #1a7f4b); box-shadow: var(--shadow-lg); font-size: .95rem; }
+.toast.err { border-inline-start-color: var(--coral); }
+.toast span { flex: 1; }
+/* "על איזה שיעור?" under a WhatsApp update that names no lesson */
+.wa-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.wa-pick b { font-size: 12.5px; color: var(--ink2); font-weight: 600; }
+.wa-pick .chip { padding: 4px 10px; font-size: 12.5px; min-height: 32px; }
+.wa-pick .chip small { color: var(--mute); }
+.wa-pick .chip.ghost { border-style: dashed; }
+/* the fingerprint lock (phone app): covers everything until the phone says OK */
+.lockscreen { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: var(--bg); padding: 24px 16px; text-align: center; }
+.lockscreen .lock-in { max-width: 340px; display: grid; gap: 10px; justify-items: center; }
+.lockscreen h2 { margin: 6px 0 0; font-size: 1.25rem; }
+body.locked { overflow: hidden; }

@@ -9,7 +9,7 @@ async function open(b, st, opts = {}) {
     window.Capacitor = { isNativePlatform: () => true, Plugins: { AlumaWhatsApp: {
       status: async () => ({ ...window.__st, seenAt: JSON.stringify(window.__st.seenAt || {}) }), setGroups: async o => { g = o.groups; }, seen: async () => ({ groups: ['עדכוני מערכת ט2'] }),
       openSettings: async () => { window.__st.enabled = true; }, openAppInfo: async () => {}, clear: async () => {}, list: async () => ({ items: [] }),
-      saveChosen: async () => {}, getChosen: async () => ({ groups: chosen }), setDismiss: async () => {}, saveTrust: async () => {}, setContext: async () => {},
+      saveChosen: async () => {}, getChosen: async () => ({ groups: ['\u2063owner:g-mashov-mock-student', ...chosen] }), setDismiss: async () => {}, saveTrust: async () => {}, setContext: async () => {},
       setAlerts: async () => {}, setHwAlerts: async () => {}, openWaNotifications: async () => { window.__opened++; },
     } } };
   }, [st, opts.chosen || ['עדכוני מערכת ט2']]);

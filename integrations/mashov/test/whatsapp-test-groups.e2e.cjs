@@ -7,7 +7,7 @@ const plugin = enabled0 => `(() => {
   window.Capacitor = { isNativePlatform: () => true, Plugins: { AlumaWhatsApp: {
     status: async () => ({ enabled }), setGroups: async o => { groups = o.groups; window.__groups = groups; }, seen: async () => ({ groups: ['בדיקה אלומה', 'חברים'] }),
     openSettings: async () => { enabled = true; }, openAppInfo: async () => {}, clear: async () => {},
-    saveChosen: async o => { window.__saved = o.groups; }, getChosen: async () => ({ groups: ['הורי ט2'] }), setDismiss: async o => { window.__dis = o.on; },
+    saveChosen: async o => { window.__saved = o.groups; }, getChosen: async () => ({ groups: ['\u2063owner:g-mashov-mock-student', 'הורי ט2'] }), setDismiss: async o => { window.__dis = o.on; },
     list: async () => ({ items: [{ id: 't1', group: 'בדיקה אלומה', from: 'לביא', text: 'בדיקה 1 2 3', at }, { id: 'f1', group: 'חברים', from: 'x', text: 'סוד', at }].filter(o => groups.includes(o.group)) }),
   } } };
 })()`;

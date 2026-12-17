@@ -19,3 +19,11 @@
 <!-- and in android/app/build.gradle, dependencies { … }:
      implementation "com.google.android.gms:play-services-auth-api-phone:18.1.0"   (SMS User Consent – when the permission was refused)
      implementation "androidx.webkit:webkit:$androidxWebkitVersion"                (login-hook.js before Mashov's scripts) -->
+<!-- the morning summary (MorningReceiver): inside <application> -->
+<receiver android:name=".MorningReceiver" android:exported="false">
+    <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
+</receiver>
+<!-- next to INTERNET: the morning alarm is set again after the phone restarts -->
+<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+<!-- and in build.gradle: implementation "androidx.biometric:biometric:1.1.0"   (the fingerprint lock – BioPlugin)
+     All of this is added by patch-native.mjs on every build (build-apps.sh). -->
