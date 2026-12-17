@@ -26,7 +26,10 @@ const ls = { get: k => { try { return localStorage.getItem(k); } catch { return 
 export const getKey = () => ls.get(KEY_STORE) || '';
 export const setKey = k => { ls.set(KEY_STORE, (k || '').trim()); ls.set(MODEL_STORE, ''); };
 // aluma-mashov (real Mashov data): no AI unless written approval exists – see integrations/mashov/README.md
-export const enabled = () => (!globalThis.ALUMA_MASHOV || mashovAI()) && !!(PROXY || getKey());
+export const wanted = () => (!globalThis.ALUMA_MASHOV || mashovAI()) && !!(PROXY || getKey());   // what the user chose
+let noNet = false;                                   // no internet (the app shows its saved copy): only the fast engine answers
+export const setOffline = v => { noNet = !!v; };
+export const enabled = () => !noNet && wanted();
 export const viaServer = () => !useOwnKey();
 export const currentModel = () => GEMINI_MODEL || ls.get(MODEL_STORE) || '';
 

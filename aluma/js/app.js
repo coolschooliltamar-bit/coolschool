@@ -106,22 +106,62 @@ async function resumeLive() {
 async function resumeMashov() {
   $app.innerHTML = `<div class="resume" role="status" aria-live="polite"><div class="resume-logo">${mark(56)}</div><p>טוען<span class="dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></p></div>`;
   const st = await MashovLive.status();
-  if (!st.loggedIn) {
-    // the apps: a login saved in the device's encrypted storage ("להישאר מחובר")
-    const saved = await MashovLive.recall();
-    if (!saved && MashovLive.officialAvailable()) {   // the Windows app: a session kept after a login through Mashov's site
-      try { const prof = await MashovLive.officialLogin({ silent: true }); if (prof) return await startLive(prof); }
-      catch (e) { mashovNote = e.message; }
-    }
-    if (!saved) return renderLogin();
-    try { return await startLive(await MashovLive.login(saved, { remember: true })); }
-    catch (e) {
-      await MashovLive.forget();
-      mashovNote = `ההתחברות השמורה לא הצליחה (${e.message}). התחברו שוב.`;
-      return renderLogin();
-    }
+  if (st.loggedIn) {
+    try { return await startLive(await MashovLive.load()); }
+    catch (e) { return MashovLive.isAuthError(e) ? renderLogin() : goOffline(e); }
   }
-  try { await startLive(await MashovLive.load()); } catch { renderLogin(); }
+  // the apps: a login saved in the device's encrypted storage, or a session kept after a login through Mashov's site
+  const saved = await MashovLive.recall();
+  if (!saved && !MashovLive.officialAvailable()) return renderLogin();
+  try {
+    const prof = await MashovLive.reconnect();
+    return prof ? await startLive(prof) : renderLogin();         // nothing kept on this device → the login screen
+  } catch (e) {
+    // only when Mashov itself said no is the saved login deleted; no internet keeps it (the app opens with its saved copy)
+    if (!MashovLive.isAuthError(e)) return goOffline(e);
+    if (saved) { await MashovLive.forget(); mashovNote = `ההתחברות השמורה לא הצליחה (${e.message}). התחברו שוב.`; } else mashovNote = e.message;
+    return renderLogin();
+  }
+}
+// ---------- no internet: the saved copy of the Mashov data (7 days at most), only the fast engine; connect again by itself ----------
+const whenHe = iso => { try { return new Date(iso).toLocaleString('he-IL', { weekday: 'long', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch { return ''; } };
+async function goOffline(err) {
+  let snap = null; try { snap = await MashovLive.useSnap(); } catch { snap = null; }
+  watchNet();
+  if (snap && snap.profile) { AI.setOffline(true); return startLive(snap.profile); }
+  $app.innerHTML = `<div class="resume offline-screen" role="status" aria-live="polite"><div class="resume-logo">${mark(56)}</div>
+    <h2>אין חיבור לאינטרנט</h2>
+    <p>${snap && snap.stale ? `המידע השמור ממשוב (${esc(whenHe(snap.savedAt))}) ישן מ־${MashovLive.SNAP_DAYS} ימים, אז הוא לא מוצג.` : 'אין במכשיר הזה מידע שמור ממשוב.'}</p>
+    <p>ההתחברות שמורה – כשהאינטרנט יחזור אלומה תתחבר לבד, בלי להקליד שוב.</p>
+    ${err && err.message ? `<p class="hint">${esc(err.message)}</p>` : ''}
+    <div class="btns"><button class="btn primary" id="offretry">לנסות שוב</button><button class="btn link" id="offlogin">כניסה עם חשבון אחר</button></div></div>`;
+  document.getElementById('offretry').onclick = () => { stopNet(); resumeMashov(); };
+  document.getElementById('offlogin').onclick = () => { stopNet(); renderLogin(); };
+}
+let netTimer = null, reconnecting = false;
+function watchNet() { if (netTimer) return; netTimer = setInterval(tryReconnect, 30e3); window.addEventListener('online', tryReconnect); }
+function stopNet() { clearInterval(netTimer); netTimer = null; window.removeEventListener('online', tryReconnect); }
+async function tryReconnect() {
+  if (reconnecting || busy || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+  reconnecting = true;
+  try {
+    const prof = await MashovLive.reconnect();
+    if (!prof) return;
+    stopNet(); AI.setOffline(false);
+    if (ctx && ctx.mashov) {                       // the user is inside (the saved copy): new data, same screen
+      const v = view, conv = activeConvId, sp = setPage;
+      ctx = liveContext(prof); activeStudentId = ctx.userId; view = v; activeConvId = conv; setPage = sp;
+      if (!busy) render(); applyRole();
+    } else await startLive(prof);                  // from the "no internet" screen
+  } catch (e) {
+    if (!MashovLive.isAuthError(e)) return;        // still no internet – try again later
+    stopNet(); AI.setOffline(false);
+    await MashovLive.logout(); ctx = null; mashovNote = 'משוב לא קיבל את ההתחברות השמורה – התחברו שוב.'; renderLogin();
+  } finally { reconnecting = false; }
+}
+function offBarHTML() {
+  const o = ctx && ctx.mashov && MashovLive.offline; if (!o) return '';
+  return `<div class="offbar" role="status">${icon('alert', 16)}<span><b>אין אינטרנט</b> – המידע ממשוב מעודכן ל${esc(whenHe(o.savedAt))}. עונה רק המנוע המהיר; Gemini ומידע חדש יחזרו כשיהיה חיבור.</span></div>`;
 }
 async function startLive(prof) {
   ctx = liveContext(prof); activeStudentId = ctx.userId; activeConvId = null; view = 'chat';
@@ -399,7 +439,7 @@ function render() {
   if (!toolsOn() && views.includes('tools')) views.splice(views.indexOf('tools'), 1);
   if (!views.includes(view)) view = views[0];
   $app.innerHTML = `<div class="layout"><aside class="side" id="side" aria-label="תפריט אלומה">${sidebar()}</aside>
-    <div class="scrim" id="scrim"></div><main class="main">${topBar()}<div id="view"></div></main></div>`;
+    <div class="scrim" id="scrim"></div><main class="main">${topBar()}${offBarHTML()}<div id="view"></div></main></div>`;
   bindTop(); bindSide();
   ({ chat: renderChat, tools: renderTools, homework: renderHomework, profile: renderProfile, settings: renderSettings, admin: renderAdmin, inbox: renderInbox, dash: renderDash, links: renderLinks, policy: renderPolicy, audit: renderAudit,
      path: renderPath, pmap: renderPathMap, lesson: renderLesson, cards: renderCards, planner: renderPlanner, game: V.renderGame, project: V.renderProject, projects: V.renderTeacherProjects, tpaths: V.renderTeacherPaths })[view]();
@@ -455,7 +495,7 @@ function sideUser() {
       <span class="avatar">${esc(ctx.user.name[0])}</span><span class="who-t"><b>${esc(ctx.user.name)}</b><small>${esc(ROLE_NAMES[ctx.role])}</small></span><span class="acct-chev up" aria-hidden="true">⌃</span></button>
   </div></div>`;
 }
-function logout() { audit(ctx.userId, 'logout', {}); if (ctx.mashov) MashovLive.logout(); else if (ctx.live) G.signOut(); setSession(null); ctx = null; document.body.classList.remove('side-open'); renderLogin(); }
+function logout() { stopNet(); AI.setOffline(false); audit(ctx.userId, 'logout', {}); if (ctx.mashov) MashovLive.logout(); else if (ctx.live) G.signOut(); setSession(null); ctx = null; document.body.classList.remove('side-open'); renderLogin(); }
 function toggleTheme() {
   const th = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   document.documentElement.dataset.theme = th; try { localStorage.setItem('aluma-theme', JSON.stringify(th)); } catch { /* ignore */ }
@@ -1027,6 +1067,7 @@ async function ask(text, { full = false } = {}) {
   } else {
     res = answer(ctx, enHe || text, { activeStudentId, intent: fastIntent && fastIntent !== 'safety' ? fastIntent : undefined, routed: routed && routed.t });
     if (enHe) res = { ...res, note: [res.note, EN.NO_AI_NOTE].filter(Boolean).join(' ') };
+    if (MashovLive.offline && AI.wanted() && !fastIntent) res = { ...res, note: [res.note, 'אין אינטרנט, אז Gemini לא זמין – ענה המנוע המהיר ממה שנשמר במכשיר.'].filter(Boolean).join(' ') };
     if (fastIntent && fastIntent !== 'safety' && AI.enabled()) res = { ...res, fast: true, q: text };
     // warm phrasing (js/warm.js): the fast engine already has the answer; Gemini rewords it while the steps run,
     // and the answer is shown only once – warm if Gemini made it in time, the plain one if Gemini is busy or slow
@@ -1605,7 +1646,7 @@ function renderSettings() {
   pages.memory = { title: 'מה אלומה זוכרת', html: `${mem.length ? `<div class="sgroup">${mem.map(m => `<div class="srow"><span class="st"><b>${esc(m.text)}</b><small>${fmtDate(m.at)}</small></span><button class="btn link" data-delmem="${m.id}">מחיקה</button></div>`).join('')}</div>` : '<p class="hint">עוד לא שמרתי כלום.</p>'}
     <p class="hint">אפשר לבקש בצ׳אט: "תזכרי שתמיד תעני לי בקצרה". מידע רגיש לא נשמר.</p>` };
   rows.me.push(sRow('memory', '🧠', 'מה אלומה זוכרת', '', mem.length ? String(mem.length) : 'כלום'));
-  if (ctx.mashov) rows.me.push(sToggle('mai', '✨', 'תשובות חכמות (Gemini)', 'לשאלות מסובכות. השאלה והנתונים הרלוונטיים נשלחים ל-Google.', AI.enabled()));
+  if (ctx.mashov) rows.me.push(sToggle('mai', '✨', 'תשובות חכמות (Gemini)', `לשאלות מסובכות. השאלה והנתונים הרלוונטיים נשלחים ל-Google.${MashovLive.offline ? ' כרגע אין אינטרנט – יחזור כשיהיה חיבור.' : ''}`, AI.wanted()));
   if (ctx.role === 'teacher') {
     const s = db().settings[ctx.userId] || {}, qf = s.quietFrom || db().policies.quietFrom, qt = s.quietTo || db().policies.quietTo;
     pages.quiet = { title: 'שעות שקט', html: `<p class="hint">הודעות שנשלחות בשעות האלה יחכו לבוקר. השולח רואה מתי תקבלו אותן.</p>
@@ -1676,12 +1717,12 @@ function renderSettings() {
   const dt = v.querySelector('#devtools'); if (dt) dt.onchange = () => { try { dt.checked ? localStorage.setItem('aluma-tools', 'on') : localStorage.removeItem('aluma-tools'); } catch { /* ignore */ } location.reload(); };
   const doff = v.querySelector('#devoff'); if (doff) doff.onclick = () => { setDev(false); render(); };
   const kd = v.querySelector('#gkeydel'); if (kd) kd.onclick = () => { AI.setKey(''); render(); };
-  const mai = v.querySelector('#mai'); if (mai) mai.onclick = () => { AI.setMashovAI(!AI.enabled()); renderSettings(); };
+  const mai = v.querySelector('#mai'); if (mai) mai.onclick = () => { AI.setMashovAI(!AI.wanted()); renderSettings(); };
   if (WA.available(ctx) || WA.mode()) bindWhatsAppSettings(v);
   const wb = v.querySelector('#wabadge');
   if (wb && WA.available(ctx) && WA.mode() === 'notifications') WA.status().then(st => st.state === 'connected' ? WA.checkSetup(ctx) : []).then(pr => { if (wb.isConnected && pr.some(x => x.level !== 'info')) wb.hidden = false; }).catch(() => {});
   const mr = v.querySelector('#mrefresh');
-  if (mr) mr.onclick = async () => { mr.disabled = true; mr.textContent = 'מרעננת…'; try { await MashovLive.load(); await WA.refresh(ctx); renderSettings(); } catch (e) { mr.disabled = false; mr.insertAdjacentHTML('afterend', `<span class="err">${esc(e.message)}</span>`); } };
+  if (mr) mr.onclick = async () => { mr.disabled = true; mr.textContent = 'מרעננת…'; if (MashovLive.offline) { await tryReconnect(); if (MashovLive.offline) { mr.disabled = false; mr.textContent = 'לנסות שוב'; mr.insertAdjacentHTML('afterend', '<span class="err"> עדיין אין חיבור למשוב.</span>'); } return; } try { await MashovLive.load(); await WA.refresh(ctx); renderSettings(); } catch (e) { mr.disabled = false; mr.insertAdjacentHTML('afterend', `<span class="err">${esc(e.message)}</span>`); } };
   const gr = v.querySelector('#grefresh');
   if (gr) gr.onclick = async () => { gr.disabled = true; gr.textContent = 'מרעננת…'; try { await G.refresh(); renderSettings(); } catch (e) { gr.disabled = false; gr.insertAdjacentHTML('afterend', `<span class="err">${esc(e.message)}</span>`); } };
   v.querySelectorAll('[data-delmem]').forEach(b => b.onclick = () => { db().memories[ctx.userId] = mem.filter(m => m.id !== b.dataset.delmem); save(); audit(ctx.userId, 'memory_deleted', {}); if (ctx.live) Cloud.push(ctx.userId); renderSettings(); });

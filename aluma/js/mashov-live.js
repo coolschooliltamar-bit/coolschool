@@ -11,7 +11,7 @@ async function call(path, body) {
   if (DIRECT) return (await import('./mashov-direct.js')).call(path, body);
   const r = await fetch(`/api/mashov/${path}`, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || `השרת המקומי החזיר שגיאה ${r.status}`);
+  if (!r.ok) throw Object.assign(new Error(j.error || `השרת המקומי החזיר שגיאה ${r.status}`), { status: r.status });
   return j;
 }
 
@@ -21,14 +21,75 @@ export async function status() {
   catch { return { running: false, loggedIn: false }; }
 }
 
-// Mashov data in the same shape as Google's live data (google.js LIVE), so every screen of Aluma works with it
-export async function load() {
-  const d = await call('live');
+// ---------- no internet ----------
+// Mashov said no (wrong password, the session ended) – only then is a saved login deleted. Anything else (no internet,
+// Mashov not answering) keeps it: the app opens with the last copy of the data and connects again later.
+export const isAuthError = e => !!e && (e.expired || e.status === 401 || e.status === 403 || /שגויים|פג תוקף|הסתיימה|סיים את ההתחברות|אין סשן/.test(String(e.message || '')));
+export let offline = null;                   // { savedAt } while the app shows the saved copy (no internet)
+export const setOnline = () => { offline = null; };
+// the last copy of the data: only in the apps, only with "להישאר מחובר"; logout deletes it.
+// It is encrypted (AES-GCM) with a random key; the key is kept only in the device's encrypted storage (Android Keystore /
+// Windows DPAPI) – the encrypted copy itself in the app's storage is unreadable without it.
+const SNAP_KEY = 'aluma-mashov-snap', KEEP_KEY = 'aluma-mashov-keep', SNAP_DATA = 'aluma-mashov-snap-data';
+export const SNAP_DAYS = 7;
+const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
+const unb64 = t => Uint8Array.from(atob(t), ch => ch.charCodeAt(0));
+const subtle = () => globalThis.crypto && globalThis.crypto.subtle;
+async function clearSnap() { const v = vault(); try { if (v) await v.clear(SNAP_KEY); } catch { /* ignore */ } try { localStorage.removeItem(SNAP_DATA); } catch { /* ignore */ } }
+async function setKeep(on) {
+  const v = vault(); if (!v) return;
+  try { if (on) await v.save('1', KEEP_KEY); else { await v.clear(KEEP_KEY); await clearSnap(); } } catch { /* ignore */ }
+}
+async function kept() { const v = vault(); if (!v) return false; try { return (await v.load(KEEP_KEY)) === '1' || !!(await recall()); } catch { return false; } }
+async function saveSnap(d) {
+  if (!subtle() || !(await kept())) return;
+  try {
+    const v = vault(); let raw = await v.load(SNAP_KEY);
+    if (!raw) { raw = b64(crypto.getRandomValues(new Uint8Array(32))); if (!(await v.save(raw, SNAP_KEY))) return; }
+    const key = await subtle().importKey('raw', unb64(raw), 'AES-GCM', false, ['encrypt']);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = await subtle().encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify({ v: 1, savedAt: new Date().toISOString(), d })));
+    localStorage.setItem(SNAP_DATA, JSON.stringify({ iv: b64(iv), ct: b64(new Uint8Array(ct)) }));
+  } catch { /* no storage / too big: no copy */ }
+}
+async function readSnap() {
+  const v = vault(); if (!v || !subtle()) return null;
+  try {
+    const raw = await v.load(SNAP_KEY), box = JSON.parse(localStorage.getItem(SNAP_DATA) || 'null');
+    if (!raw || !box) return null;
+    const key = await subtle().importKey('raw', unb64(raw), 'AES-GCM', false, ['decrypt']);
+    return JSON.parse(new TextDecoder().decode(await subtle().decrypt({ name: 'AES-GCM', iv: unb64(box.iv) }, key, unb64(box.ct))));
+  } catch { return null; }
+}
+// the saved copy, if it is at most SNAP_DAYS old: { profile, savedAt } (and the data goes into LIVE) | { stale, savedAt } | null
+export async function useSnap(now = Date.now()) {
+  const snap = await readSnap();
+  if (!snap || !snap.d || !snap.savedAt) return null;
+  const age = now - Date.parse(snap.savedAt);
+  if (!(age >= 0 && age <= SNAP_DAYS * 864e5)) return { stale: true, savedAt: snap.savedAt };
+  apply(snap.d); offline = { savedAt: snap.savedAt };
+  return { profile: snap.d.profile, savedAt: snap.savedAt };
+}
+// connect again with what this device kept (the saved login / the kept session): the profile, or null when nothing is kept
+export async function reconnect() {
+  const saved = await recall();
+  if (saved) return login(saved, { remember: true });
+  if (officialAvailable()) return officialLogin({ silent: true });
+  return null;
+}
+
+function apply(d) {
   Object.assign(LIVE, {
     source: 'משוב', calSource: 'משוב (מערכת שעות)',
     profile: d.profile, courses: d.courses, grades: d.grades, assignments: d.assignments,
     announcements: d.announcements, events: d.events, attendance: d.attendance || null, justifyReasons: d.justifyReasons || [], teachers: [], errors: d.errors || [], fetchedAt: d.fetchedAt,
   });
+}
+// Mashov data in the same shape as Google's live data (google.js LIVE), so every screen of Aluma works with it
+export async function load() {
+  const d = await call('live');
+  apply(d); offline = null;
+  await saveSnap(d);
   return d.profile;
 }
 
@@ -52,7 +113,7 @@ const setTz = t => { t = String(t || '').trim(); lastId = /^\d{5,9}$/.test(t) ? 
 export async function login({ schoolId, year, username, password, studentId }, { remember: keep = false } = {}) {
   await call('login', { schoolId, year, username, password, studentId });
   lastId = /^\d{5,9}$/.test(String(username || '').trim()) ? String(username).trim().padStart(9, '0') : null; keepId();
-  if (keep) await remember({ schoolId, year, username, password, studentId }); else await forget();
+  if (keep) { await remember({ schoolId, year, username, password, studentId }); await setKeep(true); } else { await forget(); await setKeep(false); }
   return load();
 }
 
@@ -79,7 +140,11 @@ async function androidOfficial({ keep, silent, hint }) {
     const s = v ? await v.load(SESSION_KEY) : null; if (!s) return null;
     let kept = null;
     try { kept = JSON.parse(s); await call('adopt', kept); await call('verify'); setTz(kept.tz); }
-    catch { await v.clear(SESSION_KEY); throw Object.assign(new Error('משוב סיים את ההתחברות – התחברו שוב.'), { expired: true }); }
+    catch (e) {
+      if (!isAuthError(e) && kept) throw e;                                  // no internet: the kept session stays
+      await v.clear(SESSION_KEY); throw Object.assign(new Error('משוב סיים את ההתחברות – התחברו שוב.'), { expired: true });
+    }
+    await setKeep(true);                                                     // a kept session = "stay signed in" was chosen
     return load();
   }
   const r = await nativeLogin().open(hint ? { url: OFFICIAL_URL, hint } : { url: OFFICIAL_URL });
@@ -89,6 +154,7 @@ async function androidOfficial({ keep, silent, hint }) {
   await call('adopt', session);
   try { await call('verify'); } catch { throw new Error('ההתחברות במשוב לא הושלמה. נסו שוב, ובסיום פתחו בדף של משוב את עמוד הציונים.'); }
   if (v) { if (keep) await v.save(JSON.stringify(session), SESSION_KEY); else await v.clear(SESSION_KEY); }
+  await setKeep(keep);
   return load();
 }
 
@@ -113,13 +179,19 @@ export async function officialLogin({ keep = false, silent = false, hint = '' } 
   if (!globalThis.alumaMashov) return androidOfficial({ keep, silent, hint });
   const r = await globalThis.alumaMashov.officialLogin({ keep, silent });
   if (r && r.ok) setTz(r.tz);
-  if (!r || !r.ok) { if (r && r.expired) throw Object.assign(new Error('משוב סיים את ההתחברות – התחברו שוב.'), { expired: true }); return null; }
+  if (!r || !r.ok) {
+    if (r && r.expired) throw Object.assign(new Error('משוב סיים את ההתחברות – התחברו שוב.'), { expired: true });
+    if (r && r.offline) throw new Error('אין חיבור למשוב');                // no internet: the kept session stays
+    return null;
+  }
+  if (!silent) await setKeep(keep); else await setKeep(true);
   return load();
 }
 
 export async function logout() {
   lastId = null; keepId();
   await forget();                                 // logging out also deletes a saved login
+  await setKeep(false); offline = null;           // and the saved copy of the data
   if (globalThis.alumaMashov) { try { await globalThis.alumaMashov.forget(); } catch { /* ignore */ } }   // and what Mashov's page kept
   const n = nativeLogin(), v = vault();
   if (n) { try { await n.clear(); } catch { /* ignore */ } if (v) await v.clear(SESSION_KEY); }                    // Android: Mashov's cookies and the kept session

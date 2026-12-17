@@ -3,9 +3,9 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('alumaSecure', {
   available: () => ipcRenderer.invoke('secure:available'),
-  save: value => ipcRenderer.invoke('secure:save', String(value)),
-  load: () => ipcRenderer.invoke('secure:load'),
-  clear: () => ipcRenderer.invoke('secure:clear'),
+  save: (value, key) => ipcRenderer.invoke('secure:save', String(value), key == null ? undefined : String(key)),
+  load: key => ipcRenderer.invoke('secure:load', key == null ? undefined : String(key)),
+  clear: key => ipcRenderer.invoke('secure:clear', key == null ? undefined : String(key)),
 });
 
 // login through Mashov's own site (SMS / the Ministry's unified login): opens Mashov's real page in its own window

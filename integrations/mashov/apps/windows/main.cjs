@@ -14,7 +14,11 @@ app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(
 
 // "stay signed in": the login is kept ONLY encrypted by the operating system (Windows: DPAPI for this user).
 // If the system offers no real encryption (e.g. Linux without a keyring), nothing is saved at all.
-const vaultFile = () => path.join(app.getPath('userData'), 'mashov-login.bin');
+// a few named items only: the login, a mark that "stay signed in" was chosen, and the key of the last copy of the Mashov data
+// (its encryption key only: the copy is encrypted by the page; shown with no internet, 7 days at most). Each item: own file, size limit.
+const VAULT = { 'aluma-mashov-login': ['mashov-login.bin', 4096], 'aluma-mashov-keep': ['mashov-keep.bin', 16], 'aluma-mashov-snap': ['mashov-snap-key.bin', 128] };
+const vaultItem = key => VAULT[key == null ? 'aluma-mashov-login' : key] || null;
+const vaultFile = (key) => path.join(app.getPath('userData'), vaultItem(key)[0]);
 const encryptionOk = () => {
   try { return safeStorage.isEncryptionAvailable() && (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text' || process.env.ALUMA_TEST_ALLOW_BASIC === '1'); }
   catch { return false; }
@@ -22,12 +26,13 @@ const encryptionOk = () => {
 function vault(base) {
   const fromUs = e => { try { return new URL(e.senderFrame.url).origin === new URL(base).origin; } catch { return false; } };
   ipcMain.handle('secure:available', e => fromUs(e) && encryptionOk());
-  ipcMain.handle('secure:save', (e, v) => {
-    if (!fromUs(e) || !encryptionOk() || typeof v !== 'string' || v.length > 4096) return false;
-    fs.writeFileSync(vaultFile(), safeStorage.encryptString(v), { mode: 0o600 }); return true;
+  ipcMain.handle('secure:save', (e, v, key) => {
+    const it = vaultItem(key);
+    if (!fromUs(e) || !it || !encryptionOk() || typeof v !== 'string' || v.length > it[1]) return false;
+    fs.writeFileSync(vaultFile(key), safeStorage.encryptString(v), { mode: 0o600 }); return true;
   });
-  ipcMain.handle('secure:load', e => { if (!fromUs(e)) return null; try { return safeStorage.decryptString(fs.readFileSync(vaultFile())); } catch { return null; } });
-  ipcMain.handle('secure:clear', e => { if (fromUs(e)) { try { fs.rmSync(vaultFile(), { force: true }); } catch { /* nothing saved */ } } return true; });
+  ipcMain.handle('secure:load', (e, key) => { if (!fromUs(e) || !vaultItem(key)) return null; try { return safeStorage.decryptString(fs.readFileSync(vaultFile(key))); } catch { return null; } });
+  ipcMain.handle('secure:clear', (e, key) => { if (fromUs(e) && vaultItem(key)) { try { fs.rmSync(vaultFile(key), { force: true }); } catch { /* nothing saved */ } } return true; });
 }
 
 // ---------- login through Mashov's own site (SMS, the Ministry's unified login, or a password typed there) ----------
@@ -125,7 +130,11 @@ async function start() {
       const kept = loadSession(); if (!kept) return { ok: false };
       const auth = adoptSession(state, kept);
       try { await auth.run(c => c.grades()); return { ok: true, tz: kept.tz || '' }; }
-      catch { state.auth = null; dropSession(); return { ok: false, expired: true }; }
+      catch (err) {
+        state.auth = null;
+        if (err && err.isAuth) { dropSession(); return { ok: false, expired: true }; }   // Mashov ended it
+        return { ok: false, offline: true };                                            // no internet: the kept session stays
+      }
     }
     let captured = null;
     const r = await officialLogin(win, s => { adoptSession(state, s); captured = s; });
