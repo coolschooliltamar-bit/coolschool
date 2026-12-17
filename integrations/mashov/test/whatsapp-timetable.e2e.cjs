@@ -38,15 +38,18 @@ const { chromium } = require('playwright');
   ok(hist && hist.x && !hist.maybe && /בוטל/.test(hist.text), '"השיעור היום בוטל" with no subject, from a teacher who signed "המורה להיסטוריה" before: her lesson is marked ' + JSON.stringify(hist));
   ok(JSON.stringify(await p.evaluate(() => window.__hints)) === JSON.stringify({ '9th grade group b|rina': 'היסטוריה' }), 'what she teaches is handed to the phone service too ' + JSON.stringify(await p.evaluate(() => window.__hints)));
   await p.locator('#schedbox').screenshot({ path: OUT + '/wa-timetable.png' });
-  await p.click('#schedclose').catch(() => {});
-  const n = await p.locator('.msg.ai').count(); await p.fill('#q', 'מה יש לי מחר?'); await p.press('#q', 'Enter');
-  await p.waitForFunction(k => document.querySelectorAll('.msg.ai').length > k && !/מבינה את השאלה/.test(document.querySelectorAll('.msg.ai')[document.querySelectorAll('.msg.ai').length - 1].innerText), n, { timeout: 15000 });
-  await p.locator('.msg.ai').last().locator('.card.list .row').first().waitFor({ timeout: 15000 }); await p.waitForTimeout(800);
-  const tmr = await p.$$eval('.msg.ai:last-of-type .card.list .row', rs => rs.map(r => ({ text: r.innerText.replace(/\s+/g, ' '), x: !!r.querySelector('.sched-x') })));
-  const tEng = tmr.find(r => /אנגלית/.test(r.text)), tRest = tmr.filter(r => !/אנגלית/.test(r.text));
-  ok(tEng && tEng.x && tRest.length > 0 && tRest.every(r => !r.x), 'tomorrow (in the chat card): only English, written about tomorrow, is marked ' + JSON.stringify(tmr.map(r => r.text)));
-  const tTxt = await p.locator('.msg.ai').last().locator('.ai-text').innerText();
-  ok(/עדכון מוואטסאפ/.test(tTxt) && /שיעור אנגלית מחר.*התבטל/.test(tTxt) && /עדכוני מערכת ט2/.test(tTxt) && !/היסטוריה היום/.test(tTxt), 'the chat answer itself says what the teacher wrote about tomorrow (not today\'s updates) ' + JSON.stringify(tTxt.slice(0, 300)));
+  if ([5, 6].includes(new Date(Date.now() + 864e5).getDay())) console.log('skip tomorrow is not a school day – the chat-card checks run Sunday–Wednesday');
+  else {
+    await p.click('#schedclose').catch(() => {});
+    const n = await p.locator('.msg.ai').count(); await p.fill('#q', 'מה יש לי מחר?'); await p.press('#q', 'Enter');
+    await p.waitForFunction(k => document.querySelectorAll('.msg.ai').length > k && !/מבינה את השאלה/.test(document.querySelectorAll('.msg.ai')[document.querySelectorAll('.msg.ai').length - 1].innerText), n, { timeout: 15000 });
+    await p.locator('.msg.ai').last().locator('.card.list .row').first().waitFor({ timeout: 15000 }); await p.waitForTimeout(800);
+    const tmr = await p.$$eval('.msg.ai:last-of-type .card.list .row', rs => rs.map(r => ({ text: r.innerText.replace(/\s+/g, ' '), x: !!r.querySelector('.sched-x') })));
+    const tEng = tmr.find(r => /אנגלית/.test(r.text)), tRest = tmr.filter(r => !/אנגלית/.test(r.text));
+    ok(tEng && tEng.x && tRest.length > 0 && tRest.every(r => !r.x), 'tomorrow (in the chat card): only English, written about tomorrow, is marked ' + JSON.stringify(tmr.map(r => r.text)));
+    const tTxt = await p.locator('.msg.ai').last().locator('.ai-text').innerText();
+    ok(/עדכון מוואטסאפ/.test(tTxt) && /שיעור אנגלית מחר.*התבטל/.test(tTxt) && /עדכוני מערכת ט2/.test(tTxt) && !/היסטוריה היום/.test(tTxt), 'the chat answer itself says what the teacher wrote about tomorrow (not today\'s updates) ' + JSON.stringify(tTxt.slice(0, 300)));
+  }
   ok(!errs.length, 'no page errors ' + errs.join(' | '));
   await b.close(); console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
 })();

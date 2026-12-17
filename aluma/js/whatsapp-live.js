@@ -144,6 +144,7 @@ export const reminders = () => (LIVE.waAlerts || []).map(u => ({ key: 'wa:' + u.
 
 // the timetable in Aluma: what the WhatsApp alerts say about one lesson (a calendar event) – the newest alert wins,
 // so "the lesson is on after all" (normal) undoes an earlier "cancelled". → null | { kind: 'cancelled'|'changed', note, from }
+const LESSON_NAMED = /(שיעור(?:ים)?\s*(?:מס'?\s*)?\d|שיעור (?:ה)?(?:ראשון|שני|שלישי|רביעי|חמישי|שישי|שביעי|שמיני|תשיעי)|השיעור (?:ה)?(?:ראשון|שני|שלישי|רביעי|חמישי|שישי|שביעי|שמיני|תשיעי)|(?:^|\s)ש\.? ?\d|\d{1,2}:\d{2})/;
 export function changeFor(e) {
   if (!e || !e.start) return null;
   const d = new Date(e.start), day = ymd(d), start = e.allDay ? null : hm(e.start), title = e.title || e.summary || '';
@@ -158,7 +159,8 @@ export function changeFor(e) {
       if (gone) return { kind: 'cancelled', note: 'יציאה מוקדמת', from };
       continue;
     }
-    const same = i.subject ? sameSubject(title, i.subject) && (i.lesson == null || e.lesson == null || Number(e.lesson) === Number(i.lesson)) : i.lesson != null && e.lesson != null && Number(e.lesson) === Number(i.lesson);
+    const one = i.lesson != null && e.lesson != null && LESSON_NAMED.test(u.text || '');   // "השיעור השני בוטל" → only that one; else every lesson of the subject that day
+    const same = i.subject ? sameSubject(title, i.subject) && (!one || Number(e.lesson) === Number(i.lesson)) : i.lesson != null && e.lesson != null && Number(e.lesson) === Number(i.lesson);
     if (!same) continue;
     if (i.kind === 'normal') return null;
     if (i.kind === 'cancel') return /כנראה/.test(i.summary) ? { kind: 'cancelled', note: `כנראה בוטל – ${i.reason || 'המורה לא מגיע/ה'}`, maybe: true, from } : { kind: 'cancelled', note: 'בוטל', from };

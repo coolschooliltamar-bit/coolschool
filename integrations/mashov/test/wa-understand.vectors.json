@@ -388,6 +388,24 @@
       "day": "2026-12-17",
       "relevant": true,
       "summary": "מחר הלימודים מרחוק"
+    },
+    {
+      "text": "אין שיעורים היום",
+      "group": "9th grade Group A אנגלית",
+      "kind": "cancel",
+      "subject": "אנגלית",
+      "day": "2026-12-16",
+      "relevant": true,
+      "summary": "שיעור אנגלית היום (שיעור 2, 08:50) התבטל"
+    },
+    {
+      "text": "לא יהיו שיעורים מחר",
+      "group": "9th grade Group A אנגלית",
+      "kind": "cancel",
+      "subject": "אנגלית",
+      "day": "2026-12-17",
+      "relevant": false,
+      "summary": "שיעור אנגלית מחר התבטל"
     }
   ],
   "homework": [
