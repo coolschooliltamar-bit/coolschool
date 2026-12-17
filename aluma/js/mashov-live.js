@@ -48,7 +48,7 @@ async function saveSnap(d) {
     if (!raw) { raw = b64(crypto.getRandomValues(new Uint8Array(32))); if (!(await v.save(raw, SNAP_KEY))) return; }
     const key = await subtle().importKey('raw', unb64(raw), 'AES-GCM', false, ['encrypt']);
     const iv = crypto.getRandomValues(new Uint8Array(12));
-    const ct = await subtle().encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify({ v: 1, savedAt: new Date().toISOString(), d })));
+    const ct = await subtle().encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify({ v: 1, savedAt: new Date().toISOString(), d, id: lastId })));
     localStorage.setItem(SNAP_DATA, JSON.stringify({ iv: b64(iv), ct: b64(new Uint8Array(ct)) }));
   } catch { /* no storage / too big: no copy */ }
 }
@@ -68,6 +68,7 @@ export async function useSnap(now = Date.now()) {
   const age = now - Date.parse(snap.savedAt);
   if (!(age >= 0 && age <= SNAP_DAYS * 864e5)) return { stale: true, savedAt: snap.savedAt };
   apply(snap.d); offline = { savedAt: snap.savedAt };
+  if (!lastId && /^\d{9}$/.test(snap.id || '')) { lastId = snap.id; keepId(); }   // who this is (for the admin's permissions) – in the encrypted copy only
   return { profile: snap.d.profile, savedAt: snap.savedAt };
 }
 // connect again with what this device kept (the saved login / the kept session): the profile, or null when nothing is kept

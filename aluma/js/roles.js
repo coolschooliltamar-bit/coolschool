@@ -22,9 +22,16 @@ const call = async (path, body, admin) => {
 export const myId = ctx => (ctx.mashovId ? 'm:' + ctx.mashovId : ctx.live ? null : 'd:' + ctx.userId);   // Mashov accounts are live too: their ID number
 // what an admin allowed this account beyond its role: WhatsApp (read only, these groups) – filled by myRole()
 export const access = { whatsapp: null };
+// the last WhatsApp access the server gave each account on this device – used when the server can't be reached
+// (no internet). Kept by the account's Mashov / demo user id (not the ID number); only group names, no messages.
+const ACCESS_CACHE = 'aluma-access-cache';
+const cacheAll = () => { try { return JSON.parse(localStorage.getItem(ACCESS_CACHE) || '{}') || {}; } catch { return {}; } };
+const cacheSet = (k, v) => { try { const all = cacheAll(); all[k] = v; localStorage.setItem(ACCESS_CACHE, JSON.stringify(all)); } catch { /* ignore */ } };
 export async function myRole(ctx) {
   if (!GEMINI_PROXY_URL) return 'user';
-  try { const d = await call('/roles/me', { id: myId(ctx) }); access.whatsapp = d.whatsapp || null; return d.role || 'user'; } catch { return null; }   // null = unknown (offline)
+  const k = ctx && ctx.userId;
+  try { const d = await call('/roles/me', { id: myId(ctx) }); access.whatsapp = d.whatsapp || null; if (k) cacheSet(k, { whatsapp: access.whatsapp }); return d.role || 'user'; }
+  catch { const c = k && cacheAll()[k]; if (c) access.whatsapp = c.whatsapp || null; return null; }   // null = unknown (offline)
 }
 export function token() {
   try { const t = JSON.parse(sessionStorage.getItem(TOKEN) || 'null'); return t && t.exp > Date.now() ? t : null; } catch { return null; }

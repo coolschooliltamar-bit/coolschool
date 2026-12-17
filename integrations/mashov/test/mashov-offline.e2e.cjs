@@ -10,16 +10,24 @@ const { chromium } = require('playwright');
     const K = k => 'vault:' + (k == null ? 'aluma-mashov-login' : k);
     window.alumaSecure = { available: async () => true, save: async (v, k) => { localStorage.setItem(K(k), String(v)); return true; },
       load: async k => localStorage.getItem(K(k)), clear: async k => { localStorage.removeItem(K(k)); return true; } };
+    // the phone's WhatsApp notifications (read only) – no messages, just so the app counts as the phone app
+    window.Capacitor = { isNativePlatform: () => true, Plugins: { AlumaWhatsApp: {
+      status: async () => ({ enabled: true, notify: true }), setGroups: async () => {}, seen: async () => ({ groups: [] }), openSettings: async () => {}, openAppInfo: async () => {}, clear: async () => {},
+      list: async () => ({ items: [] }), saveChosen: async () => {}, getChosen: async () => ({ groups: [] }), saveHints: async () => {}, setDismiss: async () => {},
+      saveTrust: async () => {}, setContext: async () => {}, setAlerts: async () => {} } } };
   });
   const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.route('**/gemini/**', r => r.abort());
+  let serverUp = true;                                 // the admin gave this account a test group (known while online)
+  await p.route('**/gemini/roles/me', r => serverUp ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ role: 'user', whatsapp: { readOnly: true, groups: [], testGroups: ['קבוצת בדיקה'] } }) }) : r.abort());
   const vault = k => p.evaluate(k => localStorage.getItem('vault:' + k), k);
   const down = async (why = 'net') => {                // the internet is gone (or Mashov says no)
+    serverUp = why !== 'net';
     const fail = why === 'net' ? { status: 502, body: JSON.stringify({ error: 'אין חיבור למשוב (fetch failed)' }) } : { status: 401, body: JSON.stringify({ error: 'שם משתמש, סיסמה או סמל מוסד שגויים' }) };
     await p.route('**/api/mashov/status', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"loggedIn":false}' }));
     for (const u of ['**/api/mashov/login', '**/api/mashov/live']) await p.route(u, r => r.fulfill({ contentType: 'application/json', ...fail }));
   };
-  const up = async () => { for (const u of ['**/api/mashov/status', '**/api/mashov/login', '**/api/mashov/live']) await p.unroute(u); };
+  const up = async () => { serverUp = true; for (const u of ['**/api/mashov/status', '**/api/mashov/login', '**/api/mashov/live']) await p.unroute(u); };
 
   await p.goto('http://127.0.0.1:8790/aluma-mashov/'); await p.waitForSelector('#mlogin, #q');
   if (await p.locator('#q').count()) { await p.click('#burger').catch(() => {}); }
@@ -48,6 +56,9 @@ const { chromium } = require('playwright');
   await p.fill('#q', 'מה הציונים שלי?'); await p.keyboard.press('Enter'); await p.waitForTimeout(2500);
   const last = await p.locator('.msg').last().innerText();
   ok(/ציון|ממוצע|\d{2}/.test(last), 'the fast engine answers from the saved copy ' + JSON.stringify(last.slice(0, 80)));
+  await p.fill('#q', 'הודעות וואטסאפ'); await p.keyboard.press('Enter'); await p.waitForTimeout(2500);
+  const wa = await p.locator('.msg').last().innerText();
+  ok(!/לא זיהיתי את מספר תעודת הזהות|עוד אין לי גישה/.test(wa) && /קבוצת בדיקה/.test(wa), 'WhatsApp with no internet: the access known on this device (no "לא זיהיתי ת.ז.") ' + JSON.stringify(wa.slice(0, 90)));
   await p.fill('#q', 'תכתבי לי שיר על החורף'); await p.keyboard.press('Enter'); await p.waitForTimeout(2500);
   ok(/אין אינטרנט, אז Gemini לא זמין/.test(await p.locator('.msg').last().innerText()), 'a question for Gemini: says there is no internet');
 

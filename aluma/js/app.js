@@ -179,7 +179,11 @@ async function applyRole() {
   if (!roleTimer) keepRoleFresh();
   try { if (localStorage.getItem(ROLE_DEV) === '1') { localStorage.removeItem(ROLE_DEV); setDev(false); } } catch { /* ignore */ }
   const c = ctx; if (!c) return;
-  const role = await Roles.myRole(c); if (!role || ctx !== c) return;
+  const role = await Roles.myRole(c); if (ctx !== c) return;
+  if (!role) {                                       // the server can't be reached (no internet): the last access known on this device
+    if (!ctx.whatsapp) { ctx.whatsapp = Roles.access.whatsapp || { readOnly: true, groups: [], testGroups: [], personal: true }; WA.watch(ctx, () => { refreshBell(); if (view === 'homework') renderHomework(); }); }
+    return;
+  }
   const before = `${roleTools}|${canAdmin()}`;
   ctx.serverRole = role; roleTools = role === 'dev' || role === 'admin'; ctx.whatsapp = Roles.access.whatsapp || { readOnly: true, groups: [], testGroups: [], personal: true };   // { readOnly, groups } from an admin, else personal: every account may pick its own groups (read only, on its own device; nothing goes to AI)
   WA.watch(ctx, () => { refreshBell(); if (view === 'homework') renderHomework(); });   // WhatsApp updates (Windows app, approved groups only)
