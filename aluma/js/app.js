@@ -113,6 +113,9 @@ async function resumeMashov() {
   // the apps: a login saved in the device's encrypted storage, or a session kept after a login through Mashov's site
   const saved = await MashovLive.recall();
   if (!saved && !MashovLive.officialAvailable()) return renderLogin();
+  // open at once with the saved copy (if there is a recent one) and update from Mashov in the background
+  let snap = null; try { snap = await MashovLive.useSnap(); } catch { snap = null; }
+  if (snap && snap.profile) { syncing = true; await startLive(snap.profile); syncNow(); return; }
   try {
     const prof = await MashovLive.reconnect();
     return prof ? await startLive(prof) : renderLogin();         // nothing kept on this device → the login screen
@@ -138,7 +141,35 @@ async function goOffline(err) {
   document.getElementById('offretry').onclick = () => { stopNet(); resumeMashov(); };
   document.getElementById('offlogin').onclick = () => { stopNet(); renderLogin(); };
 }
-let netTimer = null, reconnecting = false;
+let netTimer = null, reconnecting = false, syncing = false;
+// opened with the saved copy: connect to Mashov now. OK → the new data on the same screen; no internet → the offline banner
+async function syncNow() {
+  try {
+    const prof = await MashovLive.reconnect();
+    if (!prof) throw new Error('אין התחברות שמורה');
+    syncing = false; AI.setOffline(false); freshData(prof);
+  } catch (e) {
+    syncing = false;
+    if (MashovLive.isAuthError(e)) { await MashovLive.logout(); ctx = null; mashovNote = 'משוב לא קיבל את ההתחברות השמורה – התחברו שוב.'; return renderLogin(); }
+    AI.setOffline(true); watchNet(); updateBar();
+  }
+}
+// new data from Mashov while the user is inside: same screen, never redrawn mid-answer
+function freshData(prof) {
+  if (!ctx || !ctx.mashov) return startLive(prof);
+  const v = view, conv = activeConvId, sp = setPage;
+  ctx = liveContext(prof); activeStudentId = ctx.userId; view = v; activeConvId = conv; setPage = sp;
+  if (busy) { updateBar(); applyRole(); return; }
+  const q = document.getElementById('q'), typed = q ? q.value : '', focused = q && document.activeElement === q;   // what the user started typing stays
+  render();
+  const q2 = document.getElementById('q'); if (q2 && typed) { q2.value = typed; q2.dispatchEvent(new Event('input')); } if (q2 && focused) q2.focus();
+  applyRole();
+}
+function updateBar() {   // the banner only, without redrawing the page
+  const old = document.querySelector('.offbar'), html = offBarHTML();
+  if (old) { if (html) old.outerHTML = html; else old.remove(); }
+  else if (html) { const top = document.querySelector('.main > .top, .main header, .main > :first-child'); if (top) top.insertAdjacentHTML('afterend', html); }
+}
 function watchNet() { if (netTimer) return; netTimer = setInterval(tryReconnect, 30e3); window.addEventListener('online', tryReconnect); }
 function stopNet() { clearInterval(netTimer); netTimer = null; window.removeEventListener('online', tryReconnect); }
 async function tryReconnect() {
@@ -148,12 +179,7 @@ async function tryReconnect() {
     const prof = await MashovLive.reconnect();
     if (!prof) return;
     stopNet(); AI.setOffline(false);
-    if (ctx && ctx.mashov) {                       // the user is inside (the saved copy): new data, same screen
-      const v = view, conv = activeConvId, sp = setPage;
-      ctx = liveContext(prof); activeStudentId = ctx.userId; view = v; activeConvId = conv; setPage = sp;
-      if (!busy) render(); else { const ob = document.querySelector('.offbar'); if (ob) ob.remove(); }   // mid-answer: never redraw the chat, just drop the banner
-      applyRole();
-    } else await startLive(prof);                  // from the "no internet" screen
+    await freshData(prof);                         // inside (the saved copy): same screen; from the "no internet" screen: in
   } catch (e) {
     if (!MashovLive.isAuthError(e)) return;        // still no internet – try again later
     stopNet(); AI.setOffline(false);
@@ -161,6 +187,7 @@ async function tryReconnect() {
   } finally { reconnecting = false; }
 }
 function offBarHTML() {
+  if (syncing && ctx && ctx.mashov) return `<div class="offbar sync" role="status">${icon('refresh', 16)}<span>מעדכנת ממשוב…</span></div>`;
   const o = ctx && ctx.mashov && MashovLive.offline; if (!o) return '';
   return `<div class="offbar" role="status">${icon('alert', 16)}<span><b>אין אינטרנט</b> – המידע ממשוב מעודכן ל${esc(whenHe(o.savedAt))}. עונה רק המנוע המהיר; Gemini ומידע חדש יחזרו כשיהיה חיבור.</span></div>`;
 }
@@ -500,7 +527,7 @@ function sideUser() {
       <span class="avatar">${esc(ctx.user.name[0])}</span><span class="who-t"><b>${esc(ctx.user.name)}</b><small>${esc(ROLE_NAMES[ctx.role])}</small></span><span class="acct-chev up" aria-hidden="true">⌃</span></button>
   </div></div>`;
 }
-function logout() { stopNet(); AI.setOffline(false); audit(ctx.userId, 'logout', {}); if (ctx.mashov) MashovLive.logout(); else if (ctx.live) G.signOut(); setSession(null); ctx = null; document.body.classList.remove('side-open'); renderLogin(); }
+function logout() { stopNet(); syncing = false; AI.setOffline(false); audit(ctx.userId, 'logout', {}); if (ctx.mashov) MashovLive.logout(); else if (ctx.live) G.signOut(); setSession(null); ctx = null; document.body.classList.remove('side-open'); renderLogin(); }
 function toggleTheme() {
   const th = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   document.documentElement.dataset.theme = th; try { localStorage.setItem('aluma-theme', JSON.stringify(th)); } catch { /* ignore */ }
@@ -980,7 +1007,7 @@ function showAttachment() {
 }
 
 async function ask(text, { full = false } = {}) {
-  if (MashovLive.offline) tryReconnect();            // no internet a moment ago: try again now (in the background, 10 s at most)
+  if (MashovLive.offline && !syncing) tryReconnect();   // no internet a moment ago: try again now (in the background, 10 s at most)
   if (busy) return; busy = true;
   const empty = document.querySelector('.empty');
   if (empty) { const c = empty.querySelector('.composer'); if (c) document.querySelector('.chat-wrap').append(c); empty.remove(); const tn = document.getElementById('topnew'); if (tn) tn.hidden = false; }

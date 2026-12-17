@@ -1259,3 +1259,7 @@ ul.sgroup.wa-trust .wa-trust-ed { padding: 0 14px 12px; }
 .offline-screen h2 { margin: 8px 0 4px; }
 .offline-screen p { max-width: 420px; margin: 4px auto; text-align: center; }
 .offline-screen .btns { justify-content: center; margin-top: 12px; }
+.offbar.sync { background: var(--accent-soft, var(--warn-soft)); color: var(--ink2); padding: 6px 12px; font-size: 13px; }
+.offbar.sync svg { animation: offspin 1.2s linear infinite; }
+@keyframes offspin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .offbar.sync svg { animation: none; } }

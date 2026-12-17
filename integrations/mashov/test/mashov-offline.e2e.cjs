@@ -43,13 +43,17 @@ const { chromium } = require('playwright');
   const before = await p.evaluate(() => localStorage.getItem('aluma-mashov-snap-data'));
   await p.route('**/api/mashov/status', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"loggedIn":false}' }));
   await p.route('**/api/mashov/live', async r => { await new Promise(x => setTimeout(x, 13000)); r.continue(); });
-  await p.reload(); await p.waitForSelector('#q, .offline-screen', { timeout: 60000 }); await p.waitForTimeout(500);
-  ok(await p.locator('.offbar').count() === 0, 'slow data (13 s) after a quick login: opens online – no "אין אינטרנט" banner');
+  let t0 = Date.now(); await p.reload(); await p.waitForSelector('#q, .offline-screen', { timeout: 60000 });
+  ok(Date.now() - t0 < 5000 && /מעדכנת ממשוב/.test(await p.locator('.offbar.sync').innerText().catch(() => '')), `opens at once with the saved copy, "מעדכנת ממשוב…" (${Date.now() - t0} ms)`);
+  await p.fill('#q', 'טיוטה שהתחלתי');
+  await p.waitForSelector('.offbar', { state: 'detached', timeout: 40000 }).catch(() => {});
+  ok(await p.locator('.offbar').count() === 0, 'slow data (13 s) after a quick login: updated in the background – no "אין אינטרנט" banner');
+  ok(await p.inputValue('#q') === 'טיוטה שהתחלתי', 'what the user started typing is still there after the update'); await p.fill('#q', '');
   ok((await p.evaluate(() => localStorage.getItem('aluma-mashov-snap-data'))) !== before, 'and the copy was updated');
   await p.unroute('**/api/mashov/live'); await p.unroute('**/api/mashov/status');
 
   // 1. no internet when the app opens
-  await down(); await p.reload(); await p.waitForSelector('#q, .offline-screen');
+  await down(); await p.reload(); await p.waitForSelector('#q, .offline-screen'); await p.waitForSelector('.offbar:not(.sync)', { timeout: 15000 }).catch(() => {});
   ok(await p.locator('#q').count() === 1, 'no internet: the app opens – no login screen');
   ok(/אין אינטרנט/.test(await p.locator('.offbar').innerText().catch(() => '')), 'with the banner "אין אינטרנט – המידע ממשוב מעודכן ל…"');
   ok(!!(await vault('aluma-mashov-login')), 'the saved login was NOT deleted');
@@ -66,13 +70,14 @@ const { chromium } = require('playwright');
   await up();
   await p.route('**/api/mashov/status', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"loggedIn":false}' }));
   await p.route('**/api/mashov/login', () => {});          // never answers
-  let t0 = Date.now(); await p.reload(); await p.waitForSelector('#q, .offline-screen, #mlogin', { timeout: 30000 });
-  ok(await p.locator('.offbar').count() === 1 && Date.now() - t0 < 16000, `a request that hangs: the app still opens with the saved copy (${Math.round((Date.now() - t0) / 1000)}s)`);
+  t0 = Date.now(); await p.reload(); await p.waitForSelector('#q, .offline-screen, #mlogin', { timeout: 30000 });
+  const opened = Date.now() - t0; await p.waitForSelector('.offbar:not(.sync)', { timeout: 20000 }).catch(() => {});
+  ok(opened < 5000 && await p.locator('.offbar:not(.sync)').count() === 1 && Date.now() - t0 < 16000, `a request that hangs: the app still opens with the saved copy (${Math.round((Date.now() - t0) / 1000)}s)`);
   await p.unroute('**/api/mashov/login'); await p.unroute('**/api/mashov/status');
   // and while the app is in that state, asking a question tries to connect again right away
   await p.fill('#q', 'מה יש לי מחר?'); await p.keyboard.press('Enter'); await p.waitForTimeout(5000);
   ok(await p.locator('.offbar').count() === 0 || await p.evaluate(() => !document.querySelector('.offbar')), 'a question in offline mode: connects again at once (Gemini back)');
-  await down(); await p.reload(); await p.waitForSelector('.offbar');   // offline again for the next step
+  await down(); await p.reload(); await p.waitForSelector('.offbar:not(.sync)', { timeout: 20000 });   // offline again for the next step
   // 2. the internet is back → connects by itself, no typing
   await up(); await p.evaluate(() => window.dispatchEvent(new Event('online'))); await p.waitForTimeout(3000);
   ok(await p.locator('.offbar').count() === 0 && await p.locator('#q').count() === 1, 'internet back: connected by itself, the banner is gone');
@@ -88,7 +93,7 @@ const { chromium } = require('playwright');
   ok(await p.locator('.offbar').count() === 0, '"לנסות שוב" with internet: straight in');
 
   // 4. Mashov says no (the password changed) → only then the saved login is deleted
-  await down('auth'); await p.reload(); await p.waitForSelector('#mlogin, #q, .offline-screen');
+  await down('auth'); await p.reload(); await p.waitForSelector('#mlogin', { timeout: 20000 }).catch(() => {});
   ok(await p.locator('#mlogin').count() === 1 && /התחברו שוב/.test(await p.locator('#mmsg').innerText()), 'wrong password: the login screen, with a note');
   ok(!(await vault('aluma-mashov-login')), 'and the saved login was deleted');
   await up();

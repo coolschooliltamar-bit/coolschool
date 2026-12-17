@@ -50,18 +50,40 @@ export async function serverPost(path, body, headers = {}) {
     : await fetch(url, { method: 'POST', headers: h, body: JSON.stringify(body || {}) });
   return { ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) };
 }
+// why a request to Aluma's server failed – in words the user can act on (the technical reason in brackets)
+function netReason(e) {
+  const m = String((e && (e.message || e.errorMessage)) || '');
+  const why = /resolve host|UnknownHost|NAME_NOT_RESOLVED|ENOTFOUND|EAI_AGAIN|DNS/i.test(m) ? 'הרשת הזאת לא מוצאת את השרת של אלומה (DNS) – נסו ברשת אחרת, למשל Wi‑Fi'
+    : /SSL|certificate|CERT_|handshake|trust anchor/i.test(m) ? 'החיבור המאובטח לשרת נחסם ברשת הזאת (אולי סינון)'
+    : /timed? ?out|timeout/i.test(m) ? 'הרשת איטית מדי כרגע'
+    : 'אין חיבור לשרתים של Gemini';
+  const tech = m.replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
+  return `${why}${tech ? ` (${tech})` : ''}.`;
+}
 async function call(path, body, timeoutMs = 15000) {   // a slow model is skipped quickly for the next one
   const url = `${useOwnKey() ? 'https://generativelanguage.googleapis.com' : PROXY}/v1beta/${path}`;
   const headers = { 'Content-Type': 'application/json', ...(useOwnKey() ? {} : APP_HEADERS) };
   if (useOwnKey()) headers['x-goog-api-key'] = getKey();                 // tester's own key (in a header, not the URL)
   else if (G.accessToken()) headers.Authorization = `Bearer ${G.accessToken()}`;   // server checks it → personal limit
-  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), timeoutMs);
+  const started = Date.now();
+  const send = () => {
+    const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), Math.max(1000, timeoutMs - (Date.now() - started)));
+    return (nativeHttp() ? nativeFetch(url, { method: body ? 'POST' : 'GET', headers, body, timeoutMs: Math.max(1000, timeoutMs - (Date.now() - started)) })
+      : fetch(url, { method: body ? 'POST' : 'GET', headers, body: body ? JSON.stringify(body) : undefined, signal: ctl.signal })).finally(() => clearTimeout(timer));
+  };
   let r;
-  try { r = await (nativeHttp() ? nativeFetch(url, { method: body ? 'POST' : 'GET', headers, body, timeoutMs }) : fetch(url, { method: body ? 'POST' : 'GET', headers, body: body ? JSON.stringify(body) : undefined, signal: ctl.signal })); }
+  try { r = await send(); }
   catch (e) {
-    const err = new Error(e.name === 'AbortError' ? 'Gemini לא ענה בזמן.' : 'אין חיבור לשרתים של Gemini.');
-    err.status = e.name === 'AbortError' ? 504 : 0; throw err;
-  } finally { clearTimeout(timer); }
+    // a request that failed at once (a mobile network that dropped for a moment): wait a little and try once more
+    if (e.name !== 'AbortError' && timeoutMs - (Date.now() - started) > 4000) {
+      await new Promise(x => setTimeout(x, 1500));
+      try { r = await send(); } catch (e2) { e = e2; }
+    }
+    if (!r) {
+      const err = new Error(e.name === 'AbortError' ? 'Gemini לא ענה בזמן.' : netReason(e));
+      err.status = e.name === 'AbortError' ? 504 : 0; throw err;
+    }
+  }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) {
     const m = (j.error && j.error.message) || '';

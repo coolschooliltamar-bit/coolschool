@@ -31,6 +31,21 @@
 
 ## בנייה מחדש
 
+**הדרך המומלצת – סקריפט אחד:**
+```
+ALUMA_ANDROID_DIR=<פרויקט Capacitor> ALUMA_WIN_DIR=<תיקיית Electron> ALUMA_OUT=<תיקיית פלט> \
+  integrations/mashov/apps/build-apps.sh <גרסה> [android|windows|both]
+```
+הסקריפט:
+- בונה את דף הפתיחה של האפליקציה (`android/make-index.mjs`);
+- מעתיק את הקבצים במבנה הנכון;
+- מעלה את versionCode;
+- בודק את התוצאה בעצמו (`android/check-apk.cjs`, `windows/check-win.cjs`).
+
+אם בדיקה נכשלת, הקובץ מסומן `.BROKEN` ולא נשלח.
+
+הצעדים הידניים שלמטה נשארו לתיעוד בלבד.
+
 **Windows**
 1. תיקייה חדשה ובתוכה תיקייה בשם `app/`.
 2. מעתיקים לתוך `app/`:
