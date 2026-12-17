@@ -36,7 +36,7 @@ Keep it up to date when something important changes (and say so in the commit).
 - `aluma/js/gemini.js` – Gemini through the worker: `wanted()` vs `enabled()`, `setOffline`, one retry + Hebrew reason (DNS / SSL / slow / none). The model is picked from Google's list (flash-lite first, gemini.js `rank`); a retired model answers 404 and is skipped (gemini-2.5-flash-lite was retired, 3.5-flash-lite works).
 - `aluma/js/whatsapp-live.js` + `wa-understand.js` – WhatsApp: groups, trusted senders, alerts, timetable marks, "על איזה שיעור?" (`place`), homework.
 - `aluma/js/roles.js` (server roles + access cache per user), `reminders.js` (bell + morning digest), `morning.js`, `lock.js` (fingerprint), `justify.js`.
-- `aluma/server/worker.js` + `wrangler.toml` – Cloudflare Worker `aluma` (https://aluma.aluma-school.workers.dev) + D1 `aluma-db`. Deploy only with approval; back up the live worker and D1 first.
+- `aluma/server/worker.js` + `wrangler.toml` – Cloudflare Worker `aluma` (https://aluma.aluma-school.workers.dev) + D1 `aluma-db`. Deploy only with approval; back up the live worker and D1 first. Deploys went through the Cloudflare API (the token is injected by the session's network proxy – never written anywhere); `schema.sql` = D1 tables.
 - `integrations/mashov/` – the Mashov bridge (`src/`), local server for Windows/browser (`src/server.js`, port 8790 in tests), tests (`test/`).
 - `integrations/mashov/apps/` – `android/` (native Java in `native/`, `make-index.mjs`, `patch-native.mjs`, `check-apk.cjs`), `windows/` (Electron `main.cjs`, `preload.cjs`, `official-preload.cjs`, `check-win.cjs`, `readme-win.txt`), `build-apps.sh`, `README.md`.
 
@@ -48,6 +48,7 @@ Keep it up to date when something important changes (and say so in the commit).
 - **Morning summary:** Android MorningReceiver (alarm, also when Aluma is closed; digest of the next days pushed by JS + WhatsApp updates understood on the phone); Windows only while open. Settings → התראות. Logout clears it.
 - **WhatsApp on a shared phone:** groups, trusted senders are **per account** (`aluma-wa-groups|<userId>`, `aluma-wa-trust|<userId>`); the phone's copy of the choice starts with `\u2063owner:<userId>`. The phone keeps reading the groups of **every** account that picked groups (prefs `accounts`), also after logout and while another account is in; each account is handed only its own groups' messages; alerts / morning only for the current account's groups.
 - **"לנקות את כל ההתראות של וואטסאפ"** (off by default): removes every WhatsApp notification (never reads/keeps the others); calls are never touched.
+- **How WhatsApp is read:** through the phone's notifications (NotificationListenerService), not WhatsApp itself → WhatsApp notifications must be ON on the phone (also the groups' notifications); the app has a settings check for this.
 - **Android:** RECEIVE_SMS is NOT used (Play Protect blocked it) – SMS User Consent API instead. The secure-storage plugin is slow (chunked RSA) → only the 32-byte AES key goes in it.
 
 ## What the user asked for earlier (keep)
@@ -79,9 +80,17 @@ ALUMA_ANDROID_DIR=$S/apps/android ALUMA_WIN_DIR=$S/apps/win ALUMA_OUT=$S \
 - Syntax: `node --input-type=module --check < aluma/js/<file>.js` (plain `node --check` misses module errors – it once let a broken app.js through).
 - Mashov unit: `cd integrations/mashov && npm ci` (if node_modules is missing) `&& npm test`.
 - Mashov e2e (Playwright): each needs a **fresh** mock server: `pkill -f "node src/server.js"; MASHOV_MOCK=1 node src/server.js &` then `node test/<name>.e2e.cjs <screenshot dir>`. Files: new-features, mashov-offline, admin-role (prints booleans, no "ALL PASSED"), justify-mashov, whatsapp, whatsapp-alerts, -homework, -phone, -setup, -test-groups, -timetable. Some skip on Friday/Saturday (no lessons).
-- Aluma tests: `python3 -m http.server 8765 --bind 127.0.0.1 &` then every `aluma/tests/*-test.mjs` and `aluma/tests/e2e-*.cjs` (skip e2e-voice-live).
+- Aluma tests: `python3 -m http.server 8765 --bind 127.0.0.1 &` then every `aluma/tests/*-test.mjs` and `aluma/tests/e2e-*.cjs` (skip e2e-voice-live). `router-eval*`, `router-corpus`, `router-holdout`, `english-eval`, `answer-audit` = quality checks of the fast engine (its 'training'), not pass/fail tests.
 - Test mocks of the phone's saved WhatsApp choice must start with `'\u2063owner:g-mashov-mock-student'`.
 - Clean up after: `pkill` the servers; don't commit `integrations/mashov/node_modules` or a changed package-lock.
 
+## Not yet tried on a real phone (say so when relevant)
+Fingerprint lock, morning summary (MorningReceiver), "clear all WhatsApp notifications", per-account WhatsApp reading on a shared phone. (Tested only by Java compile + JS mocks/e2e.) Justification to Mashov WAS confirmed by the user on a real account.
+
 ## Open ideas (not built – only with the user's choice)
-Battery-optimization check (Android), backup of WhatsApp settings, quick account switch on a shared phone, new-grade alert, test-prep 3 days before a test, read the morning summary aloud, home-screen widget, a fixed domain instead of workers.dev, CI for the tests, warning on "everyone trusted" groups, anonymous pilot metrics, a test on a real Windows PC.
+The user saved this numbered list and may say "תעשה את רעיון N":
+1. Battery-optimization check (Android) 2. Backup of WhatsApp settings 3. Quick account switch on a shared phone
+4. New-grade alert 5. Test prep 3 days before a test 6. Read the morning summary aloud 7. Home-screen widget
+8. A fixed domain instead of workers.dev 9. CI for the tests 10. Warning on "everyone trusted" groups
+11. Anonymous pilot metrics 12. A test on a real Windows PC.
+My recommendation was 1, 4, 3 (in that order).
