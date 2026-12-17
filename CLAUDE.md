@@ -62,7 +62,7 @@ Keep it up to date when something important changes (and say so in the commit).
 - The demo should look nice even if it costs a bit more. Demo accounts: `?demo=student|parent|teacher|admin` (u-noa, u-avi, u-rina, u-admin), app.js `DEMO_LINKS`; Noa (student demo) has many cards (cards.js / trade.js – card trading).
 - Developer mode only via `?dev=1` (`?dev=0` off): shows Gemini key/model/"fast answer" tag. The Tools button shows "Coming soon 🔥" (code kept; dev switch turns it on).
 - Admin page: server roles (`/admin/*` in worker.js, roles.js). Main password = worker secret `ADMIN_PASSWORD` (never in code/chat); an admin can set a personal password (`/admin/password`). Admins also see the WhatsApp test-groups reports.
-- Fast local engine (engine.js, no Gemini) answers simple questions; Gemini writes the warm wording (warm.js). Tone must not be "motherly" (tone.js / warm.js).
+- Fast local engine (engine.js, no Gemini) answers simple questions; Gemini writes the warm wording (warm.js). Tone must not be "motherly" (tone.js / warm.js). Young people's slang (17.12): a block at the top of engine.js PHRASES ("הברזתי", "חטפתי", "שרפתי את המבחן", "משתחררת", "מה הקטע עם", "אחי", "את תותחית"…); eval sets L (tuned) and M (check set, 39/40 before tuning). A free period ("חלון", "שעה חופשית") stays with Gemini.
 - The user asked for good Hebrew and English answers and voice input (voice.js).
 - `localhost:8790/aluma-mashov/` (src/server.js) = Aluma with Mashov login for a PC browser; `aluma/` = the Google/demo site. Same code, different start page.
 - Windows app: on start it deletes OLDER `Aluma-Windows_*` folders next to it (main.cjs "older copies").
