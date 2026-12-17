@@ -25,5 +25,9 @@
 </receiver>
 <!-- next to INTERNET: the morning alarm is set again after the phone restarts -->
 <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+<!-- reading the morning summary aloud (MorningSpeakService – Android's text-to-speech): inside <application> -->
+<service android:name=".MorningSpeakService" android:exported="false" />
+<!-- and in <queries> (Android 11+ – to see the text-to-speech engine): -->
+<!-- <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent> -->
 <!-- and in build.gradle: implementation "androidx.biometric:biometric:1.1.0"   (the fingerprint lock – BioPlugin)
      All of this is added by patch-native.mjs on every build (build-apps.sh). -->

@@ -19,6 +19,7 @@ const IN_APP = [
   ['.WaNotificationService', `<service android:name=".WaNotificationService" android:label="אלומה – עדכונים מוואטסאפ" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="true">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
         </service>`],
+  ['.MorningSpeakService', '<service android:name=".MorningSpeakService" android:exported="false" />'],   // reading the morning summary aloud
   ['.MorningReceiver', `<receiver android:name=".MorningReceiver" android:exported="false">
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
         </receiver>`],
@@ -28,5 +29,7 @@ let m = readFileSync(manifest, 'utf8');
 for (const [name, xml] of IN_APP) if (!m.includes(`android:name="${name}"`)) m = m.replace(/(\n[ \t]*)<\/application>/, `$1    ${xml}$1</application>`);
 for (const p of PERMS) if (!m.includes(`"${p}"`)) m = m.replace(/(\n[ \t]*)<uses-permission android:name="android.permission.INTERNET" \/>/, `$&$1<uses-permission android:name="${p}" />`);
 if (!m.includes('android.speech.RecognitionService')) m = m.replace(/\n<\/manifest>/, '\n    <queries><intent><action android:name="android.speech.RecognitionService" /></intent><package android:name="com.whatsapp" /><package android:name="com.whatsapp.w4b" /></queries>\n</manifest>');
+// Android 11+: the text-to-speech engine must be visible to the app (reading the morning summary aloud)
+if (!m.includes('android.intent.action.TTS_SERVICE')) m = m.replace(/<queries>/, '<queries><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>');
 writeFileSync(manifest, m);
 console.log('native entries ok');

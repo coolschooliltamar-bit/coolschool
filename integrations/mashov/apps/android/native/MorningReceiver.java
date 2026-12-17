@@ -109,8 +109,34 @@ public class MorningReceiver extends BroadcastReceiver {
                 .setContentTitle(title).setContentText(firstLine).setStyle(new NotificationCompat.BigTextStyle().bigText(body))
                 .setCategory(NotificationCompat.CATEGORY_REMINDER).setAutoCancel(true);
             if (pi != null) nb.setContentIntent(pi);
+            // "🔊 הקראה": Android reads the summary aloud (MorningSpeakService) – without opening Aluma
+            Intent say = new Intent(c, MorningSpeakService.class).putExtra(MorningSpeakService.TEXT, title + ". " + body);
+            nb.addAction(0, "🔊 הקראה", PendingIntent.getService(c, 4715, say, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
             nm.notify(4713, nb.build());
             if (!force) sp.edit().putString(LAST, today).apply();
+            return true;
+        } catch (Exception ignored) { return false; }
+    }
+
+    static final String GRADES_CHANNEL = "aluma-grades";
+    /** another notification from Aluma while it is open (new-grades.js: "ציון חדש במשוב") – its own channel, so it can be turned off alone */
+    static boolean notice(Context c, String title, String body, boolean grades) {
+        try {
+            if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) return false;
+            NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+            String ch = grades ? GRADES_CHANNEL : CHANNEL;
+            if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(ch) == null) {
+                NotificationChannel nc = new NotificationChannel(ch, grades ? "ציונים חדשים" : "סיכום בוקר", NotificationManager.IMPORTANCE_DEFAULT);
+                nc.setDescription(grades ? "כשמופיע ציון חדש במשוב (רק המקצוע – הציון עצמו מוצג רק באלומה)" : "התראה אחת בבוקר: מה השתנה היום, ממשוב ומוואטסאפ");
+                nm.createNotificationChannel(nc);
+            }
+            Intent open = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
+            PendingIntent pi = open == null ? null : PendingIntent.getActivity(c, 4716, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            NotificationCompat.Builder nb = new NotificationCompat.Builder(c, ch).setSmallIcon(c.getApplicationInfo().icon)
+                .setContentTitle(title).setContentText(body).setStyle(new NotificationCompat.BigTextStyle().bigText(body)).setAutoCancel(true)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE);
+            if (pi != null) nb.setContentIntent(pi);
+            nm.notify(grades ? 4717 : 4718, nb.build());
             return true;
         } catch (Exception ignored) { return false; }
     }

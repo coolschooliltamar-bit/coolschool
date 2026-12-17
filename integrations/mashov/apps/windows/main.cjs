@@ -17,7 +17,15 @@ app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(
 // a few named items only: the login, a mark that "stay signed in" was chosen, and the key of the last copy of the Mashov data
 // (its encryption key only: the copy is encrypted by the page; shown with no internet, 7 days at most). Each item: own file, size limit.
 const VAULT = { 'aluma-mashov-login': ['mashov-login.bin', 4096], 'aluma-mashov-keep': ['mashov-keep.bin', 16], 'aluma-mashov-snap': ['mashov-snap-key.bin', 128] };
-const vaultItem = key => VAULT[key == null ? 'aluma-mashov-login' : key] || null;
+// several accounts on one PC (quick switch, aluma/js/mashov-live.js park/unpark): each parked account's saved login in
+// its own file, and the list of parked accounts (slot, Aluma id, name – no password). Slots are 8 letters/digits only.
+const SLOT_ITEM = /^aluma-mashov-login\|([a-z0-9]{8})$/;
+const vaultItem = key => {
+  const k = key == null ? 'aluma-mashov-login' : String(key);
+  if (VAULT[k]) return VAULT[k];
+  if (k === 'aluma-mashov-accounts') return ['mashov-accounts.bin', 4096];
+  const m = k.match(SLOT_ITEM); return m ? [`mashov-login-${m[1]}.bin`, 4096] : null;
+};
 const vaultFile = (key) => path.join(app.getPath('userData'), vaultItem(key)[0]);
 const encryptionOk = () => {
   try { return safeStorage.isEncryptionAvailable() && (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text' || process.env.ALUMA_TEST_ALLOW_BASIC === '1'); }
@@ -91,6 +99,12 @@ const sessFile = () => path.join(app.getPath('userData'), 'mashov-session.bin');
 const saveSession = s => { if (encryptionOk()) fs.writeFileSync(sessFile(), safeStorage.encryptString(JSON.stringify(s)), { mode: 0o600 }); };
 const loadSession = () => { try { return JSON.parse(safeStorage.decryptString(fs.readFileSync(sessFile()))); } catch { return null; } };
 const dropSession = () => { try { fs.rmSync(sessFile(), { force: true }); } catch { /* nothing saved */ } };
+// a parked account's kept session (quick account switch): the same encrypted file, under the account's slot
+const SLOT_RX = /^[a-z0-9]{8}$/;
+const parkedFile = slot => path.join(app.getPath('userData'), `mashov-session-${slot}.bin`);
+const parkSession = slot => { if (!SLOT_RX.test(String(slot)) || !fs.existsSync(sessFile())) return false; fs.renameSync(sessFile(), parkedFile(slot)); return true; };
+const unparkSession = slot => { if (!SLOT_RX.test(String(slot))) return false; dropSession(); if (!fs.existsSync(parkedFile(slot))) return false; fs.renameSync(parkedFile(slot), sessFile()); return true; };
+const dropParked = slot => { if (SLOT_RX.test(String(slot))) { try { fs.rmSync(parkedFile(slot), { force: true }); } catch { /* none */ } } return true; };
 
 // ---------- older copies of Aluma ----------
 // The app is a zip: people extract Aluma-Windows_<version>.zip, so the app sits in <somewhere>\Aluma-Windows_<version>\Aluma\.
@@ -166,6 +180,9 @@ async function start() {
   ipcMain.handle('wa:list', async (e, groups) => (fromUs(e) && wa && groupsOk(groups) ? wa.list(groups) : []));
   ipcMain.handle('wa:logout', async e => { if (fromUs(e)) { try { await (await waGet()).logout(); } catch { /* none */ } } return true; });
   ipcMain.handle('mic:settings', e => { if (fromUs(e)) shell.openExternal('ms-settings:privacy-microphone'); return true; });
+  ipcMain.handle('mashov:park', (e, slot) => { if (!fromUs(e)) return false; try { return parkSession(slot); } catch { return false; } });
+  ipcMain.handle('mashov:unpark', (e, slot) => { if (!fromUs(e)) return false; try { return unparkSession(slot); } catch { return false; } });
+  ipcMain.handle('mashov:dropParked', (e, slot) => (fromUs(e) ? dropParked(slot) : false));
   ipcMain.handle('mashov:forget', async e => { if (fromUs(e)) { dropSession(); await session.fromPartition(PARTITION).clearStorageData(); } return true; });
   Menu.setApplicationMenu(null);
   win = new BrowserWindow({ width: 1280, height: 860, minWidth: 380, title: 'אלומה', icon: path.join(__dirname, 'icon.png'), backgroundColor: '#0F1117',

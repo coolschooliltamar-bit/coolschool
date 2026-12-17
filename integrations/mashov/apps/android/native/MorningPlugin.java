@@ -7,7 +7,11 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
-/** The morning summary's settings and the digest of the next days (reminders.js digest) – kept in the app's private storage. */
+/**
+ * The morning summary's settings and the digest of the next days (reminders.js digest) – kept in the app's private storage.
+ * Also: reading the summary aloud (MorningSpeakService), the new-grade notification (new-grades.js) and the
+ * battery-optimization check (battery.js) – small phone-only helpers that belong to the same notifications page.
+ */
 @CapacitorPlugin(name = "AlumaMorning")
 public class MorningPlugin extends Plugin {
     @PluginMethod
@@ -43,6 +47,55 @@ public class MorningPlugin extends Plugin {
     public void clear(PluginCall call) {
         MorningReceiver.prefs(getContext()).edit().clear().apply();
         MorningReceiver.schedule(getContext());
+        call.resolve();
+    }
+
+    /** reading the summary aloud now (the "🔊" button in Aluma) – Android's own text-to-speech, nothing sent anywhere */
+    @PluginMethod
+    public void speak(PluginCall call) {
+        String text = call.getString("text", "");
+        JSObject r = new JSObject();
+        if (text == null || text.trim().isEmpty()) { r.put("ok", false); r.put("message", "אין מה להקריא."); call.resolve(r); return; }
+        try { getContext().startService(new android.content.Intent(getContext(), MorningSpeakService.class).putExtra(MorningSpeakService.TEXT, text)); r.put("ok", true); }
+        catch (Exception e) { r.put("ok", false); r.put("message", "לא הצלחתי להפעיל את ההקראה."); }
+        call.resolve(r);
+    }
+    @PluginMethod
+    public void stopSpeaking(PluginCall call) {
+        try { getContext().stopService(new android.content.Intent(getContext(), MorningSpeakService.class)); } catch (Exception ignored) { }
+        call.resolve();
+    }
+
+    /** a notification from Aluma (now: "ציון חדש במשוב" – the subject only, never the score) */
+    @PluginMethod
+    public void notify(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("ok", MorningReceiver.notice(getContext(), call.getString("title", "אלומה"), call.getString("body", ""), "grades".equals(call.getString("kind", ""))));
+        call.resolve(r);
+    }
+
+    /** is Aluma limited by the phone's battery saving? (the morning summary and WhatsApp may then come late) */
+    @PluginMethod
+    public void battery(PluginCall call) {
+        JSObject r = new JSObject();
+        boolean ignoring = true;
+        if (android.os.Build.VERSION.SDK_INT >= 23) {
+            android.os.PowerManager pm = (android.os.PowerManager) getContext().getSystemService(android.content.Context.POWER_SERVICE);
+            ignoring = pm != null && pm.isIgnoringBatteryOptimizations(getContext().getPackageName());
+        }
+        r.put("ignoring", ignoring); r.put("maker", android.os.Build.MANUFACTURER == null ? "" : android.os.Build.MANUFACTURER);
+        call.resolve(r);
+    }
+    /** opens the phone's battery-optimization list (the user picks Aluma → "ללא הגבלה"); else the app's info page */
+    @PluginMethod
+    public void openBattery(PluginCall call) {
+        android.content.Context c = getContext();
+        try {
+            android.content.Intent i = new android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            c.startActivity(i);
+        } catch (Exception e) {
+            try { c.startActivity(new android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + c.getPackageName())).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) { }
+        }
         call.resolve();
     }
 }

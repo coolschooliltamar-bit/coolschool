@@ -35,7 +35,7 @@ Keep it up to date when something important changes (and say so in the commit).
 - `aluma/js/mashov-direct.js` – phone app: runs the bridge (`integrations/mashov/src`) inside the app (CapacitorHttp; it ignores AbortSignal → hard time limits RECONNECT_MS 10 s for login, LOAD_MS 90 s for data).
 - `aluma/js/gemini.js` – Gemini through the worker: `wanted()` vs `enabled()`, `setOffline`, one retry + Hebrew reason (DNS / SSL / slow / none). The model is picked from Google's list (flash-lite first, gemini.js `rank`); a retired model answers 404 and is skipped (gemini-2.5-flash-lite was retired, 3.5-flash-lite works).
 - `aluma/js/whatsapp-live.js` + `wa-understand.js` – WhatsApp: groups, trusted senders, alerts, timetable marks, "על איזה שיעור?" (`place`), homework.
-- `aluma/js/roles.js` (server roles + access cache per user), `reminders.js` (bell + morning digest), `morning.js`, `lock.js` (fingerprint), `justify.js`.
+- `aluma/js/roles.js` (server roles + access cache per user), `reminders.js` (bell + morning digest), `morning.js` (+ read aloud), `lock.js` (fingerprint), `justify.js`, `new-grades.js` (new-grade alert), `battery.js` (battery-optimization check).
 - `aluma/server/worker.js` + `wrangler.toml` – Cloudflare Worker `aluma` (https://aluma.aluma-school.workers.dev) + D1 `aluma-db`. Deploy only with approval; back up the live worker and D1 first. Deploys went through the Cloudflare API (the token is injected by the session's network proxy – never written anywhere); `schema.sql` = D1 tables.
 - `integrations/mashov/` – the Mashov bridge (`src/`), local server for Windows/browser (`src/server.js`, port 8790 in tests), tests (`test/`).
 - `integrations/mashov/apps/` – `android/` (native Java in `native/`, `make-index.mjs`, `patch-native.mjs`, `check-apk.cjs`), `windows/` (Electron `main.cjs`, `preload.cjs`, `official-preload.cjs`, `check-win.cjs`, `readme-win.txt`), `build-apps.sh`, `README.md`.
@@ -44,6 +44,11 @@ Keep it up to date when something important changes (and say so in the commit).
 - **Offline:** only Mashov saying no (`isAuthError`: 401/403/expired/"שגויים"…) deletes a saved login. No internet → open with the encrypted saved copy (≤ 7 days, AES-GCM, key in the vault: Android Keystore / Windows DPAPI), fast engine only, banner, reconnect every 30 s. With a saved copy the app opens at once and syncs in the background ("מעדכנת ממשוב…").
 - **While open:** refresh from Mashov every 30 min and when coming back after 5+ min.
 - **Justification with no internet:** queued encrypted (same key), sent when Mashov answers, toast; cancelable; 7 days max; logout deletes it.
+- **Several accounts on one device (quick switch):** every kept account can be *parked* (mashov-live.js `park`/`unpark`): its login/session goes to `<vault key>|<slot>` (8 letters/digits), its encrypted copy + justification queue to `<name>|<slot>`; list = vault `aluma-mashov-accounts` (slot, Aluma userId, name – no password/ID). Windows: main.cjs allows those vault keys and moves `mashov-session.bin` ↔ `mashov-session-<slot>.bin`. The AES snap key is shared; it is deleted only with the last account. Switching asks the phone's lock (if it has one). Logout deletes only the account on screen. Menu → "החלפת חשבון", settings → "חשבונות במכשיר", and the login screen lists kept accounts.
+- **Morning summary only for the account on screen:** settings per account (`aluma-morning|<userId>`); `Morning.useAccount` on every start (clears the phone's digest/alarm if another account owned it), `Morning.stop` on switch, `clear` on logout.
+- **New grade:** checked after every real Mashov update while open (never from the saved copy); the first check only remembers. Only hashes are stored (`aluma-grades-seen|<userId>`). The notification names the subject only (lock screen); the score is shown in the toast/bell inside Aluma. Android channel "ציונים חדשים".
+- **Read aloud:** Android `MorningSpeakService` (TextToSpeech, Hebrew) – the "🔊 הקראה" action on the morning notification and the settings button; Windows speechSynthesis.
+- **WhatsApp settings backup:** a JSON file (groups, trusted senders, learned sender subjects – no messages, no ID); Android "save as" (WaPlugin.saveFile), PC download; restore with a file picker.
 - **Fingerprint lock (Android):** BiometricPrompt (finger or the phone's screen-lock code), at start and after 2 min away; settings → פרטיות; logout turns it off.
 - **Morning summary:** Android MorningReceiver (alarm, also when Aluma is closed; digest of the next days pushed by JS + WhatsApp updates understood on the phone); Windows only while open. Settings → התראות. Logout clears it.
 - **WhatsApp on a shared phone:** groups, trusted senders are **per account** (`aluma-wa-groups|<userId>`, `aluma-wa-trust|<userId>`); the phone's copy of the choice starts with `\u2063owner:<userId>`. The phone keeps reading the groups of **every** account that picked groups (prefs `accounts`), also after logout and while another account is in; each account is handed only its own groups' messages; alerts / morning only for the current account's groups.
@@ -79,18 +84,18 @@ ALUMA_ANDROID_DIR=$S/apps/android ALUMA_WIN_DIR=$S/apps/win ALUMA_OUT=$S \
 ## Tests (run what the change touches; all of them before a build)
 - Syntax: `node --input-type=module --check < aluma/js/<file>.js` (plain `node --check` misses module errors – it once let a broken app.js through).
 - Mashov unit: `cd integrations/mashov && npm ci` (if node_modules is missing) `&& npm test`.
-- Mashov e2e (Playwright): each needs a **fresh** mock server: `pkill -f "node src/server.js"; MASHOV_MOCK=1 node src/server.js &` then `node test/<name>.e2e.cjs <screenshot dir>`. Files: new-features, mashov-offline, admin-role (prints booleans, no "ALL PASSED"), justify-mashov, whatsapp, whatsapp-alerts, -homework, -phone, -setup, -test-groups, -timetable. Some skip on Friday/Saturday (no lessons).
+- Mashov e2e (Playwright): each needs a **fresh** mock server: `pkill -f "node src/server.js"; MASHOV_MOCK=1 node src/server.js &` then `node test/<name>.e2e.cjs <screenshot dir>`. Files: ideas (ideas 1–4, 6), new-features, mashov-offline, admin-role (prints booleans, no "ALL PASSED"), justify-mashov, whatsapp, whatsapp-alerts, -homework, -phone, -setup, -test-groups, -timetable. Some skip on Friday/Saturday (no lessons).
 - Aluma tests: `python3 -m http.server 8765 --bind 127.0.0.1 &` then every `aluma/tests/*-test.mjs` and `aluma/tests/e2e-*.cjs` (skip e2e-voice-live). `router-eval*`, `router-corpus`, `router-holdout`, `english-eval`, `answer-audit` = quality checks of the fast engine (its 'training'), not pass/fail tests.
 - Test mocks of the phone's saved WhatsApp choice must start with `'\u2063owner:g-mashov-mock-student'`.
 - Clean up after: `pkill` the servers; don't commit `integrations/mashov/node_modules` or a changed package-lock.
 
 ## Not yet tried on a real phone (say so when relevant)
-Fingerprint lock, morning summary (MorningReceiver), "clear all WhatsApp notifications", per-account WhatsApp reading on a shared phone. (Tested only by Java compile + JS mocks/e2e.) Justification to Mashov WAS confirmed by the user on a real account.
+Fingerprint lock, morning summary (MorningReceiver), "clear all WhatsApp notifications", per-account WhatsApp reading on a shared phone, and (17.12 evening) the account switch, battery check, new-grade notification, read aloud (MorningSpeakService), WhatsApp backup file (Android save dialog). (Tested only by Java compile + JS mocks/e2e.) Justification to Mashov WAS confirmed by the user on a real account.
 
 ## Open ideas (not built – only with the user's choice)
-The user saved this numbered list and may say "תעשה את רעיון N":
-1. Battery-optimization check (Android) 2. Backup of WhatsApp settings 3. Quick account switch on a shared phone
-4. New-grade alert 5. Test prep 3 days before a test 6. Read the morning summary aloud 7. Home-screen widget
+The user saved this numbered list and may say "תעשה את רעיון N" (keep the numbers):
+1. ✓ built 17.12 – Battery-optimization check (Android) 2. ✓ built – Backup of WhatsApp settings (a file) 3. ✓ built – Quick account switch (morning summary only for the account on screen)
+4. ✓ built – New-grade alert (while Aluma is open) 5. Test prep 3 days before a test 6. ✓ built – Read the morning summary aloud 7. Home-screen widget
 8. A fixed domain instead of workers.dev 9. CI for the tests 10. Warning on "everyone trusted" groups
 11. Anonymous pilot metrics 12. A test on a real Windows PC.
-My recommendation was 1, 4, 3 (in that order).
+Not built yet: 5, 7, 8, 9, 10, 11, 12.

@@ -12,6 +12,10 @@ contextBridge.exposeInMainWorld('alumaSecure', {
 contextBridge.exposeInMainWorld('alumaMashov', {
   officialLogin: opts => ipcRenderer.invoke('mashov:official', { keep: !!(opts && opts.keep), silent: !!(opts && opts.silent) }),
   forget: () => ipcRenderer.invoke('mashov:forget'),
+  // quick account switch: a kept session (Mashov's site login) is moved aside under the account's slot, and back
+  park: slot => ipcRenderer.invoke('mashov:park', String(slot || '')),
+  unpark: slot => ipcRenderer.invoke('mashov:unpark', String(slot || '')),
+  dropParked: slot => ipcRenderer.invoke('mashov:dropParked', String(slot || '')),
   micSettings: () => ipcRenderer.invoke('mic:settings'),   // Windows' microphone privacy page
 });
 

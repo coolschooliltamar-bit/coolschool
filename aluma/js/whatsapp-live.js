@@ -482,3 +482,48 @@ export function setupProblems(ctx, st, now = Date.now()) {
 }
 export async function checkSetup(ctx) { const st = await status(); LIVE.waSetup = setupProblems(ctx, st); return LIVE.waSetup; }
 export const setupReminders = () => (LIVE.waSetup || []).filter(p => p.level === 'bad').map(p => ({ key: 'wa-setup:' + p.id + ':' + new Date().toDateString(), kind: 'setup', level: 'urgent', icon: 'alert', at: new Date().toISOString(), text: p.text.replace(/<[^>]+>/g, '') }));
+
+// ---------- backup of the WhatsApp settings to a file (idea 2) ----------
+// Only the user's own choices: the groups picked, the trusted senders per group and the subject learned per sender.
+// No message from WhatsApp is in the file. It stays where the user saves it (the phone / the PC / their own Drive) –
+// Aluma sends it nowhere. Restoring brings it back for the account signed in now (after a new phone, a reinstall…).
+const BACKUP_KIND = 'aluma-whatsapp-settings';
+const acctMark = id => { let h = 0x811c9dc5; const s = String(id || ''); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h.toString(36); };   // which account – without its ID
+export function backup(ctx) {
+  own(ctx);
+  const groups = read(KEY(ctx)) || [], t = trust(), keep = groups.map(nrm), hints = {};
+  for (const [k, v] of Object.entries(read(HINTS) || {})) if (keep.includes(k.split('|')[0])) hints[k] = v;
+  return { kind: BACKUP_KIND, v: 1, savedAt: new Date().toISOString(), account: acctMark(ctx.userId), groups, trust: t, hints };
+}
+export const backupName = () => `aluma-whatsapp-${new Date().toISOString().slice(0, 10)}.json`;
+// → { ok, groups, trusted, other (it was made by another account) } | throws with a Hebrew reason
+export function checkBackup(ctx, obj) {
+  if (!obj || obj.kind !== BACKUP_KIND || !Array.isArray(obj.groups)) throw new Error('זה לא קובץ גיבוי של הגדרות וואטסאפ מאלומה.');
+  return { groups: obj.groups.length, trusted: Object.keys(obj.trust || {}).length, other: obj.account !== acctMark(ctx.userId), savedAt: obj.savedAt || '' };
+}
+export async function restoreBackup(ctx, obj) {
+  checkBackup(ctx, obj);
+  own(ctx);
+  const t = {};
+  for (const [g, names] of Object.entries(obj.trust && typeof obj.trust === 'object' ? obj.trust : {})) {
+    const clean = (Array.isArray(names) ? names : []).map(n => String(n).replace(/^[~\s]+/, '').trim()).filter(Boolean).slice(0, 20);
+    if (clean.length) t[nrm(g)] = clean;
+  }
+  try { localStorage.setItem(TRUST(), JSON.stringify(t)); } catch { /* ignore */ }
+  try { const w = W(); if (w && w.saveTrust) await w.saveTrust(t); } catch { /* ignore */ }
+  if (obj.hints && typeof obj.hints === 'object') {
+    const h = { ...(read(HINTS) || {}) };
+    for (const [k, v] of Object.entries(obj.hints)) if (typeof v === 'string' && k.includes('|')) h[k] = v.slice(0, 40);
+    try { localStorage.setItem(HINTS, JSON.stringify(h)); } catch { /* ignore */ }
+    try { const w = W(); if (w && w.saveHints) await w.saveHints(h); } catch { /* ignore */ }
+  }
+  return setChosen(ctx, obj.groups.map(String));   // an admin's limit still applies (chosen())
+}
+// saving the file: the phone asks where (its files / Drive – Android's own "save as"); the PC downloads it
+export async function saveBackupFile(ctx) {
+  const text = JSON.stringify(backup(ctx), null, 2), name = backupName(), P = phone();
+  if (P && P.saveFile) { const r = await P.saveFile({ name, text }); return !!(r && r.ok); }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = name;
+  document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  return true;
+}

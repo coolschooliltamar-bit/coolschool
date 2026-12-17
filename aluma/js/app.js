@@ -27,8 +27,10 @@ import * as EN from './english.js';
 import * as Voice from './voice.js';
 import * as Lock from './lock.js';
 import * as Morning from './morning.js';
+import * as NewGrades from './new-grades.js';
+import * as Battery from './battery.js';
 import { DEMO_LOGOUT_BUTTON } from './config.js';
-Rem.addSource(() => [...WA.setupReminders(), ...WA.reminders(), ...WA.homeworkReminders()]);   // WhatsApp updates + new homework understood on the device (trusted senders) → the bell
+Rem.addSource(() => [...WA.setupReminders(), ...WA.reminders(), ...WA.homeworkReminders(), ...(ctx && ctx.mashov ? NewGrades.reminders(ctx, G.LIVE.grades) : [])]);   // WhatsApp updates + new homework understood on the device (trusted senders) + new grades → the bell
 
 const $app = document.getElementById('app');
 const live = document.getElementById('live');
@@ -168,7 +170,7 @@ function freshData(prof) {
   if (!ctx || !ctx.mashov) return startLive(prof);
   const v = view, conv = activeConvId, sp = setPage;
   ctx = liveContext(prof); activeStudentId = ctx.userId; view = v; activeConvId = conv; setPage = sp;
-  pushMorning();
+  pushMorning(); checkGrades();
   if (busy) { updateBar(); applyRole(); return; }
   const q = document.getElementById('q'), typed = q ? q.value : '', focused = q && document.activeElement === q;   // what the user started typing stays
   render();
@@ -206,7 +208,17 @@ async function startLive(prof) {
   ctx = liveContext(prof); activeStudentId = ctx.userId; activeConvId = null; view = 'chat';
   await Cloud.pull(ctx.userId);
   audit(ctx.userId, 'login', {}); render(); startReminders(); Cloud.metric('visit'); applyRole();
-  if (ctx.mashov) { lastFresh = Date.now(); keepFresh(); if (!MashovLive.offline && !syncing) sendQueued(); pushMorning(); }
+  if (ctx.mashov) { lastFresh = Date.now(); keepFresh(); if (!MashovLive.offline && !syncing) { sendQueued(); checkGrades(); } await Morning.useAccount(ctx.userId); pushMorning(); }
+}
+// ---------- new grade (idea 4): after every real update from Mashov (never from the saved copy) ----------
+function checkGrades() {
+  if (!ctx || !ctx.mashov || MashovLive.offline) return;
+  const fresh = NewGrades.check(ctx, G.LIVE.grades);
+  if (!fresh.length || !NewGrades.on(ctx)) return;
+  const g = fresh[0];
+  toast(fresh.length === 1 ? `ציון חדש ב${g.subject}: ${NewGrades.scoreText(g)}` : `${fresh.length} ציונים חדשים במשוב – בפעמון למעלה`);
+  NewGrades.notify(fresh);
+  refreshBell();
 }
 // the morning summary: the next days for the phone, after every update from Mashov; the Windows app shows it itself
 function pushMorning() { if (ctx && ctx.mashov) Morning.push(ctx, { lessonsOn: WA.lessonsOn, savedAt: MashovLive.offline ? MashovLive.offline.savedAt : new Date().toISOString() }); }
@@ -218,6 +230,7 @@ function keepFresh() { clearInterval(refreshTimer); refreshTimer = setInterval((
 function stopFresh() { clearInterval(refreshTimer); refreshTimer = null; }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && ctx && ctx.mashov && Date.now() - lastFresh >= BACK_MS) refreshMashov();
+  if (document.visibilityState === 'visible' && ctx && view === 'settings' && setPage === 'battery') renderSettings();   // back from the phone's battery page
 });
 async function refreshMashov() {
   if (!ctx || !ctx.mashov || refreshing || syncing || reconnecting) return;
@@ -366,7 +379,8 @@ function mashovLoginHTML() {
   const y = new Date().getMonth() >= 7 ? new Date().getFullYear() + 1 : new Date().getFullYear();   // from August: next school year
   const sel = saved.year || y, years = [...new Set([y, y - 1, Number(sel)])].sort((p, q) => q - p);
   const aiOn = (() => { try { return localStorage.getItem(AI.MASHOV_AI_KEY) !== 'off'; } catch { return true; } })();
-  return `<h2>התחברות עם משוב</h2>
+  return `<div id="mparked"></div>
+    <h2>${addingAccount ? 'הוספת חשבון משוב' : 'התחברות עם משוב'}</h2>
     <p class="hint">הפרטים עוברים רק מהמכשיר הזה ישר למשוב, והסיסמה לא נשמרת.</p>
     <form class="mashov-form" id="mlogin" autocomplete="on">
       <div class="mrow mrow-school">
@@ -398,7 +412,17 @@ function mashovLoginHTML() {
 }
 function bindMashovLogin() {
   const f = document.getElementById('mlogin'); if (!f) return;
-  MashovLive.canRemember().then(ok => { const k = document.getElementById('mkeep'); if (k) k.hidden = !ok; });
+  MashovLive.canRemember().then(ok => { const k = document.getElementById('mkeep'); if (k) { k.hidden = !ok; if (ok && addingAccount) k.querySelector('input').checked = true; } });
+  // accounts kept on this device (a shared phone): one tap back in, without typing again
+  const parked = async () => {
+    const box = document.getElementById('mparked'); if (!box) return;
+    const a = await accountsHTML({ withCurrent: false });
+    if (!document.getElementById('mparked')) return;
+    box.innerHTML = a.count ? `<h2>חשבונות שמורים במכשיר הזה</h2>${a.html}<div class="or"><span>או חשבון אחר</span></div>` : '';
+    bindAccountRows(box, parked);
+  };
+  parked();
+  if (addingAccount) { const k = f.querySelector('[name=keep]'); if (k) k.checked = true; addingAccount = false; }
   if (mashovNote) { document.getElementById('mmsg').innerHTML = `<p class="err">${esc(mashovNote)}</p>`; mashovNote = ''; }
   MashovLive.status().then(st => { if (!st.running) document.getElementById('mmsg').innerHTML = '<p class="err">השרת המקומי לא פועל. הפעילו את start-aluma-mashov ונסו שוב.</p>'; else if (st.mock) document.getElementById('mmsg').innerHTML = '<p class="hint">מצב נתונים מומצאים: כל פרטים יעבדו.</p>'; });
   bindSchoolSearch(f);
@@ -585,6 +609,7 @@ function sideUser() {
       <div class="acct-who">${esc(ctx.user.email || (ctx.live ? '' : 'חשבון הדגמה'))}</div>
       <button class="acct-it" role="menuitem" data-acct="profile">${icon('users', 17)}<span>פרופיל</span></button>
       <button class="acct-it" role="menuitem" data-acct="settings">${icon('settings', 17)}<span>הגדרות</span></button>
+      ${ctx.mashov && canSwitchNow ? `<button class="acct-it" role="menuitem" id="acctswitch">${icon('users', 17)}<span>החלפת חשבון</span></button>` : ''}
       ${canAdmin() ? `<button class="acct-it" role="menuitem" data-acct="admin">${icon('shield', 17)}<span>דף ניהול</span></button>` : ''}
       <button class="acct-it" role="menuitem" id="acctlang" aria-haspopup="true" aria-expanded="false">${icon('globe', 17)}<span>שפה</span><small class="acct-val">עברית</small><span class="acct-chev" aria-hidden="true">‹</span></button>
       <div class="acct-sub" id="acctsub" hidden role="menu" aria-label="שפה">
@@ -599,7 +624,45 @@ function sideUser() {
       <span class="avatar">${esc(ctx.user.name[0])}</span><span class="who-t"><b>${esc(ctx.user.name)}</b><small>${esc(ROLE_NAMES[ctx.role])}</small></span><span class="acct-chev up" aria-hidden="true">⌃</span></button>
   </div></div>`;
 }
-function logout() { stopNet(); stopFresh(); syncing = false; Lock.off(); Morning.clear(); WA.signOut(); AI.setOffline(false); audit(ctx.userId, 'logout', {}); if (ctx.mashov) MashovLive.logout(); else if (ctx.live) G.signOut(); setSession(null); ctx = null; document.body.classList.remove('side-open'); renderLogin(); }
+function logout() { stopNet(); stopFresh(); syncing = false; Lock.off(); Morning.clear(); NewGrades.clear(ctx); WA.signOut(); AI.setOffline(false); audit(ctx.userId, 'logout', {}); if (ctx.mashov) MashovLive.logout(); else if (ctx.live) G.signOut(); setSession(null); ctx = null; document.body.classList.remove('side-open'); renderLogin(); }
+// ---------- quick account switch on a shared phone / PC (idea 3) ----------
+// Every account kept on this device ("להישאר מחובר") can be switched to without logging in again. Before another
+// account opens, the phone's own lock is asked (fingerprint / screen-lock code) if the phone has one – so a sister
+// can't just open her brother's account. Only the account on screen gets the morning summary (Morning.useAccount / stop).
+let canSwitchNow = false;                 // the apps only (the device's encrypted storage); checked once at start
+MashovLive.canSwitch().then(ok => { canSwitchNow = !!ok; }).catch(() => {});
+let addingAccount = false;                // the login screen after "הוספת חשבון": "להישאר מחובר" is on by default
+async function askLock(reason) {
+  if (!Lock.supported()) return true;
+  const c = await Lock.check(); if (!c.available) return true;   // no screen lock on the phone: nothing to ask with
+  const r = await Lock.ask(reason);
+  return !!(r.ok || r.noLock);
+}
+// leave the account on screen (parked if it is kept) – then open slot (another kept account) or the login screen (null)
+async function switchAccount(slot) {
+  if (!(await askLock(slot ? 'מעבר לחשבון אחר' : 'הוספת חשבון'))) { toast('הזיהוי לא הושלם – נשארים בחשבון הזה.', 'err'); return; }
+  const was = ctx;
+  stopNet(); stopFresh(); syncing = false; await Morning.stop(); WA.signOut(); AI.setOffline(false);
+  if (was) { audit(was.userId, 'logout', {}); if (!(await MashovLive.park({ userId: was.userId, name: was.user.name }))) await MashovLive.leaveUnkept(); }
+  setSession(null); ctx = null; document.body.classList.remove('side-open');
+  if (slot) { if (!(await MashovLive.unpark(slot))) { mashovNote = 'החשבון הזה כבר לא שמור במכשיר – התחברו אליו שוב.'; return renderLogin(); } return resumeMashov(); }
+  addingAccount = true; renderLogin();
+}
+// the list of accounts kept on this device (settings → חשבונות במכשיר, and the login screen)
+async function accountsHTML({ withCurrent = true } = {}) {
+  const list = await MashovLive.accounts(), kept = ctx && ctx.mashov ? await MashovLive.isKept() : false;
+  const me = withCurrent && ctx ? `<div class="srow"><span class="avatar">${esc(ctx.user.name[0])}</span><span class="st"><b>${esc(ctx.user.name)}</b><small>${kept ? 'החשבון הפתוח עכשיו · שמור במכשיר' : 'החשבון הפתוח עכשיו · <b>לא</b> שמור במכשיר – אחרי מעבר צריך להתחבר אליו שוב'}</small></span><span class="tag ok">פתוח</span></div>` : '';
+  const rows = list.map(a => `<div class="srow"><span class="avatar">${esc((a.name || '?')[0])}</span><span class="st"><b>${esc(a.name || 'חשבון משוב')}</b><small>שמור במכשיר</small></span>
+    <button class="btn primary" type="button" data-acctgo="${esc(a.slot)}">מעבר</button><button class="btn link" type="button" data-acctdrop="${esc(a.slot)}" aria-label="הסרת ${esc(a.name || 'החשבון')} מהמכשיר">הסרה</button></div>`).join('');
+  return { html: me || rows ? `<div class="sgroup">${me}${rows}</div>` : '', count: list.length };
+}
+function bindAccountRows(root, after) {
+  root.querySelectorAll('[data-acctgo]').forEach(b => b.onclick = () => { b.disabled = true; switchAccount(b.dataset.acctgo).finally(() => { if (b.isConnected) b.disabled = false; }); });
+  root.querySelectorAll('[data-acctdrop]').forEach(b => b.onclick = async () => {
+    if (!confirm('להסיר את החשבון הזה מהמכשיר? ההתחברות השמורה והמידע השמור שלו יימחקו. אפשר להתחבר אליו שוב בכל זמן.')) return;
+    await MashovLive.dropAccount(b.dataset.acctdrop); after();
+  });
+}
 function toggleTheme() {
   const th = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   document.documentElement.dataset.theme = th; try { localStorage.setItem('aluma-theme', JSON.stringify(th)); } catch { /* ignore */ }
@@ -622,6 +685,7 @@ function bindAccount() {
   lang.onclick = () => { sub.hidden = !sub.hidden; lang.setAttribute('aria-expanded', String(!sub.hidden)); };
   document.getElementById('accttheme').onclick = () => { close(); toggleTheme(); };
   document.getElementById('acctout').onclick = () => { close(); logout(); };
+  const sw = document.getElementById('acctswitch'); if (sw) sw.onclick = () => { close(); setPage = 'accounts'; go('settings'); setPage = 'accounts'; renderSettings(); };
 }
 // profile: who I am in Aluma and what I am connected to
 // a student sees which parents are linked to their profile (and what those parents can see)
@@ -1486,6 +1550,31 @@ function waSetupHTML(list) {
 }
 function bindWaSetup(root) { root.querySelectorAll('[data-wafix]').forEach(b => b.onclick = () => b.dataset.wafix === 'wa' ? WA.openWaNotifications() : WA.openAppInfo()); }
 const WA_STEP2 = 'aluma-wa-step2';
+// the WhatsApp settings backup (idea 2): a file the user keeps; restoring asks before replacing the current choice
+function bindWaBackup(body, redraw) {
+  const msg = body.querySelector('#wabakmsg'), say = (t, cls = 'hint') => { if (msg) msg.innerHTML = `<p class="${cls}">${t}</p>`; };
+  const b = body.querySelector('#wabak'), r = body.querySelector('#wares'), f = body.querySelector('#waresf');
+  if (b) b.onclick = async () => {
+    b.disabled = true;
+    try { say((await WA.saveBackupFile(ctx)) ? 'הגיבוי נשמר ✓' : 'השמירה בוטלה.', 'sent'); } catch (e) { say(esc(e.message || 'הגיבוי לא נשמר.'), 'err'); }
+    b.disabled = false;
+  };
+  if (r && f) {
+    r.onclick = () => { f.value = ''; f.click(); };
+    f.onchange = async () => {
+      const file = f.files && f.files[0]; if (!file) return;
+      try {
+        if (file.size > 200e3) throw new Error('הקובץ גדול מדי – זה לא גיבוי של אלומה.');
+        const obj = JSON.parse(await file.text()), c = WA.checkBackup(ctx, obj);
+        const ask = `לשחזר מהגיבוי${c.savedAt ? ` מ־${new Date(c.savedAt).toLocaleDateString('he-IL')}` : ''}? ${c.groups === 1 ? 'קבוצה אחת' : `${c.groups} קבוצות`}${c.trusted ? ` ושולחים מהימנים ב־${c.trusted === 1 ? 'קבוצה אחת' : `${c.trusted} קבוצות`}` : ''}. הבחירה של היום תוחלף.${c.other ? '\n\nשימו לב: הגיבוי נשמר בחשבון אחר.' : ''}`;
+        if (!confirm(ask)) return;
+        await WA.restoreBackup(ctx, obj);
+        await redraw();
+        const m2 = document.getElementById('wabakmsg'); if (m2) m2.innerHTML = '<p class="sent">ההגדרות שוחזרו ✓</p>';
+      } catch (e) { say(esc(e instanceof SyntaxError ? 'הקובץ פגום – זה לא גיבוי של אלומה.' : e.message), 'err'); }
+    };
+  }
+}
 async function bindWhatsAppSettings(v) {
   const body = v.querySelector('#wabody'); if (!body) return;
   const phone = WA.mode() === 'notifications';
@@ -1591,10 +1680,14 @@ async function bindWhatsAppSettings(v) {
           ${phone ? sToggle('wadis', '🧹', 'לנקות התראות שנקראו', 'ההודעות נשארות בוואטסאפ, לא מסומנות כנקראו', WA.dismissOn()) : ''}
           ${phone ? sToggle('wadisall', '🧽', 'לנקות את כל ההתראות של וואטסאפ', 'גם צ׳אטים פרטיים וקבוצות שלא נבחרו – אלומה רק מסירה אותן, לא קוראת ולא שומרת. ההודעות נשארות בוואטסאפ. שיחות לא נמחקות.', WA.dismissAllOn()) : ''}</div>
         ${trustHTML()}
+        <h3>גיבוי ההגדרות</h3>
+        <p class="hint">שומרים לקובץ את הקבוצות שבחרת ואת השולחים המהימנים (בלי אף הודעה), ומשחזרים ממנו בטלפון חדש או אחרי התקנה מחדש. הקובץ נשמר איפה שתבחרו – אלומה לא שולחת אותו לשום מקום. יש בו שמות של קבוצות ושל שולחים, אז לא לשתף אותו.</p>
+        <div class="btns"><button class="btn" type="button" id="wabak">שמירת גיבוי לקובץ</button><button class="btn" type="button" id="wares">שחזור מקובץ</button>
+          <input type="file" id="waresf" accept=".json,application/json" hidden></div><div id="wabakmsg" aria-live="polite"></div>
         ${phone ? quiet : ''}
         <p class="slock">🔒 קריאה בלבד: רק הקבוצות שבחרת. לא שולחת, לא מסמנת כנקרא, לא עובר ל-AI.${phone ? ' קבוצה מושתקת – אלומה לא רואה אותה.' : ''}</p>
         <div class="sgroup sdanger"><button class="srow" type="button" id="waoff"><span class="st"><b>${phone ? 'כיבוי ומחיקת ההודעות' : 'ניתוק וואטסאפ'}</b></span></button></div>`;
-      bindPicker(); bindTrust(); bindWaSetup(body);
+      bindPicker(); bindTrust(); bindWaSetup(body); bindWaBackup(body, draw);
       const dis = body.querySelector('#wadis'); if (dis) dis.onchange = () => WA.setDismiss(dis.checked);
       const disAll = body.querySelector('#wadisall'); if (disAll) disAll.onchange = () => { WA.setDismissAll(disAll.checked); live.textContent = disAll.checked ? 'כל ההתראות של וואטסאפ יימחקו מהמגירה' : 'רק ההתראות שאלומה קוראת יימחקו'; };
       body.querySelector('#waoff').onclick = async () => { if (!confirm(phone ? 'לכבות? ההודעות שנשמרו יימחקו, ובהגדרות שייפתחו מכבים את "גישה להתראות" לאלומה.' : 'לנתק את וואטסאפ? ההודעות שנשמרו יימחקו מהמחשב.')) return; await WA.logout(); draw(); };
@@ -1785,14 +1878,28 @@ function renderSettings() {
   pages.memory = { title: 'מה אלומה זוכרת', html: `${mem.length ? `<div class="sgroup">${mem.map(m => `<div class="srow"><span class="st"><b>${esc(m.text)}</b><small>${fmtDate(m.at)}</small></span><button class="btn link" data-delmem="${m.id}">מחיקה</button></div>`).join('')}</div>` : '<p class="hint">עוד לא שמרתי כלום.</p>'}
     <p class="hint">אפשר לבקש בצ׳אט: "תזכרי שתמיד תעני לי בקצרה". מידע רגיש לא נשמר.</p>` };
   rows.me.push(sRow('memory', '🧠', 'מה אלומה זוכרת', '', mem.length ? String(mem.length) : 'כלום'));
+  if (ctx.mashov && canSwitchNow) {
+    pages.accounts = { title: 'חשבונות במכשיר', html: `<p class="hint">כמה אנשים משתמשים בטלפון הזה? כל חשבון שסימנו בו "להישאר מחובר" נשמר מוצפן במכשיר, ועוברים ביניהם בלחיצה – בלי להקליד שוב.${Lock.supported() ? ' לפני מעבר לחשבון אחר הטלפון מבקש את טביעת האצבע (או את קוד הנעילה שלו).' : ''} סיכום הבוקר מגיע רק לחשבון הפתוח.</p>
+      <div id="acctbody"><p class="hint">טוענת…</p></div>
+      <div class="btns"><button class="btn" type="button" id="acctadd">+ הוספת חשבון</button></div>
+      <p class="hint">"התנתקות" מוחקת מהמכשיר רק את החשבון הפתוח. "הסרה" מוחקת חשבון שמור.</p>` };
+    rows.me.unshift(sRow('accounts', '👥', 'חשבונות במכשיר', 'מעבר מהיר בין חשבונות בטלפון משותף'));
+  }
   if (ctx.mashov) rows.me.push(sToggle('mai', '✨', 'תשובות חכמות (Gemini)', `לשאלות מסובכות. השאלה והנתונים הרלוונטיים נשלחים ל-Google.${MashovLive.offline ? ' כרגע אין אינטרנט – יחזור כשיהיה חיבור.' : ''}`, AI.wanted()));
   if (ctx.mashov && Morning.supported()) {
     const m = Morning.settings();
     pages.morning = { title: 'סיכום בוקר', html: `<p class="hint">התראה אחת בבוקר של יום לימודים: שיעורים שבוטלו או השתנו (ממשוב ומהקבוצות בוואטסאפ ששולחים אמינים כתבו בהן), מבחנים והגשות של היום, והשיעור הראשון.${Morning.native() ? ' מגיעה גם כשאלומה סגורה – לפי המידע מהעדכון האחרון ממשוב.' : ' במחשב היא מוצגת כשאלומה פתוחה בשעה הזאת (או כשפותחים אותה מאוחר יותר באותו בוקר).'} הכול נבנה במכשיר ולא נשלח לשום מקום.</p>
       <div class="sgroup">${sToggle('mon', '🌅', 'סיכום בוקר', '', m.on)}
         <label class="srow"><span class="sic" aria-hidden="true">⏰</span><span class="st"><b>בשעה</b></span><input type="time" id="mat" value="${esc(m.at)}" ${m.on ? '' : 'disabled'}></label></div>
-      <div class="btns"><button class="btn" id="mtest" ${m.on ? '' : 'disabled'}>לשלוח דוגמה עכשיו</button></div><div id="mmsg" aria-live="polite"></div>` };
+      <div class="btns"><button class="btn" id="mtest" ${m.on ? '' : 'disabled'}>לשלוח דוגמה עכשיו</button>${Morning.canSpeak() ? '<button class="btn" id="mspeak" type="button">🔊 הקראת הסיכום של היום</button>' : ''}</div><div id="mmsg" aria-live="polite"></div>
+      ${Morning.native() ? '<p class="hint">בהתראה של הבוקר יש כפתור <b>"🔊 הקראה"</b> – הטלפון מקריא את הסיכום בלי לפתוח את אלומה. ההקראה נעשית בטלפון עצמו. אם אין בו קול בעברית, מוסיפים אותו בהגדרות הטלפון ← שפה ← המרת טקסט לדיבור.</p>' : ''}` };
     rows.notif.push(sRow('morning', '🌅', 'סיכום בוקר', '', m.on ? m.at : 'כבוי'));
+  }
+  if (ctx.mashov) rows.notif.push(sToggle('gradealert', '🎯', 'התראה על ציון חדש', `כשאלומה פתוחה ומתעדכנת ממשוב (בפתיחה ובכל ${Math.round(REFRESH_MS / 60e3)} דקות). בהתראה מופיע רק המקצוע – הציון עצמו מוצג רק באלומה.`, NewGrades.on(ctx)));
+  if (ctx.mashov && Battery.supported()) {
+    pages.battery = { title: 'חיסכון בסוללה', html: `<p class="hint">הרבה טלפונים עוצרים אפליקציות ברקע כדי לחסוך בסוללה. אז סיכום הבוקר עלול להגיע באיחור (או לא להגיע), ועדכונים מוואטסאפ עלולים להתפספס.</p>
+      <div id="batbody"><p class="hint">בודקת…</p></div>` };
+    rows.notif.push(sRow('battery', '🔋', 'חיסכון בסוללה', '', '<span id="batval">…</span>'));
   }
   if (ctx.mashov && Lock.supported()) rows.priv.unshift(sToggle('biolock', '🔒', 'נעילה בטביעת אצבע', `בכל פתיחה של אלומה, וכשחוזרים אליה אחרי ${Math.round(Lock.AWAY_MS / 60e3)} דקות – טביעת האצבע של הטלפון (או קוד הנעילה שלו). אלומה לא שומרת את טביעת האצבע.`, Lock.on()));
   if (ctx.role === 'teacher') {
@@ -1877,6 +1984,23 @@ function renderSettings() {
   const mon = v.querySelector('#mon'), mat = v.querySelector('#mat'), mtest = v.querySelector('#mtest'), mmsg = v.querySelector('#mmsg');
   if (mon) mon.onchange = async () => { await Morning.set(mon.checked, mat.value || '07:00'); mat.disabled = mtest.disabled = !mon.checked; if (mon.checked) pushMorning(); live.textContent = mon.checked ? `סיכום הבוקר יגיע ב-${mat.value}` : 'סיכום הבוקר כובה'; };
   if (mat) mat.onchange = async () => { if (/^\d{2}:\d{2}$/.test(mat.value)) { await Morning.set(mon.checked, mat.value); live.textContent = `סיכום הבוקר יגיע ב-${mat.value}`; } };
+  const msp = v.querySelector('#mspeak');
+  if (msp) msp.onclick = async () => { mmsg.innerHTML = ''; try { await Morning.speak(Morning.todayText(ctx, { lessonsOn: WA.lessonsOn, wa: WA.todayUpdates() })); mmsg.innerHTML = '<p class="hint">מקריאה…</p>'; } catch (e) { mmsg.innerHTML = `<p class="err">${esc(e.message)}</p>`; } };
+  const ga = v.querySelector('#gradealert'); if (ga) ga.onchange = async () => { NewGrades.setOn(ctx, ga.checked); if (ga.checked) await NewGrades.askPermission(); live.textContent = ga.checked ? 'התראה על ציון חדש הופעלה' : 'התראה על ציון חדש כובתה'; };
+  const batval = v.querySelector('#batval'), batbody = v.querySelector('#batbody');
+  if (batval || batbody) Battery.status().then(b => {
+    if (batval && batval.isConnected) batval.innerHTML = !b ? '' : b.limited ? '⚠ מוגבלת' : '✓ בסדר';
+    if (!batbody || !batbody.isConnected) return;
+    if (!b) { batbody.innerHTML = '<p class="hint">לא הצלחתי לבדוק בטלפון הזה.</p>'; return; }
+    const tip = Battery.makerTip(b.maker);
+    batbody.innerHTML = b.limited
+      ? `<div class="wa-prob bad"><span aria-hidden="true">⚠️</span><div><b>הטלפון מגביל את אלומה ברקע.</b> בעמוד שייפתח בוחרים <b>"כל האפליקציות"</b>, מוצאים את <b>אלומה</b> ובוחרים <b>"אל תבצע אופטימיזציה"</b> (או "ללא הגבלה"), וחוזרים לכאן.${tip ? `<div class="hint">${esc(tip)}</div>` : ''}<div class="btns"><button class="btn primary" type="button" id="batopen">לפתוח את הגדרות הסוללה</button></div></div></div>`
+      : `<p class="sent">✓ הטלפון לא מגביל את אלומה ברקע.</p>${tip ? `<p class="hint">${esc(tip)}</p>` : ''}<div class="btns"><button class="btn" type="button" id="batopen">הגדרות הסוללה</button></div>`;
+    const bo = batbody.querySelector('#batopen'); if (bo) bo.onclick = () => Battery.open();
+  });
+  const ab = v.querySelector('#acctbody');
+  if (ab) { const fill = async () => { const a = await accountsHTML(); if (!ab.isConnected) return; ab.innerHTML = a.html + (a.count ? '' : '<p class="hint">אין עוד חשבונות שמורים במכשיר.</p>'); bindAccountRows(ab, fill); }; fill(); }
+  const aa = v.querySelector('#acctadd'); if (aa) aa.onclick = () => switchAccount(null);
   if (mtest) mtest.onclick = async () => { mmsg.innerHTML = ''; try { await Morning.example(ctx, { lessonsOn: WA.lessonsOn, wa: WA.todayUpdates() }); mmsg.innerHTML = '<p class="sent">נשלחה התראה לדוגמה ✓</p>'; } catch (e) { mmsg.innerHTML = `<p class="err">${esc(e.message)}</p>`; } };
   if (WA.available(ctx) || WA.mode()) bindWhatsAppSettings(v);
   const wb = v.querySelector('#wabadge');

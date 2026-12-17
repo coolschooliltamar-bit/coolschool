@@ -35,7 +35,8 @@ export const SNAP_DAYS = 7;
 const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); };
 const unb64 = t => Uint8Array.from(atob(t), ch => ch.charCodeAt(0));
 const subtle = () => globalThis.crypto && globalThis.crypto.subtle;
-async function clearSnap() { const v = vault(); try { if (v) await v.clear(SNAP_KEY); } catch { /* ignore */ } try { localStorage.removeItem(SNAP_DATA); localStorage.removeItem('aluma-mashov-justify-queue'); } catch { /* ignore */ } }
+// the AES key is shared by every account kept on this device (quick account switch, below): it goes only with the last one
+async function clearSnap() { const v = vault(); try { if (v && !(await accounts()).length) await v.clear(SNAP_KEY); } catch { /* ignore */ } try { localStorage.removeItem(SNAP_DATA); localStorage.removeItem('aluma-mashov-justify-queue'); } catch { /* ignore */ } }
 async function setKeep(on) {
   const v = vault(); if (!v) return;
   try { if (on) await v.save('1', KEEP_KEY); else { await v.clear(KEEP_KEY); await clearSnap(); } } catch { /* ignore */ }
@@ -257,9 +258,81 @@ export async function logout() {
   lastId = null; keepId();
   await forget();                                 // logging out also deletes a saved login
   await setKeep(false); offline = null;           // and the saved copy of the data
-  if (globalThis.alumaMashov) { try { await globalThis.alumaMashov.forget(); } catch { /* ignore */ } }   // and what Mashov's page kept
+  await leave();
+}
+// out of the account on screen – Mashov's session here, its cookies and the data in memory – without deleting what is kept
+// (logout() deletes that first; the account switch parks it)
+async function leave() {
+  lastId = null; keepId(); offline = null;
+  if (globalThis.alumaMashov) { try { await globalThis.alumaMashov.forget(); } catch { /* ignore */ } }   // what Mashov's page kept (and the Windows app's kept session – parked before, if wanted)
   const n = nativeLogin(), v = vault();
   if (n) { try { await n.clear(); } catch { /* ignore */ } if (v) await v.clear(SESSION_KEY); }                    // Android: Mashov's cookies and the kept session
   try { await call('logout', {}); } catch { /* the server may be closed already */ }
   Object.assign(LIVE, { source: null, calSource: null, profile: null, courses: [], grades: [], assignments: [], announcements: [], events: null, attendance: null, justifyReasons: [], errors: [], fetchedAt: null });
+}
+
+// ---------- several accounts on one device (a shared phone / PC): quick switch (idea 3) ----------
+// Each kept account ("להישאר מחובר") can be PARKED: its saved login or kept session goes to its own place in the device's
+// encrypted storage (Android Keystore / Windows DPAPI), and its encrypted copy of the data and its justification queue
+// to their own names. The list says only the slot, the account's Aluma id and its name – no password, no ID number.
+// Switching = park the account on screen, bring the other one back, and start as usual (the saved copy at once, Mashov
+// in the background). Logging out deletes only the account on screen; the parked ones stay.
+const ACCTS = 'aluma-mashov-accounts', SLOT_RX = /^[a-z0-9]{8}$/, MAX_ACCTS = 6;
+const at = (k, slot) => `${k}|${slot}`;
+export async function accounts() {
+  const v = vault(); if (!v) return [];
+  try { const a = JSON.parse((await v.load(ACCTS)) || '[]'); return Array.isArray(a) ? a.filter(x => x && SLOT_RX.test(x.slot) && x.userId) : []; } catch { return []; }
+}
+async function setAccounts(list) { const v = vault(); if (!v) return; if (list.length) await v.save(JSON.stringify(list.slice(-MAX_ACCTS)), ACCTS); else await v.clear(ACCTS); }
+const moveLocal = (from, to) => { try { const x = localStorage.getItem(from); if (x != null) localStorage.setItem(to, x); else localStorage.removeItem(to); localStorage.removeItem(from); } catch { /* ignore */ } };
+// can this device keep several accounts? (the apps, with real encryption)
+export const canSwitch = () => canRemember();
+// is the account on screen kept on this device ("להישאר מחובר")? Only then can it be parked.
+export const isKept = () => kept();
+// park the account on screen: { userId, name } → true (parked) | false (it was not kept – nothing to park)
+export async function park({ userId, name }) {
+  const v = vault(); if (!v || !(await kept())) return false;
+  const slot = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
+  const login = await v.load(VAULT_KEY), sess = await v.load(SESSION_KEY);
+  if (login && !(await v.save(login, at(VAULT_KEY, slot)))) return false;
+  if (sess) await v.save(sess, at(SESSION_KEY, slot));
+  let winSess = false;
+  if (globalThis.alumaMashov && globalThis.alumaMashov.park) { try { winSess = !!(await globalThis.alumaMashov.park(slot)); } catch { winSess = false; } }   // the Windows app's kept session (Mashov's site login)
+  if (!login && !sess && !winSess) return false;
+  moveLocal(SNAP_DATA, at(SNAP_DATA, slot)); moveLocal(QUEUE, at(QUEUE, slot));
+  const list = (await accounts()).filter(a => a.userId !== userId);       // the same account parked twice: the newer one
+  for (const a of (await accounts()).filter(a => a.userId === userId)) await dropSlot(a.slot);
+  list.push({ slot, userId, name: String(name || '').slice(0, 40), at: Date.now() });
+  await setAccounts(list);
+  await v.clear(VAULT_KEY); await v.clear(SESSION_KEY); await v.clear(KEEP_KEY);
+  await leave();
+  return true;
+}
+// sign out of the account on screen without parking it (it was not kept) – used before adding / switching
+export async function leaveUnkept() { await forget(); await setKeep(false); await leave(); }
+// bring a parked account back as the account of this device; the app then starts as usual (resume)
+export async function unpark(slot) {
+  const v = vault(), a = (await accounts()).find(x => x.slot === slot); if (!v || !a) return false;
+  const login = await v.load(at(VAULT_KEY, slot)), sess = await v.load(at(SESSION_KEY, slot));
+  if (login) await v.save(login, VAULT_KEY); else await v.clear(VAULT_KEY);
+  if (sess) await v.save(sess, SESSION_KEY); else await v.clear(SESSION_KEY);
+  if (globalThis.alumaMashov && globalThis.alumaMashov.unpark) { try { await globalThis.alumaMashov.unpark(slot); } catch { /* ignore */ } }
+  moveLocal(at(SNAP_DATA, slot), SNAP_DATA); moveLocal(at(QUEUE, slot), QUEUE);
+  await v.save('1', KEEP_KEY);
+  await v.clear(at(VAULT_KEY, slot)); await v.clear(at(SESSION_KEY, slot));
+  await setAccounts((await accounts()).filter(x => x.slot !== slot));
+  return true;
+}
+async function dropSlot(slot) {
+  const v = vault(); if (!v) return;
+  await v.clear(at(VAULT_KEY, slot)); await v.clear(at(SESSION_KEY, slot));
+  if (globalThis.alumaMashov && globalThis.alumaMashov.dropParked) { try { await globalThis.alumaMashov.dropParked(slot); } catch { /* ignore */ } }
+  try { localStorage.removeItem(at(SNAP_DATA, slot)); localStorage.removeItem(at(QUEUE, slot)); } catch { /* ignore */ }
+}
+// "הסרה מהמכשיר": a parked account is deleted from this device (its login, its data copy, its queue)
+export async function dropAccount(slot) {
+  await dropSlot(slot);
+  const rest = (await accounts()).filter(x => x.slot !== slot);
+  await setAccounts(rest);
+  if (!rest.length && !(await kept())) { const v = vault(); try { if (v) await v.clear(SNAP_KEY); } catch { /* ignore */ } }
 }

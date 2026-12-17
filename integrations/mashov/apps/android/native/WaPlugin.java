@@ -16,6 +16,8 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.util.Set;
+import androidx.activity.result.ActivityResult;
+import com.getcapacitor.annotation.ActivityCallback;
 
 /** The phone side of WhatsApp updates (WaNotificationService): approved groups in, kept updates out. */
 @CapacitorPlugin(name = "AlumaWhatsApp")
@@ -188,5 +190,29 @@ public class WaPlugin extends Plugin {
     public void clear(PluginCall call) {
         getContext().getSharedPreferences(WaNotificationService.PREFS, Context.MODE_PRIVATE).edit().remove(WaNotificationService.ITEMS).apply();
         call.resolve();
+    }
+
+    /**
+     * Backup of the WhatsApp settings (idea 2): Android's own "save as" opens, the user picks where (the phone's files,
+     * Google Drive…), and the file the page made (groups, trusted senders – no messages) is written there. Nothing else.
+     */
+    @PluginMethod
+    public void saveFile(PluginCall call) {
+        String name = call.getString("name", "aluma-whatsapp.json");
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, name);
+        try { startActivityForResult(call, i, "savedFile"); }
+        catch (Exception e) { call.reject("לא נפתח חלון השמירה בטלפון הזה."); }
+    }
+    @ActivityCallback
+    private void savedFile(PluginCall call, ActivityResult result) {
+        JSObject r = new JSObject();
+        Uri uri = result == null || result.getData() == null ? null : result.getData().getData();
+        if (result == null || result.getResultCode() != android.app.Activity.RESULT_OK || uri == null) { r.put("ok", false); r.put("cancelled", true); call.resolve(r); return; }
+        try (java.io.OutputStream out = getContext().getContentResolver().openOutputStream(uri, "wt")) {
+            if (out == null) throw new java.io.IOException("no stream");
+            out.write(call.getString("text", "").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            r.put("ok", true);
+        } catch (Exception e) { r.put("ok", false); r.put("message", "הקובץ לא נשמר."); }
+        call.resolve(r);
     }
 }
