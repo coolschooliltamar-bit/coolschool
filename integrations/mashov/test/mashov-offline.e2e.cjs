@@ -31,6 +31,15 @@ const { chromium } = require('playwright');
   ok((await vault('aluma-mashov-snap') || '').length === 44 && /"ct":"/.test(box), 'a copy of the data is kept: encrypted, its key in the encrypted storage');
   ok(!/000000018|ממוצע|grades|profile/.test(box), 'the copy is unreadable without the key (no names, no grades in it)');
 
+  // 0. a slow mobile network: the login is quick, but loading all the data takes 13 s → still online, a new copy
+  const before = await p.evaluate(() => localStorage.getItem('aluma-mashov-snap-data'));
+  await p.route('**/api/mashov/status', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"loggedIn":false}' }));
+  await p.route('**/api/mashov/live', async r => { await new Promise(x => setTimeout(x, 13000)); r.continue(); });
+  await p.reload(); await p.waitForSelector('#q, .offline-screen', { timeout: 60000 }); await p.waitForTimeout(500);
+  ok(await p.locator('.offbar').count() === 0, 'slow data (13 s) after a quick login: opens online – no "אין אינטרנט" banner');
+  ok((await p.evaluate(() => localStorage.getItem('aluma-mashov-snap-data'))) !== before, 'and the copy was updated');
+  await p.unroute('**/api/mashov/live'); await p.unroute('**/api/mashov/status');
+
   // 1. no internet when the app opens
   await down(); await p.reload(); await p.waitForSelector('#q, .offline-screen');
   ok(await p.locator('#q').count() === 1, 'no internet: the app opens – no login screen');

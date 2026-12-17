@@ -75,13 +75,16 @@ export async function useSnap(now = Date.now()) {
 // own time limit – with a network that does not answer (data off, Wi-Fi without internet) a request could hang for minutes.
 export const RECONNECT_MS = 10000;
 const noNetNow = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+// The limit is only on logging in (is there a connection at all?) – loading all the data after it may take longer
+// on a slow mobile network, and has its own, longer limit.
+export const LOAD_MS = 90000;
+const limit = (p, ms, msg) => { let timer; return Promise.race([p, new Promise((_, no) => { timer = setTimeout(() => no(new Error(msg)), ms); })]).finally(() => clearTimeout(timer)); };
 export async function reconnect(ms = RECONNECT_MS) {
   if (noNetNow()) throw new Error('אין חיבור לאינטרנט');
   const saved = await recall();
-  const p = saved ? login(saved, { remember: true }) : officialAvailable() ? officialLogin({ silent: true }) : Promise.resolve(null);
-  let timer;
-  try { return await Promise.race([p, new Promise((_, no) => { timer = setTimeout(() => no(new Error('משוב לא ענה בזמן')), ms); })]); }
-  finally { clearTimeout(timer); }
+  const p = saved ? login(saved, { remember: true, noLoad: true }) : officialAvailable() ? officialLogin({ silent: true, noLoad: true }) : Promise.resolve(null);
+  if (!(await limit(p, ms, 'משוב לא ענה בזמן'))) return null;            // nothing kept on this device
+  return limit(load(), LOAD_MS, 'משוב לא סיים לשלוח את המידע בזמן');
 }
 
 function apply(d) {
@@ -116,11 +119,11 @@ const ID_KEY = 'aluma-mashov-tz';
 export let lastId = (() => { try { const t = sessionStorage.getItem(ID_KEY); return /^\d{9}$/.test(t || '') ? t : null; } catch { return null; } })();
 const keepId = () => { try { if (lastId) sessionStorage.setItem(ID_KEY, lastId); else sessionStorage.removeItem(ID_KEY); } catch { /* ignore */ } };
 const setTz = t => { t = String(t || '').trim(); lastId = /^\d{5,9}$/.test(t) ? t.padStart(9, '0') : lastId; keepId(); };
-export async function login({ schoolId, year, username, password, studentId }, { remember: keep = false } = {}) {
+export async function login({ schoolId, year, username, password, studentId }, { remember: keep = false, noLoad = false } = {}) {
   await call('login', { schoolId, year, username, password, studentId });
   lastId = /^\d{5,9}$/.test(String(username || '').trim()) ? String(username).trim().padStart(9, '0') : null; keepId();
   if (keep) { await remember({ schoolId, year, username, password, studentId }); await setKeep(true); } else { await forget(); await setKeep(false); }
-  return load();
+  return noLoad ? true : load();
 }
 
 // ---------- "stay signed in on this device" (the apps only) ----------
@@ -140,7 +143,7 @@ function vault() {
 }
 // Android: Mashov's page in the native login screen (with the SMS code read after the user allows it);
 // "stay signed in" keeps only that session, in the Android Keystore – checked with Mashov on the next start
-async function androidOfficial({ keep, silent, hint }) {
+async function androidOfficial({ keep, silent, hint, noLoad = false }) {
   const v = vault();
   if (silent) {
     const s = v ? await v.load(SESSION_KEY) : null; if (!s) return null;
@@ -151,7 +154,7 @@ async function androidOfficial({ keep, silent, hint }) {
       await v.clear(SESSION_KEY); throw Object.assign(new Error('משוב סיים את ההתחברות – התחברו שוב.'), { expired: true });
     }
     await setKeep(true);                                                     // a kept session = "stay signed in" was chosen
-    return load();
+    return noLoad ? true : load();
   }
   const r = await nativeLogin().open(hint ? { url: OFFICIAL_URL, hint } : { url: OFFICIAL_URL });
   if (!r || !r.ok || !r.userId) return null;
@@ -181,8 +184,8 @@ export const OFFICIAL_URL = 'https://web.mashov.info/students/login';
 const SESSION_KEY = 'aluma-mashov-session';
 export const officialAvailable = () => !!globalThis.alumaMashov || !!nativeLogin();
 // silent: on app start, the session kept encrypted by the app ("stay signed in") – { expired: true } if Mashov ended it
-export async function officialLogin({ keep = false, silent = false, hint = '' } = {}) {
-  if (!globalThis.alumaMashov) return androidOfficial({ keep, silent, hint });
+export async function officialLogin({ keep = false, silent = false, hint = '', noLoad = false } = {}) {
+  if (!globalThis.alumaMashov) return androidOfficial({ keep, silent, hint, noLoad });
   const r = await globalThis.alumaMashov.officialLogin({ keep, silent });
   if (r && r.ok) setTz(r.tz);
   if (!r || !r.ok) {
@@ -191,7 +194,7 @@ export async function officialLogin({ keep = false, silent = false, hint = '' } 
     return null;
   }
   if (!silent) await setKeep(keep); else await setKeep(true);
-  return load();
+  return noLoad ? true : load();
 }
 
 export async function logout() {
