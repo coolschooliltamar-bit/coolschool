@@ -42,6 +42,17 @@ const { chromium } = require('playwright');
   await p.fill('#q', 'תכתבי לי שיר על החורף'); await p.keyboard.press('Enter'); await p.waitForTimeout(2500);
   ok(/אין אינטרנט, אז Gemini לא זמין/.test(await p.locator('.msg').last().innerText()), 'a question for Gemini: says there is no internet');
 
+  // 1b. a network that does not answer at all (data off, Wi-Fi without internet): Mashov's request hangs
+  await up();
+  await p.route('**/api/mashov/status', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"loggedIn":false}' }));
+  await p.route('**/api/mashov/login', () => {});          // never answers
+  let t0 = Date.now(); await p.reload(); await p.waitForSelector('#q, .offline-screen, #mlogin', { timeout: 30000 });
+  ok(await p.locator('.offbar').count() === 1 && Date.now() - t0 < 16000, `a request that hangs: the app still opens with the saved copy (${Math.round((Date.now() - t0) / 1000)}s)`);
+  await p.unroute('**/api/mashov/login'); await p.unroute('**/api/mashov/status');
+  // and while the app is in that state, asking a question tries to connect again right away
+  await p.fill('#q', 'מה יש לי מחר?'); await p.keyboard.press('Enter'); await p.waitForTimeout(5000);
+  ok(await p.locator('.offbar').count() === 0 || await p.evaluate(() => !document.querySelector('.offbar')), 'a question in offline mode: connects again at once (Gemini back)');
+  await down(); await p.reload(); await p.waitForSelector('.offbar');   // offline again for the next step
   // 2. the internet is back → connects by itself, no typing
   await up(); await p.evaluate(() => window.dispatchEvent(new Event('online'))); await p.waitForTimeout(3000);
   ok(await p.locator('.offbar').count() === 0 && await p.locator('#q').count() === 1, 'internet back: connected by itself, the banner is gone');

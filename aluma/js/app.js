@@ -151,7 +151,8 @@ async function tryReconnect() {
     if (ctx && ctx.mashov) {                       // the user is inside (the saved copy): new data, same screen
       const v = view, conv = activeConvId, sp = setPage;
       ctx = liveContext(prof); activeStudentId = ctx.userId; view = v; activeConvId = conv; setPage = sp;
-      if (!busy) render(); applyRole();
+      if (!busy) render(); else { const ob = document.querySelector('.offbar'); if (ob) ob.remove(); }   // mid-answer: never redraw the chat, just drop the banner
+      applyRole();
     } else await startLive(prof);                  // from the "no internet" screen
   } catch (e) {
     if (!MashovLive.isAuthError(e)) return;        // still no internet – try again later
@@ -975,6 +976,7 @@ function showAttachment() {
 }
 
 async function ask(text, { full = false } = {}) {
+  if (MashovLive.offline) tryReconnect();            // no internet a moment ago: try again now (in the background, 10 s at most)
   if (busy) return; busy = true;
   const empty = document.querySelector('.empty');
   if (empty) { const c = empty.querySelector('.composer'); if (c) document.querySelector('.chat-wrap').append(c); empty.remove(); const tn = document.getElementById('topnew'); if (tn) tn.hidden = false; }

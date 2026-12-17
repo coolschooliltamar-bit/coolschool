@@ -71,11 +71,17 @@ export async function useSnap(now = Date.now()) {
   return { profile: snap.d.profile, savedAt: snap.savedAt };
 }
 // connect again with what this device kept (the saved login / the kept session): the profile, or null when nothing is kept
-export async function reconnect() {
+// A hard time limit: in the phone app Mashov's requests go through the native HTTP layer, which ignores the page's
+// own time limit – with a network that does not answer (data off, Wi-Fi without internet) a request could hang for minutes.
+export const RECONNECT_MS = 10000;
+const noNetNow = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+export async function reconnect(ms = RECONNECT_MS) {
+  if (noNetNow()) throw new Error('אין חיבור לאינטרנט');
   const saved = await recall();
-  if (saved) return login(saved, { remember: true });
-  if (officialAvailable()) return officialLogin({ silent: true });
-  return null;
+  const p = saved ? login(saved, { remember: true }) : officialAvailable() ? officialLogin({ silent: true }) : Promise.resolve(null);
+  let timer;
+  try { return await Promise.race([p, new Promise((_, no) => { timer = setTimeout(() => no(new Error('משוב לא ענה בזמן')), ms); })]); }
+  finally { clearTimeout(timer); }
 }
 
 function apply(d) {
