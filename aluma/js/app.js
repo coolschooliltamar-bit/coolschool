@@ -147,7 +147,6 @@ async function applyRole() {
 
 // ---------------- login (demo accounts) ----------------
 function renderLogin() {
-  navStack.length = 0;
   document.body.classList.remove('in-app');
   if (!NO_GOOGLE) G.preload();
   const demo = [
@@ -409,9 +408,7 @@ function liveContext(profile) {
   return { userId: id, role: 'student', live: true, mashov: MashovLive.ON && String(profile.sub).startsWith('mashov-'), mashovId: MashovLive.ON && String(profile.sub).startsWith('mashov-') ? MashovLive.lastId : null, user: { id, name: profile.name, email: profile.email, gender: null }, allowedStudentIds: [id], classIds: [],
     scopes: { grades: true, assignments: true, schedule: true, attendance: true, messages: true, send: true } };
 }
-const navStack = [];   // the screens visited, for the phone's back button
-let navBacking = false;
-function go(v) { if (!navBacking && ctx && v !== view) { navStack.push(view); if (navStack.length > 30) navStack.shift(); } if (v === 'settings') setPage = null; view = v; document.body.classList.remove('side-open'); persistSession(); render(); window.scrollTo(0, 0); const m = document.querySelector('.main'); if (m) m.scrollTop = 0; }
+function go(v) { if (v === 'settings') setPage = null; view = v; document.body.classList.remove('side-open'); persistSession(); render(); window.scrollTo(0, 0); const m = document.querySelector('.main'); if (m) m.scrollTop = 0; }
 
 function sidebar() {
   const item = (on, ic, label, extra = '', attrs = '') => `<button class="nav ${on ? 'on' : ''}" ${attrs}>${icon(ic)}<span class="lb">${label}</span>${extra}</button>`;
@@ -644,27 +641,6 @@ function closeSched() {
   if (box && !box.hidden) { box.hidden = true; if (btn) btn.setAttribute('aria-expanded', 'false'); }
 }
 function closePop() { closeRemind(); closeSched(); }
-// the phone's back button (Android): close what is open, else go back one screen. 'exit' = nothing left – the app asks whether to leave
-function backStep() {
-  const shown = el => el && !el.hidden && el.offsetParent !== null;
-  const dlg = document.querySelector('dialog[open]'); if (dlg) { dlg.close(); return 'ok'; }
-  for (const sel of ['.box-open [data-bo=close]', '.card-zoom [data-cz=close]', '#mhclose']) { const b = document.querySelector(sel); if (b) { b.click(); return 'ok'; } }
-  const rem = document.getElementById('remind'), sch = document.getElementById('schedbox');
-  if ((rem && !rem.hidden) || (sch && !sch.hidden)) { closePop(); return 'ok'; }
-  const am = document.getElementById('acctmenu'); if (am && !am.hidden) { closeAcct(); return 'ok'; }
-  if (document.body.classList.contains('side-open')) { document.body.classList.remove('side-open'); return 'ok'; }
-  if (!ctx) return 'exit';
-  for (const id of ['spback', 'peekback', 'pmback', 'quit']) { const b = document.getElementById(id); if (shown(b)) { b.click(); return 'ok'; } }
-  while (navStack.length) {
-    const v = navStack.pop();
-    if (v === view || (v === 'lesson' && !lessonState) || (v === 'pmap' && !openPathId)) continue;
-    navBacking = true; try { go(v); } finally { navBacking = false; }
-    return 'ok';
-  }
-  if (view !== 'chat') { navBacking = true; try { go('chat'); } finally { navBacking = false; } return 'ok'; }
-  return 'exit';
-}
-window.alumaBack = () => { try { return backStep(); } catch { return 'exit'; } };
 document.addEventListener('pointerdown', e => { if (!e.target.closest('.bellwrap')) closeRemind(); if (!e.target.closest('.schedwrap')) closeSched(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closePop(); });
 function refreshBell() {
