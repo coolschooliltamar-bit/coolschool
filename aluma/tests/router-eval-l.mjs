@@ -31,6 +31,13 @@ export const EVAL = {
     ['קטלני', 'thanks'], ['פגז', 'thanks'], ['טיל', 'thanks'], ['בום', 'thanks'], ['חריף', 'thanks'], ['חיה', 'thanks'], ['נדיר', 'thanks'], ['גבר', 'thanks'], ['אח שלי', 'thanks'], ['אחותי', 'thanks'], ['דיבור', 'thanks'],
     ['איזה אלוף אני', 'thanks'], ['אני תותחית', 'thanks'], ['אתה טיל', 'thanks'],
     ['נפלתי', 'ai'], ['מת', 'ai'], ['הלם', 'ai'], ['מה הסיכוי', 'ai'], ['וואי וואי', 'ai'],
+    // the user's second list (18.12): excitement = like "אש"; affection for Aluma = thanks; "סגור / קולטת / תפסתי" = an ok;
+    // "צחקתי / הרגת אותי" = a laugh – all route 'thanks', smallTalk answers each its own way. Context words stay with the model.
+    ['מטורף', 'thanks'], ['פיצוץ', 'thanks'], ['היסטרי', 'thanks'], ['מושלם', 'thanks'], ['ענק', 'thanks'], ['כוכב', 'thanks'], ['מרסק', 'thanks'], ['ווינר', 'thanks'], ['אגדי', 'thanks'], ['רמה אחרת', 'thanks'], ['לא אמיתי', 'thanks'],
+    ['נסיכה', 'thanks'], ['חמוד', 'thanks'], ['יפה שלי', 'thanks'], ['אוצר', 'thanks'], ['מאמי', 'thanks'], ['אין עלייך', 'thanks'], ['פינקת', 'thanks'], ['חולה עליך', 'thanks'],
+    ['יאללה', 'thanks'], ['סגור על זה', 'thanks'], ['בקטנה', 'thanks'], ['צ׳יל', 'thanks'], ['קולטת', 'thanks'], ['תפסתי', 'thanks'], ['מבינה', 'thanks'], ['בטח', 'thanks'],
+    ['צחקתי', 'thanks'], ['הרגת אותי', 'thanks'], ['קרעת אותי', 'thanks'], ['עפתי על זה', 'thanks'], ['התעלפתי', 'thanks'], ['תפסתי 90 באנגלית?', 'grades'],
+    ['רציני', 'ai'], ['על אמת', 'ai'], ['אין מצב', 'ai'], ['בכיתי', 'ai'], ['נשרפתי', 'ai'], ['הרגת', 'ai'], ['שברת', 'ai'], ['אמאלה', 'ai'], ['שטויות', 'ai'], ['לא נורא', 'ai'], ['וואלה', 'ai'],
     // stays with the model: feelings, advice, explanations, opinions; a free period ("חלון") too – like "שעה חופשית" in set H,
     // the fast engine can't say if there is one
     ['אני לחוצה רצח מהטסט מה לעשות', 'ai'], ['תסבירי לי את החומר לטסט בהיסטוריה', 'ai'], ['המורה דפקה אותי בציון זה הוגן?', 'ai'], ['איך מעלים ממוצע', 'ai'],
