@@ -3,7 +3,7 @@ import { STUDENTS, TEACHERS, PARENTS, ADMINS, CLASSES, SCHOOL, NOW, subjectName 
 import { db, save, audit, getSession, setSession, resetAll } from './store.js';
 import { buildContext, findUser, ROLE_NAMES, activeLinks, g } from './auth.js';
 import * as T from './tools.js';
-import { answer, welcome, routeQuestion, rememberMiss, rememberHit, learnFromModel, keywordIntent, canonical, setSharedVocab, setLearnSink, sharedSize } from './engine.js';
+import { answer, welcome, routeQuestion, rememberMiss, rememberHit, learnFromModel, keywordIntent, canonical, setSharedVocab, setLearnSink, sharedSize, setTools as engineTools, TOOLS_SOON } from './engine.js';
 import * as L from './learn.js';
 import { icon, mark } from './icons.js';
 import * as G from './google.js';
@@ -547,6 +547,12 @@ const TOOLS_LOCAL = (() => { try { return localStorage.getItem('aluma-tools') ==
 let roleTools = false;                       // a developer / admin role from the server turns the Tools on
 const toolsOn = () => TOOLS_LOCAL || roleTools;
 const TOOL_VIEWS = ['tools', 'path', 'pmap', 'lesson', 'cards', 'planner', 'game', 'project', 'projects', 'tpaths'];
+// While the Tools are locked ("Coming soon") nothing may open or create them – not the menu, not the chat
+// (a request like "תיצרי לי מסלול", Gemini, a card or chip in an answer, an old card in a saved chat).
+function syncTools() { const on = toolsOn(); engineTools(on); AI.setTools(on); return on; }
+const toolsSoon = () => toast('הכלים יגיעו בקרוב 🔥', 'info');
+// an answer while locked: no card that opens a tool, no chip that asks for one
+const lockRes = r => toolsOn() || !r ? r : { ...r, cards: (r.cards || []).filter(c => c.type !== 'tool'), chips: (r.chips || []).filter(c => !/(מסלול|כרטיסי|תוכנית למידה|תכנית למידה|תרגול|לתרגל|פרסים|הישגים|פרויקט)/.test(c)) };
 const ADMIN_NAV = [['dash', 'chart', 'לוח בקרה'], ['links', 'users', 'משתמשים וקישורים'], ['policy', 'shield', 'מדיניות'], ['audit', 'log', 'יומן ביקורת']];
 
 // shared learning: load what all users taught the fast engine; send this user's lessons (unless they opted out)
@@ -564,7 +570,7 @@ function render() {
     bindTop(); return;
   }
   const views = ctx.role === 'school_admin' ? [...ADMIN_NAV.map(n => n[0]), 'profile', 'settings', 'admin'] : ['chat', 'settings', 'tools', 'homework', 'profile', 'admin', ...({ student: ['path', 'pmap', 'lesson', 'cards', 'planner', 'game', 'project'], parent: ['game'], teacher: ['inbox', 'projects', 'tpaths', 'pmap'] }[ctx.role] || [])];
-  if (!toolsOn() && views.includes('tools')) views.splice(views.indexOf('tools'), 1);
+  if (!syncTools()) for (const t of TOOL_VIEWS) if (views.includes(t)) views.splice(views.indexOf(t), 1);   // locked: no tool screen at all
   if (!views.includes(view)) view = views[0];
   $app.innerHTML = `<div class="layout"><aside class="side" id="side" aria-label="תפריט אלומה">${sidebar()}</aside>
     <div class="scrim" id="scrim"></div><main class="main">${topBar()}${offBarHTML()}<div id="view"></div></main></div>`;
@@ -579,7 +585,7 @@ function liveContext(profile) {
   return { userId: id, role: 'student', live: true, mashov: MashovLive.ON && String(profile.sub).startsWith('mashov-'), mashovId: MashovLive.ON && String(profile.sub).startsWith('mashov-') ? MashovLive.lastId : null, user: { id, name: profile.name, email: profile.email, gender: null }, allowedStudentIds: [id], classIds: [],
     scopes: { grades: true, assignments: true, schedule: true, attendance: true, messages: true, send: true } };
 }
-function go(v) { if (!navBacking && ctx && v !== view) { navStack.push(view); if (navStack.length > 30) navStack.shift(); } if (v === 'settings') setPage = null; view = v; document.body.classList.remove('side-open'); persistSession(); render(); window.scrollTo(0, 0); const m = document.querySelector('.main'); if (m) m.scrollTop = 0; }
+function go(v) { if (ctx && !toolsOn() && TOOL_VIEWS.includes(v)) { toolsSoon(); return; } if (!navBacking && ctx && v !== view) { navStack.push(view); if (navStack.length > 30) navStack.shift(); } if (v === 'settings') setPage = null; view = v; document.body.classList.remove('side-open'); persistSession(); render(); window.scrollTo(0, 0); const m = document.querySelector('.main'); if (m) m.scrollTop = 0; }
 
 function sidebar() {
   const item = (on, ic, label, extra = '', attrs = '') => `<button class="nav ${on ? 'on' : ''}" ${attrs}>${icon(ic)}<span class="lb">${label}</span>${extra}</button>`;
@@ -1052,6 +1058,7 @@ function aiMsg(res, withChips) {
   d.querySelectorAll('[data-jcard]').forEach(el => bindJustify(el));
   d.querySelectorAll('[data-mreq]').forEach(el => bindMreq(el));
   d.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => {
+    if (!toolsOn()) return toolsSoon();
     if (b.dataset.subject) toolSubject = b.dataset.subject;
     const p = b.dataset.pathid && L.getPath(b.dataset.pathid);
     if (p && b.dataset.tool === 'cards') toolDeck = p.id;
@@ -1192,7 +1199,9 @@ async function ask(text, { full = false } = {}) {
   const tool = !quick && activeTool ? activeTool : null; if (activeTool) { activeTool = null; const tc = document.getElementById('toolchip'); if (tc) tc.innerHTML = ''; const qq = document.getElementById('q'); if (qq) qq.placeholder = 'שאלו את אלומה…'; }
   const toolKind = { path: 'מסלול', tpaths: 'מסלול', cards: 'כרטיסיות', tcards: 'כרטיסיות' }[tool];
   const wantChart = !quick && !tool && !file && ['student', 'parent'].includes(ctx.role) && !!(activeStudentId || ctx.role === 'student') && Charts.isChartRequest(text);
-  const create = wantChart ? null : toolKind ? S.parseCreate(ctx, `תבני ${toolKind} ${text}`) : !quick && !tool && ['student', 'teacher'].includes(ctx.role) ? S.parseCreate(ctx, text) : null;
+  const createReq = wantChart ? null : toolKind ? S.parseCreate(ctx, `תבני ${toolKind} ${text}`) : !quick && !tool && ['student', 'teacher'].includes(ctx.role) ? S.parseCreate(ctx, text) : null;
+  const create = toolsOn() ? createReq : null;
+  const lockedCreate = !create && !!createReq;   // "תיצרי לי מסלול" while the Tools are locked → "coming soon", nothing is built
   // English: with Gemini → Gemini answers in English; without → simple questions become the Hebrew the fast engine knows
   const english = !wantChart && !quick && !file && !tool && EN.isEnglish(text);
   const enHe = english && !AI.enabled() ? EN.toHebrew(text) : null;
@@ -1219,12 +1228,14 @@ async function ask(text, { full = false } = {}) {
     res = J.justifyAnswer(ctx, text, ctx.role === 'parent' ? activeStudentId : ctx.userId);
   } else if (mreq) {
     res = mreq === 'catalog' ? J.catalogAnswer(ctx) : J.requestAnswer(ctx, mreq, text, ctx.role === 'parent' ? activeStudentId : ctx.userId);
+  } else if (lockedCreate) {
+    res = { text: TOOLS_SOON, cards: [], chips: [] };
   } else if (create) {
     // "create a path / flashcards ..." -> built directly from the level, the request and the file
     st.querySelector('.steps').innerHTML = ['מבינה את הבקשה', ctx.role === 'teacher' ? 'בודקת את הרמה של הכיתה' : 'בודקת את הרמה שלך ושל הכיתה', file ? `קוראת את ${esc(file.name)}` : 'בוחרת נושאים לחיזוק', AI.enabled() ? 'בונה את התוכן עם Gemini' : 'בונה את התוכן מהמאגר']
       .map(x => `<div class="step run"><span class="dot"></span>${x}</div>`).join('');
     res = await createInChat(create, text, file);
-  } else if (tool === 'planner') {
+  } else if (tool === 'planner' && toolsOn()) {
     res = planInChat(text);
   } else if (file && !AI.enabled()) {
     res = { text: `קיבלתי את הקובץ "${file.name}". אני יכולה לבנות ממנו תרגול – למשל:`, cards: [], chips: ['תיצרי ממנו כרטיסיות', 'תיצרי ממנו מסלול תרגול'] };
@@ -1268,6 +1279,7 @@ async function ask(text, { full = false } = {}) {
     }
   }
   st.remove();
+  res = lockRes(res);
   // "מה שיעורי הבית?" – the homework written in the WhatsApp groups is added here, on the device, after any Gemini step (never sent to it)
   if (!waq && !wantChart && !quick && !file && !tool && WA.available(ctx) && WA.isHomeworkQuestion(text)) { const w = WA.homeworkAnswer(ctx); if (w) res = { ...res, text: `${res.text}\n\n${w}`, waFrom: res.text.length }; }
   // a day's timetable in the answer ("מה יש לי מחר/מחרתיים?") → what was written about that day in the WhatsApp groups, below it

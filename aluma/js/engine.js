@@ -11,6 +11,11 @@ import * as Game from './game.js';
 import * as Tone from './tone.js';
 import { SEED as SEED_LIST } from './router-seed.js';
 let liveMode = false;
+// The Tools can be locked ("Coming soon"): then no practice / flashcards / planner / rewards cards or chips (app.js calls setTools)
+let toolsOpen = true;
+export function setTools(on) { toolsOpen = !!on; }
+export const TOOLS_SOON = 'כלי הלמידה (מסלולים, כרטיסיות, תוכנית למידה ופרסים) עוד לא פתוחים – הם יגיעו בקרוב 🔥. בינתיים אפשר לשאול אותי על ציונים, מטלות, מבחנים ומערכת שעות.';
+const TOOL_CHIP = /(מסלול|כרטיסי|תוכנית למידה|תכנית למידה|תרגול|לתרגל|פרסים|הישגים|פרויקט)/;
 
 const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
 const fmtDate = d => { d = new Date(d); return `${d.getDate()}.${d.getMonth() + 1}`; };
@@ -117,7 +122,12 @@ const noEmoji = ctx => /בלי אימוג/.test(prefs(ctx));
 const emoji = (ctx, e) => (noEmoji(ctx) ? '' : ' ' + e);
 
 // a Hebrew prefix glued to an English name gets a hyphen: "בHistory" → "ב-History"
-const reply = (text, extra = {}) => ({ text: String(text).replace(/([\u05D0-\u05EA])([A-Za-z])/g, '$1-$2'), cards: [], chips: [], ...extra });
+const reply = (text, extra = {}) => lockTools({ text: String(text).replace(/([\u05D0-\u05EA])([A-Za-z])/g, '$1-$2'), cards: [], chips: [], ...extra });
+// Tools locked → no card that opens a tool and no chip that asks for one (the answer text stays)
+function lockTools(r) {
+  if (toolsOpen) return r;
+  return { ...r, cards: (r.cards || []).filter(c => c.type !== 'tool'), chips: (r.chips || []).filter(c => !TOOL_CHIP.test(c)) };
+}
 const DEFAULT_CHIPS = {
   student: ['מה יש לי מחר?', 'ציונים אחרונים', 'מה להגיש השבוע?', 'בואי נתרגל', 'תנסחי למורה שאני חולה היום'],
   parent: ['מה המצב השבוע?', 'ציונים אחרונים', 'יש הגשות פתוחות?', 'היעדרויות החודש'],
@@ -211,6 +221,7 @@ function route(ctx, t, raw, activeStudentId, convo) {
     return reply('עבודות להגשה אני לא כותבת – זה צריך להיות שלך. אבל אני יכולה להגיד לך מתי צריך להגיש ומה כתוב בהנחיות.', { chips: ['מה להגיש השבוע?'] });
   }
   if (ctx.role === 'student' && /(תרגל|תרגול|לתרגל|תבחני|חידון|להתכונן|תוכנית למידה|תכנית למידה|כרטיסי|ללמוד למבחן)/.test(t)) {
+    if (!toolsOpen) return reply(TOOLS_SOON, { chips: ['מה יש לי מחר?', 'מה להגיש השבוע?', 'הציונים שלי'] });
     const sub = findSubject(t);
     const known = ['history', 'english', 'science', 'math'];
     const subject = known.includes(sub) ? sub : null;
