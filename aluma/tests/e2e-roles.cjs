@@ -55,7 +55,7 @@ const OUT = process.argv[2];
   const m = await (await b.newContext({ ...devices['Pixel 7'] })).newPage(); await mock(m);
   roles.push({ kind: 'd', hint: 'u-noa', role: 'dev' });
   await m.goto('http://localhost:8765/aluma-demo/?demo=student'); await m.waitForTimeout(1200);
-  ok(await m.locator('[data-go="tools"]').count() >= 1, 'a demo user with the developer role can use the Tools');
+  ok(!(await m.locator('[data-go="tools"]').count()), 'a developer role does NOT open the Tools (locked for everyone; only the developer switch)');
   ok(!(await m.evaluate(() => document.body.classList.contains('dev'))), 'but does not get the developer view (Gemini key etc.)');
   // the demo school admin: settings in the account menu, the Gemini key field without developer mode
   const sa = await (await b.newContext({ viewport: { width: 1280, height: 800 } })).newPage(); await mock(sa);

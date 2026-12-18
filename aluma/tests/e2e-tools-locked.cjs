@@ -14,14 +14,16 @@ async function send(p, q) { const n = await p.locator('.msg.ai:not(.thinking)').
   const b = await chromium.launch();
   const errs = [];
 
-  // 1) no Gemini (the fast engine answers)
+  // 1) no Gemini (the fast engine answers); the server says this user is an ADMIN – the Tools stay locked anyway
   const p = await b.newPage({ viewport: { width: 1200, height: 900 } });
   p.on('pageerror', e => errs.push(e.message));
-  await p.route('https://aluma.aluma-school.workers.dev/**', r => r.abort());
+  await p.route('https://aluma.aluma-school.workers.dev/**', r => r.request().url().endsWith('/roles/me')
+    ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ role: 'admin' }) }) : r.abort());
   await p.goto(BASE); await p.evaluate(() => localStorage.clear());
   await p.goto(BASE + '?demo=student'); await p.waitForSelector('#q');
+  await p.waitForTimeout(800);   // the role answer arrives
   const before = await paths(p);
-  ok(!(await p.locator('.side [data-go="tools"]').count()) && await p.locator('.side .nav.soon').count() === 1, 'locked: the menu shows "Coming soon", no Tools button');
+  ok(!(await p.locator('.side [data-go="tools"]').count()) && await p.locator('.side .nav.soon').count() === 1, 'locked, also for an admin: the menu shows "Coming soon", no Tools button');
 
   let m = await send(p, 'תיצרי לי מסלול במתמטיקה');
   ok((await m.innerText()).includes('בקרוב') && !(await m.locator('[data-tool]').count()), '"תיצרי לי מסלול" answers "coming soon" with no tool card');

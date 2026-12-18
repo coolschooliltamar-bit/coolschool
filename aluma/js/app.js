@@ -296,12 +296,12 @@ async function applyRole() {
     if (!ctx.whatsapp) { ctx.whatsapp = Roles.access.whatsapp || { readOnly: true, groups: [], testGroups: [], personal: true }; WA.watch(ctx, () => { refreshBell(); if (view === 'homework') renderHomework(); }); }
     return;
   }
-  const before = `${roleTools}|${canAdmin()}`;
-  ctx.serverRole = role; roleTools = role === 'dev' || role === 'admin'; ctx.whatsapp = Roles.access.whatsapp || { readOnly: true, groups: [], testGroups: [], personal: true };   // { readOnly, groups } from an admin, else personal: every account may pick its own groups (read only, on its own device; nothing goes to AI)
+  const before = `${canAdmin()}`;
+  ctx.serverRole = role; ctx.whatsapp = Roles.access.whatsapp || { readOnly: true, groups: [], testGroups: [], personal: true };   // { readOnly, groups } from an admin, else personal: every account may pick its own groups (read only, on its own device; nothing goes to AI)
   WA.watch(ctx, () => { refreshBell(); if (view === 'homework') renderHomework(); });   // WhatsApp updates (Windows app, approved groups only)
   if (role === 'admin' && ctx.live && !Roles.token()) await Roles.auto();
   if (role !== 'admin' && Roles.token() && !Roles.token().master && ctx.live) Roles.leave();
-  if (before !== `${roleTools}|${canAdmin()}` && ctx === c) { if (busy) { const sd = document.getElementById('side'); if (sd) { sd.innerHTML = sidebar(); bindSide(); } } else render(); }   // never redraw the chat mid-answer
+  if (before !== `${canAdmin()}` && ctx === c) { if (busy) { const sd = document.getElementById('side'); if (sd) { sd.innerHTML = sidebar(); bindSide(); } } else render(); }   // never redraw the chat mid-answer
 }
 
 // ---------------- login (demo accounts) ----------------
@@ -544,8 +544,9 @@ function toolBadges() {
 // the Tools button is switched off for now ("coming soon"); the code stays. Developers turn it on in this browser:
 // localStorage.setItem('aluma-tools', 'on')
 const TOOLS_LOCAL = (() => { try { return localStorage.getItem('aluma-tools') === 'on'; } catch { return false; } })();
-let roleTools = false;                       // a developer / admin role from the server turns the Tools on
-const toolsOn = () => TOOLS_LOCAL || roleTools;
+// The Tools are locked for everyone – also admins and developers (the user's choice, 18.12). Only the developer
+// switch on this device (developer mode ?dev=1 → settings → "להפעיל את הכלים") turns them on.
+const toolsOn = () => TOOLS_LOCAL;
 const TOOL_VIEWS = ['tools', 'path', 'pmap', 'lesson', 'cards', 'planner', 'game', 'project', 'projects', 'tpaths'];
 // While the Tools are locked ("Coming soon") nothing may open or create them – not the menu, not the chat
 // (a request like "תיצרי לי מסלול", Gemini, a card or chip in an answer, an old card in a saved chat).
