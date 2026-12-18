@@ -136,7 +136,7 @@ export class MashovClient {
     finally { clearTimeout(t); }
     if (!res.ok) {
       // never include the request (it holds the password / cookies) in an error
-      const msg = res.status === 401 || res.status === 403 ? (authed ? 'הסשן פג תוקף' : 'שם משתמש, סיסמה או סמל מוסד שגויים') : `משוב החזיר שגיאה ${res.status}`;
+      const msg = res.status === 401 || res.status === 403 ? (authed ? 'הסשן פג תוקף' : 'תעודת זהות, סיסמה או סמל מוסד שגויים') : `משוב החזיר שגיאה ${res.status}`;
       throw new MashovError(msg, { status: res.status, endpoint: path.replace(/\/students\/[^/]+/, '/students/:id') });
     }
     return res;

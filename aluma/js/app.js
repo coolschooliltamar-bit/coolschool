@@ -394,7 +394,7 @@ function mashovLoginHTML() {
         <div class="mfield myear"><label for="myear">שנת לימודים</label><select id="myear" name="year">${yearOptions(years, sel)}</select></div>
       </div>
       <div class="mrow">
-        <div class="mfield"><label for="muser">שם משתמש</label><input id="muser" name="username" autocomplete="username" required></div>
+        <div class="mfield"><label for="muser">תעודת זהות</label><input id="muser" name="username" autocomplete="username" inputmode="numeric" required></div>
         <div class="mfield"><label for="mpass">סיסמה</label>
           <div class="mpass"><input id="mpass" name="password" type="password" autocomplete="current-password" required>
             <button type="button" class="mpass-eye" id="mpasseye" aria-label="הצגת הסיסמה" aria-pressed="false" title="הצגת הסיסמה">${icon('eye', 18)}</button></div>
