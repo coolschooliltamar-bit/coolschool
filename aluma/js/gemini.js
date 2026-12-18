@@ -191,7 +191,7 @@ function declarations(ctx) {
       { name: 'list_my_teachers', description: 'רשימת המורים שמותר לשלוח אליהם הודעה (מזהה, שם, מקצועות).', parameters: S({ ...kid }) },
       { name: 'draft_message_to_teacher', description: 'יוצר טיוטת הודעה למורה. לא שולח! המשתמש יאשר בעצמו. teacher_id חייב להיות מתוך list_my_teachers.', parameters: S({ ...kid, teacher_id: str('מזהה המורה'), subject: str('נושא קצר'), body: str('גוף ההודעה, בגוף ראשון בשם המשתמש, מנומס וקצר') }, ['teacher_id', 'subject', 'body']) },
     );
-    d.push({ name: 'get_my_progress', description: 'XP, רמה, קלפים והישגים של התלמיד/ה, עם הפירוט: הגשות (40%), מבחנים (20%), כלי הלמידה (40%). XP הוא מדד – לא המטרה.', parameters: S({ ...kid }) });
+    if (toolsOpen) d.push({ name: 'get_my_progress', description: 'XP, רמה, קלפים והישגים של התלמיד/ה, עם הפירוט: הגשות (40%), מבחנים (20%), כלי הלמידה (40%). XP הוא מדד – לא המטרה.', parameters: S({ ...kid }) });
     if (ctx.role === 'student' && toolsOpen) d.push({ name: 'open_learning_tool', description: 'פותח כלי: path=מסלול תרגול (גם מותאם לרמה), cards=כרטיסיות, planner=תוכנית למידה למבחן, game=פרסים והישגים, project=פרויקט אישי עם נקודות בונוס.', parameters: S({ tool: { type: 'STRING', enum: ['path', 'cards', 'planner', 'game', 'project'] }, subject: str('מקצוע אופציונלי') }, ['tool']) });
     if (ctx.live && G.hasService('drive')) d.push(
       { name: 'search_drive', description: 'חיפוש בין הקבצים שהמשתמש כבר צירף לאלומה מ-Google Drive (אלומה לא רואה קבצים אחרים ב-Drive – כדי להוסיף קובץ, המשתמש לוחץ על כפתור Drive ליד תיבת השאלה).', parameters: S({ query: str('מילות חיפוש') }, ['query']) },
@@ -260,7 +260,8 @@ async function runToolInner(ctx, name, args, sid) {
       if (!toolsOpen) return { result: { error: 'tools are locked (Coming soon) – say they are coming soon' }, cards: [] };
       return { result: { opened: true }, cards: [{ type: 'tool', tool: args.tool, subject: resolveSubject(args.subject) || null, icon: { path: '🧩', cards: '🃏', planner: '🗓️', game: '🏆', project: '💡' }[args.tool],
         title: { path: 'מסלול תרגול', cards: 'כרטיסיות זיכרון', planner: 'תוכנית למידה', game: 'פרסים והישגים', project: 'פרויקט אישי' }[args.tool], desc: 'כלי של אלומה', cta: 'פתיחה' }] };
-    case 'get_my_progress': { const sc = Game.score(ctx, sid); const bx = Game.boxInfo(sid, sc);
+    case 'get_my_progress': if (!toolsOpen) return { result: { error: 'XP, cards and rewards are part of the tools – locked (coming soon)' }, cards: [] };
+    { const sc = Game.score(ctx, sid); const bx = Game.boxInfo(sid, sc);
       return { result: { xp: sc.xp, level: sc.level, level_name: Game.LEVELS[sc.level], parts: sc.parts, caps: Game.CAPS, facts: sc.facts, cards_owned: Game.ownedCards(sid).length, cards_total: 40, boxes_ready_to_open: bx.ready, xp_to_next_box: bx.toNext, box_rule: 'a card box every 100 XP; fixed odds: common 50%, uncommon 25%, rare 15%, epic 7.5%, legendary 2.5%; no duplicates; never bought',
         achievements: Object.keys(sc.ach).filter(k => sc.ach[k]).map(Game.achName), note: 'XP is a measure of effort, not the goal – never pressure the student' },
         cards: toolsOpen ? [{ type: 'tool', tool: 'game', icon: '🏆', title: 'פרסים והישגים', desc: 'פירוט ה-XP, האלבום והכיתה', cta: 'פתיחה' }] : [] }; }

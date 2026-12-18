@@ -283,7 +283,11 @@ export async function accounts() {
   const v = vault(); if (!v) return [];
   try { const a = JSON.parse((await v.load(ACCTS)) || '[]'); return Array.isArray(a) ? a.filter(x => x && SLOT_RX.test(x.slot) && x.userId) : []; } catch { return []; }
 }
-async function setAccounts(list) { const v = vault(); if (!v) return; if (list.length) await v.save(JSON.stringify(list.slice(-MAX_ACCTS)), ACCTS); else await v.clear(ACCTS); }
+async function setAccounts(list) {
+  const v = vault(); if (!v) return;
+  for (const a of list.slice(0, Math.max(0, list.length - MAX_ACCTS))) await dropSlot(a.slot);   // the oldest beyond MAX_ACCTS: its saved login is deleted too, not left in the vault
+  if (list.length) await v.save(JSON.stringify(list.slice(-MAX_ACCTS)), ACCTS); else await v.clear(ACCTS);
+}
 const moveLocal = (from, to) => { try { const x = localStorage.getItem(from); if (x != null) localStorage.setItem(to, x); else localStorage.removeItem(to); localStorage.removeItem(from); } catch { /* ignore */ } };
 // can this device keep several accounts? (the apps, with real encryption)
 export const canSwitch = () => canRemember();

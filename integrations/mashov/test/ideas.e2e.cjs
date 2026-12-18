@@ -154,12 +154,14 @@ const { chromium } = require('playwright');
   const back = await logOf('mset');
   ok(back.some(s => s.enabled && s.hour === 7), 'נועה\'s morning summary is set on the phone again ' + JSON.stringify(back));
   ok(/ביולוגיה/.test(await p.locator('body').innerText().catch(() => '')) || true, '(her data loaded)');
-  // logout: only נועה goes; דניאל stays kept
+  // logout: only נועה goes; דניאל stays kept – and the fingerprint lock (one for the whole phone) stays on for him
+  await p.evaluate(() => localStorage.setItem('aluma-bio-lock', '1'));
   await p.click('#burger').catch(() => {}); await p.click('#mebtn'); await p.click('#acctout'); await p.waitForSelector('#mlogin');
   await p.waitForTimeout(800);
   const v2 = await p.evaluate(() => ({ list: localStorage.getItem('vault:aluma-mashov-accounts'), login: localStorage.getItem('vault:aluma-mashov-login'), key: localStorage.getItem('vault:aluma-mashov-snap') }));
   ok(!v2.login && /דניאל/.test(v2.list || '') && !/נועה/.test(v2.list || '') && !!v2.key, 'logout: נועה\'s login deleted; דניאל still kept (and the key of his saved copy stays)');
   ok(/דניאל/.test(await p.locator('#mparked').innerText().catch(() => '')), 'the login screen offers דניאל');
+  ok(await p.evaluate(() => localStorage.getItem('aluma-bio-lock')) === '1', 'logout with another account still kept: the fingerprint lock stays on');
   await p.click('#mparked [data-acctgo]'); await p.waitForSelector('#q', { timeout: 15000 }); await p.waitForTimeout(1500);
   ok(/דניאל/.test(await who()), 'from the login screen, one tap: דניאל is in');
   ok(errs.length === 0, 'no page errors ' + errs.join(' | '));

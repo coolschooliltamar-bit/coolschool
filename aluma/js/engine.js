@@ -15,7 +15,7 @@ let liveMode = false;
 let toolsOpen = true;
 export function setTools(on) { toolsOpen = !!on; }
 export const TOOLS_SOON = 'כלי הלמידה (מסלולים, כרטיסיות, תוכנית למידה ופרסים) עוד לא פתוחים – הם יגיעו בקרוב 🔥. בינתיים אפשר לשאול אותי על ציונים, מטלות, מבחנים ומערכת שעות.';
-const TOOL_CHIP = /(מסלול|כרטיסי|תוכנית למידה|תכנית למידה|תרגול|לתרגל|פרסים|הישגים|פרויקט)/;
+export const TOOL_CHIP = /(מסלול|כרטיסי|תוכנית למידה|תכנית למידה|תרגו?ל|פרסים|הישגים|פרויקט|XP)/;   // every form: תרגול, לתרגל, נתרגל, תרגלי
 
 const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
 const fmtDate = d => { d = new Date(d); return `${d.getDate()}.${d.getMonth() + 1}`; };
@@ -252,6 +252,7 @@ function route(ctx, t, raw, activeStudentId, convo) {
 }
 
 function progressAnswer(ctx, sid) {
+  if (!toolsOpen) return reply(TOOLS_SOON, { chips: DEFAULT_CHIPS[ctx.role] });   // XP, cards and rewards are part of the locked Tools
   const s = Game.score(ctx, sid);
   const who = ctx.role === 'parent' ? `ל${nameOf(sid)} יש` : 'יש לך';
   const box = Game.boxInfo(sid, s);
@@ -272,7 +273,7 @@ function teachersAnswer(ctx, sid, t, sub) {
 }
 function smallTalk(ctx, t) {
   // praise of oneself ("איזה אלוף אני" after a good grade) – cheer, don't say "you're welcome"
-  if (/^כל הכבוד לי$/.test(t)) return reply(`כל הכבוד!${emoji(ctx, ' 💪')} מגיע לך.`, { chips: DEFAULT_CHIPS[ctx.role] });
+  if (/^כל הכבוד לי$/.test(t)) return reply(`כל הכבוד!${emoji(ctx, '💪')} מגיע לך.`, { chips: DEFAULT_CHIPS[ctx.role] });
   // a praise word alone ("אש", "פגז", "קטלני") – about Aluma's answer or about oneself: an answer that fits both
   if (/^סגור$/.test(t)) return reply(`סגור${emoji(ctx, '👍')} אם צריך עוד משהו – אני כאן.`, { chips: DEFAULT_CHIPS[ctx.role] });
   if (/^צחוק$/.test(t)) return reply(`שמחה ששימח!${emoji(ctx, '😄')} צריך עוד משהו?`, { chips: DEFAULT_CHIPS[ctx.role] });
@@ -864,7 +865,7 @@ const PHRASES = [
   [/(^| )הכי (תותח|תותחית|מלך|מלכה|אלוף|אלופה|שולט|שולטת) /g, '$1הכי חזק '],
   [/(^| )הכי (על הפנים|נופל|נופלת|דפוק|דפוקה) /g, '$1הכי חלש '], [/(^| )במה אני הכי /g, '$1באיזה מקצוע אני הכי '],
   // what to hand in: "חייבת להגיש", "משהו לסגור", "מה לא סגרתי", "עבודות תקועות"
-  [/(^| )(חייב|חייבת|חייבים) /g, '$1צריך '], [/(^| )(משהו|מה) (לסגור|לסיים|להשלים) /g, '$1מה להגיש '], [/(^| )(צריך|צריכה|צריכים) (לסגור|להשלים) /g, '$1צריך להגיש '],
+  [/(^| )(חייב|חייבת|חייבים) /g, '$1צריך '], [/(^| )(משהו|מה) (לסגור|לסיים|להשלים) /g, '$1מה להגיש '], [/(^| )(צריך|צריכה|צריכים) (לסגור|להשלים) (?=(עבודה|עבודות|מטלה|מטלות|משימה|משימות|משהו|הכל|הכול|השבוע|היום|מחר|למחר|עד|ב\S+|את ה(עבודה|עבודות|מטלה|מטלות|משימה|משימות|פרויקט|שיעורי|ש"ב)) |$)/g, '$1צריך להגיש '],   // not "לסגור את המחשב / החלון"
   [/(^| )(עוד )?לא (סגרתי|השלמתי|סיימתי) /g, '$1לא הגשתי '], [/(^| )(עבודות|מטלות|משימות) (תקועות|תקועים|שנשארו|שנשארו לי) /g, '$1מטלות פתוחות '],
   // when school ends: "מתי אני משתחררת", "עפה הביתה", "עד מתי אני תקועה בבית ספר", "מתי נגמר הסבל"
   [/(^| )(משתחרר|משתחררת|משתחררים|משתחררות) /g, '$1מסיימת '], [/(^| )(עף|עפה|עפים|הולך|הולכת|הולכים|יוצא|יוצאת|בורח|בורחת) הביתה /g, '$1מסיימת '],
@@ -1163,6 +1164,7 @@ export function routeQuestion(ctx, raw) {
   const c0 = applyPhrases(correct(applyPhrases(basic(raw)), knownNames(ctx), new Set()));   // phrasings, spelling fixes, then phrasings again ("שעורי בית")
   if (!c0 || ctx.role === 'school_admin') return { intent: null, why: 'empty' };
   if (c0.length > 80 || c0.split(' ').length > 12) return { intent: null, why: 'long' };
+  if (/\?/.test(raw) && /^(סגור|וואו|כל הכבוד לי)$/.test(c0.trim())) return { intent: null, why: 'question' };   // "ברור?", "מושלם?", "אני מנצחת?" ask – they are not "ok" / praise
   const talk = keywordIntent(ctx, c0);                                 // whole-message small talk ("מה את יודעת לעשות?")
   if (talk === 'thanks' || talk === 'hello') return { intent: talk, t: c0, via: 'keyword' };
   if (COMPLEX.test(c0 + ' ')) return { intent: null, why: 'complex' };

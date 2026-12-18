@@ -13,6 +13,8 @@ function hash(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^=
 // a grade is "the same" if subject, title, type, date and score are the same (Mashov may re-order the list)
 export const sig = g => hash([g.subject, g.title, g.type, String(g.date || '').slice(0, 10), g.score ?? ''].join('|'));
 
+// Mashov did not send the grades this time (the bridge reports "ציונים: <error>" and gives an empty list)
+export const gradesFailed = errors => (errors || []).some(e => /^ציונים:/.test(String(e)));
 export const on = ctx => !!ctx && read(OFF(ctx.userId)) !== 'off';
 export const setOn = (ctx, v) => { if (v) { try { localStorage.removeItem(OFF(ctx.userId)); } catch { /* ignore */ } } else write(OFF(ctx.userId), 'off'); };
 

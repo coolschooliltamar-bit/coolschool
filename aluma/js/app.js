@@ -3,7 +3,7 @@ import { STUDENTS, TEACHERS, PARENTS, ADMINS, CLASSES, SCHOOL, NOW, subjectName 
 import { db, save, audit, getSession, setSession, resetAll } from './store.js';
 import { buildContext, findUser, ROLE_NAMES, activeLinks, g } from './auth.js';
 import * as T from './tools.js';
-import { answer, welcome, routeQuestion, rememberMiss, rememberHit, learnFromModel, keywordIntent, canonical, setSharedVocab, setLearnSink, sharedSize, setTools as engineTools, TOOLS_SOON } from './engine.js';
+import { answer, welcome, routeQuestion, rememberMiss, rememberHit, learnFromModel, keywordIntent, canonical, setSharedVocab, setLearnSink, sharedSize, setTools as engineTools, TOOLS_SOON, TOOL_CHIP } from './engine.js';
 import * as L from './learn.js';
 import { icon, mark } from './icons.js';
 import * as G from './google.js';
@@ -213,6 +213,7 @@ async function startLive(prof) {
 // ---------- new grade (idea 4): after every real update from Mashov (never from the saved copy) ----------
 function checkGrades() {
   if (!ctx || !ctx.mashov || MashovLive.offline) return;
+  if (NewGrades.gradesFailed(G.LIVE.errors)) return;   // Mashov did not send the grades this time: an empty list is not "no grades" (else the next update calls them all new)
   const fresh = NewGrades.check(ctx, G.LIVE.grades);
   if (!fresh.length || !NewGrades.on(ctx)) return;
   const g = fresh[0];
@@ -553,7 +554,7 @@ const TOOL_VIEWS = ['tools', 'path', 'pmap', 'lesson', 'cards', 'planner', 'game
 function syncTools() { const on = toolsOn(); engineTools(on); AI.setTools(on); return on; }
 const toolsSoon = () => toast('הכלים יגיעו בקרוב 🔥', 'info');
 // an answer while locked: no card that opens a tool, no chip that asks for one
-const lockRes = r => toolsOn() || !r ? r : { ...r, cards: (r.cards || []).filter(c => c.type !== 'tool'), chips: (r.chips || []).filter(c => !/(מסלול|כרטיסי|תוכנית למידה|תכנית למידה|תרגול|לתרגל|פרסים|הישגים|פרויקט)/.test(c)) };
+const lockRes = r => toolsOn() || !r ? r : { ...r, cards: (r.cards || []).filter(c => c.type !== 'tool'), chips: (r.chips || []).filter(c => !TOOL_CHIP.test(c)) };
 const ADMIN_NAV = [['dash', 'chart', 'לוח בקרה'], ['links', 'users', 'משתמשים וקישורים'], ['policy', 'shield', 'מדיניות'], ['audit', 'log', 'יומן ביקורת']];
 
 // shared learning: load what all users taught the fast engine; send this user's lessons (unless they opted out)
@@ -631,7 +632,7 @@ function sideUser() {
       <span class="avatar">${esc(ctx.user.name[0])}</span><span class="who-t"><b>${esc(ctx.user.name)}</b><small>${esc(ROLE_NAMES[ctx.role])}</small></span><span class="acct-chev up" aria-hidden="true">⌃</span></button>
   </div></div>`;
 }
-function logout() { stopNet(); stopFresh(); syncing = false; Lock.off(); Morning.clear(); NewGrades.clear(ctx); WA.signOut(); AI.setOffline(false); audit(ctx.userId, 'logout', {}); if (ctx.mashov) MashovLive.logout(); else if (ctx.live) G.signOut(); setSession(null); ctx = null; document.body.classList.remove('side-open'); renderLogin(); }
+function logout() { stopNet(); stopFresh(); syncing = false; MashovLive.accounts().then(a => { if (!a.length) Lock.off(); }).catch(() => Lock.off());   /* the lock is for the whole device: it stays while other accounts are kept here */ Morning.clear(); NewGrades.clear(ctx); WA.signOut(); AI.setOffline(false); audit(ctx.userId, 'logout', {}); if (ctx.mashov) MashovLive.logout(); else if (ctx.live) G.signOut(); setSession(null); ctx = null; document.body.classList.remove('side-open'); renderLogin(); }
 // ---------- quick account switch on a shared phone / PC (idea 3) ----------
 // Every account kept on this device ("להישאר מחובר") can be switched to without logging in again. Before another
 // account opens, the phone's own lock is asked (fingerprint / screen-lock code) if the phone has one – so a sister
