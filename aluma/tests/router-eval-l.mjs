@@ -26,6 +26,11 @@ export const EVAL = {
     // small talk
     ['מה העניינים', 'hello'], ['אהלן מה נשמע', 'hello'], ['מה המצב אחי', 'hello'], ['יו מה קורה', 'hello'], ['מה איתך', 'hello'],
     ['תודה אחי', 'thanks'], ['את תותחית', 'thanks'], ['את מלכה', 'thanks'], ['אש תודה', 'thanks'], ['פצצה', 'thanks'], ['סחתיין', 'thanks'], ['תודה ענקית', 'thanks'],
+    // praise words (18.12, from the user's list): for Aluma = thanks; of oneself = a cheer; alone = fits both (all route 'thanks',
+    // smallTalk answers each its own way – checked in the "answers" lines below)
+    ['קטלני', 'thanks'], ['פגז', 'thanks'], ['טיל', 'thanks'], ['בום', 'thanks'], ['חריף', 'thanks'], ['חיה', 'thanks'], ['נדיר', 'thanks'], ['גבר', 'thanks'], ['אח שלי', 'thanks'], ['אחותי', 'thanks'], ['דיבור', 'thanks'],
+    ['איזה אלוף אני', 'thanks'], ['אני תותחית', 'thanks'], ['אתה טיל', 'thanks'],
+    ['נפלתי', 'ai'], ['מת', 'ai'], ['הלם', 'ai'], ['מה הסיכוי', 'ai'], ['וואי וואי', 'ai'],
     // stays with the model: feelings, advice, explanations, opinions; a free period ("חלון") too – like "שעה חופשית" in set H,
     // the fast engine can't say if there is one
     ['אני לחוצה רצח מהטסט מה לעשות', 'ai'], ['תסבירי לי את החומר לטסט בהיסטוריה', 'ai'], ['המורה דפקה אותי בציון זה הוגן?', 'ai'], ['איך מעלים ממוצע', 'ai'],
