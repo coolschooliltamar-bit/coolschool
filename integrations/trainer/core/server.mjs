@@ -27,6 +27,8 @@ export function makeServer({ base = (globalThis.process && process.env.ALUMA_TRA
       return (await r.json()).vocab || {};
     },
     upload: (key, add, remove = []) => post('/router/trainer', { add, remove }, { 'X-Aluma-Trainer': key }),
+    // the night's results → waiting for approval on the phone; also closes what was decided here and asks what the phone decided
+    pending: (key, body) => post('/router/trainer/pending', body, { 'X-Aluma-Trainer': key }),
     list: async key => (await post('/router/trainer/list', {}, { 'X-Aluma-Trainer': key })).words || {},
   };
 }

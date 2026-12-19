@@ -34,8 +34,71 @@ public class MorningReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context c, Intent i) {
         String a = i == null ? null : i.getAction();
+        if (TRAINER_ACTION.equals(a)) { checkTrainer(c, goAsync()); return; }
         if (ACTION.equals(a)) post(c, false);
         schedule(c);                                             // the next morning (also after a restart / an update)
+        scheduleTrainer(c);
+    }
+
+    // ---------- the trainer (admins only): "the night's results wait for your approval" ----------
+    // Aluma's trainer (a PC app) trains at night; its results wait on Aluma's server until an admin approves them in
+    // Aluma (דף ניהול → לימודים מהמאמן). At 07:30 the phone asks the server only HOW MANY wait (no login, no content)
+    // and shows one notification if there are any. Turned on by Aluma for an admin account (roles.js / app.js).
+    static final String TRAINER_ON = "trainer", TRAINER_ACTION = "il.aluma.app.TRAINER", TRAINER_CHANNEL = "aluma-trainer";
+    static final String SERVER = "https://aluma.aluma-school.workers.dev", ORIGIN = "https://coolschooliltamar-bit.github.io";
+    static PendingIntent trainerPending(Context c) {
+        Intent i = new Intent(c, MorningReceiver.class).setAction(TRAINER_ACTION);
+        return PendingIntent.getBroadcast(c, 4721, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+    static void scheduleTrainer(Context c) {
+        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE); if (am == null) return;
+        am.cancel(trainerPending(c));
+        if (!prefs(c).getBoolean(TRAINER_ON, false)) return;
+        Calendar t = Calendar.getInstance();
+        t.set(Calendar.HOUR_OF_DAY, 7); t.set(Calendar.MINUTE, 30); t.set(Calendar.SECOND, 0); t.set(Calendar.MILLISECOND, 0);
+        if (t.getTimeInMillis() <= System.currentTimeMillis() + 30_000) t.add(Calendar.DAY_OF_MONTH, 1);
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t.getTimeInMillis(), trainerPending(c));   // not exact: within a few minutes
+    }
+    static void checkTrainer(Context c, BroadcastReceiver.PendingResult done) {
+        new Thread(() -> {
+            java.net.HttpURLConnection h = null;
+            try {
+                if (prefs(c).getBoolean(TRAINER_ON, false)) {
+                    h = (java.net.HttpURLConnection) new java.net.URL(SERVER + "/router/trainer/waiting").openConnection();
+                    h.setConnectTimeout(15000); h.setReadTimeout(15000); h.setRequestProperty("Origin", ORIGIN);
+                    if (h.getResponseCode() == 200) {
+                        StringBuilder b = new StringBuilder();
+                        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(h.getInputStream(), "UTF-8"))) { String line; while ((line = r.readLine()) != null) b.append(line); }
+                        JSONObject o = new JSONObject(b.toString());
+                        int lessons = o.optInt("lessons", 0), specials = o.optInt("specials", 0);
+                        if (lessons + specials > 0) trainerNotice(c, lessons, specials);
+                    }
+                }
+            } catch (Exception ignored) {
+            } finally {
+                if (h != null) h.disconnect();
+                scheduleTrainer(c);
+                done.finish();
+            }
+        }).start();
+    }
+    static boolean trainerNotice(Context c, int lessons, int specials) {
+        try {
+            if (Build.VERSION.SDK_INT >= 33 && c.checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED) return false;
+            NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(TRAINER_CHANNEL) == null) {
+                NotificationChannel nc = new NotificationChannel(TRAINER_CHANNEL, "המאמן של אלומה", NotificationManager.IMPORTANCE_DEFAULT);
+                nc.setDescription("בבוקר, כשהמאמן סיים לילה ויש לימודים שמחכים לאישור (רק למנהלים)"); nm.createNotificationChannel(nc);
+            }
+            String body = (lessons > 0 ? lessons + " לימודים מחכים לאישור" : "") + (lessons > 0 && specials > 0 ? " · " : "") + (specials > 0 ? specials + " מקרים מיוחדים" : "") + ". באלומה: דף ניהול ← לימודים מהמאמן.";
+            Intent open = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
+            PendingIntent pi = open == null ? null : PendingIntent.getActivity(c, 4723, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            NotificationCompat.Builder nb = new NotificationCompat.Builder(c, TRAINER_CHANNEL).setSmallIcon(c.getApplicationInfo().icon)
+                .setContentTitle("המאמן של אלומה סיים את הלילה").setContentText(body).setStyle(new NotificationCompat.BigTextStyle().bigText(body)).setAutoCancel(true);
+            if (pi != null) nb.setContentIntent(pi);
+            nm.notify(4722, nb.build());
+            return true;
+        } catch (Exception ignored) { return false; }
     }
 
     static PendingIntent pending(Context c) {

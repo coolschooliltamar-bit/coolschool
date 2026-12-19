@@ -301,8 +301,23 @@ async function applyRole() {
   ctx.serverRole = role; ctx.whatsapp = Roles.access.whatsapp || { readOnly: true, groups: [], testGroups: [], personal: true };   // { readOnly, groups } from an admin, else personal: every account may pick its own groups (read only, on its own device; nothing goes to AI)
   WA.watch(ctx, () => { refreshBell(); if (view === 'homework') renderHomework(); });   // WhatsApp updates (Windows app, approved groups only)
   if (role === 'admin' && ctx.live && !Roles.token()) await Roles.auto();
+  trainerReminder(role === 'admin');
   if (role !== 'admin' && Roles.token() && !Roles.token().master && ctx.live) Roles.leave();
   if (before !== `${canAdmin()}` && ctx === c) { if (busy) { const sd = document.getElementById('side'); if (sd) { sd.innerHTML = sidebar(); bindSide(); } } else render(); }   // never redraw the chat mid-answer
+}
+
+// Aluma's trainer (a PC app) trains at night; its results wait for an admin's approval (דף ניהול → לימודים מהמאמן).
+// An admin's phone gets a 07:30 notification when something waits (Morning.trainerWatch – Android); inside Aluma, a toast
+// once per new batch. Only a number is asked from the server – no login, no content.
+const TRAINER_SEEN = 'aluma-trainer-seen';
+let trainerOnFor = null;
+async function trainerReminder(admin) {
+  if (trainerOnFor !== admin) { trainerOnFor = admin; Morning.trainerWatch(admin); }
+  if (!admin) return;
+  const w = await Roles.trainerWaiting(); const n = w ? (w.lessons || 0) + (w.specials || 0) : 0;
+  if (!n || !ctx) return;
+  try { if (localStorage.getItem(TRAINER_SEEN) === String(w.last)) return; localStorage.setItem(TRAINER_SEEN, String(w.last)); } catch { /* ignore */ }
+  toast(`🎓 המאמן של אלומה סיים לילה: ${w.lessons ? `${w.lessons} לימודים` : ''}${w.lessons && w.specials ? ' ו-' : ''}${w.specials ? `${w.specials} מקרים מיוחדים` : ''} מחכים לאישור – דף ניהול ← לימודים מהמאמן.`);
 }
 
 // ---------------- login (demo accounts) ----------------
@@ -2050,6 +2065,9 @@ function adminPanelHTML() {
     <div id="rolelist"><p class="hint">טוענת…</p></div>
     <p class="hint">בשרת נשמר רק גיבוב (hash) של המזהה ותווית מוסתרת – לא המייל ולא מספר תעודת הזהות. בחשבון Google השרת בודק את המייל בעצמו. בחשבונות דמו ומשוב התפקיד פותח רק את תצוגת המפתח; לפאנל הזה תמיד צריך סיסמה או קוד מנהל.</p>
     </section>
+    <section class="panel admin-panel" id="trpanel"><h2>לימודים מהמאמן</h2>
+    <p class="hint">המאמן של אלומה (תוכנה במחשב) שואל אותה בלילה שאלות <b>מומצאות</b> בחשבונות דמו, ומלמד אותה מילים שהיא לא הבינה. כל לימוד נבדק שהוא לא מקלקל שאלות שכבר עבדו. <b>מה שמאשרים כאן עולה מיד לאלומה של כל המשתמשים</b> (תוך כמה דקות). מקרים מיוחדים מלמדים רק במחשב – כאן אפשר רק להתעלם מהם.</p>
+    <div id="trbody" aria-live="polite"><p class="hint">טוענת…</p></div></section>
     <section class="panel admin-panel" id="wapanel"><h2>וואטסאפ – קריאה בלבד</h2>
     <p class="hint"><b>כל משתמש יכול לחבר וואטסאפ בעצמו</b> (הגדרות ← וואטסאפ) – בלי אישור מכאן; הקבוצות שהוא מוסיף נשמרות אצלו ושייכות לו. כאן מוסיפים משתמש רק כדי <b>להגביל</b> אותו לקבוצות מסוימות.</p><p class="hint"><b>מי שמחבר בוחר בעצמו</b> מאילו קבוצות אלומה תקרא. אלומה רק <b>קוראת</b> – לא שולחת, לא עונה ולא רואה צ׳אטים אחרים. אפשר גם להגביל לקבוצות מסוימות (לא חובה).</p>
     <form class="admin-add" id="waform">
@@ -2112,6 +2130,7 @@ function bindAdminPanel(v) {
   };
   v.querySelector('#adminout').onclick = () => { Roles.leave(); render(); };
   bindWhatsApp(v);
+  bindTrainerAdmin(v);
   const pf = v.querySelector('#pwform');
   if (pf) pf.onsubmit = async e => {
     e.preventDefault(); const a = v.querySelector('#npw').value, b = v.querySelector('#npw2').value, m = v.querySelector('#pwmsg');
@@ -2119,6 +2138,34 @@ function bindAdminPanel(v) {
     if (a !== b) { m.innerHTML = '<p class="err">הסיסמאות לא זהות.</p>'; return; }
     try { await Roles.setPassword(a); pf.reset(); m.innerHTML = '<p class="sent">הסיסמה נשמרה ✓ מעכשיו נכנסים איתה (הקוד הישן כבר לא עובד).</p>'; }
     catch (err) { m.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+  };
+  load();
+}
+
+// the trainer's results (see trainerReminder): approve / reject a lesson, approve all, ignore a special case
+const TR_TOPIC = { grades: 'ציונים', average: 'ממוצע', assignments: 'מטלות', attendance: 'נוכחות', announcements: 'הודעות', schedule: 'מערכת שעות', teachers: 'מורים', ai: 'לא שאלה על נתונים' };
+const TR_KIND = { safety: 'בטיחות – לא מלמדים; אלומה עונה בתשובת בטיחות קבועה', wrong: 'אלומה ענתה על נושא אחר – תיקון בקוד', breaks: 'היה מקלקל שאלות שעבדו', ambiguous: 'מילה עם כמה משמעויות', unsure: 'Gemini לא בטוח בנושא' };
+function bindTrainerAdmin(v) {
+  const box = v.querySelector('#trbody'); if (!box) return;
+  const words = keys => (keys.filter(k => !k.startsWith('~')).join(', ') || keys.map(k => k.slice(1)).join(', '));
+  const load = async (note = '') => {
+    try {
+      const { items } = await Roles.trainerPending(); if (!box.isConnected) return;
+      const L = items.filter(i => i.kind === 'lesson'), SP = items.filter(i => i.kind !== 'lesson');
+      box.innerHTML = `${note}${!items.length ? '<p class="hint">אין כרגע לימודים שמחכים ✓</p>' : ''}
+        ${L.length ? `<h3>מה נלמד (${L.length})</h3><div class="btns"><button class="btn primary" type="button" id="trall">✅ לאשר את כולם</button></div>
+          <div class="tr-list">${L.map(l => `<div class="tr-item"><div><q dir="auto">${esc(l.q)}</q> ← <b>${esc(TR_TOPIC[l.intent] || l.intent)}</b><small>מילים: ${esc(words(l.keys))}</small></div>
+          <div class="btns"><button class="btn" type="button" data-tryes="${esc(l.id)}" aria-label="לאשר">✅</button><button class="btn" type="button" data-trno="${esc(l.id)}" aria-label="לזרוק">❌</button></div></div>`).join('')}</div>` : ''}
+        ${SP.length ? `<h3>מקרים מיוחדים (${SP.length})</h3><p class="hint">לטיפול במחשב (במאמן). אפשר להתעלם מכאן.</p><div class="tr-list">${SP.map(x => `<div class="tr-item"><div><q dir="auto">${esc(x.q)}</q><small>${esc(TR_KIND[x.kind] || x.kind)}${x.intent ? ` · נשאלה כ: ${esc(TR_TOPIC[x.intent] || x.intent)}` : ''}</small></div>
+          <div class="btns"><button class="btn link" type="button" data-trign="${esc(x.id)}">להתעלם</button></div></div>`).join('')}</div>` : ''}
+        <div class="btns"><button class="btn link" type="button" id="trreload">רענון</button></div>`;
+      const act = async (body, ok) => { box.querySelectorAll('button').forEach(b => { b.disabled = true; }); try { const r = await Roles.trainerDecide(body); load(`<p class="sent">${esc(ok(r))}</p>`); } catch (e) { load(`<p class="err">${esc(e.message)}</p>`); if (e.status === 401) setTimeout(renderAdmin, 1500); } };
+      box.querySelectorAll('[data-tryes]').forEach(b => b.onclick = () => act({ action: 'approve', ids: [b.dataset.tryes] }, () => 'אושר ✓ – עולה לאלומה של כולם תוך כמה דקות.'));
+      box.querySelectorAll('[data-trno]').forEach(b => b.onclick = () => act({ action: 'reject', ids: [b.dataset.trno] }, () => 'נזרק ✓'));
+      box.querySelectorAll('[data-trign]').forEach(b => b.onclick = () => act({ action: 'ignore', ids: [b.dataset.trign] }, () => 'סומן ✓'));
+      const all = box.querySelector('#trall'); if (all) all.onclick = () => { if (confirm(`לאשר את כל ${L.length} הלימודים? הם יעלו לאלומה של כל המשתמשים.`)) act({ action: 'approve', all: true }, r => `אושרו ${r.done} ✓`); };
+      box.querySelector('#trreload').onclick = () => load();
+    } catch (e) { if (box.isConnected) box.innerHTML = `<p class="err">${esc(e.message)}</p>`; if (e.status === 401) setTimeout(renderAdmin, 1500); }
   };
   load();
 }

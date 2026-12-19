@@ -146,10 +146,43 @@ export async function createTrainer({ alumaDir, evalDir, state = emptyState(), s
     for (const it of Object.keys(state.accepted)) state.accepted[it] = state.accepted[it].filter(k => live.has(it + '|' + k));
     apply();
   }
+  // ---------- the phone: the night's results wait on the server for the owner's approval in Aluma (דף ניהול) ----------
+  // Sent once each (l.phone / s.phone). What is decided on the PC is "closed" on the server (so the phone stops showing it),
+  // and what is decided on the phone comes back here (applyPhone). Only made-up questions and single words are sent.
+  function forPhone() {
+    return { lessons: state.lessons.filter(l => l.status === 'new' && !l.phone).map(l => ({ id: l.id, q: l.q, intent: l.intent, keys: l.keys })),
+      specials: state.specials.filter(x => x.status === 'open' && !x.phone).map(x => ({ id: x.id, q: x.q, kind: x.kind, want: x.want, got: x.got, label: x.label })) };
+  }
+  function markPhone({ lessons = [], specials = [] }) {
+    const a = new Set(lessons.map(x => x.id)), b = new Set(specials.map(x => x.id));
+    for (const l of state.lessons) if (a.has(l.id)) l.phone = true;
+    for (const x of state.specials) if (b.has(x.id)) x.phone = true;
+  }
+  const decidedHere = l => (l.status === 'approved' || l.status === 'uploaded' ? 'approved' : l.status === 'rejected' ? 'rejected' : null);
+  function toClose() {
+    return [...state.lessons.filter(l => l.phone && !l.closed && decidedHere(l)).map(l => ({ id: l.id, status: decidedHere(l) })),
+      ...state.specials.filter(x => x.phone && !x.closed && x.status !== 'open').map(x => ({ id: x.id, status: 'ignored' }))];
+  }
+  function closed(list) { const ids = new Set(list.map(x => x.id)); for (const x of [...state.lessons, ...state.specials]) if (ids.has(x.id)) x.closed = true; }
+  const askIds = () => [...state.lessons.filter(l => l.phone && !l.closed && l.status === 'new'), ...state.specials.filter(x => x.phone && !x.closed && x.status === 'open')].map(x => x.id);
+  // decisions made on the phone: an approved lesson is already live on the server (its words count as uploaded)
+  function applyPhone(decisions = []) {
+    let n = 0;
+    for (const d of decisions) {
+      const l = state.lessons.find(x => x.id === d.id), sp = state.specials.find(x => x.id === d.id);
+      if (l && l.status === 'new') {
+        if (d.status === 'approved') { l.status = 'uploaded'; addKeys(state.uploaded, l.intent, l.keys); }
+        else if (d.status === 'rejected') approve(l.id, false);
+        l.closed = true; n++;
+      } else if (sp && sp.status === 'open' && d.status === 'ignored') { sp.status = 'ignored'; sp.closed = true; n++; }
+    }
+    if (n) apply();
+    return n;
+  }
   // how well the night's questions are understood now (with the lessons) – for the morning summary
   function rate(items) { apply(); const n = items.length || 1; return Math.round(100 * items.filter(i => good(route(i.q, i.who), i.want)).length / n); }
   const canon = q => E.canonical(q).trim();
-  return { E, state, evals, baseline, judge, teach, approve, decide, toUpload, uploaded, rate, canon, route, setShared: v => { base = v || {}; apply(); }, keepCount: () => keep.length };
+  return { E, state, evals, baseline, judge, teach, approve, decide, toUpload, uploaded, forPhone, markPhone, toClose, closed, askIds, applyPhone, rate, canon, route, setShared: v => { base = v || {}; apply(); }, keepCount: () => keep.length };
 }
 
 // ---------- where the questions come from ----------

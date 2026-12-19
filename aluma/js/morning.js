@@ -63,6 +63,9 @@ export function tick(ctx, { lessonsOn, wa = () => [], now = new Date() } = {}) {
   try { show(t); return true; } catch { return false; }
 }
 // logging out: this account's settings and the phone's summary are deleted
+// the trainer's morning check (Android, admins only): at 07:30 the phone asks Aluma's server how many of the trainer's
+// results wait for approval (only a number) and notifies when there are any. app.js turns it on for an admin account.
+export async function trainerWatch(on) { const P = plugin(); if (!P || !P.trainerWatch) return false; try { await P.trainerWatch({ on: !!on }); return true; } catch { return false; } }
 export async function clear() { try { localStorage.removeItem(KEY()); localStorage.removeItem(OLD_KEY); localStorage.removeItem(OWNER); localStorage.removeItem(SHOWN); } catch { /* ignore */ } acct = null; const P = plugin(); if (P) { try { await P.clear(); } catch { /* ignore */ } } }
 
 // ---------- reading the summary aloud (idea 6) ----------

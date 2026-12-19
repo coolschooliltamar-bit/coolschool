@@ -12,5 +12,6 @@ contextBridge.exposeInMainWorld('trainer', {
   approveAll: () => ipcRenderer.invoke('approveAll'),
   decide: (id, intent) => ipcRenderer.invoke('decide', id, intent),
   upload: () => ipcRenderer.invoke('upload'),
+  syncPhone: () => ipcRenderer.invoke('syncPhone'),
   exportSpecials: () => ipcRenderer.invoke('exportSpecials'),
 });

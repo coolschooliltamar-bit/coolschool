@@ -1059,6 +1059,11 @@ button.top-brand { background: none; border: 0; padding: 0; font: inherit; font-
 /* admin panel */
 .admin-panel { border-color: color-mix(in srgb, var(--gold) 45%, var(--line)); }
 .admin-add { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin: 10px 0; }
+/* the trainer's results in the admin page (לימודים מהמאמן) */
+.tr-list { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.tr-item { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--line, #ddd); border-radius: 10px; }
+.tr-item small { display: block; opacity: .75; margin-top: 2px; }
+.tr-item .btns { margin: 0; flex-wrap: nowrap; }
 .admin-add label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink2); }
 .admin-add select, .admin-add input { min-width: 170px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font-size: 15px; }
 .admin-panel td select { padding: 4px 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }

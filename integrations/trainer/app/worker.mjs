@@ -39,6 +39,20 @@ const handlers = {
   async approve({ id, yes }) { await ready(); T.approve(id, yes); saveState(); return { ok: true }; },
   async approveAll() { await ready(); for (const l of state.lessons.filter(x => x.status === 'new')) T.approve(l.id, true); saveState(); return { ok: true }; },
   async decide({ id, intent }) { await ready(); const r = T.decide(id, intent || null); saveState(); return r; },
+  // the phone: send the new results (waiting for approval in Aluma's admin page), close what was decided here, bring
+  // back what was decided on the phone
+  async sync({ key }) {
+    await ready();
+    const out = T.forPhone(), close = T.toClose(), ask = T.askIds();
+    if (!out.lessons.length && !out.specials.length && !close.length && !ask.length) return { ok: true, sent: 0, decided: 0 };
+    const night = (state.nights[state.nights.length - 1] || {}).id || '';
+    const r = await server.pending(key, { night, ...out, close, ask });
+    if (!r.full) T.markPhone(out);
+    T.closed(close);
+    const decided = T.applyPhone(r.decisions || []);
+    saveState();
+    return { ok: true, sent: r.full ? 0 : out.lessons.length + out.specials.length, decided, full: !!r.full };
+  },
   async upload({ key }) {
     await ready();
     const add = T.toUpload(); if (!add.length) return { ok: true, sent: 0 };

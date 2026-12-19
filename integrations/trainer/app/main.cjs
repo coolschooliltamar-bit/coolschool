@@ -17,7 +17,7 @@ const DIR = () => app.getPath('userData');
 const file = n => path.join(DIR(), n);
 const readJSON = (n, d) => { try { return JSON.parse(fs.readFileSync(file(n), 'utf8')); } catch { return d; } };
 const writeJSON = (n, v) => { fs.mkdirSync(DIR(), { recursive: true }); const t = file(n) + '.tmp'; fs.writeFileSync(t, JSON.stringify(v)); fs.renameSync(t, file(n)); };
-const DEFAULTS = { max: 2000, startHour: 23, endHour: 7 };
+const DEFAULTS = { max: 2000, startHour: 23, endHour: 7, auto: false };   // auto = every night by itself (and the trainer opens with Windows)
 let settings = { ...DEFAULTS, ...readJSON('settings.json', {}) };
 
 // ---------- secrets (Windows DPAPI) ----------
@@ -63,19 +63,41 @@ async function runNow() {
   try { await cmd('run', { geminiKey: getSecret('gemini'), max: settings.max, endAt }); }
   catch (e) { notes.push({ at: Date.now(), text: e.message }); }
   finally { running = false; blockSleep(false); push(); }
+  await syncPhone();                       // the night's results → the phone (Aluma → דף ניהול), before the notification
+  nightNotice();
+  if (settings.auto) startTonight();       // every night: wait for the next start hour
 }
-function startTonight() {
-  const at = nextAt(settings.startHour); waitUntil = at.getTime(); blockSleep(true);
+// is it now inside the night's hours? (e.g. 23:00–07:00) – after a restart in the middle of the night, go on at once
+const inNight = (d = new Date()) => { const h = d.getHours(), a = settings.startHour, b = settings.endHour; return a < b ? h >= a && h < b : h >= a || h < b; };
+function autoStart() { if (!settings.auto || running || waitTimer) return; if (inNight()) runNow(); else startTonight(); }
+// with Windows: the trainer opens by itself when the user signs in to Windows (only while "every night" is on)
+function loginItem() { if (process.platform === 'win32' && !process.env.ALUMA_TRAINER_DATA) app.setLoginItemSettings({ openAtLogin: !!settings.auto, args: ['--from-login'] }); }
+function startTonight(from = new Date()) {
+  const at = nextAt(settings.startHour, from); waitUntil = at.getTime(); blockSleep(true);
   clearTimeout(waitTimer); waitTimer = setTimeout(runNow, Math.max(0, at - Date.now())); push();
 }
-function nightEnded(n) {
+let lastNight = null;
+function nightEnded(n) { lastNight = n; }
+function nightNotice() {
+  const n = lastNight; lastNight = null; if (!n) return;
   const waitingCount = view.lessons.filter(l => l.status === 'new').length, sp = view.specials.filter(s => s.status === 'open').length;
-  if (Notification.isSupported()) new Notification({ title: 'אימון הלילה של אלומה הסתיים', body: `נשאלו ${n.asked} שאלות · נלמדו ${n.learned} · ${waitingCount} מחכים לאישור · ${sp} מקרים מיוחדים` }).show();
+  const where = phone.ok ? ' · נשלח לטלפון לאישור' : '';
+  if (Notification.isSupported()) new Notification({ title: 'אימון הלילה של אלומה הסתיים', body: `נשאלו ${n.asked} שאלות · נלמדו ${n.learned} · ${waitingCount} מחכים לאישור · ${sp} מקרים מיוחדים${where}` }).show();
 }
+
+// ---------- the phone: results wait on Aluma's server until the owner approves them in Aluma (דף ניהול) ----------
+let phone = { ok: false, at: null, why: '' }, syncTimer = null;
+async function syncPhone() {
+  const key = getSecret('trainer'); if (!key || !worker) { phone = { ok: false, at: null, why: key ? '' : 'not-paired' }; return phone; }
+  try { const r = await cmd('sync', { key }); phone = { ok: true, at: Date.now(), why: r.full ? 'full' : '', sent: r.sent, decided: r.decided }; }
+  catch (e) { phone = { ok: false, at: Date.now(), why: e.status === 401 || /trainer key/.test(e.message) ? 'השרת לא מכיר את המפתח – צריך לחבר מחדש בהגדרות.' : e.message }; }
+  push(); return phone;
+}
+const syncSoon = () => { clearTimeout(syncTimer); syncTimer = setTimeout(syncPhone, 1500); };   // after a decision here: tell the phone too
 
 // ---------- the window ----------
 let win = null;
-const status = () => ({ settings, hasGemini: !!getSecret('gemini'), paired: !!getSecret('trainer'), running, waitUntil, last, notes, view, version: app.getVersion() });
+const status = () => ({ phone, settings, hasGemini: !!getSecret('gemini'), paired: !!getSecret('trainer'), running, waitUntil, last, notes, view, version: app.getVersion() });
 const push = () => { if (win && !win.isDestroyed()) win.webContents.send('status', status()); };
 function createWindow() {
   win = new BrowserWindow({ width: 1100, height: 820, title: 'המאמן של אלומה', icon: path.join(__dirname, 'icon.png'), autoHideMenuBar: true,
@@ -105,17 +127,27 @@ ipcMain.handle('pair', async (_e, pw) => {
 });
 ipcMain.handle('saveSettings', (_e, s) => {
   const n = (v, lo, hi, d) => (Number.isInteger(+v) && +v >= lo && +v <= hi ? +v : d);
-  settings = { max: n(s.max, 20, 5000, settings.max), startHour: n(s.startHour, 0, 23, settings.startHour), endHour: n(s.endHour, 0, 23, settings.endHour) };
-  writeJSON('settings.json', settings); push(); return { ok: true };
+  settings = { max: n(s.max, 20, 5000, settings.max), startHour: n(s.startHour, 0, 23, settings.startHour), endHour: n(s.endHour, 0, 23, settings.endHour), auto: s.auto === undefined ? settings.auto : !!s.auto };
+  writeJSON('settings.json', settings); loginItem();
+  if (settings.auto) { if (waitTimer) startTonight(); else autoStart(); }   // new hours: wait for the new start hour
+  push(); return { ok: true };
 });
 ipcMain.handle('start', (_e, when) => { if (running) return { ok: false }; if (when === 'tonight') startTonight(); else runNow(); return { ok: true }; });
-ipcMain.handle('stop', async () => { clearTimeout(waitTimer); waitTimer = null; waitUntil = null; if (running) await cmd('stop'); else blockSleep(false); push(); return { ok: true }; });
-ipcMain.handle('approve', (_e, id, yes) => cmd('approve', { id, yes: !!yes }));
-ipcMain.handle('approveAll', () => cmd('approveAll'));
-ipcMain.handle('decide', (_e, id, intent) => cmd('decide', { id, intent }));
+// stop: tonight only – with "every night" on, the next night still starts at the start hour (runNow → startTonight)
+ipcMain.handle('stop', async () => {
+  const skipped = waitUntil; clearTimeout(waitTimer); waitTimer = null; waitUntil = null;
+  if (running) await cmd('stop');
+  else if (settings.auto && skipped) startTonight(new Date(skipped + 3600e3));   // skip this night only: wait for the next one
+  else blockSleep(false);
+  push(); return { ok: true };
+});
+ipcMain.handle('approve', async (_e, id, yes) => { const r = await cmd('approve', { id, yes: !!yes }); syncSoon(); return r; });
+ipcMain.handle('approveAll', async () => { const r = await cmd('approveAll'); syncSoon(); return r; });
+ipcMain.handle('decide', async (_e, id, intent) => { const r = await cmd('decide', { id, intent }); syncSoon(); return r; });
+ipcMain.handle('syncPhone', () => syncPhone());
 ipcMain.handle('upload', async () => {
   const key = getSecret('trainer'); if (!key) return { ok: false, why: 'המאמן עוד לא מחובר לשרת (הגדרות → חיבור לשרת).' };
-  try { return await cmd('upload', { key }); } catch (e) { return { ok: false, why: e.status === 401 || /trainer key/.test(e.message) ? 'השרת לא מכיר את המפתח – צריך לחבר מחדש בהגדרות.' : e.message }; }
+  try { const r = await cmd('upload', { key }); syncSoon(); return r; } catch (e) { return { ok: false, why: e.status === 401 || /trainer key/.test(e.message) ? 'השרת לא מכיר את המפתח – צריך לחבר מחדש בהגדרות.' : e.message }; }
 });
 // the special cases as a file – for whoever fixes the code (only made-up questions in it)
 ipcMain.handle('exportSpecials', async () => {
@@ -128,7 +160,11 @@ ipcMain.handle('exportSpecials', async () => {
 
 app.whenReady().then(async () => {
   startWorker(); createWindow();
+  if (process.argv.includes('--from-login') && win) win.minimize();   // opened with Windows: start small
   try { await cmd('init'); } catch (e) { notes.push({ at: Date.now(), text: 'המאמן לא עלה: ' + e.message }); }
-  push();
+  loginItem(); push();
+  autoStart();                                                          // "every night": wait for 23:00 (or go on, mid-night)
+  if (!running) syncPhone();                                            // decisions made on the phone meanwhile
+  setInterval(() => { if (!running) syncPhone(); }, 30 * 60e3);         // and every 30 minutes while open
 });
 app.on('window-all-closed', () => { blockSleep(false); app.quit(); });

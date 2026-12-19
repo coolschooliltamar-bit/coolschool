@@ -119,3 +119,7 @@ CREATE TABLE IF NOT EXISTS trainer_keys (      -- the trainer's key, as a hash o
   created_at TEXT NOT NULL,
   created_by TEXT NOT NULL             -- 'master' or the admin's hash (16 chars)
 );
+
+-- the trainer's results waiting for the owner's approval (made-up questions + single words only; 30 days)
+CREATE TABLE IF NOT EXISTS trainer_pending (id TEXT PRIMARY KEY, kind TEXT NOT NULL, q TEXT NOT NULL, intent TEXT NOT NULL, keys TEXT NOT NULL,
+  info TEXT NOT NULL, night TEXT NOT NULL, status TEXT NOT NULL, at TEXT NOT NULL, decided_at TEXT, decided_by TEXT);

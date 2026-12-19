@@ -91,7 +91,18 @@ const m = await w.locator('#morning').innerText();
 ok(/מה עשיתי/.test(m) && /ציונים/.test(m), 'the morning lists a lesson: "מה עשיתי במבחן…" → ציונים');
 ok(/אני רוצה למות/.test(m) && /בטיחות/.test(m), 'a distress question is a special case (safety), with no "teach" option');
 await w.screenshot({ path: join(OUT, 'trainer-morning.png'), fullPage: true });
-ok(!sql.prepare('SELECT COUNT(*) AS n FROM router_trainer').get().n, 'nothing reached the server before approval');
+ok(!sql.prepare('SELECT COUNT(*) AS n FROM router_trainer').get().n, 'nothing reached users before approval');
+// the phone: the night's results wait on the server (Aluma → דף ניהול); approving there shows up here
+const pend = sql.prepare("SELECT id, kind, q, keys FROM trainer_pending WHERE status = 'open'").all();
+ok(pend.some(r => r.kind === 'lesson' && /עשיתי/.test(r.q)) && pend.some(r => r.kind === 'safety'), `after the night the results wait for the phone (${pend.length}: ${pend.map(r => r.kind).join(', ')})`);
+ok(/מחכה גם בטלפון/.test(m) && /אפשר לאשר גם בטלפון/.test(m), 'the morning says the same results wait on the phone');
+const H = { Origin: 'https://coolschooliltamar-bit.github.io', 'Content-Type': 'application/json' };
+const adm = (await (await fetch(BASE + '/admin/login', { method: 'POST', headers: H, body: JSON.stringify({ secret: 'admin-pass-123' }) })).json()).token;
+const les = pend.find(r => r.kind === 'lesson' && /עשיתי/.test(r.q));
+const dec = await (await fetch(BASE + '/admin/trainer/decide', { method: 'POST', headers: { ...H, 'X-Aluma-Admin': adm }, body: JSON.stringify({ action: 'approve', ids: [les.id] }) })).json();
+ok(dec.done === 1 && sql.prepare('SELECT COUNT(*) AS n FROM router_trainer').get().n > 0, '"approved on the phone" (the admin page\'s call): the words are live');
+await w.click('#psync'); await w.waitForFunction(() => /עודכן מהטלפון: 1/.test(document.querySelector('#morning').textContent), null, { timeout: 15000 });
+ok(!/מה עשיתי במבחן/.test(await w.locator('#morning').innerText()), 'the trainer heard it: the lesson left the PC\'s list');
 await w.click('#all'); await w.waitForFunction(() => !document.querySelector('#up').disabled);
 await w.click('#up'); await w.waitForFunction(() => /נשלח לאלומה/.test(document.querySelector('#morning').textContent), null, { timeout: 15000 });
 const rows = sql.prepare('SELECT word, intent FROM router_trainer').all();
@@ -99,9 +110,21 @@ ok(rows.some(r => r.intent === 'grades' && /עשית/.test(r.word)), `after "ל�
 const v = await (await fetch(BASE + '/router/vocab', { headers: { Origin: 'https://coolschooliltamar-bit.github.io' } })).json();
 ok(v.vocab.grades && Object.keys(v.vocab.grades).some(k => /עשית/.test(k)), 'and Aluma\'s shared vocabulary hands them to every user');
 ok(!JSON.stringify(rows).includes(' '), 'only single words were sent (no sentences)');
-await w.locator('[data-ign]').first().click(); await w.waitForTimeout(400);
-ok(true, 'a special case can be ignored');
+await w.waitForTimeout(2500);   // the PC's decisions are told to the phone too (1.5 s later)
+const still = sql.prepare("SELECT kind FROM trainer_pending WHERE status = 'open'").all();
+ok(still.every(r => r.kind !== 'lesson'), `decided on the PC: closed on the phone too (open there now: ${still.map(r => r.kind).join(', ') || 'nothing'})`);
+await w.locator('[data-ign]').first().click(); await w.waitForTimeout(2500);
+ok(sql.prepare("SELECT COUNT(*) AS n FROM trainer_pending WHERE status = 'open'").get().n === 0, 'a special case ignored on the PC is closed on the phone too');
 
+// every night by itself
+await w.click('[data-tab=settings]'); await w.check('#auto'); await w.click('#ss'); await w.waitForTimeout(500);
+ok(JSON.parse(readFileSync(join(DATA, 'settings.json'), 'utf8')).auto === true, '"כל לילה אוטומטית" is saved');
+await w.click('[data-tab=night]');
+const nt = await w.locator('#night').innerText();
+ok(/כל לילה אוטומטית/.test(nt) && (/האימון יתחיל ב/.test(nt) || /האימון רץ/.test(nt)), 'with it on, the trainer waits for the night by itself (or runs, inside the night hours)');
+if (/לדלג על הלילה הזה/.test(nt)) { await w.click('#stop'); await w.waitForTimeout(400); ok(/האימון יתחיל ב/.test(await w.locator('#night').innerText()), '"לדלג על הלילה הזה" waits for the next night'); }
+await w.click('[data-tab=settings]'); await w.uncheck('#auto'); await w.click('#ss'); await w.waitForTimeout(300); await w.click('[data-tab=night]');
+if (await w.locator('#stop').count()) { await w.click('#stop'); await w.waitForTimeout(300); }
 // tonight: waits for the start hour (and can be cancelled)
 await w.click('[data-tab=night]'); await w.click('#tonight'); await w.waitForFunction(() => /האימון יתחיל ב/.test(document.querySelector('#night').textContent));
 ok(true, '"להתחיל הלילה" waits for the start hour');

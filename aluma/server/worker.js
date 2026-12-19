@@ -153,6 +153,40 @@ export default {
         vocabCache = null;
         return json({ ok: true, added: add.length, removed: remove.length });
       }
+      // the night's results, waiting for the owner's approval on the phone (Aluma → דף ניהול → "לימודים מהמאמן"). Only made-up
+      // questions (the trainer's demo accounts) and single words. Nothing here reaches users until an admin approves it.
+      // body: { night, lessons: [{id, q, intent, keys}], specials: [{id, q, kind, want, got, label}], close: [{id, status}] }
+      // → { decisions: [{id, status}] } – what was decided on the phone, so the trainer on the PC knows it too
+      if (url.pathname === '/router/trainer/pending' && req.method === 'POST') {
+        if (!(await trainerOk(req, env))) return json({ error: { message: 'trainer key' } }, 401);
+        const b = JSON.parse((await req.text()).slice(0, 400000) || '{}');
+        const id = x => (/^[\w-]{4,40}$/.test(String(x && x.id || '')) ? String(x.id) : null);
+        const txt = (t, n) => String(t ?? '').replace(/[\u0000-\u001f<>]/g, ' ').trim().slice(0, n);
+        const night = txt(b.night, 40), now = new Date().toISOString(), rows = [];
+        for (const l of (Array.isArray(b.lessons) ? b.lessons : []).slice(0, 500)) {
+          const keys = [...new Set((Array.isArray(l.keys) ? l.keys : []).map(String))].filter(k => /^~?[\u05D0-\u05EA]{2,20}$/.test(k) && !routerBlocked(k)).slice(0, 12);
+          if (id(l) && ROUTER_TOPICS.has(l.intent) && keys.length) rows.push([id(l), 'lesson', txt(l.q, 200), l.intent, JSON.stringify(keys), '{}']);
+        }
+        for (const x of (Array.isArray(b.specials) ? b.specials : []).slice(0, 500))
+          if (id(x) && TRAINER_SPECIALS.has(x.kind)) rows.push([id(x), x.kind, txt(x.q, 200), txt(x.want, 20), '[]', JSON.stringify({ got: txt(x.got, 20), label: txt(x.label, 20) })]);
+        await trainerReady(env);
+        const open = await env.DB.prepare("SELECT COUNT(*) AS n FROM trainer_pending WHERE status = 'open'").first();
+        const room = Math.max(0, 2000 - ((open && open.n) || 0));
+        const close = (Array.isArray(b.close) ? b.close : []).filter(c => id(c) && ['approved', 'rejected', 'ignored'].includes(c.status)).slice(0, 1000);
+        await env.DB.batch([
+          env.DB.prepare("DELETE FROM trainer_pending WHERE at < ?").bind(new Date(Date.now() - 30 * 86400e3).toISOString()),   // 30 days, then gone
+          ...rows.slice(0, room).map(r => env.DB.prepare("INSERT OR IGNORE INTO trainer_pending (id, kind, q, intent, keys, info, night, status, at) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?)").bind(...r, night, now)),
+          ...close.map(c => env.DB.prepare("UPDATE trainer_pending SET status = ?, decided_at = ?, decided_by = 'pc' WHERE id = ? AND status = 'open'").bind(c.status, now, c.id))]);
+        const ids = (Array.isArray(b.ask) ? b.ask : []).map(String).filter(x => /^[\w-]{4,40}$/.test(x)).slice(0, 2000);
+        const dec = ids.length ? ((await env.DB.prepare(`SELECT id, status FROM trainer_pending WHERE status != 'open' AND decided_by != 'pc' AND id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all()).results || []) : [];
+        return json({ ok: true, added: Math.min(rows.length, room), full: rows.length > room, decisions: dec });
+      }
+      // how many results wait for approval – only a number (for the morning notification on the admin's phone)
+      if (url.pathname === '/router/trainer/waiting' && (req.method === 'GET' || req.method === 'POST')) {   // POST: Aluma's own call path (the phone app)
+        await trainerReady(env);
+        const r = await env.DB.prepare("SELECT SUM(CASE WHEN kind = 'lesson' THEN 1 ELSE 0 END) AS lessons, SUM(CASE WHEN kind != 'lesson' THEN 1 ELSE 0 END) AS specials, MAX(at) AS last FROM trainer_pending WHERE status = 'open'").first();
+        return json({ lessons: (r && r.lessons) || 0, specials: (r && r.specials) || 0, last: (r && r.last) || null });
+      }
       if (url.pathname === '/router/trainer/list' && req.method === 'POST') {
         if (!(await trainerOk(req, env))) return json({ error: { message: 'trainer key' } }, 401);
         const words = {}; for (const r of await trainerWords(env)) (words[r.intent] = words[r.intent] || []).push(r.word);
@@ -426,10 +460,13 @@ const ADMIN_HOURS = 12;
 let rolesTable = false;
 // ---------- Aluma's trainer ----------
 let trainerTable = false;
+const TRAINER_SPECIALS = new Set(['safety', 'wrong', 'breaks', 'ambiguous', 'unsure']);
 async function trainerReady(env) {
   if (trainerTable) return;
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS router_trainer (word TEXT NOT NULL, intent TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (word, intent))').run();
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS trainer_keys (hash TEXT PRIMARY KEY, created_at TEXT NOT NULL, created_by TEXT NOT NULL)').run();
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS trainer_pending (id TEXT PRIMARY KEY, kind TEXT NOT NULL, q TEXT NOT NULL, intent TEXT NOT NULL, keys TEXT NOT NULL,
+    info TEXT NOT NULL, night TEXT NOT NULL, status TEXT NOT NULL, at TEXT NOT NULL, decided_at TEXT, decided_by TEXT)`).run();
   trainerTable = true;
 }
 async function trainerWords(env) { await trainerReady(env); return (await env.DB.prepare('SELECT word, intent FROM router_trainer LIMIT 5000').all()).results || []; }
@@ -558,6 +595,29 @@ async function rolesRoute(url, req, env, json, who) {
       env.DB.prepare('INSERT INTO trainer_keys (hash, created_at, created_by) VALUES (?, ?, ?)').bind(await sha256('trainer|' + key), new Date().toISOString(), adm.by.slice(0, 16))]);
     await audit(env, 'admin:' + adm.by.slice(0, 16), 'trainer_paired');
     return json({ key });
+  }
+  // the trainer's results waiting for approval: the list, and approve / reject (lessons) or ignore (special cases).
+  // An approved lesson's words go live at once (router_trainer → /router/vocab). Special cases are taught on the PC only.
+  if (url.pathname === '/admin/trainer/pending') {
+    await trainerReady(env);
+    const rows = (await env.DB.prepare("SELECT id, kind, q, intent, keys, info, night, at FROM trainer_pending WHERE status = 'open' ORDER BY at DESC, id LIMIT 500").all()).results || [];
+    return json({ items: rows.map(r => ({ ...r, keys: JSON.parse(r.keys), info: JSON.parse(r.info) })) });
+  }
+  if (url.pathname === '/admin/trainer/decide') {
+    await trainerReady(env);
+    const action = { approve: 'approved', reject: 'rejected', ignore: 'ignored' }[b.action];
+    if (!action) return json({ error: { message: 'action' } }, 400);
+    const ids = (Array.isArray(b.ids) ? b.ids : []).map(String).filter(x => /^[\w-]{4,40}$/.test(x)).slice(0, 50);
+    const lessonsOnly = action !== 'ignored';
+    const rows = b.all ? ((await env.DB.prepare(`SELECT id, kind, intent, keys FROM trainer_pending WHERE status = 'open' AND kind ${lessonsOnly ? "= 'lesson'" : "!= 'lesson'"} LIMIT 500`).all()).results || [])
+      : ids.length ? ((await env.DB.prepare(`SELECT id, kind, intent, keys FROM trainer_pending WHERE status = 'open' AND id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all()).results || []) : [];
+    const ok = rows.filter(r => (r.kind === 'lesson') === lessonsOnly), now = new Date().toISOString(), by = adm.by === 'master' ? 'master' : adm.by.slice(0, 16);
+    const words = action === 'approved' ? ok.flatMap(r => JSON.parse(r.keys).filter(k => /^~?[\u05D0-\u05EA]{2,20}$/.test(k) && !routerBlocked(k) && ROUTER_TOPICS.has(r.intent)).map(k => [k, r.intent])) : [];
+    await env.DB.batch([...ok.map(r => env.DB.prepare("UPDATE trainer_pending SET status = ?, decided_at = ?, decided_by = ? WHERE id = ? AND status = 'open'").bind(action, now, by, r.id)),
+      ...words.map(([k, it]) => env.DB.prepare('INSERT OR REPLACE INTO router_trainer (word, intent, at) VALUES (?, ?, ?)').bind(k, it, now))]);
+    if (words.length) vocabCache = null;
+    if (ok.length) await audit(env, 'admin:' + by, 'trainer_' + action);
+    return json({ ok: true, done: ok.length, words: words.length });
   }
   if (url.pathname === '/admin/roles') {
     const rows = (await env.DB.prepare('SELECT idh, kind, hint, role, updated_at FROM roles ORDER BY updated_at DESC LIMIT 500').all()).results || [];

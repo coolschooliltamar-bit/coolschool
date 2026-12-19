@@ -65,5 +65,13 @@ export const waSet = body => withToken('/admin/wa/set', body);
 // test groups: the admin's own groups for checking that Aluma receives WhatsApp messages
 export const waTestList = () => withToken('/admin/wa/test/list');
 export const waTestSet = body => withToken('/admin/wa/test/set', body);
+// Aluma's trainer (a PC app): the night's results waiting for approval – the list, and approve / reject / ignore
+export const trainerPending = () => withToken('/admin/trainer/pending');
+export const trainerDecide = body => withToken('/admin/trainer/decide', body);
+// how many wait – only a number, no login (the admin's reminder inside Aluma)
+export async function trainerWaiting() {
+  if (!GEMINI_PROXY_URL) return null;
+  try { return await call('/router/trainer/waiting', {}); } catch { return null; }
+}
 // a device with WhatsApp access: report messages from the TEST groups only (the server keeps them 48 hours, for the admin)
 export const reportTest = (ctx, items) => call('/wa/test/report', { id: myId(ctx), items });

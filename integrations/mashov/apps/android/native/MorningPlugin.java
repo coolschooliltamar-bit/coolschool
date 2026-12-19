@@ -32,6 +32,18 @@ public class MorningPlugin extends Plugin {
             androidx.core.app.ActivityCompat.requestPermissions(getActivity(), new String[]{"android.permission.POST_NOTIFICATIONS"}, 4714);
         call.resolve();
     }
+    /** the trainer's morning check (admins only – app.js applyRole): on / off; "test" = check the server now */
+    @PluginMethod
+    public void trainerWatch(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+        boolean was = MorningReceiver.prefs(getContext()).getBoolean(MorningReceiver.TRAINER_ON, false);
+        MorningReceiver.prefs(getContext()).edit().putBoolean(MorningReceiver.TRAINER_ON, on).apply();
+        MorningReceiver.scheduleTrainer(getContext());
+        if (on && !was && android.os.Build.VERSION.SDK_INT >= 33 && getActivity() != null
+            && getContext().checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            androidx.core.app.ActivityCompat.requestPermissions(getActivity(), new String[]{"android.permission.POST_NOTIFICATIONS"}, 4714);
+        JSObject r = new JSObject(); r.put("on", on); call.resolve(r);
+    }
     @PluginMethod
     public void setDigest(PluginCall call) {
         MorningReceiver.prefs(getContext()).edit().putString(MorningReceiver.DIGEST, call.getString("days", "{}")).putLong(MorningReceiver.SAVED_AT, call.getDouble("savedAtMs", 0d).longValue()).apply();
@@ -45,8 +57,8 @@ public class MorningPlugin extends Plugin {
     /** logout: the digest (the account's data) is deleted and the alarm stopped */
     @PluginMethod
     public void clear(PluginCall call) {
-        MorningReceiver.prefs(getContext()).edit().clear().apply();
-        MorningReceiver.schedule(getContext());
+        MorningReceiver.prefs(getContext()).edit().clear().apply();   // also the trainer's check (an admin's account turns it on again)
+        MorningReceiver.schedule(getContext()); MorningReceiver.scheduleTrainer(getContext());
         call.resolve();
     }
 

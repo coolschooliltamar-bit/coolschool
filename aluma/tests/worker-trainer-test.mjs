@@ -47,4 +47,30 @@ ok((await T('/router/trainer/list', {}, P.key)).s === 401 && (await T('/router/t
 for (const ip of ['1.1.1.1', '2.2.2.2', '3.3.3.3']) await call('/router/learn', { intent: 'schedule', keys: ['לוזון'], vote: 1 }, { ip });
 await T('/router/trainer', { add: [] }, P2.key);   // (the vocabulary is cached 5 minutes; a trainer write clears it)
 ok((await get('/router/vocab')).j.vocab.schedule?.['לוזון'] === 1, 'users\' votes are still shared after 3 voters');
+
+// ---------- waiting for approval on the phone ----------
+const night = { night: 'n1', lessons: [{ id: 'les00001', q: 'מה עשיתי במבחן', intent: 'grades', keys: ['עשיתי', 'למה'] }, { id: 'les00002', q: 'מה בפרוגרמה', intent: 'schedule', keys: ['פרוגרמה'] },
+  { id: 'les00003', q: 'x', intent: 'hacking', keys: ['שלום'] }, { id: 'bad id!', q: 'x', intent: 'grades', keys: ['מילה'] }],
+  specials: [{ id: 'spe00001', q: 'אני רוצה למות <script>', kind: 'safety', want: 'ai' }, { id: 'spe00002', q: 'מה בלוח', kind: 'other' }] };
+ok((await T('/router/trainer/pending', night, 'x'.repeat(64))).s === 401, 'pending: a made-up key is refused');
+const pd = (await T('/router/trainer/pending', night, P2.key)).j;
+ok(pd.ok && pd.added === 3, `pending: 2 good lessons + 1 known special case kept (unknown topic / bad id / unknown kind dropped): ${JSON.stringify(pd)}`);
+ok((await T('/router/trainer/pending', night, P2.key)).j.added === 3 && sql.prepare('SELECT COUNT(*) AS n FROM trainer_pending').get().n === 3, 'sending the same night again adds nothing twice');
+const w1 = (await get('/router/trainer/waiting')).j;
+ok(w1.lessons === 2 && w1.specials === 1 && Object.keys(w1).sort().join() === 'last,lessons,specials', 'waiting: only the numbers (for the phone\'s morning notification)');
+ok(!(await get('/router/vocab')).j.vocab.schedule?.['פרוגרמה'], 'nothing waiting is in the shared vocabulary yet');
+ok((await call('/admin/trainer/pending')).s === 401, 'the list needs the admin page');
+const items = (await call('/admin/trainer/pending', {}, { admin: L.token })).j.items;
+const s1 = items.find(i => i.id === 'spe00001');
+ok(items.length === 3 && JSON.stringify(items.find(i => i.id === 'les00001').keys) === '["עשיתי"]' && !/[<>]/.test(s1.q), 'the admin sees the 3 items (blocked word and < > removed)');
+ok((await call('/admin/trainer/decide', { action: 'approve', ids: ['les00002'] }, { admin: L.token })).j.words === 1 && (await get('/router/vocab')).j.vocab.schedule?.['פרוגרמה'] === 1, 'approve on the phone: the word is live at once');
+ok((await call('/admin/trainer/decide', { action: 'approve', ids: ['spe00001'] }, { admin: L.token })).j.done === 0, 'a special case cannot be "approved" (taught on the PC only)');
+ok((await call('/admin/trainer/decide', { action: 'reject', ids: ['les00001'] }, { admin: L.token })).j.done === 1 && !(await get('/router/vocab')).j.vocab.grades?.['עשיתי'], 'reject: the word does not go live');
+const sync = (await T('/router/trainer/pending', { ask: ['les00001', 'les00002', 'spe00001'] }, P2.key)).j;
+ok(JSON.stringify(sync.decisions.map(d => d.id + ':' + d.status).sort()) === JSON.stringify(['les00001:rejected', 'les00002:approved']), 'the trainer hears what was decided on the phone');
+await T('/router/trainer/pending', { close: [{ id: 'spe00001', status: 'ignored' }] }, P2.key);
+ok((await get('/router/trainer/waiting')).j.specials === 0 && (await T('/router/trainer/pending', { ask: ['spe00001'] }, P2.key)).j.decisions.length === 0, 'decided on the PC: closed on the phone too (and not echoed back)');
+await T('/router/trainer/pending', { night: 'n2', lessons: [{ id: 'les00004', q: 'q', intent: 'grades', keys: ['ציונון'] }, { id: 'les00005', q: 'q', intent: 'teachers', keys: ['מחנכון'] }] }, P2.key);
+ok((await call('/admin/trainer/decide', { action: 'approve', all: true }, { admin: L.token })).j.done === 2 && (await get('/router/vocab')).j.vocab.teachers?.['מחנכון'] === 1, '"approve all" on the phone');
+ok((await call('/admin/trainer/decide', { action: 'drop', ids: [] }, { admin: L.token })).s === 400, 'an unknown action is refused');
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

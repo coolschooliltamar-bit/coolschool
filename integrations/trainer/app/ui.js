@@ -27,7 +27,7 @@ function draw(all) {
   const n = S.view.lessons.filter(l => l.status === 'new').length + S.view.specials.filter(s => s.status === 'open').length;
   $('nbadge').hidden = !n; $('nbadge').textContent = n;
   if (tab === 'night') drawNight();
-  if (tab === 'morning') { const sig = JSON.stringify([S.view.lessons.map(l => l.id + l.status), S.view.specials.map(s => s.id + s.status), S.view.uploadedCount, flash.m]); if (all || sig !== morningSig) { morningSig = sig; drawMorning(); } }
+  if (tab === 'morning') { const sig = JSON.stringify([S.view.lessons.map(l => l.id + l.status), S.view.specials.map(s => s.id + s.status), S.view.uploadedCount, flash.m, S.phone && S.phone.at, S.paired]); if (all || sig !== morningSig) { morningSig = sig; drawMorning(); } }
   if (tab === 'settings' && all) drawSettings();
 }
 
@@ -42,7 +42,7 @@ function drawNight() {
     <div class="row"><button class="b" id="stop">⏹ לעצור</button><span class="hint">עד ${hh(S.settings.endHour)} או ${S.settings.max} שאלות</span></div>`;
   else if (S.running) h += `<div class="msg ok">🌙 מתחילה…</div><div class="row"><button class="b" id="stop">⏹ לעצור</button></div>`;
   else if (S.waitUntil) h += `<div class="msg ok">⏰ האימון יתחיל ב-${esc(dt(new Date(S.waitUntil).toISOString()))}. המחשב לא ירדם עד אז.</div>
-    <div class="row"><button class="b pri" id="now">להתחיל עכשיו</button><button class="b" id="stop">לבטל</button></div>`;
+    <div class="row"><button class="b pri" id="now">להתחיל עכשיו</button><button class="b" id="stop">${S.settings.auto ? 'לדלג על הלילה הזה' : 'לבטל'}</button></div>`;
   else {
     if (c) h += `<div class="msg warn">אימון קודם נעצר באמצע (${c.asked} שאלות). "להתחיל" ימשיך אותו.</div>`;
     h += `<p>המאמן שואל את אלומה שאלות מומצאות בחשבונות דמו, מוצא מה היא לא מבינה ומלמד אותה. מה שנלמד מחכה לאישור שלך בבוקר – שום דבר לא מגיע למשתמשים לפני זה.</p>
@@ -50,6 +50,7 @@ function drawNight() {
       <p class="hint">עד ${hh(S.settings.endHour)} או ${S.settings.max} שאלות. מחשב נייד: לחבר לחשמל ולהשאיר את המכסה פתוח. החלון צריך להישאר פתוח (אפשר למזער).</p>
       ${S.hasGemini ? '' : '<div class="msg warn">אין מפתח Gemini – המאמן ישתמש רק בתבניות מובנות (פחות ניסוחים חדשים). אפשר להוסיף מפתח בהגדרות.</div>'}`;
   }
+  if (S.settings.auto) h += `<div class="msg ok">🔁 כל לילה אוטומטית: ${hh(S.settings.startHour)}–${hh(S.settings.endHour)}. המאמן נפתח לבד עם Windows, והמחשב לא ירדם כל עוד הוא פתוח. ${S.paired ? 'בסוף כל לילה התוצאות נשלחות לטלפון לאישור (אלומה → דף ניהול).' : '<b>כדי לאשר מהטלפון צריך לחבר את המאמן לשרת (הגדרות).</b>'} לכבות: הגדרות → "כל לילה".</div>`;
   const last = S.view.nights[S.view.nights.length - 1];
   if (last && !S.running) h += `<h2>הלילה האחרון</h2><div class="card"><div>${esc(dt(last.start))} – ${esc(dt(last.end))} · ${esc(REASON[last.reason] || last.reason || '')}</div>
     <div class="stats">${stat(last.asked, 'שאלות')}${stat(last.endRate + '%', `הבנה אחרי הלימוד (לפני: ${last.startRate}%)`)}${stat(last.learned, 'נלמדו')}${stat(last.specials, 'מקרים מיוחדים')}</div>
@@ -66,9 +67,13 @@ function drawMorning() {
   const L = S.view.lessons.filter(l => l.status === 'new'), A = S.view.lessons.filter(l => l.status === 'approved'), SP = S.view.specials.filter(s => s.status === 'open');
   const words = keys => keys.filter(k => !k.startsWith('~')).join(', ') || keys.map(k => k.slice(1)).join(', ');
   let h = flash.m ? `<div class="msg ${flash.k || 'ok'}">${esc(flash.m)}</div>` : '';
+  // the phone: the same results wait in Aluma (דף ניהול → לימודים מהמאמן); what is decided there comes back here
+  const P = S.phone || {};
+  if (S.paired) h += `<div class="card row"><span>📱 ${P.ok ? `אפשר לאשר גם בטלפון: אלומה → דף ניהול → "לימודים מהמאמן". מה שמאשרים שם עולה לאלומה מיד ומופיע כאן.${P.at ? ` <span class="hint">(נבדק ${esc(dt(new Date(P.at).toISOString()))}${P.why === 'full' ? ' · יש בטלפון יותר מדי ממתינים – כדאי לאשר קודם' : ''})</span>` : ''}` : P.at ? `לא הצלחתי לדבר עם השרת: ${esc(P.why)}` : 'מתחברת לשרת…'}</span>
+    <button class="b" id="psync">🔄 לבדוק עכשיו</button></div>`;
   h += `<h2>מה נלמד (${L.length} מחכים)</h2><p class="hint">כל שורה: שאלה שאלומה לא הבינה, והמילים שהמאמן לימד אותה לנושא. ✅ = לשלוח לאלומה, ❌ = לזרוק.</p>`;
   h += L.length ? `<div class="row"><button class="b ok" id="all">✅ לאשר את כולם</button></div>` + L.map(l => `<div class="item"><div><q>${esc(l.q)}</q> → <span class="pill">${esc(NAMES[l.intent])}</span>
-      <div class="words">מילים: ${esc(words(l.keys))}</div></div><div class="row"><button class="b ok" data-yes="${l.id}" aria-label="לאשר">✅</button><button class="b no" data-no="${l.id}" aria-label="לזרוק">❌</button></div></div>`).join('')
+      <div class="words">מילים: ${esc(words(l.keys))}${l.phone ? ' · 📱 מחכה גם בטלפון' : ''}</div></div><div class="row"><button class="b ok" data-yes="${l.id}" aria-label="לאשר">✅</button><button class="b no" data-no="${l.id}" aria-label="לזרוק">❌</button></div></div>`).join('')
     : '<div class="empty">אין לימודים שמחכים.</div>';
   h += `<div class="card row"><b>${A.length} מאושרים</b><span class="hint">עוד לא נשלחו לאלומה${S.view.uploadedCount ? ` · כבר אצל אלומה: ${S.view.uploadedCount} מילים` : ''}</span>
       <button class="b pri" id="up" ${A.length ? '' : 'disabled'}>📤 לשלוח לאלומה</button></div>`;
@@ -92,6 +97,7 @@ function drawMorning() {
   });
   const on = (id, fn) => { const b = $(id); if (b) b.onclick = fn; };
   on('all', () => T.approveAll());
+  on('psync', async () => { const r = await T.syncPhone(); say(r.ok ? (r.decided ? `עודכן מהטלפון: ${r.decided} החלטות.` : 'אין חדש מהטלפון.') : r.why === 'not-paired' ? 'המאמן לא מחובר לשרת.' : `לא הצלחתי: ${r.why}`, r.ok ? 'ok' : 'bad'); });
   on('up', async () => { $('up').disabled = true; const r = await T.upload(); say(r.ok ? `נשלח לאלומה ✓ (${r.sent} מילים). המשתמשים יקבלו את זה תוך כמה דקות.` : r.why, r.ok ? 'ok' : 'bad'); });
   on('exp', async () => { const r = await T.exportSpecials(); if (r.ok) say(`נשמר קובץ עם ${r.n} מקרים.`); });
 }
@@ -111,6 +117,8 @@ function drawSettings() {
     <div class="row"><label>מתחיל ב-<select id="sh">${[...Array(24).keys()].map(h => `<option value="${h}" ${h === s.startHour ? 'selected' : ''}>${hh(h)}</option>`).join('')}</select></label>
       <label>נגמר ב-<select id="eh">${[...Array(24).keys()].map(h => `<option value="${h}" ${h === s.endHour ? 'selected' : ''}>${hh(h)}</option>`).join('')}</select></label>
       <label>עד כמה שאלות <input id="mx" type="number" min="20" max="5000" step="10" value="${s.max}" style="width:100px"></label></div>
+    <label class="row"><input type="checkbox" id="auto" ${s.auto ? 'checked' : ''}> <b>כל לילה אוטומטית</b> – המאמן נפתח לבד כשנכנסים ל-Windows ומתחיל בשעה שנבחרה, בלי ללחוץ כלום.</label>
+    <p class="hint">המחשב צריך להישאר דלוק (לא כבוי) ומחובר לחשמל. כל עוד המאמן פתוח המחשב לא נרדם – גם ביום. אם Windows עשה הפעלה מחדש, המאמן חוזר רק אחרי שנכנסים למשתמש.</p>
     <p class="hint">2,000 שאלות ≈ 110 בקשות ל-Gemini בלילה – בתוך המכסה החינמית הרגילה.</p>
     <button class="b pri" id="ss">שמירה</button> <span id="ssm"></span>
     <h2>כללים קבועים</h2>
@@ -120,7 +128,7 @@ function drawSettings() {
   $('gks').onclick = async () => { const v = $('gk').value.trim(); if (!v) return; msg('gkm', 'בודקת…', 'warn'); const r = await T.saveGemini(v); $('gk').value = ''; msg('gkm', r.ok ? `נשמר ✓ (מודל: ${String(r.model || '').replace('models/', '')})` : `לא נשמר: ${r.why}`, r.ok ? 'ok' : 'bad'); };
   if ($('gkd')) $('gkd').onclick = async () => { await T.saveGemini(''); draw(true); };
   $('pws').onclick = async () => { const v = $('pw').value; if (!v) return; msg('pwm', 'מתחברת…', 'warn'); const r = await T.pair(v); $('pw').value = ''; msg('pwm', r.ok ? 'מחובר ✓ – המאמן יכול לשלוח לימודים לאלומה.' : `לא התחבר: ${r.why}`, r.ok ? 'ok' : 'bad'); };
-  $('ss').onclick = async () => { await T.saveSettings({ startHour: +$('sh').value, endHour: +$('eh').value, max: +$('mx').value }); $('ssm').textContent = 'נשמר ✓'; setTimeout(() => { if ($('ssm')) $('ssm').textContent = ''; }, 3000); };
+  $('ss').onclick = async () => { await T.saveSettings({ startHour: +$('sh').value, endHour: +$('eh').value, max: +$('mx').value, auto: $('auto').checked }); $('ssm').textContent = 'נשמר ✓'; setTimeout(() => { if ($('ssm')) $('ssm').textContent = ''; }, 3000); };
 }
 
 T.onStatus(s => { S = s; draw(false); });
