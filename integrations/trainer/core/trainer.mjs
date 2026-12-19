@@ -43,13 +43,18 @@ export const GENERAL = new Set(`על עלי עליי עליו עליה עלינ�
   מבינה קשר בקשר לגבי גבי בבקשה תודה אחי אחותי יאללה וואלה סתם בדיוק דיוק כרגע עכשיו היום מחר אתמול השבוע שבוע חודש שנה השנה לגמרי גמרי יחסית בכלל כלל
   עדיין כאן שם פה אחרי לפני בין נשאר נשארו השלים להשלים שלום אלומה מאמי חמודה נו הלאה לאה תור בתור ליין יין דד שאר כלשהו כלשהי כלשהם שאני שהוא שהיא
   אותי אותך אותו אותה אותנו אותן אותם איתי איתך איתו שלום בסדר באמת אמת מצב סטטוס דחוף בדחיפות דחיפות קטע הקטע רגע שנייה מספיק יותר פחות הרבה קצת מאוד
-  ממש תמיד אף פעם פעמים ביחד לבד עם בלי שום אולי כנראה ברור בטוח שוב ככה כך איכשהו אמרו אמר אמרה כתבו כתב כתבה שלחו שלח שלחה הגיד להגיד יגיד תגידו`
+  ממש תמיד אף פעם פעמים ביחד לבד עם בלי שום אולי כנראה ברור בטוח שוב ככה כך איכשהו אמרו אמר אמרה כתבו כתב כתבה שלחו שלח שלחה הגיד להגיד יגיד תגידו
+  לחץ בלחץ לחוץ לחוצה מלחיץ מלחיצה מטורף מטורפת סיוט נורא נוראי איום מעצבן מעצבנת עצוב עצובה שמח שמחה מפחד פוחד פוחדת מפחיד בהלם הלם מאוכזב מאוכזבת
+  מבואס מבואסת מתבאס מרגש מרגשת לחצ מלך מלכה תותח תותחית אלוף אלופה גרוע גרועה דפוק דפוקה הזוי הזויה מוזר מוזרה`
   .split(/\s+/).filter(Boolean).map(norm));
 const general = k => forms(k).some(f => GENERAL.has(f) || f.length < 3);
 const cueMatch = (k, cue) => { const a = forms(k); return cue.some(c => forms(c).some(b => a.some(x => x.length >= 3 && b.length >= 3 && (x === b || (b.startsWith(x) && b.length - x.length <= 2) || (x.startsWith(b) && x.length - b.length <= 2))))); };
 // the engine gives each word and then (maybe) its "~skeleton"; a skeleton goes with its word
 function pairs(keys) { const out = []; for (const k of keys) { if (k.startsWith('~') && out.length && !out[out.length - 1].skel) out[out.length - 1].skel = k; else out.push(k.startsWith('~') ? { word: null, skel: k } : { word: k, skel: null }); } return out; }
 export function pickKeys(keys, { cue = null, other = new Set() } = {}) {
+  // Gemini's words: phrases are split ("פורטל של בית הספר" → פורטל…). No usable word from Gemini → nothing is taught
+  // (the filters alone let names / "שכחתי" / "תוציאי" in – checked 19.12 on the first night's 173 questions)
+  if (cue) cue = cue.flatMap(c => String(c || '').split(/[\s,/]+/)).filter(c => norm(c).length >= 3 && !general(c));
   const keep = [];
   for (const p of pairs(keys)) {
     const w = p.word || p.skel;
