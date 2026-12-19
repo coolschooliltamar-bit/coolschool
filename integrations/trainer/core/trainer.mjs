@@ -30,6 +30,37 @@ const WHO = { student: 'u-noa', parent: 'u-avi' };
 const AMBIG = ['סגור', 'סגר', 'אש', 'מת', 'הרג', 'שרפ', 'שרף', 'עפ', 'עף', 'נפל', 'חטפ', 'חטף', 'דפק', 'פצצ', 'קרע', 'פיצ', 'טס', 'שבר'];
 const ambiguous = keys => keys.some(k => { const w = k.replace(/^~/, ''); return AMBIG.some(a => w === a || w.startsWith(a)); });
 
+// ---------- which words a lesson may teach (19.12: the first night taught every unknown word – "על", "ממש", names…) ----------
+// Only a word that marks the topic is taught: not a general word (GENERAL), not a short stem, not a word another topic
+// already has, and – with Gemini – only one of the words Gemini named as the topic's words in that question.
+const FIN = { 'ך': 'כ', 'ם': 'מ', 'ן': 'נ', 'ף': 'פ', 'ץ': 'צ' };
+export const norm = w => String(w || '').replace(/^~/, '').replace(/[ךםןףץ]/g, c => FIN[c]).replace(/[^\u05D0-\u05EA]/g, '');
+const forms = w => { const n = norm(w); return /^[הובלמשכ]/.test(n) && n.length > 3 ? [n, n.slice(1)] : [n]; };   // with / without one prefix letter
+export const GENERAL = new Set(`על עלי עליי עליו עליה עלינו אל אלי אליי אליו אליה זה זאת זו הזו הזה הזאת אלה האלה כאלה כזה כזאת ממש נכון נכונה אבל בגלל גלל
+  שוב עוד כבר רק גם אם כי מה מי מתי איך למה איפה כמה איזה איזו אני אתה את הוא היא אנחנו הם הן שלי שלך שלו שלה שלנו שלהם לי לך לו לה לנו ממני ממך ממנו
+  ממנה יש אין היה היתה היו יהיה אפשר צריך צריכה צריכים רוצה רוצים יודע יודעת יודעים יכול יכולה תוכל תוכלי תגידי תגיד תראי תעזרי תבדקי בדוק לבדוק תסדרי
+  תסדר תזכירי תזכיר אמור אמורה אמורים עושים עושה עוש לעשות שאעשה דבר דברים משהו מישהו מישו כל כלום הכל טוב טובה רע מהר לאט נראה נראית חושב חושבת מבין
+  מבינה קשר בקשר לגבי גבי בבקשה תודה אחי אחותי יאללה וואלה סתם בדיוק דיוק כרגע עכשיו היום מחר אתמול השבוע שבוע חודש שנה השנה לגמרי גמרי יחסית בכלל כלל
+  עדיין כאן שם פה אחרי לפני בין נשאר נשארו השלים להשלים שלום אלומה מאמי חמודה נו הלאה לאה תור בתור ליין יין דד שאר כלשהו כלשהי כלשהם שאני שהוא שהיא
+  אותי אותך אותו אותה אותנו אותן אותם איתי איתך איתו שלום בסדר באמת אמת מצב סטטוס דחוף בדחיפות דחיפות קטע הקטע רגע שנייה מספיק יותר פחות הרבה קצת מאוד
+  ממש תמיד אף פעם פעמים ביחד לבד עם בלי שום אולי כנראה ברור בטוח שוב ככה כך איכשהו אמרו אמר אמרה כתבו כתב כתבה שלחו שלח שלחה הגיד להגיד יגיד תגידו`
+  .split(/\s+/).filter(Boolean).map(norm));
+const general = k => forms(k).some(f => GENERAL.has(f) || f.length < 3);
+const cueMatch = (k, cue) => { const a = forms(k); return cue.some(c => forms(c).some(b => a.some(x => x.length >= 3 && b.length >= 3 && (x === b || (b.startsWith(x) && b.length - x.length <= 2) || (x.startsWith(b) && x.length - b.length <= 2))))); };
+// the engine gives each word and then (maybe) its "~skeleton"; a skeleton goes with its word
+function pairs(keys) { const out = []; for (const k of keys) { if (k.startsWith('~') && out.length && !out[out.length - 1].skel) out[out.length - 1].skel = k; else out.push(k.startsWith('~') ? { word: null, skel: k } : { word: k, skel: null }); } return out; }
+export function pickKeys(keys, { cue = null, other = new Set() } = {}) {
+  const keep = [];
+  for (const p of pairs(keys)) {
+    const w = p.word || p.skel;
+    if (general(w) || other.has(w) || (p.skel && other.has(p.skel))) continue;
+    if (cue && !cueMatch(w, cue)) continue;
+    if (p.word) keep.push(p.word);
+    if (p.skel && norm(p.skel).length >= 3 && !general(p.skel)) keep.push(p.skel);
+  }
+  return keep;
+}
+
 export function emptyState() {
   return { v: 1, seen: [], lessons: [], specials: [], accepted: {}, uploaded: {}, nights: [], current: null };
 }
@@ -74,17 +105,23 @@ export async function createTrainer({ alumaDir, evalDir, state = emptyState(), s
 
   // teach one question: the engine's own lesson (rememberHit) gives the word stems, the local lesson is undone, and the
   // stems are tested as shared words – exactly what users' phones would get
-  function tryLesson(q, intent, who) {
+  function tryLesson(q, intent, who, cue = null) {
     const L0 = JSON.stringify(S.db().routerLearn || null);
     let keys = [];
     E.setLearnSink(p => { if (p && p.vote === 1 && p.intent === intent) keys.push(...p.keys); });
     try { E.rememberHit(ctxOf(who), q, intent); } finally { E.setLearnSink(null); }
     S.db().routerLearn = JSON.parse(L0) || undefined;
     const have = new Set([...(state.accepted[intent] || []), ...(state.uploaded[intent] || []), ...Object.keys((base || {})[intent] || {})]);
-    keys = [...new Set(keys)].filter(k => !have.has(k));
+    // words another topic already has (shared, sent or tonight's) are not taught here – one word, one topic
+    const other = new Set(Object.keys(TOPICS).filter(t => t !== intent).flatMap(t => [...(state.accepted[t] || []), ...(state.uploaded[t] || []), ...Object.keys((base || {})[t] || {})]));
+    keys = pickKeys([...new Set(keys)], { cue, other }).filter(k => !have.has(k));
     if (!keys.length) return { ok: false, why: 'nothing' };
     apply({ [intent]: keys });
-    if (route(q, who) !== intent) { apply(); return { ok: false, why: 'no-help', keys }; }
+    const rr = E.routeQuestion(ctxOf(who), q);
+    if (!rr || rr.intent !== intent) {   // Aluma answers fast only when EVERY word is known – the other unknown words are general words
+      apply(); const m = /^unexplained: (.+)$/.exec((rr && rr.why) || '');
+      return { ok: false, why: 'no-help', keys, missing: m ? m[1].split(', ').filter(w => w && !/\d/.test(w)).slice(0, 6) : [] };
+    }
     const bad = broken();
     if (bad.length) { apply(); return { ok: false, why: 'breaks', keys, bad: bad.slice(0, 5).map(([, bq, bw]) => ({ q: bq, want: bw })) }; }
     return { ok: true, keys };
@@ -107,10 +144,18 @@ export async function createTrainer({ alumaDir, evalDir, state = emptyState(), s
     return { result: 'miss' };                                                               // not understood → may be taught (after Gemini agrees)
   }
   function teach(item) {
-    const r = tryLesson(item.q, item.want, item.who);
+    const r = tryLesson(item.q, item.want, item.who, item.cue || null);
     if (r.ok && ambiguous(r.keys)) { apply(); return { result: 'special', s: special(item, 'ambiguous', { keys: r.keys }) }; }
     if (r.ok) return { result: 'learned', l: keepLesson(item.q, item.want, item.who, r.keys) };
     if (r.why === 'breaks') return { result: 'special', s: special(item, 'breaks', { keys: r.keys, bad: r.bad }) };
+    // the general words that kept a question from being understood: counted for the owner (they belong in Aluma's code –
+    // VOCAB.common – after a person checks them, not in a topic's shared words)
+    if (r.why === 'no-help' && r.missing && r.missing.length) {
+      const mw = (state.missingWords = state.missingWords || {});
+      for (const w of r.missing) { const x = mw[w] || { n: 0, ex: item.q }; x.n++; mw[w] = x; }
+      const top = Object.entries(mw).sort((a, b) => b[1].n - a[1].n);
+      if (top.length > 400) state.missingWords = Object.fromEntries(top.slice(0, 300));
+    }
     return { result: 'skip', why: r.why };
   }
 
@@ -208,9 +253,12 @@ ${who === 'parent' ? 'ההורה שואל/ת על הילד/ה שלו/ה.' : 'ה�
     async verify(items) {
       if (!items.length) return [];
       const keys = TOPIC_KEYS, list = keys.map(k => `${k} = ${k === AI_TOPIC ? AI_DESC : TOPICS[k]}`).join('\n');
-      const prompt = `לכל שאלה מהרשימה, בחר את הנושא המתאים ביותר מתוך:\n${list}\nunsure = אי אפשר לדעת / יכול להיות שני נושאים.\nהחזר מערך JSON של מחרוזות (קוד הנושא), באותו סדר ובאותו אורך.\n\n${items.map((x, i) => `${i + 1}. ${x.q}`).join('\n')}`;
-      const out = await gemini.json(prompt, { type: 'ARRAY', items: { type: 'STRING' } }, { temperature: 0 });
-      return items.map((_, i) => String((out || [])[i] || 'unsure'));
+      const prompt = `לכל שאלה מהרשימה, בחר את הנושא המתאים ביותר מתוך:\n${list}\nunsure = אי אפשר לדעת / יכול להיות שני נושאים.
+אם עיקר השאלה הוא רגש, לחץ, בקשת עצה או ניסוח הודעה – הנושא הוא ai, גם אם מוזכרים בה ציונים, מורים או הודעות.
+words = המילים מתוך השאלה (בדיוק כמו שהן כתובות בה) שמראות על הנושא. לא מילים כלליות (מה, יש, ממש, על, תגידי), לא שמות של אנשים, לא שמות של מקצועות, לא רגשות, לא זמנים (היום, מחר, השבוע). אם אין מילה כזאת – מערך ריק.
+החזר מערך JSON של אובייקטים {topic, words}, באותו סדר ובאותו אורך.\n\n${items.map((x, i) => `${i + 1}. ${x.q}`).join('\n')}`;
+      const out = await gemini.json(prompt, { type: 'ARRAY', items: { type: 'OBJECT', properties: { topic: { type: 'STRING' }, words: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['topic', 'words'] } }, { temperature: 0 });
+      return items.map((_, i) => { const o = (out || [])[i]; return typeof o === 'string' ? { topic: o, words: null } : { topic: String((o && o.topic) || 'unsure'), words: Array.isArray(o && o.words) ? o.words.map(String).slice(0, 6) : [] }; });
     },
   };
 }
@@ -229,31 +277,48 @@ export function templateSource(evals, { perCall = 20, seed = 1 } = {}) {
 
 // ---------- a night ----------
 // opts: { max, endAt (ms) } · emit(event) · stop() → true to stop · persist() after every batch
-export async function runNight(trainer, source, { max = 2000, endAt = Infinity, emit = () => {}, stop = () => false, persist = () => {}, sleep = ms => new Promise(r => setTimeout(r, ms)), now = () => Date.now() } = {}) {
+// budget: Gemini requests for the whole night (each batch = 2: write + check). With a budget the batches are spread evenly
+// until endAt (no rush, no hitting Google's daily limit). max = 0 / Infinity: no question limit – only the end hour.
+export async function runNight(trainer, source, { max = 2000, endAt = Infinity, budget = Infinity, emit = () => {}, stop = () => false, persist = () => {}, sleep = ms => new Promise(r => setTimeout(r, ms)), now = () => Date.now() } = {}) {
+  if (!max) max = Infinity;
   const st = trainer.state;
   if (!st.current) st.current = { id: uid(), start: new Date(now()).toISOString(), asked: 0, ok: 0, learned: 0, specials: 0, skipped: 0, items: [], source: source.name, startRate: null };
   const cur = st.current;
   const base = trainer.baseline(); cur.keep = base.ok;
   const seen = new Set(st.seen);
-  let fails = 0, empty = 0, reason = null;   // fails: Gemini errors in a row · empty: batches with nothing new in a row
+  let fails = 0, empty = 0, quota = 0, reason = null;   // fails: errors in a row · empty: batches with nothing new · quota: Google's limit in a row
+  const usesGemini = source.name === 'gemini';
+  cur.requests = cur.requests || 0;
+  const pause = async ms => { for (let t = 0; t < ms && !stop() && now() < endAt; t += 1000) await sleep(Math.min(1000, ms - t)); };
+  // with a Gemini budget: spread the rest of the budget evenly over the time left (e.g. 900 requests from 23:00 to 07:00)
+  const pace = async t0 => {
+    if (!usesGemini || budget === Infinity || endAt === Infinity) return;
+    const left = Math.max(1, Math.floor((budget - cur.requests) / 2)), gap = (endAt - now()) / left - (now() - t0);
+    if (gap > 1000) await pause(gap);
+  };
   emit({ type: 'start', cur });
   while (!reason) {
     if (stop()) { reason = 'stopped'; break; }
     if (cur.asked >= max) { reason = 'max'; break; }
     if (now() >= endAt) { reason = 'time'; break; }
+    if (usesGemini && cur.requests + 2 > budget) { reason = 'budget'; break; }
+    const t0 = now();
     let batch;
-    try { batch = await source.next(); fails = 0; }
+    try { if (usesGemini) cur.requests++; batch = await source.next(); fails = 0; quota = 0; }
     catch (e) {
       if (e.badKey) { reason = 'bad-key'; break; }
+      if (e.quota) {                                     // Google's limit: wait 5 minutes (a per-minute limit passes); an hour of it = the daily limit
+        if (++quota >= 12) { reason = 'quota'; break; }
+        emit({ type: 'wait', why: e.message, fails: quota, quota: true }); await pause(300000); continue;
+      }
       if (++fails >= 10) { reason = 'gemini'; break; }
       emit({ type: 'wait', why: e.message, fails });
-      const wait = e.quota ? 60000 : Math.min(60000, 5000 * 2 ** (fails - 1));
-      for (let t = 0; t < wait && !stop(); t += 1000) await sleep(Math.min(1000, wait - t));
+      await pause(Math.min(60000, 5000 * 2 ** (fails - 1)));
       continue;
     }
     const fresh = [];
     for (const it of batch) { const c = trainer.canon(it.q); if (!c || seen.has(c)) continue; seen.add(c); fresh.push(it); }
-    if (!fresh.length) { if (++empty >= 10) { reason = 'no-new'; break; } continue; }
+    if (!fresh.length) { if (++empty >= 10) { reason = 'no-new'; break; } await pace(t0); continue; }
     empty = 0;
     const misses = [];
     for (const it of fresh) {
@@ -266,10 +331,12 @@ export async function runNight(trainer, source, { max = 2000, endAt = Infinity, 
       if (cur.items.length < 3000) cur.items.push({ q: it.q, want: it.want, who: it.who });
     }
     let labels = [];
-    try { labels = await source.verify(misses); } catch { labels = misses.map(() => 'unsure'); }
+    if (misses.length) { try { if (usesGemini) cur.requests++; labels = await source.verify(misses); } catch { labels = misses.map(() => 'unsure'); } }
     misses.forEach((it, i) => {
-      const lab = labels[i];
+      const l = labels[i], lab = typeof l === 'object' && l ? l.topic : l;
+      if (lab === AI_TOPIC && it.want !== AI_TOPIC) { cur.skipped++; return; }   // Gemini wrote a feelings / advice question – not a data question: nothing to teach, no special case
       if (lab !== it.want) { trainer.state.specials.push({ id: uid(), q: it.q, want: it.want, got: null, who: it.who, kind: 'unsure', label: lab, at: new Date(now()).toISOString(), night: cur.id, status: 'open' }); cur.specials++; return; }
+      if (l && typeof l === 'object' && Array.isArray(l.words)) it.cue = l.words;
       const r = trainer.teach(it);
       if (r.result === 'learned') cur.learned++; else if (r.result === 'special') cur.specials++; else cur.skipped++;
       emit({ type: 'item', q: it.q, want: it.want, result: r.result });
@@ -278,6 +345,7 @@ export async function runNight(trainer, source, { max = 2000, endAt = Infinity, 
     emit({ type: 'progress', cur: { ...cur, items: undefined } });
     persist();
     await sleep(0);   // let the app's messages in (the stop button) between batches
+    await pace(t0);
   }
   cur.end = new Date(now()).toISOString(); cur.reason = reason;
   cur.endRate = trainer.rate(cur.items);

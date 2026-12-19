@@ -12,7 +12,11 @@ const KIND = {
   ambiguous: ['מילה עם כמה משמעויות', 'warn', 'מילה כמו "סגור" / "אש" / "מת" – כדאי שאדם יחליט.'],
   unsure: ['Gemini לא בטוח', 'warn', 'Gemini לא בטוח על איזה נושא השאלה.'],
 };
-const REASON = { max: 'הגיע למספר השאלות שנקבע', time: 'הגיעה שעת הסיום', stopped: 'נעצר ידנית', 'bad-key': 'מפתח Gemini לא תקין', gemini: 'Gemini לא ענה 10 פעמים ברצף', 'no-new': 'לא נמצאו שאלות חדשות' };
+const REASON = { max: 'הגיע למספר השאלות שנקבע', time: 'הגיעה שעת הסיום', stopped: 'נעצר', 'bad-key': 'מפתח Gemini לא תקין', gemini: 'Gemini לא ענה 10 פעמים ברצף', 'no-new': 'לא נמצאו שאלות חדשות',
+  budget: 'נוצלו כל הבקשות ל-Gemini שנקבעו ללילה', quota: 'נגמרה המכסה היומית של Gemini (Google)' };
+const limitText = (max, endAt) => `עד ${endAt ? new Date(endAt).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }) : hh(S.settings.endHour)}${max ? ` או ${max} שאלות` : ' · בלי הגבלה של שאלות'}`;
+let untilSel = null;   // the hour picked next to "להתחיל עכשיו" (kept while the screen redraws)
+const untilPicker = () => `<label class="hint">עד <select id="until">${[...Array(24).keys()].map(h => `<option value="${h}" ${h === (untilSel ?? S.settings.endHour) ? 'selected' : ''}>${hh(h)}</option>`).join('')}</select></label>`;
 const dt = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleString('he-IL', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }); };
 const hh = h => String(h).padStart(2, '0') + ':00';
 let S = null, tab = 'night', morningSig = '', flash = {};
@@ -27,7 +31,7 @@ function draw(all) {
   const n = S.view.lessons.filter(l => l.status === 'new').length + S.view.specials.filter(s => s.status === 'open').length;
   $('nbadge').hidden = !n; $('nbadge').textContent = n;
   if (tab === 'night') drawNight();
-  if (tab === 'morning') { const sig = JSON.stringify([S.view.lessons.map(l => l.id + l.status), S.view.specials.map(s => s.id + s.status), S.view.uploadedCount, flash.m, S.phone && S.phone.at, S.paired]); if (all || sig !== morningSig) { morningSig = sig; drawMorning(); } }
+  if (tab === 'morning') { const sig = JSON.stringify([S.view.lessons.map(l => l.id + l.status), S.view.specials.map(s => s.id + s.status), S.view.uploadedCount, flash.m, S.phone && S.phone.at, S.paired, (S.view.missing || []).length]); if (all || sig !== morningSig) { morningSig = sig; drawMorning(); } }
   if (tab === 'settings' && all) drawSettings();
 }
 
@@ -36,20 +40,22 @@ function drawNight() {
   const c = S.view.current, l = S.last && S.last.cur, live = S.running ? (l || c) : null;
   const stat = (v, t) => `<div class="stat"><b>${esc(v)}</b><span>${esc(t)}</span></div>`;
   let h = '';
-  if (S.running && live) h += `<div class="msg ok">🌙 האימון רץ. אפשר להשאיר את המחשב – הוא לא ירדם עד הסוף (המסך יכול לכבות).</div>
-    <div class="stats">${stat(`${live.asked} / ${S.settings.max}`, 'שאלות')}${stat(live.asked ? Math.round(100 * live.ok / live.asked) + '%' : '–', 'הבינה מיד')}${stat(live.learned, 'נלמדו')}${stat(live.specials, 'מקרים מיוחדים')}</div>
-    ${S.last && S.last.type === 'wait' ? `<div class="msg warn">Gemini לא ענה (${esc(S.last.why)}) – מחכה ומנסה שוב (${S.last.fails}/10).</div>` : ''}
-    <div class="row"><button class="b" id="stop">⏹ לעצור</button><span class="hint">עד ${hh(S.settings.endHour)} או ${S.settings.max} שאלות</span></div>`;
+  const RI = S.runInfo || {};
+  if (S.running && live) h += `<div class="msg ok">🌙 האימון רץ${RI.from === 'phone' ? ' (הופעל מהטלפון)' : ''}. אפשר להשאיר את המחשב – הוא לא ירדם עד הסוף (המסך יכול לכבות).</div>
+    <div class="stats">${stat(RI.max ? `${live.asked} / ${RI.max}` : live.asked, 'שאלות')}${stat(live.asked ? Math.round(100 * live.ok / live.asked) + '%' : '–', 'הבינה מיד')}${stat(live.learned, 'נלמדו')}${stat(live.specials, 'מקרים מיוחדים')}${S.hasGemini && RI.budget ? stat(`${live.requests || 0} / ${RI.budget}`, 'בקשות Gemini') : ''}</div>
+    ${S.last && S.last.type === 'wait' ? `<div class="msg warn">${S.last.quota ? `Google הגביל את Gemini לרגע – מחכה 5 דקות ומנסה שוב (${S.last.fails}/12).` : `Gemini לא ענה (${esc(S.last.why)}) – מחכה ומנסה שוב (${S.last.fails}/10).`}</div>` : ''}
+    <div class="row"><button class="b" id="stop">⏹ לעצור</button><span class="hint">${esc(limitText(RI.max, RI.endAt))}${S.hasGemini && RI.budget ? ' · השאלות מתפזרות לאורך הזמן' : ''}</span></div>`;
   else if (S.running) h += `<div class="msg ok">🌙 מתחילה…</div><div class="row"><button class="b" id="stop">⏹ לעצור</button></div>`;
   else if (S.waitUntil) h += `<div class="msg ok">⏰ האימון יתחיל ב-${esc(dt(new Date(S.waitUntil).toISOString()))}. המחשב לא ירדם עד אז.</div>
-    <div class="row"><button class="b pri" id="now">להתחיל עכשיו</button><button class="b" id="stop">${S.settings.auto ? 'לדלג על הלילה הזה' : 'לבטל'}</button></div>`;
+    <div class="row"><button class="b pri" id="now">להתחיל עכשיו</button>${untilPicker()}<button class="b" id="stop">${S.settings.auto ? 'לדלג על הלילה הזה' : 'לבטל'}</button></div>`;
   else {
     if (c) h += `<div class="msg warn">אימון קודם נעצר באמצע (${c.asked} שאלות). "להתחיל" ימשיך אותו.</div>`;
     h += `<p>המאמן שואל את אלומה שאלות מומצאות בחשבונות דמו, מוצא מה היא לא מבינה ומלמד אותה. מה שנלמד מחכה לאישור שלך בבוקר – שום דבר לא מגיע למשתמשים לפני זה.</p>
-      <div class="row"><button class="b pri" id="tonight">🌙 להתחיל הלילה ב-${hh(S.settings.startHour)}</button><button class="b" id="now">להתחיל עכשיו</button></div>
-      <p class="hint">עד ${hh(S.settings.endHour)} או ${S.settings.max} שאלות. מחשב נייד: לחבר לחשמל ולהשאיר את המכסה פתוח. החלון צריך להישאר פתוח (אפשר למזער).</p>
+      <div class="row"><button class="b pri" id="tonight">🌙 להתחיל הלילה ב-${hh(S.settings.startHour)}</button><button class="b" id="now">▶ להתחיל עכשיו</button>${untilPicker()}</div>
+      <p class="hint">"הלילה": ${esc(limitText(S.settings.max))}. "עכשיו": עד השעה שנבחרה, בלי הגבלה של שאלות. מחשב נייד: לחבר לחשמל ולהשאיר את המכסה פתוח. החלון צריך להישאר פתוח (אפשר למזער).</p>
       ${S.hasGemini ? '' : '<div class="msg warn">אין מפתח Gemini – המאמן ישתמש רק בתבניות מובנות (פחות ניסוחים חדשים). אפשר להוסיף מפתח בהגדרות.</div>'}`;
   }
+  if (S.paired) h += `<p class="hint">📱 ${S.remote && S.remote.ok ? `מחובר לטלפון: אפשר להפעיל ולעצור מאלומה (דף ניהול ← "המאמן במחשב").${S.settings.awake ? ' המחשב נשאר ער כל עוד המאמן פתוח.' : ' <b>שימו לב: "להשאיר את המחשב ער" כבוי – אם המחשב ירדם, הטלפון לא יוכל להפעיל אותו.</b>'}` : S.remote && S.remote.at ? `אין חיבור לשרת כרגע (${esc(S.remote.why || '')}) – מנסה שוב כל דקה.` : 'מתחבר לשרת…'}</p>`;
   if (S.settings.auto) h += `<div class="msg ok">🔁 כל לילה אוטומטית: ${hh(S.settings.startHour)}–${hh(S.settings.endHour)}. המאמן נפתח לבד עם Windows, והמחשב לא ירדם כל עוד הוא פתוח. ${S.paired ? 'בסוף כל לילה התוצאות נשלחות לטלפון לאישור (אלומה → דף ניהול).' : '<b>כדי לאשר מהטלפון צריך לחבר את המאמן לשרת (הגדרות).</b>'} לכבות: הגדרות → "כל לילה".</div>`;
   const last = S.view.nights[S.view.nights.length - 1];
   if (last && !S.running) h += `<h2>הלילה האחרון</h2><div class="card"><div>${esc(dt(last.start))} – ${esc(dt(last.end))} · ${esc(REASON[last.reason] || last.reason || '')}</div>
@@ -58,7 +64,8 @@ function drawNight() {
   for (const x of (S.notes || []).slice(-3)) h += `<div class="msg warn">${esc(x.text)}</div>`;
   $('night').innerHTML = h;
   const on = (id, fn) => { const b = $(id); if (b) b.onclick = fn; };
-  on('tonight', () => T.start('tonight')); on('now', () => T.start('now')); on('stop', () => T.stop());
+  if ($('until')) $('until').onchange = () => { untilSel = +$('until').value; };
+  on('tonight', () => T.start('tonight')); on('now', () => T.start('now', $('until') ? +$('until').value : undefined)); on('stop', () => T.stop());
   on('gomorning', () => { tab = 'morning'; draw(true); });
 }
 
@@ -77,8 +84,11 @@ function drawMorning() {
     : '<div class="empty">אין לימודים שמחכים.</div>';
   h += `<div class="card row"><b>${A.length} מאושרים</b><span class="hint">עוד לא נשלחו לאלומה${S.view.uploadedCount ? ` · כבר אצל אלומה: ${S.view.uploadedCount} מילים` : ''}</span>
       <button class="b pri" id="up" ${A.length ? '' : 'disabled'}>📤 לשלוח לאלומה</button></div>`;
+  const MW = S.view.missing || [];
+  if (MW.length) h += `<h2>מילים כלליות שאלומה לא מכירה (${MW.length})</h2><p class="hint">מילים שבגללן שאלות לא הובנו, אבל הן לא מילים של נושא מסוים – לכן המאמן לא מלמד אותן. מקומן בקוד של אלומה, אחרי בדיקה של אדם (נכנסות לקובץ "לשמור לקובץ").</p>
+    <div class="words">${MW.map(x => `<span class="pill" title="${esc(x.ex)}">${esc(x.w)} ×${x.n}</span>`).join(' ')}</div>`;
   h += `<h2>מקרים מיוחדים (${SP.length})</h2><p class="hint">דברים שהמאמן לא לימד לבד. אפשר ללמד כנושא מסוים, להתעלם, או לשמור לקובץ ולתת למי שמתקן את הקוד.</p>`;
-  h += SP.length ? `<div class="row"><button class="b" id="exp">💾 לשמור לקובץ</button></div>` + SP.map(s => { const [name, cls, why] = KIND[s.kind] || [s.kind, 'warn', ''];
+  h += SP.length || MW.length ? `<div class="row"><button class="b" id="exp">💾 לשמור לקובץ</button></div>` + SP.map(s => { const [name, cls, why] = KIND[s.kind] || [s.kind, 'warn', ''];
       const canTeach = s.kind !== 'safety' && s.kind !== 'wrong';
       return `<div class="item"><div><q>${esc(s.q)}</q> <span class="pill ${cls}">${esc(name)}</span>
         <div class="words">${esc(why)}${s.want ? ` · נשאלה כ: ${esc(NAMES[s.want] || s.want)}` : ''}${s.got ? ` · אלומה הבינה: ${esc(NAMES[s.got] || s.got)}` : ''}${s.label && s.label !== 'unsure' ? ` · Gemini חושב: ${esc(NAMES[s.label] || s.label)}` : ''}${s.keys ? ` · מילים: ${esc(words(s.keys))}` : ''}</div>
@@ -116,19 +126,24 @@ function drawSettings() {
     <h2>הלילה</h2>
     <div class="row"><label>מתחיל ב-<select id="sh">${[...Array(24).keys()].map(h => `<option value="${h}" ${h === s.startHour ? 'selected' : ''}>${hh(h)}</option>`).join('')}</select></label>
       <label>נגמר ב-<select id="eh">${[...Array(24).keys()].map(h => `<option value="${h}" ${h === s.endHour ? 'selected' : ''}>${hh(h)}</option>`).join('')}</select></label>
-      <label>עד כמה שאלות <input id="mx" type="number" min="20" max="5000" step="10" value="${s.max}" style="width:100px"></label></div>
+      <label>עד כמה שאלות <input id="mx" type="number" min="20" max="100000" step="10" value="${s.max || 2000}" style="width:100px" ${s.max ? '' : 'disabled'}></label>
+      <label><input type="checkbox" id="nomax" ${s.max ? '' : 'checked'}> בלי הגבלה – רק עד שעת הסיום</label></div>
+    <div class="row"><label>בקשות ל-Gemini בלילה <input id="bud" type="number" min="50" max="50000" step="50" value="${s.budget}" style="width:100px"></label>
+      <span class="hint">כל 20 שאלות = 2 בקשות. המאמן מפזר אותן לאורך הלילה, כדי לא להיתקע במגבלה היומית של Google (בחשבון חינמי בערך 1,000 ביום). 900 ≈ 9,000 שאלות.</span></div>
+    <label class="row"><input type="checkbox" id="awake" ${s.awake ? 'checked' : ''}> <b>להשאיר את המחשב ער</b> כל עוד המאמן פתוח – כדי שאפשר יהיה להפעיל אותו מהטלפון (אלומה ← דף ניהול ← "המאמן במחשב"). המסך יכול לכבות.</label>
     <label class="row"><input type="checkbox" id="auto" ${s.auto ? 'checked' : ''}> <b>כל לילה אוטומטית</b> – המאמן נפתח לבד כשנכנסים ל-Windows ומתחיל בשעה שנבחרה, בלי ללחוץ כלום.</label>
     <p class="hint">המחשב צריך להישאר דלוק (לא כבוי) ומחובר לחשמל. כל עוד המאמן פתוח המחשב לא נרדם – גם ביום. אם Windows עשה הפעלה מחדש, המאמן חוזר רק אחרי שנכנסים למשתמש.</p>
-    <p class="hint">2,000 שאלות ≈ 110 בקשות ל-Gemini בלילה – בתוך המכסה החינמית הרגילה.</p>
+
     <button class="b pri" id="ss">שמירה</button> <span id="ssm"></span>
     <h2>כללים קבועים</h2>
     <ul class="hint"><li>רק חשבונות דמו ושאלות מומצאות – אף פעם לא תלמידים אמיתיים, משוב או וואטסאפ.</li><li>לימוד נשמר רק אם הוא עוזר ולא מקלקל שום שאלה שכבר עבדה.</li>
       <li>שום דבר לא מגיע לאלומה בלי אישור שלך בבוקר.</li><li>בטיחות, נושא לא נכון ומילים עם כמה משמעויות – תמיד לאישור אדם.</li></ul>`;
   const msg = (id, t, k) => { $(id).innerHTML = t ? `<div class="msg ${k}">${esc(t)}</div>` : ''; };
   $('gks').onclick = async () => { const v = $('gk').value.trim(); if (!v) return; msg('gkm', 'בודקת…', 'warn'); const r = await T.saveGemini(v); $('gk').value = ''; msg('gkm', r.ok ? `נשמר ✓ (מודל: ${String(r.model || '').replace('models/', '')})` : `לא נשמר: ${r.why}`, r.ok ? 'ok' : 'bad'); };
+  $('nomax').onchange = () => { $('mx').disabled = $('nomax').checked; };
   if ($('gkd')) $('gkd').onclick = async () => { await T.saveGemini(''); draw(true); };
   $('pws').onclick = async () => { const v = $('pw').value; if (!v) return; msg('pwm', 'מתחברת…', 'warn'); const r = await T.pair(v); $('pw').value = ''; msg('pwm', r.ok ? 'מחובר ✓ – המאמן יכול לשלוח לימודים לאלומה.' : `לא התחבר: ${r.why}`, r.ok ? 'ok' : 'bad'); };
-  $('ss').onclick = async () => { await T.saveSettings({ startHour: +$('sh').value, endHour: +$('eh').value, max: +$('mx').value, auto: $('auto').checked }); $('ssm').textContent = 'נשמר ✓'; setTimeout(() => { if ($('ssm')) $('ssm').textContent = ''; }, 3000); };
+  $('ss').onclick = async () => { await T.saveSettings({ startHour: +$('sh').value, endHour: +$('eh').value, max: $('nomax').checked ? 0 : +$('mx').value, auto: $('auto').checked, budget: +$('bud').value, awake: $('awake').checked }); $('ssm').textContent = 'נשמר ✓'; setTimeout(() => { if ($('ssm')) $('ssm').textContent = ''; }, 3000); };
 }
 
 T.onStatus(s => { S = s; draw(false); });

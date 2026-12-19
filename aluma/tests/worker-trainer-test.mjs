@@ -73,4 +73,20 @@ ok((await get('/router/trainer/waiting')).j.specials === 0 && (await T('/router/
 await T('/router/trainer/pending', { night: 'n2', lessons: [{ id: 'les00004', q: 'q', intent: 'grades', keys: ['ציונון'] }, { id: 'les00005', q: 'q', intent: 'teachers', keys: ['מחנכון'] }] }, P2.key);
 ok((await call('/admin/trainer/decide', { action: 'approve', all: true }, { admin: L.token })).j.done === 2 && (await get('/router/vocab')).j.vocab.teachers?.['מחנכון'] === 1, '"approve all" on the phone');
 ok((await call('/admin/trainer/decide', { action: 'drop', ids: [] }, { admin: L.token })).s === 400, 'an unknown action is refused');
+
+// ---------- the PC's trainer from the phone ----------
+ok((await T('/router/trainer/poll', { status: {} }, 'x'.repeat(64))).s === 401, 'poll: a made-up key is refused');
+ok((await call('/admin/trainer/command', { cmd: 'start', until: 7 })).s === 401, 'a command needs the admin page');
+ok((await call('/admin/trainer/command', { cmd: 'start' }, { admin: L.token })).s === 400 && (await call('/admin/trainer/command', { cmd: 'format', until: 7 }, { admin: L.token })).s === 400, 'only start (with an hour) / stop');
+const p0 = (await T('/router/trainer/poll', { status: { running: false, asked: 5, version: '2026.1219<script>', secret: 'x' } }, P2.key)).j;
+ok(p0.cmd === null, 'poll with nothing waiting: no command');
+const r0 = (await call('/admin/trainer/remote', {}, { admin: L.token })).j;
+ok(r0.status && r0.status.asked === 5 && r0.status.version === '2026.1219script' && !('secret' in r0.status) && r0.at, 'the phone sees the PC\'s state (numbers only, cleaned)');
+ok((await call('/admin/trainer/command', { cmd: 'start', until: 7 }, { admin: L.token })).j.ok && (await call('/admin/trainer/remote', {}, { admin: L.token })).j.waiting.cmd === 'start', '"start until 07:00" waits for the PC');
+const p1 = (await T('/router/trainer/poll', { status: { running: false } }, P2.key)).j;
+ok(p1.cmd && p1.cmd.cmd === 'start' && p1.cmd.until === 7, 'the PC gets the command');
+ok((await T('/router/trainer/poll', { status: { running: true } }, P2.key)).j.cmd === null, '… only once');
+await call('/admin/trainer/command', { cmd: 'start', until: 5 }, { admin: L.token }); await call('/admin/trainer/command', { cmd: 'stop' }, { admin: L.token });
+const p2 = (await T('/router/trainer/poll', { status: {} }, P2.key)).j;
+ok(p2.cmd.cmd === 'stop' && (await T('/router/trainer/poll', { status: {} }, P2.key)).j.cmd === null, 'a newer command replaces one the PC did not take yet');
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

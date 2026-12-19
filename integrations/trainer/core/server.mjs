@@ -29,6 +29,8 @@ export function makeServer({ base = (globalThis.process && process.env.ALUMA_TRA
     upload: (key, add, remove = []) => post('/router/trainer', { add, remove }, { 'X-Aluma-Trainer': key }),
     // the night's results → waiting for approval on the phone; also closes what was decided here and asks what the phone decided
     pending: (key, body) => post('/router/trainer/pending', body, { 'X-Aluma-Trainer': key }),
+    // every minute: the PC's state (numbers only) → the server; a start / stop command from the phone ← the server
+    poll: (key, status) => post('/router/trainer/poll', { status }, { 'X-Aluma-Trainer': key }),
     list: async key => (await post('/router/trainer/list', {}, { 'X-Aluma-Trainer': key })).words || {},
   };
 }

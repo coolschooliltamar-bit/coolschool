@@ -6,7 +6,7 @@ contextBridge.exposeInMainWorld('trainer', {
   saveGemini: key => ipcRenderer.invoke('saveGemini', key),
   pair: pw => ipcRenderer.invoke('pair', pw),
   saveSettings: s => ipcRenderer.invoke('saveSettings', s),
-  start: when => ipcRenderer.invoke('start', when),
+  start: (when, until) => ipcRenderer.invoke('start', when, until),
   stop: () => ipcRenderer.invoke('stop'),
   approve: (id, yes) => ipcRenderer.invoke('approve', id, yes),
   approveAll: () => ipcRenderer.invoke('approveAll'),

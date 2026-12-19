@@ -92,4 +92,36 @@ st5.current = { id: 'resume-me', start: new Date().toISOString(), asked: 5, ok: 
 const n5 = await runNight(T5, templateSource(T5.evals, { seed: 4 }), { max: 25 });
 ok(n5.id === 'resume-me' && n5.asked === 25, 'an interrupted night goes on where it stopped');
 
+
+// ---------- 19.12 evening: only the topic's words, feelings questions, unlimited until an hour, Gemini budget / limit ----------
+import { pickKeys } from '../core/trainer.mjs';
+ok(pickKeys(['מישו', '~מש', 'מבינ', '~מבנ', 'הזו', '~הז', 'זאת', '~זאת']).length === 0, 'general words ("מישו", "מבין", "הזו", "זאת") are never taught');
+ok(JSON.stringify(pickKeys(['תומר', '~תמר', 'דיווח', '~דח'], { cue: ['דיווח'] })) === '["דיווח"]', 'with Gemini\'s topic words: a name is dropped, a 2-letter stem too');
+ok(pickKeys(['עשיתי', '~עשת'], { other: new Set(['עשיתי']) }).length === 0, 'a word another topic already has is not taught again');
+// a pretend Gemini that answers like the real one now: {topic, words}
+const Q2 = { assignments: ['איזה סיוט מה פתוח לי בפורטל', 'מה פתוח לי בפורטל'], ai: [], grades: ['קיבלתי ציון מבאס מה עושים'] };
+let reqs = 0;
+const g2Fetch = async (url, init = {}) => {
+  if (url.includes('/models?')) return new Response(JSON.stringify({ models: [{ name: 'models/gemini-3.5-flash-lite', supportedGenerationMethods: ['generateContent'] }] }));
+  reqs++; const p = JSON.parse(init.body).contents[0].parts[0].text; let out;
+  if (p.startsWith('לכל שאלה')) out = [...p.matchAll(/^\d+\. (.+)$/gm)].map(m => (/פורטל/.test(m[1]) ? { topic: 'assignments', words: ['בפורטל'] } : { topic: 'ai', words: [] }));
+  else { const t = Object.keys(TOPICS).find(k => p.includes(TOPICS[k])); out = (Q2[t] || []).map(q => q + ' ' + reqs); }
+  return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] } }] }));
+};
+const st6 = emptyState(); const T6 = await createTrainer({ alumaDir: join(REPO, 'aluma'), evalDir: join(REPO, 'aluma/tests'), state: st6 });
+const n6 = await runNight(T6, geminiSource(makeGemini('k', { fetchImpl: g2Fetch }), { perCall: 3 }), { max: 0, endAt: Date.now() + 60000, budget: 24, sleep: async () => {} });
+const taught = st6.lessons.flatMap(l => l.keys);
+ok(n6.reason === 'budget' && n6.requests <= 24, `no question limit (max 0): the night stops at the Gemini budget (${n6.requests} requests, ${n6.asked} questions)`);
+ok(taught.some(k => /פורטל/.test(k)) && !taught.some(k => /סיוט/.test(k)), `only Gemini's topic word is taught (${[...new Set(taught)].join(', ')}), not "סיוט"`);
+ok(!st6.specials.some(x => /מבאס/.test(x.q)), 'a feelings question Gemini calls "ai" is skipped – not a special case');
+ok(st6.missingWords && st6.missingWords['סיוט'] && st6.missingWords['סיוט'].n >= 1, 'the general word that kept a question from being understood ("סיוט") goes to the owner\'s list, not to a topic');
+// pacing: with a budget, the batches are spread until the end hour
+let clock = 0; const slept = [];
+const st7 = emptyState(); const T7 = await createTrainer({ alumaDir: join(REPO, 'aluma'), evalDir: join(REPO, 'aluma/tests'), state: st7 });
+await runNight(T7, geminiSource(makeGemini('k', { fetchImpl: g2Fetch }), { perCall: 3 }), { max: 0, endAt: 3600e3, budget: 20, now: () => clock, sleep: async ms => { clock += ms; slept.push(ms); } });
+ok(clock > 2700e3, `with a budget of 20 requests the night is spread over the hour (ended at minute ${Math.round(clock / 60e3)})`);
+// Google's limit (429): wait 5 minutes, and after an hour of it stop with "quota"
+let qn = 0; const quotaSrc = { name: 'gemini', next: async () => { qn++; throw Object.assign(new Error('Gemini: מכסה'), { quota: true }); }, verify: async () => [] };
+let qclock = 0; const nq = await runNight(T7, quotaSrc, { max: 0, now: () => qclock, sleep: async ms => { qclock += ms; } });
+ok(nq.reason === 'quota' && qn === 12 && qclock >= 55 * 60e3, `Google's limit: waits 5 min each time, stops after an hour (${qn} tries, ${Math.round(qclock / 60e3)} min)`);
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

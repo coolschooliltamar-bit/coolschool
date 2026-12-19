@@ -2067,7 +2067,8 @@ function adminPanelHTML() {
     </section>
     <section class="panel admin-panel" id="trpanel"><h2>לימודים מהמאמן</h2>
     <p class="hint">המאמן של אלומה (תוכנה במחשב) שואל אותה בלילה שאלות <b>מומצאות</b> בחשבונות דמו, ומלמד אותה מילים שהיא לא הבינה. כל לימוד נבדק שהוא לא מקלקל שאלות שכבר עבדו. <b>מה שמאשרים כאן עולה מיד לאלומה של כל המשתמשים</b> (תוך כמה דקות). מקרים מיוחדים מלמדים רק במחשב – כאן אפשר רק להתעלם מהם.</p>
-    <div id="trbody" aria-live="polite"><p class="hint">טוענת…</p></div></section>
+    <h3>המאמן במחשב</h3><div id="trremote" aria-live="polite"><p class="hint">טוענת…</p></div>
+    <h3>מחכים לאישור</h3><div id="trbody" aria-live="polite"><p class="hint">טוענת…</p></div></section>
     <section class="panel admin-panel" id="wapanel"><h2>וואטסאפ – קריאה בלבד</h2>
     <p class="hint"><b>כל משתמש יכול לחבר וואטסאפ בעצמו</b> (הגדרות ← וואטסאפ) – בלי אישור מכאן; הקבוצות שהוא מוסיף נשמרות אצלו ושייכות לו. כאן מוסיפים משתמש רק כדי <b>להגביל</b> אותו לקבוצות מסוימות.</p><p class="hint"><b>מי שמחבר בוחר בעצמו</b> מאילו קבוצות אלומה תקרא. אלומה רק <b>קוראת</b> – לא שולחת, לא עונה ולא רואה צ׳אטים אחרים. אפשר גם להגביל לקבוצות מסוימות (לא חובה).</p>
     <form class="admin-add" id="waform">
@@ -2145,7 +2146,42 @@ function bindAdminPanel(v) {
 // the trainer's results (see trainerReminder): approve / reject a lesson, approve all, ignore a special case
 const TR_TOPIC = { grades: 'ציונים', average: 'ממוצע', assignments: 'מטלות', attendance: 'נוכחות', announcements: 'הודעות', schedule: 'מערכת שעות', teachers: 'מורים', ai: 'לא שאלה על נתונים' };
 const TR_KIND = { safety: 'בטיחות – לא מלמדים; אלומה עונה בתשובת בטיחות קבועה', wrong: 'אלומה ענתה על נושא אחר – תיקון בקוד', breaks: 'היה מקלקל שאלות שעבדו', ambiguous: 'מילה עם כמה משמעויות', unsure: 'Gemini לא בטוח בנושא' };
+// the PC's trainer, from the phone: is it on, what is it doing, start until an hour (no question limit) / stop. The PC
+// checks in every minute, so a command reaches it within a minute (only while the PC is on and the trainer is open).
+let trRemoteTimer = null, trUntil = 7;
+function bindTrainerRemote(v) {
+  const box = v.querySelector('#trremote'); if (!box) return;
+  const hm = ms => new Date(ms).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+  const load = async (note = '') => {
+    clearTimeout(trRemoteTimer);
+    if (!box.isConnected) return;
+    try {
+      const r = await Roles.trainerRemote(); if (!box.isConnected) return;
+      const st = r.status, age = r.at ? (new Date(r.now) - new Date(r.at)) / 60e3 : Infinity, on = age < 3;
+      let line;
+      if (!st) line = '<p class="hint">המאמן עוד לא התחבר מהמחשב. פותחים אותו במחשב (הגדרות ← חיבור לשרת של אלומה).</p>';
+      else if (!on) line = `<p class="err">המחשב לא מחובר כרגע (נראה לאחרונה ${esc(fmtDate(r.at))} ${esc(hm(r.at))}). צריך שהמחשב יהיה דלוק והמאמן פתוח.</p>`;
+      else if (st.running) line = `<p class="sent">🌙 המאמן רץ עכשיו${st.endAt ? ` עד ${esc(hm(st.endAt))}` : ''}: ${st.asked || 0} שאלות · ${st.learned || 0} נלמדו · ${st.specials || 0} מקרים מיוחדים${st.budget && st.gemini ? ` · ${st.requests || 0}/${st.budget} בקשות Gemini` : ''}</p>`;
+      else if (st.waitUntil) line = `<p class="sent">⏰ המחשב מחובר. האימון יתחיל ב-${esc(hm(st.waitUntil))}.</p>`;
+      else line = '<p class="sent">✓ המחשב מחובר ופנוי.</p>';
+      box.innerHTML = `${note}${line}${r.waiting ? `<p class="hint">⏳ הפקודה "${r.waiting.cmd === 'start' ? `להפעיל עד ${String(r.waiting.until).padStart(2, '0')}:00` : 'לעצור'}" תגיע למחשב תוך דקה.</p>` : ''}
+        ${st && on && !st.awake ? '<p class="hint">שימו לב: במאמן כבוי "להשאיר את המחשב ער" – אם המחשב ירדם, אי אפשר יהיה להפעיל אותו מכאן.</p>' : ''}
+        <div class="btns"><label>עד <select id="truntil">${[...Array(24).keys()].map(h => `<option value="${h}" ${h === trUntil ? 'selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('')}</select></label>
+          <button class="btn primary" type="button" id="trstart" ${st && st.running ? 'disabled' : ''}>▶ להפעיל עכשיו</button>
+          ${st && (st.running || st.waitUntil) ? '<button class="btn" type="button" id="trstop">⏹ לעצור</button>' : ''}<button class="btn link" type="button" id="trrefresh">רענון</button></div>
+        <p class="hint">"להפעיל עכשיו": בלי הגבלה של שאלות, עד השעה שבחרת. המחשב צריך להיות דלוק והמאמן פתוח.</p>`;
+      const sel = box.querySelector('#truntil'); sel.onchange = () => { trUntil = +sel.value; };
+      const send = async body => { box.querySelectorAll('button').forEach(b => { b.disabled = true; }); try { await Roles.trainerCommand(body); load('<p class="sent">נשלח ✓ – המחשב יקבל את זה תוך דקה.</p>'); } catch (e) { load(`<p class="err">${esc(e.message)}</p>`); if (e.status === 401) setTimeout(renderAdmin, 1500); } };
+      box.querySelector('#trstart').onclick = () => send({ cmd: 'start', until: +sel.value });
+      const stp = box.querySelector('#trstop'); if (stp) stp.onclick = () => send({ cmd: 'stop' });
+      box.querySelector('#trrefresh').onclick = () => load();
+    } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; if (e.status === 401) { setTimeout(renderAdmin, 1500); return; } }
+    trRemoteTimer = setTimeout(() => load(), 20000);   // while the admin page is open
+  };
+  load();
+}
 function bindTrainerAdmin(v) {
+  bindTrainerRemote(v);
   const box = v.querySelector('#trbody'); if (!box) return;
   const words = keys => (keys.filter(k => !k.startsWith('~')).join(', ') || keys.map(k => k.slice(1)).join(', '));
   const load = async (note = '') => {

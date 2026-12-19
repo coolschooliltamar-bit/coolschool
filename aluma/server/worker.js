@@ -181,6 +181,22 @@ export default {
         const dec = ids.length ? ((await env.DB.prepare(`SELECT id, status FROM trainer_pending WHERE status != 'open' AND decided_by != 'pc' AND id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all()).results || []) : [];
         return json({ ok: true, added: Math.min(rows.length, room), full: rows.length > room, decisions: dec });
       }
+      // the PC's trainer checks in every minute: its state (numbers only) goes up, a start / stop command from the phone
+      // (Aluma → דף ניהול → "המאמן במחשב") comes back. A command waits 30 minutes at most.
+      if (url.pathname === '/router/trainer/poll' && req.method === 'POST') {
+        if (!(await trainerOk(req, env))) return json({ error: { message: 'trainer key' } }, 401);
+        const b = JSON.parse((await req.text()).slice(0, 4000) || '{}'), x = b.status || {};
+        const num = (v, max) => (Number.isFinite(+v) && +v >= 0 ? Math.min(Math.round(+v), max) : null);
+        const st = { running: !!x.running, waitUntil: num(x.waitUntil, 9e15), endAt: num(x.endAt, 9e15), asked: num(x.asked, 1e7), learned: num(x.learned, 1e6), specials: num(x.specials, 1e6),
+          requests: num(x.requests, 1e6), budget: num(x.budget, 1e6), max: num(x.max, 1e6), auto: !!x.auto, gemini: !!x.gemini, awake: !!x.awake,
+          version: String(x.version || '').replace(/[^\w.\-]/g, '').slice(0, 20), last: String(x.last || '').replace(/[^\w-]/g, '').slice(0, 20) };
+        const now = new Date().toISOString(), old = new Date(Date.now() - 30 * 60e3).toISOString();
+        await trainerReady(env);
+        await env.DB.prepare('INSERT OR REPLACE INTO trainer_remote (k, status, at) VALUES (?, ?, ?)').bind('pc', JSON.stringify(st), now).run();
+        const c = await env.DB.prepare('SELECT id, cmd, until FROM trainer_cmd WHERE taken_at IS NULL AND at > ? ORDER BY id LIMIT 1').bind(old).first();
+        if (c) await env.DB.prepare('UPDATE trainer_cmd SET taken_at = ? WHERE id = ?').bind(now, c.id).run();
+        return json({ cmd: c ? { id: c.id, cmd: c.cmd, until: c.until } : null });
+      }
       // how many results wait for approval – only a number (for the morning notification on the admin's phone)
       if (url.pathname === '/router/trainer/waiting' && (req.method === 'GET' || req.method === 'POST')) {   // POST: Aluma's own call path (the phone app)
         await trainerReady(env);
@@ -467,6 +483,8 @@ async function trainerReady(env) {
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS trainer_keys (hash TEXT PRIMARY KEY, created_at TEXT NOT NULL, created_by TEXT NOT NULL)').run();
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS trainer_pending (id TEXT PRIMARY KEY, kind TEXT NOT NULL, q TEXT NOT NULL, intent TEXT NOT NULL, keys TEXT NOT NULL,
     info TEXT NOT NULL, night TEXT NOT NULL, status TEXT NOT NULL, at TEXT NOT NULL, decided_at TEXT, decided_by TEXT)`).run();
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS trainer_remote (k TEXT PRIMARY KEY, status TEXT NOT NULL, at TEXT NOT NULL)').run();
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS trainer_cmd (id INTEGER PRIMARY KEY AUTOINCREMENT, cmd TEXT NOT NULL, until INTEGER, at TEXT NOT NULL, by TEXT NOT NULL, taken_at TEXT)`).run();
   trainerTable = true;
 }
 async function trainerWords(env) { await trainerReady(env); return (await env.DB.prepare('SELECT word, intent FROM router_trainer LIMIT 5000').all()).results || []; }
@@ -602,6 +620,23 @@ async function rolesRoute(url, req, env, json, who) {
     await trainerReady(env);
     const rows = (await env.DB.prepare("SELECT id, kind, q, intent, keys, info, night, at FROM trainer_pending WHERE status = 'open' ORDER BY at DESC, id LIMIT 500").all()).results || [];
     return json({ items: rows.map(r => ({ ...r, keys: JSON.parse(r.keys), info: JSON.parse(r.info) })) });
+  }
+  // the PC's trainer from the phone: its last state, and start (until an hour, no question limit) / stop
+  if (url.pathname === '/admin/trainer/remote') {
+    await trainerReady(env);
+    const r = await env.DB.prepare("SELECT status, at FROM trainer_remote WHERE k = 'pc'").first();
+    const c = await env.DB.prepare('SELECT cmd, until, at FROM trainer_cmd WHERE taken_at IS NULL AND at > ? ORDER BY id DESC LIMIT 1').bind(new Date(Date.now() - 30 * 60e3).toISOString()).first();
+    return json({ status: r ? JSON.parse(r.status) : null, at: r ? r.at : null, waiting: c || null, now: new Date().toISOString() });
+  }
+  if (url.pathname === '/admin/trainer/command') {
+    await trainerReady(env);
+    const cmd = ['start', 'stop'].includes(b.cmd) ? b.cmd : null, until = Number.isInteger(b.until) && b.until >= 0 && b.until <= 23 ? b.until : null;
+    if (!cmd || (cmd === 'start' && until === null)) return json({ error: { message: 'cmd' } }, 400);
+    const by = adm.by === 'master' ? 'master' : adm.by.slice(0, 16), now = new Date().toISOString();
+    await env.DB.batch([env.DB.prepare('DELETE FROM trainer_cmd WHERE taken_at IS NULL OR at < ?').bind(new Date(Date.now() - 2 * 86400e3).toISOString()),   // the newest command replaces one not taken yet
+      env.DB.prepare('INSERT INTO trainer_cmd (cmd, until, at, by) VALUES (?, ?, ?, ?)').bind(cmd, until, now, by)]);
+    await audit(env, 'admin:' + by, 'trainer_' + cmd);
+    return json({ ok: true });
   }
   if (url.pathname === '/admin/trainer/decide') {
     await trainerReady(env);

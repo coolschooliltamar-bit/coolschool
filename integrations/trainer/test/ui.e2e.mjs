@@ -55,7 +55,7 @@ await new Promise(r => srv.listen(0, '127.0.0.1', r));
 const BASE = `http://127.0.0.1:${srv.address().port}`;
 
 const app = await _electron.launch({ executablePath: electronPath, args: ['--no-sandbox', '--password-store=basic', APP],
-  env: { DISPLAY: process.env.DISPLAY, XAUTHORITY: process.env.XAUTHORITY, HOME: process.env.HOME, PATH: process.env.PATH, NO_PROXY: '127.0.0.1,localhost', ALUMA_TRAINER_DATA: DATA, ALUMA_TRAINER_SERVER: BASE, ALUMA_TRAINER_GEMINI: BASE + '/v1beta' } });
+  env: { DISPLAY: process.env.DISPLAY, XAUTHORITY: process.env.XAUTHORITY, HOME: process.env.HOME, PATH: process.env.PATH, NO_PROXY: '127.0.0.1,localhost', ALUMA_TRAINER_POLL_MS: '2000', ALUMA_TRAINER_DATA: DATA, ALUMA_TRAINER_SERVER: BASE, ALUMA_TRAINER_GEMINI: BASE + '/v1beta' } });
 const w = await app.firstWindow(); const errs = []; w.on('pageerror', e => errs.push(e.message));
 await w.waitForSelector('#tonight', { timeout: 30000 });
 ok(/המאמן של אלומה/.test(await w.title()) && (await w.locator('html').getAttribute('dir')) === 'rtl', 'the window opens, in Hebrew (right to left)');
@@ -75,7 +75,10 @@ ok(true, 'pairing with the admin password works');
 const sec = readFileSync(join(DATA, 'secrets.json'), 'utf8');
 ok(!sec.includes('AIza-test-key') && !sec.includes('admin-pass-123') && /"gemini"/.test(sec) && /"trainer"/.test(sec), 'secrets.json: the Gemini key and the trainer key are encrypted; the admin password is not kept');
 ok(sql.prepare('SELECT COUNT(*) AS n FROM trainer_keys').get().n === 1, 'the server keeps one trainer key (as a hash)');
-await w.fill('#mx', '40'); await w.click('#ss'); await w.waitForTimeout(300);
+ok(await w.locator('#nomax').isChecked() && await w.locator('#mx').isDisabled(), 'new: "בלי הגבלה – רק עד שעת הסיום" is the default');
+await w.fill('#bud', '50000'); await w.click('#ss'); await w.waitForTimeout(300);
+ok(JSON.parse(readFileSync(join(DATA, 'settings.json'), 'utf8')).max === 0, 'settings: no question limit (max 0) is saved');
+await w.uncheck('#nomax'); await w.fill('#mx', '40'); await w.click('#ss'); await w.waitForTimeout(300);
 await w.screenshot({ path: join(OUT, 'trainer-settings.png') });
 
 // the night (now)
@@ -116,6 +119,19 @@ ok(still.every(r => r.kind !== 'lesson'), `decided on the PC: closed on the phon
 await w.locator('[data-ign]').first().click(); await w.waitForTimeout(2500);
 ok(sql.prepare("SELECT COUNT(*) AS n FROM trainer_pending WHERE status = 'open'").get().n === 0, 'a special case ignored on the PC is closed on the phone too');
 
+// the phone controls the PC: "start until 06:00" in Aluma's admin page → the PC starts within a poll (2 s in this test)
+await w.click('[data-tab=night]');
+const r0 = await (await fetch(BASE + '/admin/trainer/remote', { method: 'POST', headers: { ...H, 'X-Aluma-Admin': adm }, body: '{}' })).json();
+ok(r0.status && r0.status.running === false && r0.status.version === '0.0.1-test' && r0.status.awake === true, `the phone sees the PC: on, free, kept awake (${JSON.stringify(r0.status).slice(0, 120)})`);
+await fetch(BASE + '/admin/trainer/command', { method: 'POST', headers: { ...H, 'X-Aluma-Admin': adm }, body: JSON.stringify({ cmd: 'start', until: 6 }) });
+await w.waitForFunction(() => /הופעל מהטלפון/.test(document.querySelector('#night').textContent), null, { timeout: 20000 });
+ok(/בלי הגבלה של שאלות/.test(await w.locator('#night').innerText()) && /06:00/.test(await w.locator('#night').innerText()), 'the PC started from the phone: until 06:00, no question limit');
+await w.waitForTimeout(2500);
+const r1 = await (await fetch(BASE + '/admin/trainer/remote', { method: 'POST', headers: { ...H, 'X-Aluma-Admin': adm }, body: '{}' })).json();
+ok(r1.status.running === true && r1.status.max === 0, 'the phone sees it running');
+await fetch(BASE + '/admin/trainer/command', { method: 'POST', headers: { ...H, 'X-Aluma-Admin': adm }, body: JSON.stringify({ cmd: 'stop' }) });
+await w.waitForFunction(() => /נעצר מהטלפון/.test(document.querySelector('#night').textContent) && document.querySelector('#tonight'), null, { timeout: 30000 });
+ok(true, '"לעצור" from the phone stops it');
 // every night by itself
 await w.click('[data-tab=settings]'); await w.check('#auto'); await w.click('#ss'); await w.waitForTimeout(500);
 ok(JSON.parse(readFileSync(join(DATA, 'settings.json'), 'utf8')).auto === true, '"כל לילה אוטומטית" is saved');
