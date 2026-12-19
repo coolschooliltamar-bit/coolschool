@@ -3,7 +3,8 @@
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { createTrainer, runNight, emptyState, templateSource, TOPICS } from '../core/trainer.mjs';
-import { makeGemini, rankModels } from '../core/gemini.mjs';
+process.env.ALUMA_TRAINER_GEMINI_GAP_MS = '0';   // no 4 s spacing in the tests (one test below checks it)
+import { makeGemini, rankModels, quotaInfo } from '../core/gemini.mjs';
 import { makeServer } from '../core/server.mjs';
 const REPO = join(fileURLToPath(new URL('.', import.meta.url)), '../../..');
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
@@ -121,7 +122,29 @@ const st7 = emptyState(); const T7 = await createTrainer({ alumaDir: join(REPO, 
 await runNight(T7, geminiSource(makeGemini('k', { fetchImpl: g2Fetch }), { perCall: 3 }), { max: 0, endAt: 3600e3, budget: 20, now: () => clock, sleep: async ms => { clock += ms; slept.push(ms); } });
 ok(clock > 2700e3, `with a budget of 20 requests the night is spread over the hour (ended at minute ${Math.round(clock / 60e3)})`);
 // Google's limit (429): wait 5 minutes, and after an hour of it stop with "quota"
-let qn = 0; const quotaSrc = { name: 'gemini', next: async () => { qn++; throw Object.assign(new Error('Gemini: מכסה'), { quota: true }); }, verify: async () => [] };
+let qn = 0; const quotaSrc = { name: 'gemini', next: async () => { qn++; throw Object.assign(new Error('Gemini: מכסה'), { quota: true, retryMs: 0 }); }, verify: async () => [] };
 let qclock = 0; const nq = await runNight(T7, quotaSrc, { max: 0, now: () => qclock, sleep: async ms => { qclock += ms; } });
-ok(nq.reason === 'quota' && qn === 12 && qclock >= 55 * 60e3, `Google's limit: waits 5 min each time, stops after an hour (${qn} tries, ${Math.round(qclock / 60e3)} min)`);
+ok(nq.reason === 'quota' && qn === 12 && qclock >= 10 * 60e3 && qclock <= 12 * 60e3, `per-minute limit with no retryDelay: waits a minute each time, stops after 12 (${qn} tries, ${Math.round(qclock / 60e3)} min)`);
+let dn = 0; const daySrc = { name: 'gemini', next: async () => { dn++; throw Object.assign(new Error('Gemini: המכסה היומית נגמרה'), { quota: true, daily: true }); }, verify: async () => [] };
+const nd = await runNight(T7, daySrc, { max: 0, now: () => 0, sleep: async () => {} });
+ok(nd.reason === 'quota-day' && dn === 1, 'the daily limit: stops at once (no hour of waiting)');
+// Google's real 429 bodies
+const minBody = JSON.stringify({ error: { code: 429, details: [{ '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaId: 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier' }] }, { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '37s' }] } });
+const dayBody = JSON.stringify({ error: { code: 429, details: [{ '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' }] }] } });
+ok(!quotaInfo(minBody).daily && quotaInfo(minBody).retryMs === 37000 && quotaInfo(dayBody).daily, 'Google\'s 429: per minute (retry in 37 s) vs per day');
+// a 429 from Gemini itself, and the 4-second spacing between requests
+let gn = 0, gTimes = []; const g429 = async (url, init) => { if (/models\?/.test(url)) return new Response(JSON.stringify({ models: [{ name: 'models/gemini-3.5-flash-lite', supportedGenerationMethods: ['generateContent'] }] }));
+  gTimes.push(vclock); if (++gn === 2) return new Response(minBody, { status: 429 }); return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '["grades"]' }] } }] })); };
+let vclock = 0; const realNow = Date.now; Date.now = () => vclock;
+const G = makeGemini('k', { fetchImpl: g429, minGapMs: 4000, sleep: async ms => { vclock += ms; } });
+await G.json('x', {}); let e429 = null; try { await G.json('x', {}); } catch (e) { e429 = e; } await G.json('x', {});
+Date.now = realNow;
+ok(e429 && e429.quota && !e429.daily && e429.retryMs === 37000, 'Gemini\'s 429 becomes "per minute, retry in 37 s"');
+ok(gTimes[1] - gTimes[0] >= 4000 && gTimes[2] - gTimes[1] >= 4000, `at least 4 s between requests (${gTimes.join(', ')})`);
+// a limit while checking: the questions are dropped, not turned into "unsure" special cases
+let vn = 0; const T8 = await createTrainer({ alumaDir: join(REPO, 'aluma'), evalDir: join(REPO, 'aluma/tests'), state: emptyState() });
+const vSrc = { name: 'gemini', next: async () => [{ q: 'מה הסטטוס של הזרזיף שלי', want: 'grades', who: 'student' }, { q: 'מתי הפלמנגו הבא', want: 'schedule', who: 'student' }],
+  verify: async () => { vn++; throw Object.assign(new Error('Gemini: יותר מדי בקשות בדקה'), { quota: true, retryMs: 20000 }); } };
+const nv = await runNight(T8, vSrc, { max: 0, now: () => 0, sleep: async () => {} });
+ok(nv.reason === 'quota' && vn === 12 && !T8.state.specials.some(x => x.kind === 'unsure'), `a limit while checking: no "unsure" special cases (${T8.state.specials.length} specials)`);
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

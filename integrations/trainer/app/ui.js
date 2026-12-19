@@ -13,7 +13,7 @@ const KIND = {
   unsure: ['Gemini לא בטוח', 'warn', 'Gemini לא בטוח על איזה נושא השאלה.'],
 };
 const REASON = { max: 'הגיע למספר השאלות שנקבע', time: 'הגיעה שעת הסיום', stopped: 'נעצר', 'bad-key': 'מפתח Gemini לא תקין', gemini: 'Gemini לא ענה 10 פעמים ברצף', 'no-new': 'לא נמצאו שאלות חדשות',
-  budget: 'נוצלו כל הבקשות ל-Gemini שנקבעו ללילה', quota: 'נגמרה המכסה היומית של Gemini (Google)' };
+  budget: 'נוצלו כל הבקשות ל-Gemini שנקבעו ללילה', quota: 'Google הגביל את Gemini שעה ברצף', 'quota-day': 'נגמרה המכסה היומית של Gemini (Google) – היא מתאפסת בערך ב-10:00 בבוקר, אפשר להריץ שוב אחרי זה' };
 const limitText = (max, endAt) => `עד ${endAt ? new Date(endAt).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }) : hh(S.settings.endHour)}${max ? ` או ${max} שאלות` : ' · בלי הגבלה של שאלות'}`;
 let untilSel = null;   // the hour picked next to "להתחיל עכשיו" (kept while the screen redraws)
 const untilPicker = () => `<label class="hint">עד <select id="until">${[...Array(24).keys()].map(h => `<option value="${h}" ${h === (untilSel ?? S.settings.endHour) ? 'selected' : ''}>${hh(h)}</option>`).join('')}</select></label>`;
@@ -43,7 +43,7 @@ function drawNight() {
   const RI = S.runInfo || {};
   if (S.running && live) h += `<div class="msg ok">🌙 האימון רץ${RI.from === 'phone' ? ' (הופעל מהטלפון)' : ''}. אפשר להשאיר את המחשב – הוא לא ירדם עד הסוף (המסך יכול לכבות).</div>
     <div class="stats">${stat(RI.max ? `${live.asked} / ${RI.max}` : live.asked, 'שאלות')}${stat(live.asked ? Math.round(100 * live.ok / live.asked) + '%' : '–', 'הבינה מיד')}${stat(live.learned, 'נלמדו')}${stat(live.specials, 'מקרים מיוחדים')}${S.hasGemini && RI.budget ? stat(`${live.requests || 0} / ${RI.budget}`, 'בקשות Gemini') : ''}</div>
-    ${S.last && S.last.type === 'wait' ? `<div class="msg warn">${S.last.quota ? `Google הגביל את Gemini לרגע – מחכה 5 דקות ומנסה שוב (${S.last.fails}/12).` : `Gemini לא ענה (${esc(S.last.why)}) – מחכה ומנסה שוב (${S.last.fails}/10).`}</div>` : ''}
+    ${S.last && S.last.type === 'wait' ? `<div class="msg warn">${S.last.quota ? `Google הגביל את Gemini (יותר מדי בקשות בדקה) – מחכה ${Math.round((S.last.waitMs || 60000) / 1000)} שניות וממשיך לבד (${S.last.fails}/12).` : `Gemini לא ענה (${esc(S.last.why)}) – מחכה ומנסה שוב (${S.last.fails}/10).`}</div>` : ''}
     <div class="row"><button class="b" id="stop">⏹ לעצור</button><span class="hint">${esc(limitText(RI.max, RI.endAt))}${S.hasGemini && RI.budget ? ' · השאלות מתפזרות לאורך הזמן' : ''}</span></div>`;
   else if (S.running) h += `<div class="msg ok">🌙 מתחילה…</div><div class="row"><button class="b" id="stop">⏹ לעצור</button></div>`;
   else if (S.waitUntil) h += `<div class="msg ok">⏰ האימון יתחיל ב-${esc(dt(new Date(S.waitUntil).toISOString()))}. המחשב לא ירדם עד אז.</div>

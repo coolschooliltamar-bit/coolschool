@@ -55,7 +55,7 @@ await new Promise(r => srv.listen(0, '127.0.0.1', r));
 const BASE = `http://127.0.0.1:${srv.address().port}`;
 
 const app = await _electron.launch({ executablePath: electronPath, args: ['--no-sandbox', '--password-store=basic', APP],
-  env: { DISPLAY: process.env.DISPLAY, XAUTHORITY: process.env.XAUTHORITY, HOME: process.env.HOME, PATH: process.env.PATH, NO_PROXY: '127.0.0.1,localhost', ALUMA_TRAINER_POLL_MS: '2000', ALUMA_TRAINER_DATA: DATA, ALUMA_TRAINER_SERVER: BASE, ALUMA_TRAINER_GEMINI: BASE + '/v1beta' } });
+  env: { DISPLAY: process.env.DISPLAY, XAUTHORITY: process.env.XAUTHORITY, HOME: process.env.HOME, PATH: process.env.PATH, NO_PROXY: '127.0.0.1,localhost', ALUMA_TRAINER_POLL_MS: '2000', ALUMA_TRAINER_GEMINI_GAP_MS: '0', ALUMA_TRAINER_DATA: DATA, ALUMA_TRAINER_SERVER: BASE, ALUMA_TRAINER_GEMINI: BASE + '/v1beta' } });
 const w = await app.firstWindow(); const errs = []; w.on('pageerror', e => errs.push(e.message));
 await w.waitForSelector('#tonight', { timeout: 30000 });
 ok(/המאמן של אלומה/.test(await w.title()) && (await w.locator('html').getAttribute('dir')) === 'rtl', 'the window opens, in Hebrew (right to left)');

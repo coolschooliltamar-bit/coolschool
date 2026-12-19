@@ -289,6 +289,14 @@ export async function runNight(trainer, source, { max = 2000, endAt = Infinity, 
   let fails = 0, empty = 0, quota = 0, reason = null;   // fails: errors in a row · empty: batches with nothing new · quota: Google's limit in a row
   const usesGemini = source.name === 'gemini';
   cur.requests = cur.requests || 0;
+  // Google's limit (429): the daily limit → stop for tonight ('quota-day'); a per-minute limit → wait what Google asks
+  // (10 s – 5 min; 1 min if it does not say) and go on; 12 in a row → 'quota'. Returns true = stop.
+  const onQuota = async e => {
+    if (e.daily) { reason = 'quota-day'; return true; }
+    if (++quota >= 12) { reason = 'quota'; return true; }
+    const ms = Math.min(300000, Math.max(10000, e.retryMs || 60000));
+    emit({ type: 'wait', why: e.message, fails: quota, quota: true, waitMs: ms }); await pause(ms); return false;
+  };
   const pause = async ms => { for (let t = 0; t < ms && !stop() && now() < endAt; t += 1000) await sleep(Math.min(1000, ms - t)); };
   // with a Gemini budget: spread the rest of the budget evenly over the time left (e.g. 900 requests from 23:00 to 07:00)
   const pace = async t0 => {
@@ -304,13 +312,10 @@ export async function runNight(trainer, source, { max = 2000, endAt = Infinity, 
     if (usesGemini && cur.requests + 2 > budget) { reason = 'budget'; break; }
     const t0 = now();
     let batch;
-    try { if (usesGemini) cur.requests++; batch = await source.next(); fails = 0; quota = 0; }
+    try { if (usesGemini) cur.requests++; batch = await source.next(); fails = 0; }   // quota resets only after a full round (below)
     catch (e) {
       if (e.badKey) { reason = 'bad-key'; break; }
-      if (e.quota) {                                     // Google's limit: wait 5 minutes (a per-minute limit passes); an hour of it = the daily limit
-        if (++quota >= 12) { reason = 'quota'; break; }
-        emit({ type: 'wait', why: e.message, fails: quota, quota: true }); await pause(300000); continue;
-      }
+      if (e.quota) { if (await onQuota(e)) break; continue; }
       if (++fails >= 10) { reason = 'gemini'; break; }
       emit({ type: 'wait', why: e.message, fails });
       await pause(Math.min(60000, 5000 * 2 ** (fails - 1)));
@@ -331,7 +336,15 @@ export async function runNight(trainer, source, { max = 2000, endAt = Infinity, 
       if (cur.items.length < 3000) cur.items.push({ q: it.q, want: it.want, who: it.who });
     }
     let labels = [];
-    if (misses.length) { try { if (usesGemini) cur.requests++; labels = await source.verify(misses); } catch { labels = misses.map(() => 'unsure'); } }
+    if (!misses.length) quota = 0;
+    if (misses.length) {
+      try { if (usesGemini) cur.requests++; labels = await source.verify(misses); quota = 0; }
+      catch (e) {
+        // Google's limit while checking: these questions are dropped (not "unsure" special cases – 19.12, they filled the list)
+        if (e.quota) { if (await onQuota(e)) break; for (const it of misses) seen.delete(trainer.canon(it.q)); continue; }
+        labels = misses.map(() => 'unsure');
+      }
+    }
     misses.forEach((it, i) => {
       const l = labels[i], lab = typeof l === 'object' && l ? l.topic : l;
       if (lab === AI_TOPIC && it.want !== AI_TOPIC) { cur.skipped++; return; }   // Gemini wrote a feelings / advice question – not a data question: nothing to teach, no special case

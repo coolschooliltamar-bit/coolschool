@@ -13,8 +13,16 @@ export function rankModels(models) {
   return ok.sort((a, b) => tier(a) - tier(b) || ver(b) - ver(a));
 }
 
-export function makeGemini(key, { fetchImpl = globalThis.fetch, timeoutMs = 60000 } = {}) {
-  let list = null, model = null;
+// minGapMs: at least this long between two requests (19.12: with a big budget the trainer sent several a second and a
+// free key's per-minute limit stopped it after 18). The env: tests only (0 = no wait).
+const GAP = () => { const v = globalThis.process && process.env.ALUMA_TRAINER_GEMINI_GAP_MS; return v !== undefined && v !== '' ? +v : 4000; };
+// Google's 429 says which limit was hit: per day (stop for tonight) or per minute (wait retryDelay and go on)
+export function quotaInfo(body) {
+  const t = String(body || ''), daily = /PerDay/i.test(t) && !/PerMinute/i.test(t), m = t.match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/);
+  return { daily, retryMs: m ? Math.round(+m[1] * 1000) : 0 };
+}
+export function makeGemini(key, { fetchImpl = globalThis.fetch, timeoutMs = 60000, minGapMs = GAP(), sleep = ms => new Promise(r => setTimeout(r, ms)) } = {}) {
+  let list = null, model = null, lastAt = 0;
   const call = async (url, init = {}) => {
     const ac = new AbortController(); const t = setTimeout(() => ac.abort(), timeoutMs);
     try { return await fetchImpl(url, { ...init, headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json', ...(init.headers || {}) }, signal: ac.signal }); }
@@ -33,11 +41,14 @@ export function makeGemini(key, { fetchImpl = globalThis.fetch, timeoutMs = 6000
   async function json(prompt, schema, { temperature = 1 } = {}) {
     for (let i = 0; i < 3; i++) {
       const m = model || await pick();
+      const wait = lastAt + minGapMs - Date.now(); if (wait > 0) await sleep(wait);
+      lastAt = Date.now();
       const r = await call(`${BASE}/${m}:generateContent`, { method: 'POST', body: JSON.stringify({
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         generationConfig: { responseMimeType: 'application/json', responseSchema: schema, temperature } }) });
       if (r.status === 404) { list = list.filter(x => x !== m); model = null; if (!list.length) list = null; continue; }   // retired model → the next
-      if (!r.ok) throw Object.assign(new Error(r.status === 429 ? 'Gemini: מכסה' : `Gemini: ${r.status}`), { status: r.status, quota: r.status === 429, badKey: r.status === 400 || r.status === 403 });
+      if (r.status === 429) { const q = quotaInfo(await r.text().catch(() => '')); throw Object.assign(new Error(q.daily ? 'Gemini: המכסה היומית נגמרה' : 'Gemini: יותר מדי בקשות בדקה'), { status: 429, quota: true, ...q }); }
+      if (!r.ok) throw Object.assign(new Error(`Gemini: ${r.status}`), { status: r.status, badKey: r.status === 400 || r.status === 403 });
       const d = await r.json();
       const text = ((((d.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || '').join('');
       try { return JSON.parse(text); } catch { throw new Error('Gemini: תשובה לא תקינה'); }
