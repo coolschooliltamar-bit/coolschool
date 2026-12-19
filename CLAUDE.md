@@ -99,7 +99,7 @@ ALUMA_ANDROID_DIR=$S/apps/android ALUMA_WIN_DIR=$S/apps/win ALUMA_OUT=$S \
 
 ## Not yet tried on a real phone (say so when relevant)
 Fingerprint lock, morning summary (MorningReceiver), "clear all WhatsApp notifications", per-account WhatsApp reading on a shared phone, and (17.12 evening) the account switch, battery check, new-grade notification, read aloud (MorningSpeakService), WhatsApp backup file (Android save dialog). (Tested only by Java compile + JS mocks/e2e.) Justification to Mashov WAS confirmed by the user on a real account.
-Trainer (Aluma-Trainer 2026.1219.1700, built 19.12): not tried on a real Windows PC nor with a real Gemini key; **the server part (worker.js /router/trainer, /admin/trainer/pair) is NOT deployed yet** – until then the trainer trains but cannot pair or send.
+Trainer (Aluma-Trainer 2026.1219.1700, built 19.12): not tried on a real Windows PC nor with a real Gemini key; the server part (/router/trainer, /admin/trainer/pair) was deployed 19.12 with the user's OK (backups: worker-backup-1219-before-trainer.js + aluma-db-backup-2026-12-19.sql in the scratchpad). The live worker.js = this branch's (main's worker.js is one change behind – the trainer endpoints only).
 
 ## Open ideas (not built – only with the user's choice)
 The user saved this numbered list and may say "תעשה את רעיון N" (keep the numbers):
