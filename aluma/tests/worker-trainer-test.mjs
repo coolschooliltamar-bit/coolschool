@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 const W = new URL('../server/', import.meta.url).pathname;
 const sql = new DatabaseSync(':memory:'); sql.exec(readFileSync(W + 'schema.sql', 'utf8'));
 const stmt = q => { const st = sql.prepare(q); let args = []; const o = {
-  bind(...a) { args = a; return o; },
+  bind(...a) { if (a.length > 100) throw new Error('D1: too many SQL variables'); args = a; return o; },   // like Cloudflare D1: ≤ 100 parameters
   async first() { return st.get(...args) ?? null; },
   async all() { return { results: st.all(...args) }; },
   async run() { const r = /^\s*(SELECT|INSERT[\s\S]*RETURNING)/i.test(q) ? st.all(...args) : st.run(...args); return { meta: { changes: r.changes ?? 0 } }; } }; return o; };
@@ -68,6 +68,8 @@ ok((await call('/admin/trainer/decide', { action: 'approve', ids: ['spe00001'] }
 ok((await call('/admin/trainer/decide', { action: 'reject', ids: ['les00001'] }, { admin: L.token })).j.done === 1 && !(await get('/router/vocab')).j.vocab.grades?.['עשיתי'], 'reject: the word does not go live');
 const sync = (await T('/router/trainer/pending', { ask: ['les00001', 'les00002', 'spe00001'] }, P2.key)).j;
 ok(JSON.stringify(sync.decisions.map(d => d.id + ':' + d.status).sort()) === JSON.stringify(['les00001:rejected', 'les00002:approved']), 'the trainer hears what was decided on the phone');
+const many = await T('/router/trainer/pending', { ask: ['les00001', 'les00002', 'spe00001', ...Array.from({ length: 450 }, (_, i) => 'les9' + String(i).padStart(4, '0'))] }, P2.key);
+ok(many.s === 200 && many.j.decisions.length === 2, 'a PC with 450+ open items can sync (D1 allows only 100 parameters; 19.12 bug)');
 await T('/router/trainer/pending', { close: [{ id: 'spe00001', status: 'ignored' }] }, P2.key);
 ok((await get('/router/trainer/waiting')).j.specials === 0 && (await T('/router/trainer/pending', { ask: ['spe00001'] }, P2.key)).j.decisions.length === 0, 'decided on the PC: closed on the phone too (and not echoed back)');
 await T('/router/trainer/pending', { night: 'n2', lessons: [{ id: 'les00004', q: 'q', intent: 'grades', keys: ['ציונון'] }, { id: 'les00005', q: 'q', intent: 'teachers', keys: ['מחנכון'] }] }, P2.key);

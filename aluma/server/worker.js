@@ -178,7 +178,9 @@ export default {
           ...rows.slice(0, room).map(r => env.DB.prepare("INSERT OR IGNORE INTO trainer_pending (id, kind, q, intent, keys, info, night, status, at) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?)").bind(...r, night, now)),
           ...close.map(c => env.DB.prepare("UPDATE trainer_pending SET status = ?, decided_at = ?, decided_by = 'pc' WHERE id = ? AND status = 'open'").bind(c.status, now, c.id))]);
         const ids = (Array.isArray(b.ask) ? b.ask : []).map(String).filter(x => /^[\w-]{4,40}$/.test(x)).slice(0, 2000);
-        const dec = ids.length ? ((await env.DB.prepare(`SELECT id, status FROM trainer_pending WHERE status != 'open' AND decided_by != 'pc' AND id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all()).results || []) : [];
+        // one JSON parameter (json_each), not one "?" per id: Cloudflare D1 allows at most 100 parameters in a query
+        // (19.12 bug: a PC with 433 open items got "שגיאת שרת" on every sync)
+        const dec = ids.length ? ((await env.DB.prepare("SELECT id, status FROM trainer_pending WHERE status != 'open' AND decided_by != 'pc' AND id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(ids)).all()).results || []) : [];
         return json({ ok: true, added: Math.min(rows.length, room), full: rows.length > room, decisions: dec });
       }
       // the PC's trainer checks in every minute: its state (numbers only) goes up, a start / stop command from the phone

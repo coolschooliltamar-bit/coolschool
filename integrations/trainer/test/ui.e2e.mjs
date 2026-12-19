@@ -27,7 +27,7 @@ writeFileSync(join(APP, 'package.json'), '{ "name": "aluma-trainer", "version": 
 
 // a local Aluma server (the real worker code) + a pretend Gemini
 const sql = new DatabaseSync(':memory:'); sql.exec(readFileSync(join(REPO, 'aluma/server/schema.sql'), 'utf8'));
-const stmt = q => { const st = sql.prepare(q); let a = []; const o = { bind(...x) { a = x; return o; }, async first() { return st.get(...a) ?? null; }, async all() { return { results: st.all(...a) }; },
+const stmt = q => { const st = sql.prepare(q); let a = []; const o = { bind(...x) { if (x.length > 100) throw new Error('D1: too many SQL variables'); a = x; return o; }, async first() { return st.get(...a) ?? null; }, async all() { return { results: st.all(...a) }; },
   async run() { const r = /^\s*SELECT/i.test(q) ? st.all(...a) : st.run(...a); return { meta: { changes: r.changes ?? 0 } }; } }; return o; };
 const env = { DB: { prepare: stmt, async batch(l) { for (const s of l) await s.run(); } }, GEMINI_API_KEY: 'k', ADMIN_PASSWORD: 'admin-pass-123' };
 const worker = (await import(pathToFileURL(join(REPO, 'aluma/server/worker.js')).href)).default;

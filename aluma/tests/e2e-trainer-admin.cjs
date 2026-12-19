@@ -8,7 +8,7 @@ const OUT = process.argv[2] || '/tmp';
 (async () => {
   const { DatabaseSync } = await import('node:sqlite');
   const sql = new DatabaseSync(':memory:'); sql.exec(readFileSync(path.join(__dirname, '../server/schema.sql'), 'utf8'));
-  const stmt = q => { const st = sql.prepare(q); let a = []; const o = { bind(...x) { a = x; return o; }, async first() { return st.get(...a) ?? null; }, async all() { return { results: st.all(...a) }; },
+  const stmt = q => { const st = sql.prepare(q); let a = []; const o = { bind(...x) { if (x.length > 100) throw new Error('D1: too many SQL variables'); a = x; return o; }, async first() { return st.get(...a) ?? null; }, async all() { return { results: st.all(...a) }; },
     async run() { const r = /^\s*SELECT/i.test(q) ? st.all(...a) : st.run(...a); return { meta: { changes: r.changes ?? 0 } }; } }; return o; };
   const env = { DB: { prepare: stmt, async batch(l) { for (const s of l) await s.run(); } }, GEMINI_API_KEY: 'k', ADMIN_PASSWORD: 'pw-12345678' };
   const worker = (await import(path.join(__dirname, '../server/worker.js'))).default;
