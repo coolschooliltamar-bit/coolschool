@@ -108,3 +108,14 @@ CREATE TABLE IF NOT EXISTS wa_access (
   updated_at TEXT NOT NULL,
   updated_by TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS router_trainer (    -- words approved by the owner after a night of the trainer (integrations/trainer)
+  word   TEXT NOT NULL,                -- a word stem, or ~skeleton (as router_votes)
+  intent TEXT NOT NULL,
+  at     TEXT NOT NULL,
+  PRIMARY KEY (word, intent)
+);
+CREATE TABLE IF NOT EXISTS trainer_keys (      -- the trainer's key, as a hash only (one at a time)
+  hash       TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL,
+  created_by TEXT NOT NULL             -- 'master' or the admin's hash (16 chars)
+);

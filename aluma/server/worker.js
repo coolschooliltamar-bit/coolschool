@@ -132,9 +132,31 @@ export default {
           const rows = await env.DB.prepare(`SELECT word, intent, SUM(CASE WHEN vote > 0 THEN 1 ELSE 0 END) AS pos, SUM(CASE WHEN vote < 0 THEN 1 ELSE 0 END) AS neg
             FROM router_votes GROUP BY word, intent HAVING pos >= ? AND pos >= 2 * neg LIMIT 5000`).bind(ROUTER_K).all();
           const vocab = {}; for (const r of rows.results || []) (vocab[r.intent] = vocab[r.intent] || {})[r.word] = 1;
+          for (const r of await trainerWords(env)) if (!routerBlocked(r.word)) (vocab[r.intent] = vocab[r.intent] || {})[r.word] = 1;   // the trainer's approved words
           vocabCache = { vocab, exp: Date.now() + 300000 };
         }
         return new Response(JSON.stringify({ vocab: vocabCache.vocab, k: ROUTER_K }), { headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'max-age=300' } });
+      }
+
+      // ---------- Aluma's trainer (integrations/trainer): words the owner approved after a night of training ----------
+      // Only with the trainer's key (X-Aluma-Trainer), which the server made once for it (/admin/trainer/pair) and keeps
+      // only as a hash. Same rules as the votes: single word stems, known topics, the blocked words are refused.
+      if (url.pathname === '/router/trainer' && req.method === 'POST') {
+        if (!(await trainerOk(req, env))) return json({ error: { message: 'trainer key' } }, 401);
+        const b = JSON.parse((await req.text()).slice(0, 40000) || '{}');
+        const clean = list => (Array.isArray(list) ? list : []).filter(x => x && ROUTER_TOPICS.has(x.intent) && Array.isArray(x.keys))
+          .flatMap(x => [...new Set(x.keys.map(String))].filter(k => /^~?[\u05D0-\u05EA]{2,20}$/.test(k) && !routerBlocked(k)).map(k => [k, x.intent])).slice(0, 500);
+        const add = clean(b.add), remove = clean(b.remove), now = new Date().toISOString();
+        await env.DB.batch([
+          ...add.map(([k, it]) => env.DB.prepare('INSERT OR REPLACE INTO router_trainer (word, intent, at) VALUES (?, ?, ?)').bind(k, it, now)),
+          ...remove.map(([k, it]) => env.DB.prepare('DELETE FROM router_trainer WHERE word = ? AND intent = ?').bind(k, it))]);
+        vocabCache = null;
+        return json({ ok: true, added: add.length, removed: remove.length });
+      }
+      if (url.pathname === '/router/trainer/list' && req.method === 'POST') {
+        if (!(await trainerOk(req, env))) return json({ error: { message: 'trainer key' } }, 401);
+        const words = {}; for (const r of await trainerWords(env)) (words[r.intent] = words[r.intent] || []).push(r.word);
+        return json({ words });
       }
 
       // ---------- class view of the rewards (opt-in) ----------
@@ -402,6 +424,21 @@ async function metricsReady(env) {
 const ROLE_SET = new Set(['dev', 'admin', 'user']);
 const ADMIN_HOURS = 12;
 let rolesTable = false;
+// ---------- Aluma's trainer ----------
+let trainerTable = false;
+async function trainerReady(env) {
+  if (trainerTable) return;
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS router_trainer (word TEXT NOT NULL, intent TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (word, intent))').run();
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS trainer_keys (hash TEXT PRIMARY KEY, created_at TEXT NOT NULL, created_by TEXT NOT NULL)').run();
+  trainerTable = true;
+}
+async function trainerWords(env) { await trainerReady(env); return (await env.DB.prepare('SELECT word, intent FROM router_trainer LIMIT 5000').all()).results || []; }
+async function trainerOk(req, env) {
+  const k = req.headers.get('X-Aluma-Trainer') || '';
+  if (k.length < 32) return false;
+  await trainerReady(env);
+  return !!(await env.DB.prepare('SELECT hash FROM trainer_keys WHERE hash = ?').bind(await sha256('trainer|' + k)).first());
+}
 async function rolesReady(env) {
   if (!rolesTable) {
     await env.DB.prepare(`CREATE TABLE IF NOT EXISTS roles (idh TEXT PRIMARY KEY, kind TEXT NOT NULL, hint TEXT NOT NULL, role TEXT NOT NULL,
@@ -513,6 +550,15 @@ async function rolesRoute(url, req, env, json, who) {
   }
   const adm = await adminOf(req, env);
   if (!adm) return json({ error: { message: 'צריך להיכנס שוב לפאנל הניהול.' } }, 401);
+  // the trainer's key: made here once (a new one replaces the old one), handed to the trainer, kept only as a hash
+  if (url.pathname === '/admin/trainer/pair') {
+    await trainerReady(env);
+    const key = hexOf(crypto.getRandomValues(new Uint8Array(32)));
+    await env.DB.batch([env.DB.prepare('DELETE FROM trainer_keys'),
+      env.DB.prepare('INSERT INTO trainer_keys (hash, created_at, created_by) VALUES (?, ?, ?)').bind(await sha256('trainer|' + key), new Date().toISOString(), adm.by.slice(0, 16))]);
+    await audit(env, 'admin:' + adm.by.slice(0, 16), 'trainer_paired');
+    return json({ key });
+  }
   if (url.pathname === '/admin/roles') {
     const rows = (await env.DB.prepare('SELECT idh, kind, hint, role, updated_at FROM roles ORDER BY updated_at DESC LIMIT 500').all()).results || [];
     return json({ roles: rows.map(r => ({ ...r, me: r.idh === adm.by })), master: adm.by === 'master' });

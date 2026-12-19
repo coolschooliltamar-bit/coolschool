@@ -40,6 +40,8 @@ Keep it up to date when something important changes (and say so in the commit).
 - `integrations/mashov/` – the Mashov bridge (`src/`), local server for Windows/browser (`src/server.js`, port 8790 in tests), tests (`test/`).
 - `integrations/mashov/apps/` – `android/` (native Java in `native/`, `make-index.mjs`, `patch-native.mjs`, `check-apk.cjs`), `windows/` (Electron `main.cjs`, `preload.cjs`, `official-preload.cjs`, `check-win.cjs`, `readme-win.txt`), `build-apps.sh`, `README.md`.
 
+- `integrations/trainer/` – **the trainer (המאמן של אלומה)**, a separate Windows app (Electron) for the owner's PC: `core/trainer.mjs` (asks Aluma's engine made-up questions, learns words, keeps a lesson only if it breaks no eval question), `core/gemini.mjs` (the owner's own Gemini key writes/verifies questions), `core/server.mjs`, `app/` (main.cjs, worker.mjs = worker thread, preload, index.html, ui.js), `engine-files.mjs` (only the aluma/js files the engine imports go into the build), `build-trainer.sh`, `check-trainer.mjs`, `readme-trainer.txt`.
+
 ## How things work (decisions to keep)
 - **Offline:** only Mashov saying no (`isAuthError`: 401/403/expired/"שגויים"…) deletes a saved login. No internet → open with the encrypted saved copy (≤ 7 days, AES-GCM, key in the vault: Android Keystore / Windows DPAPI), fast engine only, banner, reconnect every 30 s. With a saved copy the app opens at once and syncs in the background ("מעדכנת ממשוב…").
 - **While open:** refresh from Mashov every 30 min and when coming back after 5+ min.
@@ -55,6 +57,8 @@ Keep it up to date when something important changes (and say so in the commit).
 - **"לנקות את כל ההתראות של וואטסאפ"** (off by default): removes every WhatsApp notification (never reads/keeps the others); calls are never touched.
 - **How WhatsApp is read:** through the phone's notifications (NotificationListenerService), not WhatsApp itself → WhatsApp notifications must be ON on the phone (also the groups' notifications); the app has a settings check for this.
 - **Android:** RECEIVE_SMS is NOT used (Play Protect blocked it) – SMS User Consent API instead. The secure-storage plugin is slow (chunked RSA) → only the 32-byte AES key goes in it.
+
+- **Trainer (19.12):** demo accounts + made-up questions only (never real students, Mashov or WhatsApp). Night = "now" or at the start hour (23:00) until the end hour (07:00) or max questions (2000); powerSaveBlocker keeps the PC awake; resumes after an interruption; a notification at the end. Without a Gemini key → built-in templates. Safety / wrong topic / ambiguous word / Gemini unsure / breaks something → "special cases" for a person (exportable JSON). **Nothing reaches users before the owner approves it in the morning** (✅/❌ → "לשלוח לאלומה"); only single words / `~skeletons` are sent, never sentences. Server: `/admin/trainer/pair` (admin password once) gives the trainer its own key (only its sha256 is in D1 `trainer_keys`; a new pairing cancels the old one); `/router/trainer` (add/remove, valid Hebrew words of ROUTER_TOPICS, routerBlocked) writes D1 `router_trainer`, merged into `/router/vocab`. Tables are created lazily. The Gemini key and trainer key are kept encrypted with DPAPI (safeStorage; refuses to save without it); the admin password is never kept.
 
 ## What the user asked for earlier (keep)
 - **WhatsApp is read-only: Aluma never sends WhatsApp messages.** Whoever connects WhatsApp chooses the groups themselves. Only trusted senders' messages count.
@@ -83,6 +87,7 @@ ALUMA_ANDROID_DIR=$S/apps/android ALUMA_WIN_DIR=$S/apps/win ALUMA_OUT=$S \
 - Send the user `Aluma.apk` and `Aluma-Windows_<version>.zip` with a short Hebrew note of what changed and what was not tested on a real device.
 
 ## Tests (run what the change touches; all of them before a build)
+- Trainer: `node integrations/trainer/test/trainer-test.mjs`, `node aluma/tests/worker-trainer-test.mjs`, and the window: `xvfb-run -a node integrations/trainer/test/ui.e2e.mjs <Linux electron 45.5.0 binary> <shots dir>` (local copy of worker.js on in-memory sqlite + pretend Gemini; nothing goes to the real server). Build: `ALUMA_TRAINER_DIR=$S/apps/trainer ALUMA_WIN_DIR=$S/apps/win ALUMA_OUT=$S integrations/trainer/build-trainer.sh <version>` → `Aluma-Trainer_<version>.zip` (only after check-trainer says TRAINER OK).
 - `aluma/tests/review-fixes-test.mjs` – the code-review fixes of 18.12 (grades fetch failed, chips, "לסגור", "ברור?", XP locked, 7th account).
 - `whatsapp-alerts` e2e fails 3 checks on Friday/Saturday (no lessons that day) – also on older code; run it on a school day.
 - Syntax: `node --input-type=module --check < aluma/js/<file>.js` (plain `node --check` misses module errors – it once let a broken app.js through).
@@ -94,6 +99,7 @@ ALUMA_ANDROID_DIR=$S/apps/android ALUMA_WIN_DIR=$S/apps/win ALUMA_OUT=$S \
 
 ## Not yet tried on a real phone (say so when relevant)
 Fingerprint lock, morning summary (MorningReceiver), "clear all WhatsApp notifications", per-account WhatsApp reading on a shared phone, and (17.12 evening) the account switch, battery check, new-grade notification, read aloud (MorningSpeakService), WhatsApp backup file (Android save dialog). (Tested only by Java compile + JS mocks/e2e.) Justification to Mashov WAS confirmed by the user on a real account.
+Trainer (Aluma-Trainer 2026.1219.1700, built 19.12): not tried on a real Windows PC nor with a real Gemini key; **the server part (worker.js /router/trainer, /admin/trainer/pair) is NOT deployed yet** – until then the trainer trains but cannot pair or send.
 
 ## Open ideas (not built – only with the user's choice)
 The user saved this numbered list and may say "תעשה את רעיון N" (keep the numbers):
