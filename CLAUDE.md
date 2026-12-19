@@ -79,7 +79,7 @@ S=<build folders>   # currently /tmp/claude-0/-home-user-coolschool/76460f12-96b
 ALUMA_ANDROID_DIR=$S/apps/android ALUMA_WIN_DIR=$S/apps/win ALUMA_OUT=$S \
   integrations/mashov/apps/build-apps.sh <version e.g. 2026.1217.2100> [android|windows|both]
 ```
-- Version format `YYYY.MMDD.HHMM`; versionCode goes up by itself. Last built: Android 2026.1218.1132 (slang, tools locked for everyone, code-review fixes); Windows 2026.1217.2145 (ideas 1, 2, 3, 4, 6) – Windows does not have the slang / tools-lock fix yet.
+- Version format `YYYY.MMDD.HHMM`; versionCode goes up by itself. Last built: Android 2026.1219.1705 (login label "תעודת זהות", trainer approval in the admin page + 07:30 trainer notification); Windows 2026.1217.2145 (ideas 1, 2, 3, 4, 6) – Windows does not have the slang / tools-lock fix yet.
 - The script copies the right layout, patches manifest/gradle, builds, and **checks** the result (check-apk / check-win). A failed check → `.BROKEN`, never send it.
 - **Never build by hand with `cp -r aluma/. www/`** – that once replaced the app's start page and removed the Mashov login. The APK layout must be `www/index.html` (from make-index.mjs, `<base href="aluma/">`, `ALUMA_MASHOV/ALUMA_DIRECT/ALUMA_NO_GOOGLE = true`), `www/aluma/`, `www/integrations/mashov/src/` (no server.js / whatsapp.js).
 - **Signing key:** APKs are signed with the debug key `~/.android/debug.keystore` (copy in `$S/keys/debug.keystore`). A different key = the phone refuses the update (the user would have to uninstall). If the container is new, restore that file before building; if it is lost, warn the user first.
@@ -99,7 +99,7 @@ ALUMA_ANDROID_DIR=$S/apps/android ALUMA_WIN_DIR=$S/apps/win ALUMA_OUT=$S \
 
 ## Not yet tried on a real phone (say so when relevant)
 Fingerprint lock, morning summary (MorningReceiver), "clear all WhatsApp notifications", per-account WhatsApp reading on a shared phone, and (17.12 evening) the account switch, battery check, new-grade notification, read aloud (MorningSpeakService), WhatsApp backup file (Android save dialog). (Tested only by Java compile + JS mocks/e2e.) Justification to Mashov WAS confirmed by the user on a real account.
-Trainer (Aluma-Trainer 2026.1219.1700, built 19.12): not tried on a real Windows PC nor with a real Gemini key; the server part (/router/trainer, /admin/trainer/pair) was deployed 19.12 with the user's OK (backups: worker-backup-1219-before-trainer.js + aluma-db-backup-2026-12-19.sql in the scratchpad). The live worker.js = this branch's (main's worker.js is one change behind – the trainer endpoints only).
+Trainer (Aluma-Trainer 2026.1219.1705, built 19.12 – with "every night" + phone approval): not tried on a real Windows PC nor with a real Gemini key; the server part (/router/trainer, /admin/trainer/pair) was deployed 19.12 with the user's OK (backups: worker-backup-1219-before-trainer.js + aluma-db-backup-2026-12-19.sql in the scratchpad). The phone-approval endpoints (/router/trainer/pending, /waiting, /admin/trainer/pending, /decide) are NOT deployed yet (need the user's OK). main's worker.js is behind (trainer endpoints only).
 
 ## Open ideas (not built – only with the user's choice)
 The user saved this numbered list and may say "תעשה את רעיון N" (keep the numbers):
