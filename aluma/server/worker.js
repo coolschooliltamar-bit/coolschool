@@ -485,8 +485,10 @@ const TRAINER_SPECIALS = new Set(['safety', 'wrong', 'breaks', 'ambiguous', 'uns
 // feelings are never common – a question with them stays with Gemini.
 const COMMON_BLOCK = new Set(('בגלל למה מדוע איך כדי אם האם לא אל אין אבל רק בלי חוץ מלבד עצוב לחוץ לחץ מפחד פוחד פוחדת מטורף סיוט נורא ' +
   'מאוכזב מאוכזבת בהלם מבואס מבואסת שונא שונאת אוהב אוהבת מעצבן מעצבנת הזוי מוזר דפוק גרוע עזרה תעזרי תסבירי הסבר הסבירי לנסח תנסחי לכתוב תכתבי ' +
-  'צריך צריכה עצובה לחוצה מפחדת הוגן הוגנת לשפר טיפים זה אומר דורש דורשת לעשות לדחות מרגיש מרגישה כועס כועסת קשה חולה מחלה מת מרגש מרגשת מלך מלכה תותח תותחית אלוף אלופה נמאס מבאס מדהים מושלם שמח שמחה עצבני עצבנית בוכה דיכאון חרדה').split(' '));
-const commonOk = k => /^[\u05D0-\u05EA]{2,20}$/.test(k) && !routerBlocked(k) && ![k, k.replace(/^[והבלמשכ]/, '')].some(x => COMMON_BLOCK.has(x));
+  'צריך צריכה עצובה לחוצה מפחדת הוגן הוגנת לשפר טיפים זה אומר דורש דורשת לעשות לדחות מרגיש מרגישה כועס כועסת קשה חולה מחלה מת התעצבן מתעצבן עצבן מרגש מרגשת מלך מלכה תותח תותחית אלוף אלופה נמאס מבאס מדהים מושלם שמח שמחה עצבני עצבנית בוכה דיכאון חרדה').split(' '));
+// also with one prefix letter off and a feminine / plural ending off ("הזויה" → הזוי). Same as the trainer's commonOk.
+const commonForms = w => [w, w.replace(/^[והבלמשכ]/, '')].flatMap(x => [x, x.replace(/(ה|ת|ים|ות)$/, '')]).flatMap(x => [x, x.replace(/[כמנפצ]$/, c => ({ 'כ': 'ך', 'מ': 'ם', 'נ': 'ן', 'פ': 'ף', 'צ': 'ץ' }[c]))]);   // + final letter (התעצבנ → התעצבן)
+const commonOk = k => /^[\u05D0-\u05EA]{2,20}$/.test(k) && !routerBlocked(k) && !commonForms(k).some(x => COMMON_BLOCK.has(x));
 const TRAINER_INTENTS = new Set([...ROUTER_TOPICS, 'common']);
 async function trainerReady(env) {
   if (trainerTable) return;

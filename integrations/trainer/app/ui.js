@@ -14,6 +14,9 @@ const KIND = {
 };
 const REASON = { max: 'הגיע למספר השאלות שנקבע', time: 'הגיעה שעת הסיום', stopped: 'נעצר', 'bad-key': 'מפתח Gemini לא תקין', gemini: 'Gemini לא ענה 10 פעמים ברצף', 'no-new': 'לא נמצאו שאלות חדשות',
   budget: 'נוצלו כל הבקשות ל-Gemini שנקבעו ללילה', quota: 'Google הגביל את Gemini שעה ברצף', 'quota-day': 'נגמרה המכסה היומית של Gemini (Google) – היא מתאפסת בערך ב-10:00 בבוקר, אפשר להריץ שוב אחרי זה' };
+// why questions were not learned (19.12: a night showed only "0 נלמדו" – now each reason is counted)
+const WHY = { ai: 'Gemini: שאלת עצה/רגש (לא לומדים)', 'other-topic': 'Gemini חשב שזה נושא אחר', unsure: 'Gemini לא בטוח', nothing: 'אין מילה חדשה ללמוד', 'no-help': 'עדיין לא מובנת אחרי הלימוד', breaks: 'היה שובר שאלות אחרות', ambiguous: 'מילה דו-משמעית' };
+const whyLine = c => { const w = c && c.why; if (!w || !Object.keys(w).length) return ''; return `<p class="hint">למה לא נלמד: ${Object.entries(w).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${esc(WHY[k] || k)} ${n}`).join(' · ')}</p>`; };
 const limitText = (max, endAt) => `עד ${endAt ? new Date(endAt).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }) : hh(S.settings.endHour)}${max ? ` או ${max} שאלות` : ' · בלי הגבלה של שאלות'}`;
 let untilSel = null;   // the hour picked next to "להתחיל עכשיו" (kept while the screen redraws)
 const untilPicker = () => `<label class="hint">עד <select id="until">${[...Array(24).keys()].map(h => `<option value="${h}" ${h === (untilSel ?? S.settings.endHour) ? 'selected' : ''}>${hh(h)}</option>`).join('')}</select></label>`;
@@ -42,6 +45,7 @@ function drawNight() {
   let h = '';
   const RI = S.runInfo || {};
   if (S.running && live) h += `<div class="msg ok">🌙 האימון רץ${RI.from === 'phone' ? ' (הופעל מהטלפון)' : ''}. אפשר להשאיר את המחשב – הוא לא ירדם עד הסוף (המסך יכול לכבות).</div>
+    ${whyLine(live)}
     <div class="stats">${stat(RI.max ? `${live.asked} / ${RI.max}` : live.asked, 'שאלות')}${stat(live.asked ? Math.round(100 * live.ok / live.asked) + '%' : '–', 'הבינה מיד')}${stat(live.learned, 'נלמדו')}${stat(live.specials, 'מקרים מיוחדים')}${S.hasGemini && RI.budget ? stat(`${live.requests || 0} / ${RI.budget}`, 'בקשות Gemini') : ''}</div>
     ${S.last && S.last.type === 'wait' ? `<div class="msg warn">${S.last.quota ? `Google הגביל את Gemini (יותר מדי בקשות בדקה) – מחכה ${Math.round((S.last.waitMs || 60000) / 1000)} שניות וממשיך לבד (${S.last.fails}/12).` : `Gemini לא ענה (${esc(S.last.why)}) – מחכה ומנסה שוב (${S.last.fails}/10).`}</div>` : ''}
     <div class="row"><button class="b" id="stop">⏹ לעצור</button><span class="hint">${esc(limitText(RI.max, RI.endAt))}${S.hasGemini && RI.budget ? ' · השאלות מתפזרות לאורך הזמן' : ''}</span></div>`;
@@ -59,6 +63,7 @@ function drawNight() {
   if (S.settings.auto) h += `<div class="msg ok">🔁 כל לילה אוטומטית: ${hh(S.settings.startHour)}–${hh(S.settings.endHour)}. המאמן נפתח לבד עם Windows, והמחשב לא ירדם כל עוד הוא פתוח. ${S.paired ? 'בסוף כל לילה התוצאות נשלחות לטלפון לאישור (אלומה → דף ניהול).' : '<b>כדי לאשר מהטלפון צריך לחבר את המאמן לשרת (הגדרות).</b>'} לכבות: הגדרות → "כל לילה".</div>`;
   const last = S.view.nights[S.view.nights.length - 1];
   if (last && !S.running) h += `<h2>הלילה האחרון</h2><div class="card"><div>${esc(dt(last.start))} – ${esc(dt(last.end))} · ${esc(REASON[last.reason] || last.reason || '')}</div>
+    ${whyLine(last)}
     <div class="stats">${stat(last.asked, 'שאלות')}${stat(last.endRate + '%', `הבנה אחרי הלימוד (לפני: ${last.startRate}%)`)}${stat(last.learned, 'נלמדו')}${stat(last.specials, 'מקרים מיוחדים')}</div>
     <button class="b pri" id="gomorning">לאישור בבוקר ←</button></div>`;
   for (const x of (S.notes || []).slice(-3)) h += `<div class="msg warn">${esc(x.text)}</div>`;

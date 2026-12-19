@@ -52,8 +52,10 @@ const general = k => forms(k).some(f => GENERAL.has(f) || f.length < 3);
 // COMMON). Never these (the same list as worker.js COMMON_BLOCK): a question with them must stay with Gemini.
 export const COMMON_BLOCK = new Set(('בגלל למה מדוע איך כדי אם האם לא אל אין אבל רק בלי חוץ מלבד עצוב לחוץ לחץ מפחד פוחד פוחדת מטורף סיוט נורא ' +
   'מאוכזב מאוכזבת בהלם מבואס מבואסת שונא שונאת אוהב אוהבת מעצבן מעצבנת הזוי מוזר דפוק גרוע עזרה תעזרי תסבירי הסבר הסבירי לנסח תנסחי לכתוב תכתבי ' +
-  'צריך צריכה עצובה לחוצה מפחדת הוגן הוגנת לשפר טיפים זה אומר דורש דורשת לעשות לדחות מרגיש מרגישה כועס כועסת קשה חולה מחלה מת מרגש מרגשת מלך מלכה תותח תותחית אלוף אלופה נמאס מבאס מדהים מושלם שמח שמחה עצבני עצבנית בוכה דיכאון חרדה').split(' '));
-export const commonOk = w => /^[\u05D0-\u05EA]{2,20}$/.test(w) && ![w, w.replace(/^[והבלמשכ]/, '')].some(x => COMMON_BLOCK.has(x));
+  'צריך צריכה עצובה לחוצה מפחדת הוגן הוגנת לשפר טיפים זה אומר דורש דורשת לעשות לדחות מרגיש מרגישה כועס כועסת קשה חולה מחלה מת התעצבן מתעצבן עצבן מרגש מרגשת מלך מלכה תותח תותחית אלוף אלופה נמאס מבאס מדהים מושלם שמח שמחה עצבני עצבנית בוכה דיכאון חרדה').split(' '));
+// also with one prefix letter off and a feminine / plural ending off ("הזויה" → הזוי, "ובגלל" → בגלל). Same as worker.js.
+const commonForms = w => [w, w.replace(/^[והבלמשכ]/, '')].flatMap(x => [x, x.replace(/(ה|ת|ים|ות)$/, '')]).flatMap(x => [x, x.replace(/[כמנפצ]$/, c => ({ 'כ': 'ך', 'מ': 'ם', 'נ': 'ן', 'פ': 'ף', 'צ': 'ץ' }[c]))]);   // + final letter (התעצבנ → התעצבן)
+export const commonOk = w => /^[\u05D0-\u05EA]{2,20}$/.test(w) && !commonForms(w).some(x => COMMON_BLOCK.has(x));
 const cueMatch = (k, cue) => { const a = forms(k); return cue.some(c => forms(c).some(b => a.some(x => x.length >= 3 && b.length >= 3 && (x === b || (b.startsWith(x) && b.length - x.length <= 2) || (x.startsWith(b) && x.length - b.length <= 2))))); };
 // the engine gives each word and then (maybe) its "~skeleton"; a skeleton goes with its word
 function pairs(keys) { const out = []; for (const k of keys) { if (k.startsWith('~') && out.length && !out[out.length - 1].skel) out[out.length - 1].skel = k; else out.push(k.startsWith('~') ? { word: null, skel: k } : { word: k, skel: null }); } return out; }
@@ -374,11 +376,12 @@ export async function runNight(trainer, source, { max = 2000, endAt = Infinity, 
     }
     misses.forEach((it, i) => {
       const l = labels[i], lab = typeof l === 'object' && l ? l.topic : l;
-      if (lab === AI_TOPIC && it.want !== AI_TOPIC) { cur.skipped++; return; }   // Gemini wrote a feelings / advice question – not a data question: nothing to teach, no special case
-      if (lab !== it.want) { trainer.state.specials.push({ id: uid(), q: it.q, want: it.want, got: null, who: it.who, kind: 'unsure', label: lab, at: new Date(now()).toISOString(), night: cur.id, status: 'open' }); cur.specials++; return; }
+      const why = k => { cur.why = cur.why || {}; cur.why[k] = (cur.why[k] || 0) + 1; };   // why a question was not learned (shown on the PC)
+      if (lab === AI_TOPIC && it.want !== AI_TOPIC) { cur.skipped++; why('ai'); return; }   // Gemini wrote a feelings / advice question – not a data question: nothing to teach, no special case
+      if (lab !== it.want) { why(lab === 'unsure' ? 'unsure' : 'other-topic'); trainer.state.specials.push({ id: uid(), q: it.q, want: it.want, got: null, who: it.who, kind: 'unsure', label: lab, at: new Date(now()).toISOString(), night: cur.id, status: 'open' }); cur.specials++; return; }
       if (l && typeof l === 'object' && Array.isArray(l.words)) it.cue = l.words;
       const r = trainer.teach(it);
-      if (r.result === 'learned') cur.learned++; else if (r.result === 'special') cur.specials++; else cur.skipped++;
+      if (r.result === 'learned') cur.learned++; else if (r.result === 'special') { cur.specials++; why(r.s ? r.s.kind : 'special'); } else { cur.skipped++; why(r.why || 'skip'); }
       emit({ type: 'item', q: it.q, want: it.want, result: r.result });
     });
     st.seen = [...seen].slice(-20000);

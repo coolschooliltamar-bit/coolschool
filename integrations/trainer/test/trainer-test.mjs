@@ -115,6 +115,7 @@ const taught = st6.lessons.flatMap(l => l.keys);
 ok(n6.reason === 'budget' && n6.requests <= 24, `no question limit (max 0): the night stops at the Gemini budget (${n6.requests} requests, ${n6.asked} questions)`);
 ok(taught.some(k => /פורטל/.test(k)) && !taught.some(k => /סיוט/.test(k)), `only Gemini's topic word is taught (${[...new Set(taught)].join(', ')}), not "סיוט"`);
 ok(!st6.specials.some(x => /מבאס/.test(x.q)), 'a feelings question Gemini calls "ai" is skipped – not a special case');
+ok(n6.why && n6.why.ai >= 1 && st6.nights[st6.nights.length - 1].why, `the night counts why questions were not learned (${JSON.stringify(n6.why)})`);
 ok(st6.missingWords && st6.missingWords['סיוט'] && st6.missingWords['סיוט'].n >= 1, 'the general word that kept a question from being understood ("סיוט") goes to the owner\'s list, not to a topic');
 // pacing: with a budget, the batches are spread until the end hour
 let clock = 0; const slept = [];
