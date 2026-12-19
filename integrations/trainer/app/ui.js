@@ -80,7 +80,7 @@ function drawMorning() {
     <button class="b" id="psync">🔄 לבדוק עכשיו</button></div>`;
   h += `<h2>מה נלמד (${L.length} מחכים)</h2><p class="hint">כל שורה: שאלה שאלומה לא הבינה, והמילים שהמאמן לימד אותה לנושא. ✅ = לשלוח לאלומה, ❌ = לזרוק.</p>`;
   h += L.length ? `<div class="row"><button class="b ok" id="all">✅ לאשר את כולם</button></div>` + L.map(l => `<div class="item"><div><q>${esc(l.q)}</q> → <span class="pill">${esc(NAMES[l.intent])}</span>
-      <div class="words">מילים: ${esc(words(l.keys))}${l.phone ? ' · 📱 מחכה גם בטלפון' : ''}</div></div><div class="row"><button class="b ok" data-yes="${l.id}" aria-label="לאשר">✅</button><button class="b no" data-no="${l.id}" aria-label="לזרוק">❌</button></div></div>`).join('')
+      <div class="words">${l.keys.length ? `מילים: ${esc(words(l.keys))}` : ''}${l.common && l.common.length ? `${l.keys.length ? ' · ' : ''}מילים כלליות (בלי נושא): ${esc(l.common.join(', '))}` : ''}${l.phone ? ' · 📱 מחכה גם בטלפון' : ''}</div></div><div class="row"><button class="b ok" data-yes="${l.id}" aria-label="לאשר">✅</button><button class="b no" data-no="${l.id}" aria-label="לזרוק">❌</button></div></div>`).join('')
     : '<div class="empty">אין לימודים שמחכים.</div>';
   h += `<div class="card row"><b>${A.length} מאושרים</b><span class="hint">עוד לא נשלחו לאלומה${S.view.uploadedCount ? ` · כבר אצל אלומה: ${S.view.uploadedCount} מילים` : ''}</span>
       <button class="b pri" id="up" ${A.length ? '' : 'disabled'}>📤 לשלוח לאלומה</button></div>`;
@@ -103,7 +103,7 @@ function drawMorning() {
   document.querySelectorAll('[data-teach]').forEach(b => b.onclick = async () => {
     const it = document.querySelector(`[data-topic="${b.dataset.teach}"]`).value; if (!it) return say('בחרו נושא קודם.', 'warn');
     const r = await T.decide(b.dataset.teach, it);
-    say(r.ok ? `נלמד כ${NAMES[it]} ומאושר (מילים: ${words(r.keys)}).` : r.why === 'breaks' ? 'לא נלמד: זה היה מקלקל שאלות שכבר עבדו.' : r.why === 'nothing' ? 'אין כאן מילה חדשה ללמוד.' : 'לא נלמד: גם אחרי הלימוד אלומה לא מבינה את השאלה.', r.ok ? 'ok' : 'warn');
+    say(r.ok ? `נלמד כ${NAMES[it]} ומאושר (מילים: ${[words(r.keys), ...(r.common || [])].filter(Boolean).join(', ')}).` : r.why === 'breaks' ? 'לא נלמד: זה היה מקלקל שאלות שכבר עבדו.' : r.why === 'nothing' ? 'אין כאן מילה חדשה ללמוד.' : 'לא נלמד: גם אחרי הלימוד אלומה לא מבינה את השאלה.', r.ok ? 'ok' : 'warn');
   });
   const on = (id, fn) => { const b = $(id); if (b) b.onclick = fn; };
   on('all', () => T.approveAll());

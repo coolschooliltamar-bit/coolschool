@@ -1055,10 +1055,17 @@ const learnStore = () => { const L = (db().routerLearn = db().routerLearn || { v
 const SENSITIVE = W('חולה חולים מחלה מחלות בריאות דיכאון חרדה תרופה תרופות טיפול פסיכולוג אבא אמא הורים גירושים גרושים כסף משכורת חוב כתובת טלפון מספר רחוב גר גרה דת דתי חילוני מוות מת נפטר אלימות מכות סמים אלכוהול סקס הריון משטרה עבירה עונש');
 const SHAREABLE = new Set(['grades', 'average', 'assignments', 'attendance', 'announcements', 'schedule', 'progress', 'teachers']);
 let SHARED = {}; let sink = null;
+// "common" words from the trainer (approved by the owner): they only make a word KNOWN – never a vote for a topic. So
+// "תוציאי לי ממוצע שנתי" is answered fast once "תוציאי" is common; a question about feelings / reasons stays with Gemini
+// (the server never shares such words: worker.js COMMON_BLOCK).
+let COMMON = {};
+const commonHit = w => [...stems(w)].some(x => COMMON[x] === 1);
 // seed knowledge shipped with the app (tools/train-router.mjs, from tests/teach-list.mjs) – trusted like the base vocabulary
 const SEED = Object.fromEntries(Object.entries(SEED_LIST || {}).map(([it, keys]) => [it, Object.fromEntries(keys.map(k => [k, 1]))]));
 export function setSharedVocab(v) {
-  SHARED = {};
+  SHARED = {}; COMMON = {};
+  const cw = v && v.common && typeof v.common === 'object' ? Object.keys(v.common) : [];
+  for (const k of cw.slice(0, 3000)) if (/^[\u05D0-\u05EA]{2,20}$/.test(k) && !SENSITIVE.has(k) && !NEVER_LEARN.has(k)) COMMON[k] = 1;
   for (const [it, words] of Object.entries(v || {})) if (SHAREABLE.has(it) && words && typeof words === 'object')
     SHARED[it] = Object.fromEntries(Object.keys(words).filter(k => /^~?[\u05D0-\u05EAa-z0-9]{2,20}$/.test(k)).slice(0, 2000).map(k => [k, 1]));
 }
@@ -1205,7 +1212,7 @@ export function routeQuestion(ctx, raw) {
     const topic = new Set();
     if (['class_exam', 'grades', 'exams'].includes(it)) words.forEach((w, i) => { if (/^[בהל]?(מבחן|בוחן|בחינה)$/.test(w)) words.slice(i + 1, i + 4).forEach(x => topic.add(x)); });
     if (['class_missing', 'class_exam'].includes(it)) words.forEach((w, i) => { if (/^(את|על)$/.test(w)) words.slice(i + 1, i + 5).forEach(x => topic.add(x)); });   // "מי לא הגיש את הצהרת זכויות האדם"
-    const unknown = words.filter(w => !topic.has(w) && !explainedBy(w, ...sets) && !learnedHit(w, it));
+    const unknown = words.filter(w => !topic.has(w) && !explainedBy(w, ...sets) && !learnedHit(w, it) && !commonHit(w));
     if (!unknown.length) return { intent: it, t, via };
     why = why || `unexplained: ${unknown.join(', ')}`;
   }

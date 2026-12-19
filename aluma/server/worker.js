@@ -132,7 +132,7 @@ export default {
           const rows = await env.DB.prepare(`SELECT word, intent, SUM(CASE WHEN vote > 0 THEN 1 ELSE 0 END) AS pos, SUM(CASE WHEN vote < 0 THEN 1 ELSE 0 END) AS neg
             FROM router_votes GROUP BY word, intent HAVING pos >= ? AND pos >= 2 * neg LIMIT 5000`).bind(ROUTER_K).all();
           const vocab = {}; for (const r of rows.results || []) (vocab[r.intent] = vocab[r.intent] || {})[r.word] = 1;
-          for (const r of await trainerWords(env)) if (!routerBlocked(r.word)) (vocab[r.intent] = vocab[r.intent] || {})[r.word] = 1;   // the trainer's approved words
+          for (const r of await trainerWords(env)) if (r.intent === 'common' ? commonOk(r.word) : !routerBlocked(r.word)) (vocab[r.intent] = vocab[r.intent] || {})[r.word] = 1;   // the trainer's approved words (+ "common")
           vocabCache = { vocab, exp: Date.now() + 300000 };
         }
         return new Response(JSON.stringify({ vocab: vocabCache.vocab, k: ROUTER_K }), { headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'max-age=300' } });
@@ -144,8 +144,8 @@ export default {
       if (url.pathname === '/router/trainer' && req.method === 'POST') {
         if (!(await trainerOk(req, env))) return json({ error: { message: 'trainer key' } }, 401);
         const b = JSON.parse((await req.text()).slice(0, 40000) || '{}');
-        const clean = list => (Array.isArray(list) ? list : []).filter(x => x && ROUTER_TOPICS.has(x.intent) && Array.isArray(x.keys))
-          .flatMap(x => [...new Set(x.keys.map(String))].filter(k => /^~?[\u05D0-\u05EA]{2,20}$/.test(k) && !routerBlocked(k)).map(k => [k, x.intent])).slice(0, 500);
+        const clean = list => (Array.isArray(list) ? list : []).filter(x => x && TRAINER_INTENTS.has(x.intent) && Array.isArray(x.keys))
+          .flatMap(x => [...new Set(x.keys.map(String))].filter(k => (x.intent === 'common' ? commonOk(k) : /^~?[\u05D0-\u05EA]{2,20}$/.test(k) && !routerBlocked(k))).map(k => [k, x.intent])).slice(0, 500);
         const add = clean(b.add), remove = clean(b.remove), now = new Date().toISOString();
         await env.DB.batch([
           ...add.map(([k, it]) => env.DB.prepare('INSERT OR REPLACE INTO router_trainer (word, intent, at) VALUES (?, ?, ?)').bind(k, it, now)),
@@ -165,7 +165,8 @@ export default {
         const night = txt(b.night, 40), now = new Date().toISOString(), rows = [];
         for (const l of (Array.isArray(b.lessons) ? b.lessons : []).slice(0, 500)) {
           const keys = [...new Set((Array.isArray(l.keys) ? l.keys : []).map(String))].filter(k => /^~?[\u05D0-\u05EA]{2,20}$/.test(k) && !routerBlocked(k)).slice(0, 12);
-          if (id(l) && ROUTER_TOPICS.has(l.intent) && keys.length) rows.push([id(l), 'lesson', txt(l.q, 200), l.intent, JSON.stringify(keys), '{}']);
+          const common = [...new Set((Array.isArray(l.common) ? l.common : []).map(String))].filter(commonOk).slice(0, 6);   // general words (see COMMON_BLOCK)
+          if (id(l) && ROUTER_TOPICS.has(l.intent) && (keys.length || common.length)) rows.push([id(l), 'lesson', txt(l.q, 200), l.intent, JSON.stringify(keys), JSON.stringify(common.length ? { common } : {})]);
         }
         for (const x of (Array.isArray(b.specials) ? b.specials : []).slice(0, 500))
           if (id(x) && TRAINER_SPECIALS.has(x.kind)) rows.push([id(x), x.kind, txt(x.q, 200), txt(x.want, 20), '[]', JSON.stringify({ got: txt(x.got, 20), label: txt(x.label, 20) })]);
@@ -479,6 +480,14 @@ let rolesTable = false;
 // ---------- Aluma's trainer ----------
 let trainerTable = false;
 const TRAINER_SPECIALS = new Set(['safety', 'wrong', 'breaks', 'ambiguous', 'unsure']);
+// "common" (19.12): general words the trainer may share – they only EXPLAIN a word (Aluma's fast engine answers only when it
+// knows every word of a question) and never point to a topic. Plain words only (no ~skeleton); reason / question words and
+// feelings are never common – a question with them stays with Gemini.
+const COMMON_BLOCK = new Set(('בגלל למה מדוע איך כדי אם האם לא אל אין אבל רק בלי חוץ מלבד עצוב לחוץ לחץ מפחד פוחד פוחדת מטורף סיוט נורא ' +
+  'מאוכזב מאוכזבת בהלם מבואס מבואסת שונא שונאת אוהב אוהבת מעצבן מעצבנת הזוי מוזר דפוק גרוע עזרה תעזרי תסבירי הסבר הסבירי לנסח תנסחי לכתוב תכתבי ' +
+  'צריך צריכה עצובה לחוצה מפחדת הוגן הוגנת לשפר טיפים זה אומר דורש דורשת לעשות לדחות מרגיש מרגישה כועס כועסת קשה חולה מחלה מת מרגש מרגשת מלך מלכה תותח תותחית אלוף אלופה נמאס מבאס מדהים מושלם שמח שמחה עצבני עצבנית בוכה דיכאון חרדה').split(' '));
+const commonOk = k => /^[\u05D0-\u05EA]{2,20}$/.test(k) && !routerBlocked(k) && ![k, k.replace(/^[והבלמשכ]/, '')].some(x => COMMON_BLOCK.has(x));
+const TRAINER_INTENTS = new Set([...ROUTER_TOPICS, 'common']);
 async function trainerReady(env) {
   if (trainerTable) return;
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS router_trainer (word TEXT NOT NULL, intent TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (word, intent))').run();
@@ -646,10 +655,11 @@ async function rolesRoute(url, req, env, json, who) {
     if (!action) return json({ error: { message: 'action' } }, 400);
     const ids = (Array.isArray(b.ids) ? b.ids : []).map(String).filter(x => /^[\w-]{4,40}$/.test(x)).slice(0, 50);
     const lessonsOnly = action !== 'ignored';
-    const rows = b.all ? ((await env.DB.prepare(`SELECT id, kind, intent, keys FROM trainer_pending WHERE status = 'open' AND kind ${lessonsOnly ? "= 'lesson'" : "!= 'lesson'"} LIMIT 500`).all()).results || [])
-      : ids.length ? ((await env.DB.prepare(`SELECT id, kind, intent, keys FROM trainer_pending WHERE status = 'open' AND id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all()).results || []) : [];
+    const rows = b.all ? ((await env.DB.prepare(`SELECT id, kind, intent, keys, info FROM trainer_pending WHERE status = 'open' AND kind ${lessonsOnly ? "= 'lesson'" : "!= 'lesson'"} LIMIT 500`).all()).results || [])
+      : ids.length ? ((await env.DB.prepare(`SELECT id, kind, intent, keys, info FROM trainer_pending WHERE status = 'open' AND id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all()).results || []) : [];
     const ok = rows.filter(r => (r.kind === 'lesson') === lessonsOnly), now = new Date().toISOString(), by = adm.by === 'master' ? 'master' : adm.by.slice(0, 16);
-    const words = action === 'approved' ? ok.flatMap(r => JSON.parse(r.keys).filter(k => /^~?[\u05D0-\u05EA]{2,20}$/.test(k) && !routerBlocked(k) && ROUTER_TOPICS.has(r.intent)).map(k => [k, r.intent])) : [];
+    const words = action === 'approved' ? ok.flatMap(r => [...JSON.parse(r.keys).filter(k => /^~?[\u05D0-\u05EA]{2,20}$/.test(k) && !routerBlocked(k) && ROUTER_TOPICS.has(r.intent)).map(k => [k, r.intent]),
+      ...((JSON.parse(r.info || '{}').common) || []).filter(commonOk).map(k => [k, 'common'])]) : [];
     await env.DB.batch([...ok.map(r => env.DB.prepare("UPDATE trainer_pending SET status = ?, decided_at = ?, decided_by = ? WHERE id = ? AND status = 'open'").bind(action, now, by, r.id)),
       ...words.map(([k, it]) => env.DB.prepare('INSERT OR REPLACE INTO router_trainer (word, intent, at) VALUES (?, ?, ?)').bind(k, it, now))]);
     if (words.length) vocabCache = null;

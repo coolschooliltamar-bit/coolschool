@@ -147,4 +147,18 @@ const vSrc = { name: 'gemini', next: async () => [{ q: 'מה הסטטוס של �
   verify: async () => { vn++; throw Object.assign(new Error('Gemini: יותר מדי בקשות בדקה'), { quota: true, retryMs: 20000 }); } };
 const nv = await runNight(T8, vSrc, { max: 0, now: () => 0, sleep: async () => {} });
 ok(nv.reason === 'quota' && vn === 12 && !T8.state.specials.some(x => x.kind === 'unsure'), `a limit while checking: no "unsure" special cases (${T8.state.specials.length} specials)`);
+// "common" (general) words: when only general words are missing, they are taught as known-with-no-topic
+const T9 = await createTrainer({ alumaDir: join(REPO, 'aluma'), evalDir: join(REPO, 'aluma/tests'), state: emptyState() }); T9.baseline();
+const before9 = T9.route('תסדרי לי רגע את כל ההגשות הפתוחות', 'student');
+const r9 = T9.teach({ q: 'תסדרי לי רגע את כל ההגשות הפתוחות', want: 'assignments', who: 'student', cue: ['הגשות'] });
+ok(!before9 && r9.result === 'learned' && r9.l.common.includes('תסדרי') && T9.route('תסדרי לי רגע את כל ההגשות הפתוחות', 'student') === 'assignments',
+  `a general word ("תסדרי") is taught as common – the question is answered fast now (${r9.result}: ${JSON.stringify(r9.l && r9.l.common)})`);
+ok(!T9.route('תסדרי לי', 'student'), 'a common word never points to a topic by itself');
+const r9b = T9.teach({ q: 'אני בהלם מה הממוצע שלי', want: 'average', who: 'student', cue: ['ממוצע'] });
+ok(r9b.result !== 'learned', `a feelings word is never common ("בהלם" → ${r9b.result}${r9b.why ? ':' + r9b.why : ''})`);
+ok(T9.forPhone().lessons.some(l => l.common && l.common.includes('תסדרי')), 'the phone gets the lesson with its common words');
+T9.approve(r9.l.id, true);
+ok(JSON.stringify(T9.toUpload()).includes('"intent":"common"') && JSON.stringify(T9.toUpload()).includes('תסדרי'), 'the upload sends the common words as "common"');
+const r9c = T9.teach({ q: 'תוכלי לבדוק לי רגע מה המטלות שלי', want: 'assignments', who: 'student', cue: ['מטלות'] });
+if (r9c.result === 'learned') { T9.approve(r9c.l.id, false); ok(!(T9.state.accepted.common || []).some(k => (r9c.l.common || []).includes(k) && !(r9.l.common || []).includes(k)), 'a rejected lesson\'s common words leave the test vocabulary'); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

@@ -91,4 +91,12 @@ ok((await T('/router/trainer/poll', { status: { running: true } }, P2.key)).j.cm
 await call('/admin/trainer/command', { cmd: 'start', until: 5 }, { admin: L.token }); await call('/admin/trainer/command', { cmd: 'stop' }, { admin: L.token });
 const p2 = (await T('/router/trainer/poll', { status: {} }, P2.key)).j;
 ok(p2.cmd.cmd === 'stop' && (await T('/router/trainer/poll', { status: {} }, P2.key)).j.cmd === null, 'a newer command replaces one the PC did not take yet');
+// "common" words (general, no topic): kept with the lesson, live only after approval, blocked words refused
+await T('/router/trainer/pending', { night: 'n3', lessons: [{ id: 'les00010', q: 'תסדרי לי את ההגשות', intent: 'assignments', keys: [], common: ['תסדרי', 'בגלל', 'מרגש', 'abc'] }] }, P2.key);
+const it10 = (await call('/admin/trainer/pending', {}, { admin: L.token })).j.items.find(i => i.id === 'les00010');
+ok(it10 && JSON.stringify(it10.info.common) === '["תסדרי"]', `a lesson with only general words is kept; "בגלל" / "מרגש" / non-Hebrew dropped (${JSON.stringify(it10 && it10.info)})`);
+ok(!(await get('/router/vocab')).j.vocab.common, 'not live before approval');
+ok((await call('/admin/trainer/decide', { action: 'approve', ids: ['les00010'] }, { admin: L.token })).j.words === 1 && (await get('/router/vocab')).j.vocab.common?.['תסדרי'] === 1, 'approved: "תסדרי" is a live common word');
+const upC = (await T('/router/trainer', { add: [{ intent: 'common', keys: ['לגבי', 'למה', '~לגב'] }] }, P2.key)).j;
+ok(upC.added === 1 && (await get('/router/vocab')).j.vocab.common?.['לגבי'] === 1 && !(await get('/router/vocab')).j.vocab.common?.['למה'], 'the PC upload: common "לגבי" yes, "למה" and skeletons no');
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

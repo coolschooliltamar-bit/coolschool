@@ -48,6 +48,12 @@ export const GENERAL = new Set(`על עלי עליי עליו עליה עלינ�
   מבואס מבואסת מתבאס מרגש מרגשת לחצ מלך מלכה תותח תותחית אלוף אלופה גרוע גרועה דפוק דפוקה הזוי הזויה מוזר מוזרה`
   .split(/\s+/).filter(Boolean).map(norm));
 const general = k => forms(k).some(f => GENERAL.has(f) || f.length < 3);
+// "common" words (19.12): the general words still missing after the topic word – shared as "known, no topic" (engine.js
+// COMMON). Never these (the same list as worker.js COMMON_BLOCK): a question with them must stay with Gemini.
+export const COMMON_BLOCK = new Set(('בגלל למה מדוע איך כדי אם האם לא אל אין אבל רק בלי חוץ מלבד עצוב לחוץ לחץ מפחד פוחד פוחדת מטורף סיוט נורא ' +
+  'מאוכזב מאוכזבת בהלם מבואס מבואסת שונא שונאת אוהב אוהבת מעצבן מעצבנת הזוי מוזר דפוק גרוע עזרה תעזרי תסבירי הסבר הסבירי לנסח תנסחי לכתוב תכתבי ' +
+  'צריך צריכה עצובה לחוצה מפחדת הוגן הוגנת לשפר טיפים זה אומר דורש דורשת לעשות לדחות מרגיש מרגישה כועס כועסת קשה חולה מחלה מת מרגש מרגשת מלך מלכה תותח תותחית אלוף אלופה נמאס מבאס מדהים מושלם שמח שמחה עצבני עצבנית בוכה דיכאון חרדה').split(' '));
+export const commonOk = w => /^[\u05D0-\u05EA]{2,20}$/.test(w) && ![w, w.replace(/^[והבלמשכ]/, '')].some(x => COMMON_BLOCK.has(x));
 const cueMatch = (k, cue) => { const a = forms(k); return cue.some(c => forms(c).some(b => a.some(x => x.length >= 3 && b.length >= 3 && (x === b || (b.startsWith(x) && b.length - x.length <= 2) || (x.startsWith(b) && x.length - b.length <= 2))))); };
 // the engine gives each word and then (maybe) its "~skeleton"; a skeleton goes with its word
 function pairs(keys) { const out = []; for (const k of keys) { if (k.startsWith('~') && out.length && !out[out.length - 1].skel) out[out.length - 1].skel = k; else out.push(k.startsWith('~') ? { word: null, skel: k } : { word: k, skel: null }); } return out; }
@@ -71,6 +77,8 @@ export function emptyState() {
 }
 const uid = () => Math.random().toString(36).slice(2, 10);
 const addKeys = (map, intent, keys) => { const s = new Set(map[intent] || []); keys.forEach(k => s.add(k)); map[intent] = [...s]; };
+// a lesson's words: [topic, keys] and, if any, ['common', general words]
+const parts = l => [[l.intent, l.keys || []], ...(l.common && l.common.length ? [['common', l.common]] : [])];
 const mergeVocab = (...maps) => { const out = {}; for (const m of maps) for (const [it, words] of Object.entries(m || {})) for (const w of (Array.isArray(words) ? words : Object.keys(words))) (out[it] = out[it] || {})[w] = 1; return out; };
 
 // ---------- Aluma's engine, in Node ----------
@@ -120,19 +128,31 @@ export async function createTrainer({ alumaDir, evalDir, state = emptyState(), s
     // words another topic already has (shared, sent or tonight's) are not taught here – one word, one topic
     const other = new Set(Object.keys(TOPICS).filter(t => t !== intent).flatMap(t => [...(state.accepted[t] || []), ...(state.uploaded[t] || []), ...Object.keys((base || {})[t] || {})]));
     keys = pickKeys([...new Set(keys)], { cue, other }).filter(k => !have.has(k));
-    if (!keys.length) return { ok: false, why: 'nothing' };
     apply({ [intent]: keys });
-    const rr = E.routeQuestion(ctxOf(who), q);
-    if (!rr || rr.intent !== intent) {   // Aluma answers fast only when EVERY word is known – the other unknown words are general words
-      apply(); const m = /^unexplained: (.+)$/.exec((rr && rr.why) || '');
-      return { ok: false, why: 'no-help', keys, missing: m ? m[1].split(', ').filter(w => w && !/\d/.test(w)).slice(0, 6) : [] };
+    let rr = E.routeQuestion(ctxOf(who), q), common = [];
+    const missingOf = r => { const m = /^unexplained: (.+)$/.exec((r && r.why) || ''); return m ? m[1].split(', ').filter(Boolean) : []; };
+    if (!rr || rr.intent !== intent) {
+      // Aluma answers fast only when EVERY word is known. The words still missing are general words: up to 3 of them, all
+      // allowed (commonOk, no digits, not another topic's word) → tried as "common" (known, no topic) and kept if it helps
+      const miss = missingOf(rr);
+      if (miss.length && miss.length <= 3 && miss.every(w => commonOk(w) && !other.has(w))) {
+        apply({ [intent]: keys, common: miss }); rr = E.routeQuestion(ctxOf(who), q);
+        if (rr && rr.intent === intent) common = miss;
+      }
+      if (!common.length) {
+        apply();
+        if (!keys.length && !miss.length) return { ok: false, why: 'nothing' };
+        return { ok: false, why: 'no-help', keys, missing: miss.filter(w => !/\d/.test(w)).slice(0, 6) };
+      }
     }
+    if (!keys.length && !common.length) { apply(); return { ok: false, why: 'nothing' }; }
     const bad = broken();
-    if (bad.length) { apply(); return { ok: false, why: 'breaks', keys, bad: bad.slice(0, 5).map(([, bq, bw]) => ({ q: bq, want: bw })) }; }
-    return { ok: true, keys };
+    if (bad.length) { apply(); return { ok: false, why: 'breaks', keys, common, bad: bad.slice(0, 5).map(([, bq, bw]) => ({ q: bq, want: bw })) }; }
+    return { ok: true, keys, common };
   }
   const keepLesson = (q, intent, who, keys, extra = {}) => {
-    addKeys(state.accepted, intent, keys);
+    addKeys(state.accepted, intent, keys); if (extra.common && extra.common.length) addKeys(state.accepted, 'common', extra.common);
+    if (extra.common && !extra.common.length) delete extra.common;
     const l = { id: uid(), q, intent, who, keys, at: new Date().toISOString(), night: state.current && state.current.id, status: 'new', ...extra };
     state.lessons.push(l); apply(); return l;
   };
@@ -151,7 +171,7 @@ export async function createTrainer({ alumaDir, evalDir, state = emptyState(), s
   function teach(item) {
     const r = tryLesson(item.q, item.want, item.who, item.cue || null);
     if (r.ok && ambiguous(r.keys)) { apply(); return { result: 'special', s: special(item, 'ambiguous', { keys: r.keys }) }; }
-    if (r.ok) return { result: 'learned', l: keepLesson(item.q, item.want, item.who, r.keys) };
+    if (r.ok) return { result: 'learned', l: keepLesson(item.q, item.want, item.who, r.keys, { common: r.common || [] }) };
     if (r.why === 'breaks') return { result: 'special', s: special(item, 'breaks', { keys: r.keys, bad: r.bad }) };
     // the general words that kept a question from being understood: counted for the owner (they belong in Aluma's code –
     // VOCAB.common – after a person checks them, not in a topic's shared words)
@@ -169,8 +189,10 @@ export async function createTrainer({ alumaDir, evalDir, state = emptyState(), s
     const l = state.lessons.find(x => x.id === id); if (!l || l.status === 'uploaded') return l;
     l.status = yes ? 'approved' : 'rejected';
     if (!yes) {   // its words leave the test vocabulary, unless another lesson still uses them
-      const still = new Set(state.lessons.filter(x => x !== l && x.intent === l.intent && x.status !== 'rejected').flatMap(x => x.keys));
-      state.accepted[l.intent] = (state.accepted[l.intent] || []).filter(k => !l.keys.includes(k) || still.has(k));
+      for (const [it, ks] of parts(l)) {
+        const still = new Set(state.lessons.filter(x => x !== l && x.status !== 'rejected').flatMap(x => parts(x).filter(([i]) => i === it).flatMap(([, k]) => k)));
+        state.accepted[it] = (state.accepted[it] || []).filter(k => !ks.includes(k) || still.has(k));
+      }
       apply();
     }
     return l;
@@ -182,17 +204,17 @@ export async function createTrainer({ alumaDir, evalDir, state = emptyState(), s
     if (!TOPICS[intent]) return { ok: false, why: 'topic' };
     const r = tryLesson(s.q, intent, s.who);
     if (!r.ok) return { ok: false, why: r.why, bad: r.bad };
-    keepLesson(s.q, intent, s.who, r.keys, { status: 'approved', fromSpecial: s.id }); s.status = 'taught';
-    return { ok: true, keys: r.keys };
+    keepLesson(s.q, intent, s.who, r.keys, { status: 'approved', fromSpecial: s.id, common: r.common || [] }); s.status = 'taught';
+    return { ok: true, keys: r.keys, common: r.common || [] };
   }
   // what to send to the server: the approved lessons not sent yet
   function toUpload() {
-    const by = {}; for (const l of state.lessons.filter(x => x.status === 'approved')) addKeys(by, l.intent, l.keys);
+    const by = {}; for (const l of state.lessons.filter(x => x.status === 'approved')) for (const [it, ks] of parts(l)) addKeys(by, it, ks);
     return Object.entries(by).map(([intent, keys]) => ({ intent, keys }));
   }
   function uploaded() {
-    for (const l of state.lessons.filter(x => x.status === 'approved')) { l.status = 'uploaded'; addKeys(state.uploaded, l.intent, l.keys); }
-    const live = new Set(state.lessons.filter(x => x.status === 'new' || x.status === 'approved').flatMap(x => x.keys.map(k => x.intent + '|' + k)));
+    for (const l of state.lessons.filter(x => x.status === 'approved')) { l.status = 'uploaded'; for (const [it, ks] of parts(l)) addKeys(state.uploaded, it, ks); }
+    const live = new Set(state.lessons.filter(x => x.status === 'new' || x.status === 'approved').flatMap(x => parts(x).flatMap(([it, ks]) => ks.map(k => it + '|' + k))));
     for (const it of Object.keys(state.accepted)) state.accepted[it] = state.accepted[it].filter(k => live.has(it + '|' + k));
     apply();
   }
@@ -200,7 +222,7 @@ export async function createTrainer({ alumaDir, evalDir, state = emptyState(), s
   // Sent once each (l.phone / s.phone). What is decided on the PC is "closed" on the server (so the phone stops showing it),
   // and what is decided on the phone comes back here (applyPhone). Only made-up questions and single words are sent.
   function forPhone() {
-    return { lessons: state.lessons.filter(l => l.status === 'new' && !l.phone).map(l => ({ id: l.id, q: l.q, intent: l.intent, keys: l.keys })),
+    return { lessons: state.lessons.filter(l => l.status === 'new' && !l.phone).map(l => ({ id: l.id, q: l.q, intent: l.intent, keys: l.keys, ...(l.common ? { common: l.common } : {}) })),
       specials: state.specials.filter(x => x.status === 'open' && !x.phone).map(x => ({ id: x.id, q: x.q, kind: x.kind, want: x.want, got: x.got, label: x.label })) };
   }
   function markPhone({ lessons = [], specials = [] }) {
@@ -221,7 +243,7 @@ export async function createTrainer({ alumaDir, evalDir, state = emptyState(), s
     for (const d of decisions) {
       const l = state.lessons.find(x => x.id === d.id), sp = state.specials.find(x => x.id === d.id);
       if (l && l.status === 'new') {
-        if (d.status === 'approved') { l.status = 'uploaded'; addKeys(state.uploaded, l.intent, l.keys); }
+        if (d.status === 'approved') { l.status = 'uploaded'; for (const [it, ks] of parts(l)) addKeys(state.uploaded, it, ks); }
         else if (d.status === 'rejected') approve(l.id, false);
         l.closed = true; n++;
       } else if (sp && sp.status === 'open' && d.status === 'ignored') { sp.status = 'ignored'; sp.closed = true; n++; }

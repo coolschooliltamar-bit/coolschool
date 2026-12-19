@@ -2190,7 +2190,7 @@ function bindTrainerAdmin(v) {
       const L = items.filter(i => i.kind === 'lesson'), SP = items.filter(i => i.kind !== 'lesson');
       box.innerHTML = `${note}${!items.length ? '<p class="hint">אין כרגע לימודים שמחכים ✓</p>' : ''}
         ${L.length ? `<h3>מה נלמד (${L.length})</h3><div class="btns"><button class="btn primary" type="button" id="trall">✅ לאשר את כולם</button></div>
-          <div class="tr-list">${L.map(l => `<div class="tr-item"><div><q dir="auto">${esc(l.q)}</q> ← <b>${esc(TR_TOPIC[l.intent] || l.intent)}</b><small>מילים: ${esc(words(l.keys))}</small></div>
+          <div class="tr-list">${L.map(l => `<div class="tr-item"><div><q dir="auto">${esc(l.q)}</q> ← <b>${esc(TR_TOPIC[l.intent] || l.intent)}</b><small>${[l.keys.length ? `מילים: ${esc(words(l.keys))}` : '', (l.info && l.info.common || []).length ? `מילים כלליות (בלי נושא): ${esc(l.info.common.join(', '))}` : ''].filter(Boolean).join(' · ')}</small></div>
           <div class="btns"><button class="btn" type="button" data-tryes="${esc(l.id)}" aria-label="לאשר">✅</button><button class="btn" type="button" data-trno="${esc(l.id)}" aria-label="לזרוק">❌</button></div></div>`).join('')}</div>` : ''}
         ${SP.length ? `<h3>מקרים מיוחדים (${SP.length})</h3><p class="hint">לטיפול במחשב (במאמן). אפשר להתעלם מכאן.</p><div class="tr-list">${SP.map(x => `<div class="tr-item"><div><q dir="auto">${esc(x.q)}</q><small>${esc(TR_KIND[x.kind] || x.kind)}${x.intent ? ` · נשאלה כ: ${esc(TR_TOPIC[x.intent] || x.intent)}` : ''}</small></div>
           <div class="btns"><button class="btn link" type="button" data-trign="${esc(x.id)}">להתעלם</button></div></div>`).join('')}</div>` : ''}
