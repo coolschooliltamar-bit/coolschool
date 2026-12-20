@@ -189,4 +189,11 @@ T9.approve(r9.l.id, true);
 ok(JSON.stringify(T9.toUpload()).includes('"intent":"common"') && JSON.stringify(T9.toUpload()).includes('תסדרי'), 'the upload sends the common words as "common"');
 const r9c = T9.teach({ q: 'תוכלי לבדוק לי רגע מה המטלות שלי', want: 'assignments', who: 'student', cue: ['מטלות'] });
 if (r9c.result === 'learned') { T9.approve(r9c.l.id, false); ok(!(T9.state.accepted.common || []).some(k => (r9c.l.common || []).includes(k) && !(r9.l.common || []).includes(k)), 'a rejected lesson\'s common words leave the test vocabulary'); }
+{ // 20.12 bug: an old lesson whose own question was never understood "broke" every new lesson (376 of 406 'breaks' on the owner's PC)
+  const st10 = emptyState(); st10.lessons.push({ id: 'old00001', q: 'תעדכני בבקשה שהיא תעדר מחר בגלל רופא', intent: 'attendance', who: 'student', keys: ['תעדר'], status: 'uploaded' });
+  const T10 = await createTrainer({ alumaDir: join(REPO, 'aluma'), evalDir: join(REPO, 'aluma/tests'), state: st10 }); T10.baseline();
+  ok(T10.route('תעדכני בבקשה שהיא תעדר מחר בגלל רופא', 'student') === null, '(the old lesson\'s question is not understood – goes to Gemini)');
+  const r10 = T10.teach({ q: 'כמה קיבלתי בעבודה בהיסטוריה שהגשתי שבוע שעבר', want: 'grades', who: 'student', cue: ['קיבלתי'] });
+  ok(r10.result === 'learned', `a new lesson is not blocked by an old lesson that never worked (${r10.result} ${r10.s ? r10.s.kind : ''})`);
+}
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

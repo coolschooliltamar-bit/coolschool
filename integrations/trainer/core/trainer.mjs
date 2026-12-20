@@ -116,11 +116,16 @@ export async function createTrainer({ alumaDir, evalDir, state = emptyState(), s
   let keep = [];
   function baseline() { apply(); keep = evals.filter(([u, q, want]) => want !== 'progress' && good(route(q, u), want)); return { total: evals.length, ok: keep.length }; }
   const night = () => state.lessons.filter(l => l.status !== 'rejected').map(l => [l.who, l.q, l.intent]);   // the lessons' own questions
-  const broken = () => [...keep, ...night()].filter(([u, q, want]) => !good(route(q, u), want));
+  // the lessons' own questions count only if they are understood right BEFORE the new lesson (20.12 bug: 3 old lessons whose
+  // questions were never understood – e.g. "...תעדר מחר בגלל רופא" – were "broken" by every new lesson: 376 of 406 'breaks')
+  let nightKeep = [];
+  const holdNight = () => { nightKeep = night().filter(([u, q, want]) => good(route(q, u), want)); };
+  const broken = () => [...keep, ...nightKeep].filter(([u, q, want]) => !good(route(q, u), want));
 
   // teach one question: the engine's own lesson (rememberHit) gives the word stems, the local lesson is undone, and the
   // stems are tested as shared words – exactly what users' phones would get
   function tryLesson(q, intent, who, cue = null) {
+    apply(); holdNight();   // what works now, before this lesson
     const L0 = JSON.stringify(S.db().routerLearn || null);
     let keys = [];
     E.setLearnSink(p => { if (p && p.vote === 1 && p.intent === intent) keys.push(...p.keys); });
