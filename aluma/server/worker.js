@@ -169,7 +169,14 @@ export default {
           if (id(l) && ROUTER_TOPICS.has(l.intent) && (keys.length || common.length)) rows.push([id(l), 'lesson', txt(l.q, 200), l.intent, JSON.stringify(keys), JSON.stringify(common.length ? { common } : {})]);
         }
         for (const x of (Array.isArray(b.specials) ? b.specials : []).slice(0, 500))
-          if (id(x) && TRAINER_SPECIALS.has(x.kind)) rows.push([id(x), x.kind, txt(x.q, 200), txt(x.want, 20), '[]', JSON.stringify({ got: txt(x.got, 20), label: txt(x.label, 20) })]);
+          if (id(x) && TRAINER_SPECIALS.has(x.kind)) {
+            // 'breaks': the words that were tried and the check questions they broke (made-up questions), so the admin can see what went wrong
+            const br = x.kind === 'breaks', keys = br ? [...new Set((Array.isArray(x.keys) ? x.keys : []).map(String))].filter(k => /^~?[\u05D0-\u05EA]{2,20}$/.test(k)).slice(0, 12) : [];
+            const info = { got: txt(x.got, 20), label: txt(x.label, 20) };
+            if (br) { info.common = [...new Set((Array.isArray(x.common) ? x.common : []).map(String))].filter(w => /^[\u05D0-\u05EA]{2,20}$/.test(w)).slice(0, 6);
+              info.bad = (Array.isArray(x.bad) ? x.bad : []).slice(0, 3).map(v => ({ q: txt(v && v.q, 120), want: txt(v && v.want, 20) })); }
+            rows.push([id(x), x.kind, txt(x.q, 200), txt(x.want, 20), JSON.stringify(keys), JSON.stringify(info)]);
+          }
         await trainerReady(env);
         const open = await env.DB.prepare("SELECT COUNT(*) AS n FROM trainer_pending WHERE status = 'open'").first();
         const room = Math.max(0, 2000 - ((open && open.n) || 0));
@@ -193,6 +200,13 @@ export default {
         const st = { running: !!x.running, waitUntil: num(x.waitUntil, 9e15), endAt: num(x.endAt, 9e15), asked: num(x.asked, 1e7), learned: num(x.learned, 1e6), specials: num(x.specials, 1e6),
           requests: num(x.requests, 1e6), budget: num(x.budget, 1e6), max: num(x.max, 1e6), auto: !!x.auto, gemini: !!x.gemini, awake: !!x.awake,
           version: String(x.version || '').replace(/[^\w.\-]/g, '').slice(0, 20), last: String(x.last || '').replace(/[^\w-]/g, '').slice(0, 20) };
+        // "why not learned" counts (known reasons, numbers only) – now and for the last finished night
+        const WHY = ['ai', 'other-topic', 'unsure', 'nothing', 'no-help', 'breaks', 'ambiguous', 'wrong', 'safety', 'skip', 'special'];
+        const whyOf = w => { const o = {}; for (const k of WHY) { const n = num((w || {})[k], 1e7); if (n) o[k] = n; } return o; };
+        st.why = whyOf(x.why);
+        const n = x.night && typeof x.night === 'object' ? x.night : null;
+        st.night = n && { end: String(n.end || '').replace(/[^\dTZ:.\-]/g, '').slice(0, 30), reason: String(n.reason || '').replace(/[^\w-]/g, '').slice(0, 20),
+          asked: num(n.asked, 1e7), learned: num(n.learned, 1e6), specials: num(n.specials, 1e6), skipped: num(n.skipped, 1e7), requests: num(n.requests, 1e6), why: whyOf(n.why) };
         const now = new Date().toISOString(), old = new Date(Date.now() - 30 * 60e3).toISOString();
         await trainerReady(env);
         await env.DB.prepare('INSERT OR REPLACE INTO trainer_remote (k, status, at) VALUES (?, ?, ?)').bind('pc', JSON.stringify(st), now).run();

@@ -68,6 +68,14 @@ ok((await call('/admin/trainer/decide', { action: 'approve', ids: ['spe00001'] }
 ok((await call('/admin/trainer/decide', { action: 'reject', ids: ['les00001'] }, { admin: L.token })).j.done === 1 && !(await get('/router/vocab')).j.vocab.grades?.['עשיתי'], 'reject: the word does not go live');
 const sync = (await T('/router/trainer/pending', { ask: ['les00001', 'les00002', 'spe00001'] }, P2.key)).j;
 ok(JSON.stringify(sync.decisions.map(d => d.id + ':' + d.status).sort()) === JSON.stringify(['les00001:rejected', 'les00002:approved']), 'the trainer hears what was decided on the phone');
+{ // a 'breaks' case comes with the words that were tried and the check questions they broke – words never go live from it
+  await T('/router/trainer/pending', { night: 'n1', specials: [{ id: 'spbrk001', q: 'מתי מתחיל מחר בית ספר', kind: 'breaks', want: 'schedule', keys: ['בית', 'x<y'], common: ['ספר', 'a1'], bad: [{ q: 'כמה <b>ספרים</b>', want: 'ai' }, 1] }] }, P2.key);
+  const it = (await call('/admin/trainer/pending', {}, { admin: L.token })).j.items.find(i => i.id === 'spbrk001');
+  ok(it && JSON.stringify(it.keys) === '["בית"]' && JSON.stringify(it.info.common) === '["ספר"]' && it.info.bad.length === 2 && it.info.bad[0].want === 'ai' && !/[<>]/.test(it.info.bad[0].q),
+    `breaks: words + broken check questions kept, cleaned: ${JSON.stringify(it)}`);
+  ok((await call('/admin/trainer/decide', { action: 'approve', ids: ['spbrk001'] }, { admin: L.token })).j.done === 0 && !(await get('/router/vocab')).j.vocab.schedule?.['בית'], '… and it cannot be approved (no word goes live)');
+  await call('/admin/trainer/decide', { action: 'ignore', ids: ['spbrk001'] }, { admin: L.token });
+}
 const many = await T('/router/trainer/pending', { ask: ['les00001', 'les00002', 'spe00001', ...Array.from({ length: 450 }, (_, i) => 'les9' + String(i).padStart(4, '0'))] }, P2.key);
 ok(many.s === 200 && many.j.decisions.length === 2, 'a PC with 450+ open items can sync (D1 allows only 100 parameters; 19.12 bug)');
 await T('/router/trainer/pending', { close: [{ id: 'spe00001', status: 'ignored' }] }, P2.key);
@@ -83,6 +91,13 @@ ok((await call('/admin/trainer/command', { cmd: 'start' }, { admin: L.token })).
 const p0 = (await T('/router/trainer/poll', { status: { running: false, asked: 5, version: '2026.1219<script>', secret: 'x' } }, P2.key)).j;
 ok(p0.cmd === null, 'poll with nothing waiting: no command');
 const r0 = (await call('/admin/trainer/remote', {}, { admin: L.token })).j;
+{ // the "why not learned" counts: known reasons, numbers only
+  await T('/router/trainer/poll', { status: { running: true, why: { breaks: 7, ai: '3', evil: 9, 'no-help': -1 }, night: { end: '2026-12-20T03:00:00.000Z<x>', reason: 'quota-day', asked: 40, learned: 0, why: { breaks: 30, '<b>': 1 }, q: 'שאלה' } } }, P2.key);
+  const w = (await call('/admin/trainer/remote', {}, { admin: L.token })).j.status;
+  ok(JSON.stringify(w.why) === '{"ai":3,"breaks":7}' && w.night.reason === 'quota-day' && w.night.asked === 40 && w.night.learned === 0 && JSON.stringify(w.night.why) === '{"breaks":30}'
+    && !('q' in w.night) && w.night.end === '2026-12-20T03:00:00.000Z', 'poll keeps the "why not learned" counts (cleaned, no questions)');
+  await T('/router/trainer/poll', { status: { running: false, asked: 5, version: '2026.1219<script>' } }, P2.key);
+}
 ok(r0.status && r0.status.asked === 5 && r0.status.version === '2026.1219script' && !('secret' in r0.status) && r0.at, 'the phone sees the PC\'s state (numbers only, cleaned)');
 ok((await call('/admin/trainer/command', { cmd: 'start', until: 7 }, { admin: L.token })).j.ok && (await call('/admin/trainer/remote', {}, { admin: L.token })).j.waiting.cmd === 'start', '"start until 07:00" waits for the PC');
 const p1 = (await T('/router/trainer/poll', { status: { running: false } }, P2.key)).j;

@@ -108,12 +108,15 @@ const syncSoon = () => { clearTimeout(syncTimer); syncTimer = setTimeout(syncPho
 // ---------- the phone controls the PC: every minute the trainer tells the server its state (numbers only) and takes a
 // start / stop command an admin gave in Aluma (דף ניהול → "המאמן במחשב"). Only start (until an hour) and stop exist.
 let pollTimer = null, remote = { at: null, ok: false };
+const nightOf = n => n ? { end: n.end, reason: n.reason, asked: n.asked, learned: n.learned, specials: n.specials, skipped: n.skipped, requests: n.requests, why: n.why || {} } : null;
 async function poll() {
   const key = getSecret('trainer'); if (!key) return;
   const c = view.current || {}, l = (last && last.cur) || c;
   const status = { running, waitUntil, endAt: runInfo && runInfo.endAt, asked: running ? l.asked : 0, learned: running ? l.learned : 0, specials: running ? l.specials : 0,
     requests: running ? l.requests : 0, budget: settings.budget, max: runInfo ? runInfo.max : settings.max, auto: settings.auto, gemini: !!getSecret('gemini'), awake: blocker != null,
-    version: app.getVersion(), last: (view.nights[view.nights.length - 1] || {}).reason || '' };
+    version: app.getVersion(), last: (view.nights[view.nights.length - 1] || {}).reason || '',
+    // why questions were not learned (counts only – no questions or words), now and in the last finished night, so the admin can see it from afar
+    why: running ? (l.why || {}) : {}, night: nightOf(view.nights[view.nights.length - 1]) };
   try {
     const { makeServer } = await esm('server.mjs');
     const r = await makeServer().poll(key, status); remote = { at: Date.now(), ok: true };

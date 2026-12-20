@@ -174,7 +174,7 @@ export async function createTrainer({ alumaDir, evalDir, state = emptyState(), s
     const r = tryLesson(item.q, item.want, item.who, item.cue || null);
     if (r.ok && ambiguous(r.keys)) { apply(); return { result: 'special', s: special(item, 'ambiguous', { keys: r.keys }) }; }
     if (r.ok) return { result: 'learned', l: keepLesson(item.q, item.want, item.who, r.keys, { common: r.common || [] }) };
-    if (r.why === 'breaks') return { result: 'special', s: special(item, 'breaks', { keys: r.keys, bad: r.bad }) };
+    if (r.why === 'breaks') return { result: 'special', s: special(item, 'breaks', { keys: r.keys, common: r.common, bad: r.bad }) };
     // the general words that kept a question from being understood: counted for the owner (they belong in Aluma's code –
     // VOCAB.common – after a person checks them, not in a topic's shared words)
     if (r.why === 'no-help' && r.missing && r.missing.length) {
@@ -225,7 +225,8 @@ export async function createTrainer({ alumaDir, evalDir, state = emptyState(), s
   // and what is decided on the phone comes back here (applyPhone). Only made-up questions and single words are sent.
   function forPhone() {
     return { lessons: state.lessons.filter(l => l.status === 'new' && !l.phone).map(l => ({ id: l.id, q: l.q, intent: l.intent, keys: l.keys, ...(l.common ? { common: l.common } : {}) })),
-      specials: state.specials.filter(x => x.status === 'open' && !x.phone).map(x => ({ id: x.id, q: x.q, kind: x.kind, want: x.want, got: x.got, label: x.label })) };
+      specials: state.specials.filter(x => x.status === 'open' && !x.phone).map(x => ({ id: x.id, q: x.q, kind: x.kind, want: x.want, got: x.got, label: x.label,
+        ...(x.kind === 'breaks' ? { keys: x.keys || [], common: x.common || [], bad: (x.bad || []).slice(0, 3) } : {}) })) };   // 'breaks': which words were tried and which check questions they broke
   }
   function markPhone({ lessons = [], specials = [] }) {
     const a = new Set(lessons.map(x => x.id)), b = new Set(specials.map(x => x.id));
