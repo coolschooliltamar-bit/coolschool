@@ -33,4 +33,9 @@ ok(!W.on(noa), 'the "ענייני" voice skips the rewording altogether');
 const praise = v => { Tone.set(noa, v); const a = E.answer(noa, 'מה הציון האחרון שלי?', { activeStudentId: 'u-noa' }); return /כל הכבוד/.test(a.text); };
 const any = ['friendly', 'coach', 'warm'].some(praise);
 ok(!praise('plain') && !praise('formal'), '"כל הכבוד!" never in the plain / formal voices' + (any ? '' : ' (no high grade in the demo data to show it)'));
+// 20.12 (the user's screenshot): the friendly voice was cold – "לא מחלקת מחמאות. הנתונים מדברים בעד עצמם" on a 96
+Tone.set(noa, 'friendly'); { const ins = Tone.instruction(noa);
+  ok(/ציון גבוה/.test(ins) && /מפרגנים/.test(ins) && /בהומור/.test(ins) && /לא מחלקת מחמאות/.test(ins), 'friendly: praise a high grade, humour when teased, never "לא מחלקת מחמאות"');
+  ok(/על ציון גבוה מותרת מחמאה קצרה/.test(ins) && /לסרב בקרירות/.test(ins), 'the shared rules allow a short praise on a high grade'); }
+Tone.set(noa, 'plain'); ok(!/מפרגנים/.test(Tone.instruction(noa)) && /ענייני/.test(Tone.instruction(noa)), 'the plain voice does not get the friendly praise');
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
