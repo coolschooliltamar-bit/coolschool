@@ -108,6 +108,8 @@ const syncSoon = () => { clearTimeout(syncTimer); syncTimer = setTimeout(syncPho
 // ---------- the phone controls the PC: every minute the trainer tells the server its state (numbers only) and takes a
 // start / stop command an admin gave in Aluma (דף ניהול → "המאמן במחשב"). Only start (until an hour) and stop exist.
 let pollTimer = null, remote = { at: null, ok: false };
+// how the last night ended; a stop on Gemini errors also names the last error (e.g. 'gemini-http-503')
+const lastReason = () => { const n = view.nights[view.nights.length - 1] || {}; return n.reason === 'gemini' && n.lastErr ? `gemini-${n.lastErr}` : n.reason || ''; };
 const nightOf = n => n ? { end: n.end, reason: n.reason, asked: n.asked, learned: n.learned, specials: n.specials, skipped: n.skipped, requests: n.requests, why: n.why || {} } : null;
 async function poll() {
   const key = getSecret('trainer'); if (!key) return;
@@ -116,7 +118,7 @@ async function poll() {
     requests: running ? l.requests : 0, budget: settings.budget, max: runInfo ? runInfo.max : settings.max, auto: settings.auto, gemini: !!getSecret('gemini'), awake: blocker != null,
     version: app.getVersion(),
     // while waiting on Gemini: 'wait-minute-<n>' (Google's per-minute limit) / 'wait-error-<n>' – else how the last night ended
-    last: running && last && last.type === 'wait' ? `wait-${last.quota ? 'minute' : 'error'}-${last.fails}` : (view.nights[view.nights.length - 1] || {}).reason || '',
+    last: running && last && last.type === 'wait' ? (last.quota ? `wait-minute-${last.fails}` : `err-${last.code || 'other'}-${last.fails}`) : lastReason(),
     // why questions were not learned (counts only – no questions or words), now and in the last finished night, so the admin can see it from afar
     why: running ? (l.why || {}) : {}, night: nightOf(view.nights[view.nights.length - 1]) };
   try {

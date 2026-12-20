@@ -144,6 +144,19 @@ const G = makeGemini('k', { fetchImpl: g429, minGapMs: 4000, sleep: async ms => 
 await G.json('x', {}); let e429 = null; try { await G.json('x', {}); } catch (e) { e429 = e; } await G.json('x', {});
 Date.now = realNow;
 ok(e429 && e429.quota && !e429.daily && e429.retryMs === 37000, 'Gemini\'s 429 becomes "per minute, retry in 37 s"');
+{ // a model that fails (503 / empty / bad JSON) is skipped – the next model in Google's list answers in the same call
+  const used = []; const fx = async url => { if (/models\?/.test(url)) return new Response(JSON.stringify({ models: ['gemini-3.5-flash-lite', 'gemini-3.0-flash-lite', 'gemini-3.5-flash'].map(n => ({ name: 'models/' + n, supportedGenerationMethods: ['generateContent'] })) }));
+    const m = /models\/([^:]+):/.exec(url)[1]; used.push(m);
+    if (m === 'gemini-3.5-flash-lite') return new Response('{"error":{"code":503,"message":"overloaded"}}', { status: 503 });
+    if (m === 'gemini-3.0-flash-lite') return new Response(JSON.stringify({ candidates: [{ content: { parts: [] }, finishReason: 'SAFETY' }] }));
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '["ok"]' }] } }] })); };
+  const G2 = makeGemini('k', { fetchImpl: fx, minGapMs: 0 });
+  const out = await G2.json('x', {}); await G2.json('x', {});
+  ok(JSON.stringify(out) === '["ok"]' && used.join() === 'gemini-3.5-flash-lite,gemini-3.0-flash-lite,gemini-3.5-flash,gemini-3.5-flash', `a failing model is skipped for the run (${used.join(' → ')})`);
+  const all = async url => /models\?/.test(url) ? new Response(JSON.stringify({ models: [{ name: 'models/gemini-3.5-flash-lite', supportedGenerationMethods: ['generateContent'] }] })) : new Response('x', { status: 503 });
+  let e5 = null; try { await makeGemini('k', { fetchImpl: all, minGapMs: 0 }).json('x', {}); } catch (e) { e5 = e; }
+  ok(e5 && e5.code === 'http-503' && !e5.badKey && !e5.quota, `Google's 503 on every model: an error with a code (${e5 && e5.code})`);
+}
 ok(gTimes[1] - gTimes[0] >= 4000 && gTimes[2] - gTimes[1] >= 4000, `at least 4 s between requests (${gTimes.join(', ')})`);
 // a limit while checking: the questions are dropped, not turned into "unsure" special cases
 let vn = 0; const T8 = await createTrainer({ alumaDir: join(REPO, 'aluma'), evalDir: join(REPO, 'aluma/tests'), state: emptyState() });

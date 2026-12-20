@@ -41,22 +41,34 @@ export function makeGemini(key, { fetchImpl = globalThis.fetch, timeoutMs = 6000
     model = list[0]; return model;
   }
   // → the parsed JSON Gemini returned for the prompt (with a response schema)
+  // 20.12: a night stopped after 10 errors from Google that were not the quota (reason 'gemini'). Now every error has a short
+  // code (http-503 / json / empty / timeout / net) for the window and the phone, and a model that fails (5xx, a bad or empty
+  // answer, no answer in time) is skipped for this run – the next model in Google's list is tried at once.
+  const bad = new Set();
+  const fail = (m, code, msg) => { bad.add(m); model = null; return Object.assign(new Error(msg), { code }); };
   async function json(prompt, schema, { temperature = 1 } = {}) {
+    let last = null;
     for (let i = 0; i < 3; i++) {
-      const m = model || await pick();
+      if (!model) { await pick(); const ok = list.filter(x => !bad.has(x)); if (!ok.length) bad.clear(); model = ok[0] || list[0]; }
+      const m = model;
       const wait = lastAt + minGapMs - Date.now(); if (wait > 0) await sleep(wait);
       lastAt = Date.now();
-      const r = await call(`${BASE}/${m}:generateContent`, { method: 'POST', body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: 'application/json', responseSchema: schema, temperature } }) });
+      let r;
+      try {
+        r = await call(`${BASE}/${m}:generateContent`, { method: 'POST', body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: 'application/json', responseSchema: schema, temperature } }) });
+      } catch (e) { last = fail(m, e.name === 'AbortError' ? 'timeout' : 'net', e.name === 'AbortError' ? 'Gemini לא ענה בזמן' : 'אין חיבור ל-Gemini'); continue; }
       if (r.status === 404) { list = list.filter(x => x !== m); model = null; if (!list.length) list = null; continue; }   // retired model → the next
-      if (r.status === 429) { const q = quotaInfo(await r.text().catch(() => '')); throw Object.assign(new Error(q.daily ? 'Gemini: המכסה היומית נגמרה' : 'Gemini: יותר מדי בקשות בדקה'), { status: 429, quota: true, ...q }); }
-      if (!r.ok) throw Object.assign(new Error(`Gemini: ${r.status}`), { status: r.status, badKey: r.status === 400 || r.status === 403 });
-      const d = await r.json();
-      const text = ((((d.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || '').join('');
-      try { return JSON.parse(text); } catch { throw new Error('Gemini: תשובה לא תקינה'); }
+      if (r.status === 429) { const q = quotaInfo(await r.text().catch(() => '')); throw Object.assign(new Error(q.daily ? 'Gemini: המכסה היומית נגמרה' : 'Gemini: יותר מדי בקשות בדקה'), { status: 429, quota: true, code: 'http-429', ...q }); }
+      if (r.status === 400 || r.status === 401 || r.status === 403) throw Object.assign(new Error('מפתח Gemini לא תקין'), { status: r.status, badKey: true, code: `http-${r.status}` });
+      if (!r.ok) { last = fail(m, `http-${r.status}`, `Gemini: ${r.status} (${m.replace(/^models\//, '')})`); continue; }
+      const d = await r.json().catch(() => null);
+      const text = ((((d && d.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || '').join('');
+      if (!text) { last = fail(m, 'empty', `Gemini: תשובה ריקה (${m.replace(/^models\//, '')})`); continue; }
+      try { return JSON.parse(text); } catch { last = fail(m, 'json', `Gemini: תשובה לא תקינה (${m.replace(/^models\//, '')})`); continue; }
     }
-    throw new Error('Gemini: אין מודל זמין');
+    throw last || Object.assign(new Error('Gemini: אין מודל זמין'), { code: 'no-model' });
   }
   return { json, model: () => model, test: async () => { await pick(); return model; } };
 }

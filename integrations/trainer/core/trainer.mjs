@@ -348,7 +348,8 @@ export async function runNight(trainer, source, { max = 2000, endAt = Infinity, 
       if (e.badKey) { reason = 'bad-key'; break; }
       if (e.quota) { if (await onQuota(e)) break; continue; }
       if (++fails >= 10) { reason = 'gemini'; break; }
-      emit({ type: 'wait', why: e.message, fails, cur });
+      cur.lastErr = String(e.code || 'other').slice(0, 12);   // shown on the phone (main.cjs → status 'last')
+      emit({ type: 'wait', why: e.message, fails, code: cur.lastErr, cur });
       await pause(Math.min(60000, 5000 * 2 ** (fails - 1)));
       continue;
     }
