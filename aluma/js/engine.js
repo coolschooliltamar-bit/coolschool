@@ -1219,3 +1219,11 @@ export function routeQuestion(ctx, raw) {
   return { intent: null, why };
 }
 export const intent = (ctx, raw) => routeQuestion(ctx, raw).intent;
+// every key a shared / learned / "common" word could match in this question: the stems and skeletons of its words, exactly
+// as routeQuestion sees them. The server keeps these keys for all eval questions (aluma/server/eval-keys.js, made by
+// tools/eval-keys.mjs) – a trainer word that none of them has cannot change any eval answer (worker.js autoReview).
+export function matchKeys(ctx, raw) {
+  const c0 = applyPhrases(correct(applyPhrases(basic(raw)), knownNames(ctx), new Set()));
+  const out = new Set(); for (const w of c0.split(' ')) { for (const x of stems(w)) out.add(x); for (const k of skels(w)) out.add('~' + k); }
+  return [...out];
+}
