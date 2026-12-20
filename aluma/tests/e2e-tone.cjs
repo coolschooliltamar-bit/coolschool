@@ -11,7 +11,7 @@ const BASE = 'http://localhost:8765/aluma/', OUT = process.argv[2] || '/tmp';
   await p.goto(BASE + '?demo=student'); await p.waitForSelector('#q');
   const settings = async () => { await p.click('#acct').catch(() => {}); await p.click('[data-acct="settings"]'); await p.click('[data-spage="voice"]'); await p.waitForSelector('.voices'); };
   await settings();
-  ok(await p.locator('.voice:not(.gender)').count() === 5, 'Settings: five voices, each with an example');
+  ok(await p.locator('.voice:not(.gender)').count() === 6, 'Settings: six voices, each with an example');
   ok(await p.locator('.voice.on input[value="friendly"]').count() === 1, 'a student starts with "חברי"');
   await p.locator('.voices:not(.gendergrp)').screenshot({ path: OUT + '/voices.png' });
   await p.click('.voice:has(input[value="formal"])'); await p.waitForTimeout(200);

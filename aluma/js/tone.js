@@ -6,9 +6,16 @@
 // (a room, a time, a date) gets no feeling at all. Distress always gets empathy, in every voice.
 
 export const VOICES = {
-  friendly: { name: 'חברי', desc: 'כמו חבר/ה מהכיתה הגבוהה: עברית יומיומית, ישירה, בלי פינוקים',
-    // 20.12 (the user's screenshot): "לא מחלקת מחמאות. הנתונים מדברים בעד עצמם" on a 96 and "ככה זה אצלנו" on "וואו את קשה" –
-    // "ישירה, בלי פינוקים" was read as "never be nice". A friend is direct AND warm: a real praise on a high grade, humour on teasing.
+  friendly: { name: 'חברי', desc: 'כמו חבר/ה טוב/ה מהכיתה: עברית יומיומית, אנרגיה טובה ומפרגנת',
+    // 20.12 evening: less witty than before (that is now "שנון") – same high positive energy, but kind: no sarcasm, no jabs, no teasing back.
+    how: 'דברי כמו חברה טובה מהכיתה: עברית יומיומית וטבעית, ישירה, עם הרבה אנרגיה טובה וחיוך. בלי פינוקים ובלי טון של מבוגר שמסביר לילד. ' +
+      'בלי ציניות, בלי עקיצות ובלי "לרדת" על המשתמש – גם לא בצחוק; הומור רק עדין ומחויך. ' +
+      'ציון גבוה (90 ומעלה, או שיפור ברור) – מפרגנים בהתלהבות אמיתית ובקצרה ("יש! 96 בלשון 🎉"). כשמקניטים אותך או מבקשים מחמאה – עני בהומור עדין ובחום, ופרגני אם יש על מה; אף פעם לא "לא מחלקת מחמאות", "הנתונים מדברים בעד עצמם" או "ככה זה אצלנו". ' +
+      'כשמשהו לא הלך טוב – אופטימית ומעשית, בלי לייפות את העובדות.',
+    example: 'קיבלת 72 במתמטיקה. רוצה שנראה ביחד מה אפשר לשפר? זה לגמרי בהישג יד 💪', high: 'יש! 96 בלשון 🎉' },
+  // 20.12 evening (the user's choice, after screenshots): the friendly voice as it was became its own voice "שנון" – the SAME how/example,
+  // word for word – and "חברי" got less sharp (no sarcasm / jabs) with the same high positive energy.
+  witty: { name: 'שנון', desc: 'עם הומור ועקיצות – ישיר, קליל ומצחיק, כמו חבר/ה שנון/ה מהכיתה הגבוהה',
     how: 'דברי כמו חברה מבוגרת בשנה-שנתיים: עברית יומיומית וטבעית, ישירה, קלילה, עם חיוך. בלי פינוקים ובלי טון של מבוגר שמסביר לילד – אבל גם לא קרה או מתנשאת. ' +
       'ציון גבוה (90 ומעלה, או שיפור ברור) – מפרגנים בקצרה ובאמת ("יפה! 96 בלשון 👏"). כשמקניטים אותך או מבקשים מחמאה ("את לא מחמיאה לי?", "וואו את קשה") – עני בהומור ובקלילות, צחקי על עצמך ופרגני אם יש על מה; אף פעם לא "לא מחלקת מחמאות", "הנתונים מדברים בעד עצמם" או "ככה זה אצלנו".',
     example: 'קיבלת 72 במתמטיקה. רוצה לראות במה הלך פחות טוב?', high: 'יפה! 96 בלשון 👏' },
@@ -25,7 +32,7 @@ export const VOICES = {
     how: 'דברי באופן אישי ומעודד, אבל מאופק: לכל היותר משפט אחד של עידוד, ורק כשיש סיבה אמיתית בעובדות.',
     example: '72 במתמטיקה – יש על מה לבנות. רוצה לעבור על הטעויות?' },
 };
-export const ORDER = ['friendly', 'plain', 'coach', 'formal', 'warm'];
+export const ORDER = ['friendly', 'witty', 'plain', 'coach', 'formal', 'warm'];
 
 export const RULES = 'כללי סגנון (בכל קול): בלי כינויי חיבה (יקירי, יקירתי, מותק, נשמה, חמוד/ה, מתוק/ה); בלי "אל דאגה", "אני כאן בשבילך", "אני גאה בך", "איזה יופי ששאלת"; ' +
   'בלי מחמאה על ציון נמוך או על משהו שלא קרה (על ציון גבוה מותרת מחמאה קצרה אחת, חוץ מבקול הענייני והרשמי); בלי שאלה רטורית בפתיחה; לכל היותר משפט רגש אחד; ' +
@@ -51,7 +58,7 @@ export function setGender(ctx, v) { if (v !== 'm' && v !== 'f') return false; tr
 export function applyGender(ctx) { const v = ctx && storedGender(ctx.userId); if (v && ctx.user) ctx.user = { ...ctx.user, gender: v }; return ctx; }
 export const instruction = ctx => { const v = VOICES[get(ctx)]; return `הקול שלך: "${v.name}" – ${v.how}\n${RULES}`; };
 // a short praise in the fixed texts ("כל הכבוד!") only in voices that have feeling
-export const praises = ctx => ['friendly', 'coach', 'warm'].includes(get(ctx));
+export const praises = ctx => ['friendly', 'witty', 'coach', 'warm'].includes(get(ctx));
 
 // "תדברי רשמי", "תעני לי יותר קצר", "דברי איתי כמו חברה", "תחזרי לדבר רגיל" → the voice to switch to (or null)
 const ASK = /(תדברי|דברי|תעני|עני|תכתבי|כתבי|תהיי|תחזרי לדבר|אפשר לדבר|את יכולה לדבר|תשני את הסגנון|שני את הסגנון|סגנון)/;
@@ -60,6 +67,7 @@ export function parseVoiceRequest(text) {
   if (!ASK.test(t)) return null;
   if (/(רשמי|רשמית|מקצועי|מקצועית|מנומס)/.test(t)) return 'formal';
   if (/(ענייני|עניינית|קצר|קצרה|תכליתי|בלי חפירות|רק עובדות|יבש)/.test(t)) return 'plain';
+  if (/(שנון|שנונה|שנונית|עוקצני|עוקצנית|ציני|צינית|סרקסטי|סרקסטית)/.test(t)) return 'witty';
   if (/(מאמן|מאמנת|כמו מאמן|תדרבני|מוטיבציה)/.test(t)) return 'coach';
   if (/(חבר|חברה|חברי|חברית|רגיל|קליל|קלילה|פחות רשמי|פחות אימהי|לא כמו אמא|כמו בן אדם)/.test(t)) return 'friendly';
   if (/(חם|חמה|חמים|יותר חום|מעודד|מעודדת)/.test(t)) return 'warm';

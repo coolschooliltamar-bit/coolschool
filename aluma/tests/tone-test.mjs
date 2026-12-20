@@ -37,6 +37,12 @@ ok(!praise('plain') && !praise('formal'), '"כל הכבוד!" never in the plain
 Tone.set(noa, 'friendly'); { const ins = Tone.instruction(noa);
   ok(/ציון גבוה/.test(ins) && /מפרגנים/.test(ins) && /בהומור/.test(ins) && /לא מחלקת מחמאות/.test(ins), 'friendly: praise a high grade, humour when teased, never "לא מחלקת מחמאות"');
   ok(/על ציון גבוה מותרת מחמאה קצרה/.test(ins) && /לסרב בקרירות/.test(ins), 'the shared rules allow a short praise on a high grade'); }
+// 20.12 evening (the user's choice): the old friendly voice is now "שנון" word for word; "חברי" = same energy, no sarcasm / jabs
+Tone.set(noa, 'witty'); { const ins = Tone.instruction(noa);
+  ok(/"שנון"/.test(ins) && /צחקי על עצמך/.test(ins) && /חברה מבוגרת בשנה-שנתיים/.test(ins), 'witty: the old friendly wording, kept exactly'); }
+Tone.set(noa, 'friendly'); ok(/בלי ציניות, בלי עקיצות/.test(Tone.instruction(noa)) && /אנרגיה טובה/.test(Tone.instruction(noa)), 'friendly: high positive energy, no sarcasm / jabs');
+ok(Tone.parseVoiceRequest('תדברי שנון') === 'witty' && Tone.parseVoiceRequest('תהיי יותר עוקצנית') === 'witty' && Tone.parseVoiceRequest('דברי איתי כמו חברה') === 'friendly', '"תדברי שנון" → witty, "כמו חברה" still → friendly');
+ok(Tone.ORDER.length === 6 && Tone.ORDER.every(k => Tone.VOICES[k]), 'six voices, all defined');
 Tone.set(noa, 'plain'); ok(!/מפרגנים/.test(Tone.instruction(noa)) && /ענייני/.test(Tone.instruction(noa)), 'the plain voice does not get the friendly praise');
 // 20.12: how to address the user – only בן ('m') or בת ('f'); none chosen → plural (a Mashov account has no gender)
 { const live = { userId: 'g-mashov-x', role: 'student', live: true, user: { id: 'g-mashov-x', name: 'בדיקה', gender: null }, allowedStudentIds: ['g-mashov-x'] };
