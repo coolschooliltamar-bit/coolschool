@@ -307,11 +307,17 @@ ${prefs ? `העדפות שהמשתמש ביקש: ${prefs}.` : ''}
 }
 
 // numbers in the answer must exist in the tool data or the question (spec 04 grounding check)
-function grounded(text, toolJson, question) {
-  const hay = toolJson + ' ' + question + ' ' + NOW.toISOString() + ' 1201 105 100 101';
+// every number of 2+ digits in the answer must come from somewhere real: this turn's tool data, the question, the earlier
+// messages of this conversation (texts + cards – checked on the device only, nothing more goes to Gemini) or the date.
+// 20.12 bug (the user's screenshot): "96" from the previous answer counted as made up, and every reply became the empty
+// "הנה הנתונים כפי שהם במערכת:".
+export function grounded(text, toolJson, question, seen = '') {
+  const hay = toolJson + ' ' + question + ' ' + seen + ' ' + NOW.toISOString().slice(0, 10) + ' 1201 105 100 101';   // the date only – the full time's seconds / ms let random numbers through
   return (text.match(/\d{2,}/g) || []).every(n => Number(n) <= 10 || hay.includes(n));
 }
 
+// shown instead of an answer with a number Aluma could not check (no cards to show) – never an empty line
+export const UNSURE_NUMBER = 'לא רציתי לכתוב מספר שלא בדקתי במערכת. אפשר לשאול שוב, למשל "מה הציון שלי בלשון?"';
 // The whole answer has a hard deadline: if Google is busy, the app answers locally instead of waiting (ו).
 export const ANSWER_DEADLINE_MS = 18000;
 export async function geminiAnswer(ctx, question, { activeStudentId, history = [], onStep, deadlineMs = ANSWER_DEADLINE_MS, fileParts = [] } = {}) {
@@ -320,6 +326,8 @@ export async function geminiAnswer(ctx, question, { activeStudentId, history = [
   const contents = [];
   for (const m of history.slice(-10)) contents.push({ role: m.who === 'me' ? 'user' : 'model', parts: [{ text: m.who === 'me' ? m.text : m.res.waFrom != null ? (m.res.text.slice(0, m.res.waFrom).trim() || '[תשובה מקומית של אלומה על וואטסאפ – התוכן לא מועבר]') : m.res.text }] });   // WhatsApp content never goes to Gemini
   contents.push({ role: 'user', parts: [...fileParts, { text: question }] });   // fileParts: a photo / scanned PDF the user attached
+  // numbers already shown in this conversation (for grounded – stays on the device)
+  const seen = history.slice(-20).map(m => (m.who === 'me' ? m.text : `${(m.res && m.res.text) || ''} ${JSON.stringify((m.res && m.res.cards) || [])}`)).join(' ');
   const tools = declarations(ctx);
   const allCards = {}; let toolJson = ''; const used = [];
   db().stats.questions++; save(); audit(ctx.userId, 'question', {});
@@ -337,7 +345,7 @@ export async function geminiAnswer(ctx, question, { activeStudentId, history = [
     if (!calls.length) {
       const text = fixForeign(parts.map(p => p.text || '').join('').trim()) || 'לא מצאתי תשובה.';
       const cards = Object.values(allCards).flat();
-      if (!fileParts.length && !grounded(text, toolJson, question)) return { text: 'הנה הנתונים כפי שהם במערכת:', cards, chips: [], model, toolsUsed: used };
+      if (!fileParts.length && !grounded(text, toolJson, question, seen)) return { text: cards.length ? 'הנה הנתונים כפי שהם במערכת:' : UNSURE_NUMBER, cards, chips: [], model, toolsUsed: used };
       return { text: text.replace(/^#+\s*/gm, ''), cards, chips: [], model, toolsUsed: used };
     }
     contents.push(cand.content);                     // keep the model turn exactly (incl. any thought signatures)

@@ -1,0 +1,26 @@
+// The number check on Gemini's answers (gemini.js grounded): a number already shown in this conversation is not "made up".
+// 20.12 bug (the user's screenshot): after "קיבלתם 96 במבחן בלשון", every following reply ("למה את לא מחמיאה יותר?",
+// "מה הקשר?") became the empty line "הנה הנתונים כפי שהם במערכת:". Usage: node aluma/tests/gemini-grounded-test.mjs
+const store = {}; globalThis.localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } };
+globalThis.sessionStorage = globalThis.localStorage;
+globalThis.location = { origin: 'http://localhost', href: 'http://localhost/', search: '', hash: '' };
+let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
+let reply = '';
+globalThis.fetch = async (u) => ({ ok: true, status: 200, json: async () => (String(u).includes(':generateContent')
+  ? { candidates: [{ content: { parts: [{ text: reply }] } }] }
+  : { models: [{ name: 'models/gemini-9-flash-lite', supportedGenerationMethods: ['generateContent'] }] }) });
+const AI = await import('../js/gemini.js');
+const { buildContext } = await import('../js/auth.js');
+const ctx = buildContext('u-noa');
+
+ok(AI.grounded('יפה! 96 בלשון', '', 'למה את לא מחמיאה יותר?', 'קיבלתם 96 במבחן מס׳ 1 בלשון') === true, 'grounded: a number from the earlier messages is fine');
+ok(AI.grounded('קיבלת 87 בלשון', '', 'מה הציון?', 'קיבלתם 96 במבחן') === false, 'grounded: a number that appears nowhere is still caught');
+
+const history = [{ who: 'me', text: 'כמה קיבלתי בלשון?' }, { who: 'ai', res: { text: 'קיבלתם 96 במבחן מס׳ 1 בלשון שהתקיים ב-27.11.', cards: [{ type: 'grade', score: 96, subject: 'לשון' }] } }];
+reply = 'צודקת, מגיע לך! 96 בלשון זה חזק 👏';
+let r = await AI.geminiAnswer(ctx, 'למה את לא מחמיאה יותר?', { activeStudentId: 'u-noa', history, deadlineMs: 20000 });
+ok(r.text === reply, `the screenshot's case: the praise with "96" from the earlier answer is shown (${r.text})`);
+reply = 'קיבלת 87 בלשון.';
+r = await AI.geminiAnswer(ctx, 'מה הקשר?', { activeStudentId: 'u-noa', history, deadlineMs: 20000 });
+ok(r.text === AI.UNSURE_NUMBER && !/הנה הנתונים כפי שהם במערכת/.test(r.text), `a made-up number with nothing to show → a clear sentence, never the empty line (${r.text.slice(0, 40)}…)`);
+console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
