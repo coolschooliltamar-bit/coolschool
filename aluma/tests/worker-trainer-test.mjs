@@ -114,4 +114,41 @@ ok(!(await get('/router/vocab')).j.vocab.common, 'not live before approval');
 ok((await call('/admin/trainer/decide', { action: 'approve', ids: ['les00010'] }, { admin: L.token })).j.words === 1 && (await get('/router/vocab')).j.vocab.common?.['תסדרי'] === 1, 'approved: "תסדרי" is a live common word');
 const upC = (await T('/router/trainer', { add: [{ intent: 'common', keys: ['לגבי', 'למה', '~לגב'] }] }, P2.key)).j;
 ok(upC.added === 1 && (await get('/router/vocab')).j.vocab.common?.['לגבי'] === 1 && !(await get('/router/vocab')).j.vocab.common?.['למה'], 'the PC upload: common "לגבי" yes, "למה" and skeletons no');
+// ---------- the server's automatic review (20.12): it only REJECTS clear junk and ignores 'wrong'; it never approves ----------
+{
+  const { execFileSync } = await import('node:child_process');
+  let fresh = true; try { execFileSync(process.execPath, [new URL('../tools/eval-keys.mjs', import.meta.url).pathname, '--check'], { stdio: 'pipe' }); } catch { fresh = false; }
+  ok(fresh, 'aluma/server/eval-keys.js matches the eval sets + engine.js (else: node aluma/tools/eval-keys.mjs)');
+  const { EVAL_KEYS } = await import(W + 'eval-keys.js');
+  ok(EVAL_KEYS.size > 1000 && EVAL_KEYS.has('ציונ') && !EVAL_KEYS.has('פרוגרמה'), 'eval keys are loaded (stems of the eval questions)');
+  const lessons = [
+    { id: 'auto0001', q: 'יש מצב שהמורה טעתה לי בציון', intent: 'grades', keys: ['מצבון'] },          // a complaint → rejected
+    { id: 'auto0002', q: 'מה הסטטוס של המטלות שלי', intent: 'assignments', keys: ['סטטוס', '~סטטס'] },   // no warning → waits ('ok')
+    { id: 'auto0003', q: 'מי המורה שלי לפסל', intent: 'teachers', keys: ['פסל'] },                     // a subject → waits
+    { id: 'auto0004', q: 'מה הציון שלי בפורטל', intent: 'grades', keys: ['ציונ'] },                     // in an eval question → waits
+    { id: 'auto0005', q: 'מי מעביר לי אזרחות מכיר תשם', intent: 'teachers', keys: [], common: ['תשם'] }, // slang glued → waits
+    { id: 'auto0006', q: 'מה בפרוגרמה מחר', intent: 'grades', keys: ['פרוגרמה'] }];                    // 'פרוגרמה' is live as schedule → clash
+  const r = (await T('/router/trainer/pending', { night: 'n9', lessons, specials: [{ id: 'autow001', q: 'איך הממוצע שלי', kind: 'wrong', want: 'grades', got: 'average' }, { id: 'autou001', q: 'מה שלומך', kind: 'unsure', want: 'grades' }] }, P2.key)).j;
+  ok(r.auto && r.auto.rejected === 1 && r.auto.ignored === 1 && r.auto.marked === 5, `the PC's upload is reviewed at once: ${JSON.stringify(r.auto)}`);
+  const st = id => sql.prepare('SELECT status, decided_by, info FROM trainer_pending WHERE id = ?').get(id);
+  const why = id => JSON.parse(st(id).info).auto?.why;
+  ok(st('auto0001').status === 'rejected' && st('auto0001').decided_by === 'auto' && JSON.parse(st('auto0001').info).auto.hit === 'טעתה', 'a complaint ("טעתה") is rejected by the server, with the reason');
+  ok(st('auto0002').status === 'open' && why('auto0002') === 'ok', 'a clean lesson is NOT approved – it waits for a person ("ok")');
+  ok(why('auto0003') === 'subject' && why('auto0004') === 'eval' && why('auto0005') === 'odd' && why('auto0006') === 'clash', `the others wait with a hint: ${['auto0003', 'auto0004', 'auto0005', 'auto0006'].map(why).join(',')}`);
+  ok(st('autow001').status === 'ignored' && st('autou001').status === 'open', "a 'wrong' special case is ignored, 'unsure' waits");
+  ok(!sql.prepare("SELECT 1 FROM router_trainer WHERE word IN ('סטטוס', 'מצבון')").get(), 'nothing went live');
+  const s2 = (await T('/router/trainer/pending', { ask: ['auto0001', 'autow001', 'auto0002'] }, P2.key)).j.decisions;
+  ok(s2.length === 2 && s2.every(d => ['rejected', 'ignored'].includes(d.status)), 'the PC hears about the automatic decisions in the next sync');
+  const a = (await call('/admin/trainer/auto', {}, { admin: L.token })).j;
+  ok(a.on === true && a.recent.length === 2 && a.recent.some(x => x.id === 'auto0001'), 'the admin page sees what the server decided (7 days)');
+  ok((await call('/admin/trainer/auto', {})).s === 401 && (await call('/admin/trainer/undo', { ids: ['auto0001'] })).s === 401, 'auto / undo need the admin page');
+  ok((await call('/admin/trainer/undo', { ids: ['auto0001', 'auto0002'] }, { admin: L.token })).j.done === 1 && st('auto0001').status === 'open', 'undo: the rejected lesson is open again (an open one is not touched)');
+  const ran = (await call('/admin/trainer/auto', { run: true }, { admin: L.token })).j.ran;
+  ok(st('auto0001').status === 'open' && ran.rejected === 0, 'running the review again leaves an undone item alone');
+  await call('/admin/trainer/auto', { on: false }, { admin: L.token });
+  const off = (await T('/router/trainer/pending', { night: 'n10', lessons: [{ id: 'auto0007', q: 'המורה טעה לי בציון', intent: 'grades', keys: ['מצבון'] }] }, P2.key)).j;
+  ok((await call('/admin/trainer/auto', {}, { admin: L.token })).j.on === false && st('auto0007').status === 'open' && off.auto.rejected === 0, 'switched off: nothing is decided automatically');
+  await call('/admin/trainer/auto', { on: true }, { admin: L.token });
+  ok((await call('/admin/trainer/auto', { run: true }, { admin: L.token })).j.ran.rejected === 1 && st('auto0007').status === 'rejected', 'switched on + "run now": the open junk is rejected');
+}
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

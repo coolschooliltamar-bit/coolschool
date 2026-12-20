@@ -2068,6 +2068,7 @@ function adminPanelHTML() {
     <section class="panel admin-panel" id="trpanel"><h2>לימודים מהמאמן</h2>
     <p class="hint">המאמן של אלומה (תוכנה במחשב) שואל אותה בלילה שאלות <b>מומצאות</b> בחשבונות דמו, ומלמד אותה מילים שהיא לא הבינה. כל לימוד נבדק שהוא לא מקלקל שאלות שכבר עבדו. <b>מה שמאשרים כאן עולה מיד לאלומה של כל המשתמשים</b> (תוך כמה דקות). מקרים מיוחדים מלמדים רק במחשב – כאן אפשר רק להתעלם מהם.</p>
     <h3>המאמן במחשב</h3><div id="trremote" aria-live="polite"><p class="hint">טוענת…</p></div>
+    <h3>בדיקה אוטומטית בשרת</h3><div id="trauto" aria-live="polite"><p class="hint">טוענת…</p></div>
     <h3>מחכים לאישור</h3><div id="trbody" aria-live="polite"><p class="hint">טוענת…</p></div></section>
     <section class="panel admin-panel" id="wapanel"><h2>וואטסאפ – קריאה בלבד</h2>
     <p class="hint"><b>כל משתמש יכול לחבר וואטסאפ בעצמו</b> (הגדרות ← וואטסאפ) – בלי אישור מכאן; הקבוצות שהוא מוסיף נשמרות אצלו ושייכות לו. כאן מוסיפים משתמש רק כדי <b>להגביל</b> אותו לקבוצות מסוימות.</p><p class="hint"><b>מי שמחבר בוחר בעצמו</b> מאילו קבוצות אלומה תקרא. אלומה רק <b>קוראת</b> – לא שולחת, לא עונה ולא רואה צ׳אטים אחרים. אפשר גם להגביל לקבוצות מסוימות (לא חובה).</p>
@@ -2145,6 +2146,9 @@ function bindAdminPanel(v) {
 
 // the trainer's results (see trainerReminder): approve / reject a lesson, approve all, ignore a special case
 const TR_TOPIC = { grades: 'ציונים', average: 'ממוצע', assignments: 'מטלות', attendance: 'נוכחות', announcements: 'הודעות', schedule: 'מערכת שעות', teachers: 'מורים', ai: 'לא שאלה על נתונים' };
+// the server's hint on a waiting lesson (worker.js autoVerdict) – it never approves by itself
+const TR_AUTO = { ok: '✓ בלי אזהרה', eval: '⚠️ מילה שמופיעה בשאלת בדיקה', subject: '⚠️ שם של מקצוע', odd: '⚠️ מילה משונה / קצרה', clash: '⚠️ המילה כבר שייכת לנושא אחר', rule: '❌ לא שאלה פשוטה על נתונים', wrong: 'אלומה ענתה על נושא אחר' };
+const trAutoTag = info => { const a = info && info.auto; return a && TR_AUTO[a.why] ? ` · <span class="tr-auto">${esc(TR_AUTO[a.why])}${a.hit ? ` ("${esc(a.hit)}")` : ''}</span>` : ''; };
 const TR_KIND = { safety: 'בטיחות – לא מלמדים; אלומה עונה בתשובת בטיחות קבועה', wrong: 'אלומה ענתה על נושא אחר – תיקון בקוד', breaks: 'היה מקלקל שאלות שעבדו', ambiguous: 'מילה עם כמה משמעויות', unsure: 'Gemini לא בטוח בנושא' };
 // the PC's trainer, from the phone: is it on, what is it doing, start until an hour (no question limit) / stop. The PC
 // checks in every minute, so a command reaches it within a minute (only while the PC is on and the trainer is open).
@@ -2180,6 +2184,27 @@ function bindTrainerRemote(v) {
   };
   load();
 }
+// the server's automatic review: it REJECTS clear junk by itself (rules / complaints / actions…) and ignores 'wrong' special
+// cases; it never approves. On / off, "run now" on what waits, and its decisions of the last 7 days with undo (back to waiting).
+function bindTrainerAuto(v, reloadList) {
+  const box = v.querySelector('#trauto'); if (!box) return;
+  const load = async (body = {}, note = '') => {
+    try {
+      const r = await Roles.trainerAuto(body); if (!box.isConnected) return;
+      const rec = r.recent || [];
+      box.innerHTML = `${note}<p class="hint">השרת <b>זורק לבד</b> לימודים שהם לא שאלה פשוטה על נתונים (נהלים, בקשות לפעולה, תחזיות, תלונות, רגשות, וואטסאפ, בריאות…) ומתעלם ממקרים מסוג "אלומה ענתה על נושא אחר". <b>הוא אף פעם לא מאשר לבד</b> – כל השאר מחכה כאן, עם הערה ליד.</p>
+        <div class="btns"><label class="switch"><input type="checkbox" id="traon" ${r.on ? 'checked' : ''}> בדיקה אוטומטית ${r.on ? 'פועלת' : 'כבויה'}</label>
+          <button class="btn" type="button" id="trarun" ${r.on ? '' : 'disabled'}>להריץ עכשיו על מה שמחכה</button></div>
+        ${rec.length ? `<details><summary>מה השרת החליט ב-7 הימים האחרונים (${rec.length})</summary><div class="tr-list">${rec.map(x => `<div class="tr-item"><div><q dir="auto">${esc(x.q)}</q>${x.kind === 'lesson' ? ` ← <b>${esc(TR_TOPIC[x.intent] || x.intent)}</b>` : ''}<small>${x.kind === 'lesson' ? 'נזרק' : 'הוסתר'}${trAutoTag(x.info)}</small></div>
+          <div class="btns"><button class="btn link" type="button" data-trundo="${esc(x.id)}">↩️ להחזיר לבדיקה</button></div></div>`).join('')}</div></details>` : '<p class="hint">השרת עוד לא החליט על כלום.</p>'}`;
+      const busy = () => box.querySelectorAll('button,input').forEach(b => { b.disabled = true; });
+      box.querySelector('#traon').onchange = e => { busy(); load({ on: e.target.checked }, `<p class="sent">${e.target.checked ? 'הבדיקה האוטומטית הופעלה ✓' : 'הבדיקה האוטומטית כובתה ✓'}</p>`); };
+      box.querySelector('#trarun').onclick = async () => { busy(); try { const x = await Roles.trainerAuto({ run: true }); load({}, `<p class="sent">נבדק ✓ – נזרקו ${x.ran ? x.ran.rejected : 0}, הוסתרו ${x.ran ? x.ran.ignored : 0}.</p>`); reloadList(); } catch (e) { load({}, `<p class="err">${esc(e.message)}</p>`); } };
+      box.querySelectorAll('[data-trundo]').forEach(b => b.onclick = async () => { busy(); try { await Roles.trainerUndo({ ids: [b.dataset.trundo] }); load({}, '<p class="sent">הוחזר לבדיקה ✓ – מחכה למטה.</p>'); reloadList(); } catch (e) { load({}, `<p class="err">${esc(e.message)}</p>`); } });
+    } catch (e) { if (box.isConnected) box.innerHTML = `<p class="err">${esc(e.message)}</p>`; if (e.status === 401) setTimeout(renderAdmin, 1500); }
+  };
+  load();
+}
 function bindTrainerAdmin(v) {
   bindTrainerRemote(v);
   const box = v.querySelector('#trbody'); if (!box) return;
@@ -2190,7 +2215,7 @@ function bindTrainerAdmin(v) {
       const L = items.filter(i => i.kind === 'lesson'), SP = items.filter(i => i.kind !== 'lesson');
       box.innerHTML = `${note}${!items.length ? '<p class="hint">אין כרגע לימודים שמחכים ✓</p>' : ''}
         ${L.length ? `<h3>מה נלמד (${L.length})</h3><div class="btns"><button class="btn primary" type="button" id="trall">✅ לאשר את כולם</button></div>
-          <div class="tr-list">${L.map(l => `<div class="tr-item"><div><q dir="auto">${esc(l.q)}</q> ← <b>${esc(TR_TOPIC[l.intent] || l.intent)}</b><small>${[l.keys.length ? `מילים: ${esc(words(l.keys))}` : '', (l.info && l.info.common || []).length ? `מילים כלליות (בלי נושא): ${esc(l.info.common.join(', '))}` : ''].filter(Boolean).join(' · ')}</small></div>
+          <div class="tr-list">${L.map(l => `<div class="tr-item"><div><q dir="auto">${esc(l.q)}</q> ← <b>${esc(TR_TOPIC[l.intent] || l.intent)}</b><small>${[l.keys.length ? `מילים: ${esc(words(l.keys))}` : '', (l.info && l.info.common || []).length ? `מילים כלליות (בלי נושא): ${esc(l.info.common.join(', '))}` : ''].filter(Boolean).join(' · ')}${trAutoTag(l.info)}</small></div>
           <div class="btns"><button class="btn" type="button" data-tryes="${esc(l.id)}" aria-label="לאשר">✅</button><button class="btn" type="button" data-trno="${esc(l.id)}" aria-label="לזרוק">❌</button></div></div>`).join('')}</div>` : ''}
         ${SP.length ? `<h3>מקרים מיוחדים (${SP.length})</h3><p class="hint">לטיפול במחשב (במאמן). אפשר להתעלם מכאן.</p><div class="tr-list">${SP.map(x => `<div class="tr-item"><div><q dir="auto">${esc(x.q)}</q><small>${esc(TR_KIND[x.kind] || x.kind)}${x.intent ? ` · נשאלה כ: ${esc(TR_TOPIC[x.intent] || x.intent)}` : ''}</small></div>
           <div class="btns"><button class="btn link" type="button" data-trign="${esc(x.id)}">להתעלם</button></div></div>`).join('')}</div>` : ''}
@@ -2204,6 +2229,7 @@ function bindTrainerAdmin(v) {
     } catch (e) { if (box.isConnected) box.innerHTML = `<p class="err">${esc(e.message)}</p>`; if (e.status === 401) setTimeout(renderAdmin, 1500); }
   };
   load();
+  bindTrainerAuto(v, () => load());
 }
 
 function linkWithCode(raw) {
