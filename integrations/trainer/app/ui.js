@@ -47,7 +47,7 @@ function drawNight() {
   if (S.running && live) h += `<div class="msg ok">🌙 האימון רץ${RI.from === 'phone' ? ' (הופעל מהטלפון)' : ''}. אפשר להשאיר את המחשב – הוא לא ירדם עד הסוף (המסך יכול לכבות).</div>
     ${whyLine(live)}
     <div class="stats">${stat(RI.max ? `${live.asked} / ${RI.max}` : live.asked, 'שאלות')}${stat(live.asked ? Math.round(100 * live.ok / live.asked) + '%' : '–', 'הבינה מיד')}${stat(live.learned, 'נלמדו')}${stat(live.specials, 'מקרים מיוחדים')}${S.hasGemini && RI.budget ? stat(`${live.requests || 0} / ${RI.budget}`, 'בקשות Gemini') : ''}</div>
-    ${S.last && S.last.type === 'wait' ? `<div class="msg warn">${S.last.quota ? `Google הגביל את Gemini (יותר מדי בקשות בדקה) – מחכה ${Math.round((S.last.waitMs || 60000) / 1000)} שניות וממשיך לבד (${S.last.fails}/12).` : `Gemini לא ענה (${esc(S.last.why)}) – מחכה ומנסה שוב (${S.last.fails}/10).`}</div>` : ''}
+    ${S.last && S.last.type === 'wait' ? `<div class="msg warn">${S.last.quota ? `Google הגביל את Gemini (יותר מדי בקשות בדקה) – מחכה ${Math.round((S.last.waitMs || 60000) / 1000)} שניות וממשיך לבד (${S.last.fails}/12).${S.last.quotaId ? ` <small dir="ltr">${esc(S.last.quotaId)}</small>` : ''}` : `Gemini לא ענה (${esc(S.last.why)}) – מחכה ומנסה שוב (${S.last.fails}/10).`}</div>` : ''}
     <div class="row"><button class="b" id="stop">⏹ לעצור</button><span class="hint">${esc(limitText(RI.max, RI.endAt))}${S.hasGemini && RI.budget ? ' · השאלות מתפזרות לאורך הזמן' : ''}</span></div>`;
   else if (S.running) h += `<div class="msg ok">🌙 מתחילה…</div><div class="row"><button class="b" id="stop">⏹ לעצור</button></div>`;
   else if (S.waitUntil) h += `<div class="msg ok">⏰ האימון יתחיל ב-${esc(dt(new Date(S.waitUntil).toISOString()))}. המחשב לא ירדם עד אז.</div>

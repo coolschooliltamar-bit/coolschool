@@ -325,7 +325,8 @@ export async function runNight(trainer, source, { max = 2000, endAt = Infinity, 
     if (e.daily) { reason = 'quota-day'; return true; }
     if (++quota >= 12) { reason = 'quota'; return true; }
     const ms = Math.min(300000, Math.max(10000, e.retryMs || 60000));
-    emit({ type: 'wait', why: e.message, fails: quota, quota: true, waitMs: ms }); await pause(ms); return false;
+    emit({ type: 'wait', why: e.message, fails: quota, quota: true, waitMs: ms, quotaId: e.quotaId || '', cur });   // with cur: the window shows the wait even before the first question (20.12 – it showed only "מתחילה…")
+    await pause(ms); return false;
   };
   const pause = async ms => { for (let t = 0; t < ms && !stop() && now() < endAt; t += 1000) await sleep(Math.min(1000, ms - t)); };
   // with a Gemini budget: spread the rest of the budget evenly over the time left (e.g. 900 requests from 23:00 to 07:00)
@@ -347,7 +348,7 @@ export async function runNight(trainer, source, { max = 2000, endAt = Infinity, 
       if (e.badKey) { reason = 'bad-key'; break; }
       if (e.quota) { if (await onQuota(e)) break; continue; }
       if (++fails >= 10) { reason = 'gemini'; break; }
-      emit({ type: 'wait', why: e.message, fails });
+      emit({ type: 'wait', why: e.message, fails, cur });
       await pause(Math.min(60000, 5000 * 2 ** (fails - 1)));
       continue;
     }

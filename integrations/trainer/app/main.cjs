@@ -114,7 +114,9 @@ async function poll() {
   const c = view.current || {}, l = (last && last.cur) || c;
   const status = { running, waitUntil, endAt: runInfo && runInfo.endAt, asked: running ? l.asked : 0, learned: running ? l.learned : 0, specials: running ? l.specials : 0,
     requests: running ? l.requests : 0, budget: settings.budget, max: runInfo ? runInfo.max : settings.max, auto: settings.auto, gemini: !!getSecret('gemini'), awake: blocker != null,
-    version: app.getVersion(), last: (view.nights[view.nights.length - 1] || {}).reason || '',
+    version: app.getVersion(),
+    // while waiting on Gemini: 'wait-minute-<n>' (Google's per-minute limit) / 'wait-error-<n>' – else how the last night ended
+    last: running && last && last.type === 'wait' ? `wait-${last.quota ? 'minute' : 'error'}-${last.fails}` : (view.nights[view.nights.length - 1] || {}).reason || '',
     // why questions were not learned (counts only – no questions or words), now and in the last finished night, so the admin can see it from afar
     why: running ? (l.why || {}) : {}, night: nightOf(view.nights[view.nights.length - 1]) };
   try {

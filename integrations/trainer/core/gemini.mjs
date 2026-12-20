@@ -18,8 +18,11 @@ export function rankModels(models) {
 const GAP = () => { const v = globalThis.process && process.env.ALUMA_TRAINER_GEMINI_GAP_MS; return v !== undefined && v !== '' ? +v : 4000; };
 // Google's 429 says which limit was hit: per day (stop for tonight) or per minute (wait retryDelay and go on)
 export function quotaInfo(body) {
-  const t = String(body || ''), daily = /PerDay/i.test(t) && !/PerMinute/i.test(t), m = t.match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/);
-  return { daily, retryMs: m ? Math.round(+m[1] * 1000) : 0 };
+  // any per-day quota in Google's list of what was broken = the daily limit (20.12: before, a list with both day and minute was taken as "per minute"
+  // and the trainer waited minute after minute instead of saying the day's quota is gone)
+  const t = String(body || ''), daily = /PerDay/i.test(t), m = t.match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/);
+  const id = (t.match(/"quotaId"\s*:\s*"([\w-]{1,80})"/) || [])[1] || '';
+  return { daily, retryMs: m ? Math.round(+m[1] * 1000) : 0, quotaId: id };
 }
 export function makeGemini(key, { fetchImpl = globalThis.fetch, timeoutMs = 60000, minGapMs = GAP(), sleep = ms => new Promise(r => setTimeout(r, ms)) } = {}) {
   let list = null, model = null, lastAt = 0;

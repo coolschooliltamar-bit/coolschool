@@ -124,7 +124,8 @@ await runNight(T7, geminiSource(makeGemini('k', { fetchImpl: g2Fetch }), { perCa
 ok(clock > 2700e3, `with a budget of 20 requests the night is spread over the hour (ended at minute ${Math.round(clock / 60e3)})`);
 // Google's limit (429): wait 5 minutes, and after an hour of it stop with "quota"
 let qn = 0; const quotaSrc = { name: 'gemini', next: async () => { qn++; throw Object.assign(new Error('Gemini: מכסה'), { quota: true, retryMs: 0 }); }, verify: async () => [] };
-let qclock = 0; const nq = await runNight(T7, quotaSrc, { max: 0, now: () => qclock, sleep: async ms => { qclock += ms; } });
+let qclock = 0; const qev = []; const nq = await runNight(T7, quotaSrc, { max: 0, now: () => qclock, sleep: async ms => { qclock += ms; }, emit: e => qev.push(e) });
+ok(qev.filter(e => e.type === 'wait').every(e => e.cur && e.cur.asked === 0), 'a wait before the first question carries the night (the window shows the wait, not only "מתחילה…")');
 ok(nq.reason === 'quota' && qn === 12 && qclock >= 10 * 60e3 && qclock <= 12 * 60e3, `per-minute limit with no retryDelay: waits a minute each time, stops after 12 (${qn} tries, ${Math.round(qclock / 60e3)} min)`);
 let dn = 0; const daySrc = { name: 'gemini', next: async () => { dn++; throw Object.assign(new Error('Gemini: המכסה היומית נגמרה'), { quota: true, daily: true }); }, verify: async () => [] };
 const nd = await runNight(T7, daySrc, { max: 0, now: () => 0, sleep: async () => {} });
@@ -133,6 +134,8 @@ ok(nd.reason === 'quota-day' && dn === 1, 'the daily limit: stops at once (no ho
 const minBody = JSON.stringify({ error: { code: 429, details: [{ '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaId: 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier' }] }, { '@type': 'type.googleapis.com/google.rpc.RetryInfo', retryDelay: '37s' }] } });
 const dayBody = JSON.stringify({ error: { code: 429, details: [{ '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' }] }] } });
 ok(!quotaInfo(minBody).daily && quotaInfo(minBody).retryMs === 37000 && quotaInfo(dayBody).daily, 'Google\'s 429: per minute (retry in 37 s) vs per day');
+{ const both = JSON.stringify({ error: { code: 429, details: [{ violations: [{ quotaId: 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier' }, { quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' }] }, { retryDelay: '20s' }] } });
+  ok(quotaInfo(both).daily && quotaInfo(minBody).quotaId === 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier', 'a 429 that lists the day\'s quota too = the daily limit (stop, not wait every minute); the quota id is kept'); }
 // a 429 from Gemini itself, and the 4-second spacing between requests
 let gn = 0, gTimes = []; const g429 = async (url, init) => { if (/models\?/.test(url)) return new Response(JSON.stringify({ models: [{ name: 'models/gemini-3.5-flash-lite', supportedGenerationMethods: ['generateContent'] }] }));
   gTimes.push(vclock); if (++gn === 2) return new Response(minBody, { status: 429 }); return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '["grades"]' }] } }] })); };
