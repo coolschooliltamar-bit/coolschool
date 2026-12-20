@@ -42,6 +42,13 @@ export function get(ctx) {
   return defaultVoice(ctx);
 }
 export function set(ctx, v) { if (!VOICES[v]) return false; try { localStorage.setItem(KEY(ctx), v); } catch { /* ignore */ } return true; }
+// how Aluma addresses the user (20.12, the user's choice): only two options – 'm' (בן, masculine) or 'f' (בת, feminine).
+// Per user on this device; until chosen, a Mashov / Google account has no gender and Aluma uses plural forms.
+const GKEY = id => `aluma-gender|${id}`;
+export function storedGender(userId) { try { const v = localStorage.getItem(GKEY(userId)); return v === 'm' || v === 'f' ? v : null; } catch { return null; } }
+export function setGender(ctx, v) { if (v !== 'm' && v !== 'f') return false; try { localStorage.setItem(GKEY(ctx.userId), v); } catch { /* ignore */ } if (ctx.user) ctx.user = { ...ctx.user, gender: v }; return true; }
+// the context with the chosen gender (if any) on ctx.user – used by gemini.js / warm.js / auth.js g()
+export function applyGender(ctx) { const v = ctx && storedGender(ctx.userId); if (v && ctx.user) ctx.user = { ...ctx.user, gender: v }; return ctx; }
 export const instruction = ctx => { const v = VOICES[get(ctx)]; return `הקול שלך: "${v.name}" – ${v.how}\n${RULES}`; };
 // a short praise in the fixed texts ("כל הכבוד!") only in voices that have feeling
 export const praises = ctx => ['friendly', 'coach', 'warm'].includes(get(ctx));

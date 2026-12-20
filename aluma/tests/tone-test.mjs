@@ -38,4 +38,17 @@ Tone.set(noa, 'friendly'); { const ins = Tone.instruction(noa);
   ok(/ציון גבוה/.test(ins) && /מפרגנים/.test(ins) && /בהומור/.test(ins) && /לא מחלקת מחמאות/.test(ins), 'friendly: praise a high grade, humour when teased, never "לא מחלקת מחמאות"');
   ok(/על ציון גבוה מותרת מחמאה קצרה/.test(ins) && /לסרב בקרירות/.test(ins), 'the shared rules allow a short praise on a high grade'); }
 Tone.set(noa, 'plain'); ok(!/מפרגנים/.test(Tone.instruction(noa)) && /ענייני/.test(Tone.instruction(noa)), 'the plain voice does not get the friendly praise');
+// 20.12: how to address the user – only בן ('m') or בת ('f'); none chosen → plural (a Mashov account has no gender)
+{ const live = { userId: 'g-mashov-x', role: 'student', live: true, user: { id: 'g-mashov-x', name: 'בדיקה', gender: null }, allowedStudentIds: ['g-mashov-x'] };
+  ok(Tone.storedGender('g-mashov-x') === null && Tone.applyGender(live).user.gender === null, 'no choice yet: no gender (plural)');
+  ok(!Tone.setGender(live, 'x') && !Tone.setGender(live, 'other') && !Tone.setGender(live, '') && Tone.storedGender('g-mashov-x') === null, 'only two options – anything else is refused');
+  ok(Tone.setGender(live, 'f') && live.user.gender === 'f' && Tone.storedGender('g-mashov-x') === 'f', 'בת: saved for this user, on at once');
+  const again = Tone.applyGender({ ...live, user: { ...live.user, gender: null } });
+  ok(again.user.gender === 'f', 'after a restart the choice comes back');
+  Tone.set(live, 'friendly'); let sys2 = '';
+  await W.polish(live, q, res, { gen: async (p) => { sys2 = p; return { text: `קיבלת ${num}.` }; } });
+  ok(/לשון נקבה/.test(sys2) && !/לשון רבים/.test(sys2), 'the AI is told to use feminine forms');
+  Tone.setGender(live, 'm'); await W.polish(live, q, res, { gen: async (p) => { sys2 = p; return { text: `קיבלת ${num}.` }; } });
+  ok(/לשון זכר/.test(sys2), 'בן: masculine forms');
+  ok(Tone.storedGender('u-noa') === null, 'per user: another account is not touched'); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

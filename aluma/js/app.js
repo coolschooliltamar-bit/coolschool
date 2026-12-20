@@ -96,7 +96,7 @@ function boot2() {
   if (!s && MashovLive.ON) return resumeMashov();
   if (!s && !NO_GOOGLE && G.hasSavedSession()) return resumeLive();
   if (!s) return renderLogin();
-  try { ctx = buildContext(s.userId); } catch { setSession(null); return renderLogin(); }
+  try { ctx = Tone.applyGender(buildContext(s.userId)); } catch { setSession(null); return renderLogin(); }
   if (ctx.role === 'parent') activeStudentId = ctx.allowedStudentIds.includes(s.activeStudentId) ? s.activeStudentId : ctx.allowedStudentIds[0] || null;
   else if (ctx.role === 'student') activeStudentId = ctx.userId;
   view = s.view === 'lesson' ? 'path' : (s.view || (ctx.role === 'school_admin' ? 'dash' : 'chat'));
@@ -599,8 +599,8 @@ function render() {
 function persistSession() { if (!ctx.live) setSession({ userId: ctx.userId, activeStudentId, view, convId: activeConvId }); }  // live Google sessions are never stored
 function liveContext(profile) {
   const id = 'g-' + profile.sub;
-  return { userId: id, role: 'student', live: true, mashov: MashovLive.ON && String(profile.sub).startsWith('mashov-'), mashovId: MashovLive.ON && String(profile.sub).startsWith('mashov-') ? MashovLive.lastId : null, user: { id, name: profile.name, email: profile.email, gender: null }, allowedStudentIds: [id], classIds: [],
-    scopes: { grades: true, assignments: true, schedule: true, attendance: true, messages: true, send: true } };
+  return Tone.applyGender({ userId: id, role: 'student', live: true, mashov: MashovLive.ON && String(profile.sub).startsWith('mashov-'), mashovId: MashovLive.ON && String(profile.sub).startsWith('mashov-') ? MashovLive.lastId : null, user: { id, name: profile.name, email: profile.email, gender: null }, allowedStudentIds: [id], classIds: [],
+    scopes: { grades: true, assignments: true, schedule: true, attendance: true, messages: true, send: true } });
 }
 function go(v) { if (ctx && !toolsOn() && TOOL_VIEWS.includes(v)) { toolsSoon(); return; } if (!navBacking && ctx && v !== view) { navStack.push(view); if (navStack.length > 30) navStack.shift(); } if (v === 'settings') setPage = null; view = v; document.body.classList.remove('side-open'); persistSession(); render(); window.scrollTo(0, 0); const m = document.querySelector('.main'); if (m) m.scrollTop = 0; }
 
@@ -1901,7 +1901,9 @@ function renderSettings() {
     const cur = Tone.get(ctx);
     pages.voice = { title: 'איך אלומה מדברת', html: `<div class="sgroup voices" role="radiogroup" aria-label="הקול של אלומה">${Tone.ORDER.map(k => { const vo = Tone.VOICES[k]; return `<label class="voice ${k === cur ? 'on' : ''}"><input type="radio" name="voice" value="${k}" ${k === cur ? 'checked' : ''}>
         <span><b>${vo.name}</b>${k === Tone.defaultVoice(ctx) ? ' <small class="tag">ברירת מחדל</small>' : ''}<small>${vo.desc}</small></span><q><small>כך זה יישמע:</small>${vo.example}</q></label>`; }).join('')}</div>
-      <div id="voicemsg" aria-live="polite"></div><p class="hint">אפשר גם לכתוב בצ׳אט, למשל "תדברי רשמי".</p>` };
+      <div id="voicemsg" aria-live="polite"></div><p class="hint">אפשר גם לכתוב בצ׳אט, למשל "תדברי רשמי".</p>
+      <h3>לפנות אליי כ…</h3><div class="sgroup voices gendergrp" role="radiogroup" aria-label="לפנות אליי כבן או כבת">${[['m', 'בן', 'בלשון זכר: "אתה יכול לבדוק…"'], ['f', 'בת', 'בלשון נקבה: "את יכולה לבדוק…"']].map(([k, n, d]) => `<label class="voice gender ${ctx.user && ctx.user.gender === k ? 'on' : ''}"><input type="radio" name="gender" value="${k}" ${ctx.user && ctx.user.gender === k ? 'checked' : ''}><span><b>${n}</b><small>${d}</small></span></label>`).join('')}</div>
+      <div id="gendermsg" aria-live="polite"></div>${ctx.user && ctx.user.gender ? '' : '<p class="hint">עד שבוחרים, אלומה פונה בלשון רבים ("קיבלתם").</p>'}` };
     rows.me.push(sRow('voice', '🗣️', 'איך אלומה מדברת', '', Tone.VOICES[cur].name));
   }
   pages.memory = { title: 'מה אלומה זוכרת', html: `${mem.length ? `<div class="sgroup">${mem.map(m => `<div class="srow"><span class="st"><b>${esc(m.text)}</b><small>${fmtDate(m.at)}</small></span><button class="btn link" data-delmem="${m.id}">מחיקה</button></div>`).join('')}</div>` : '<p class="hint">עוד לא שמרתי כלום.</p>'}
@@ -2039,7 +2041,8 @@ function renderSettings() {
   const gr = v.querySelector('#grefresh');
   if (gr) gr.onclick = async () => { gr.disabled = true; gr.textContent = 'מרעננת…'; try { await G.refresh(); renderSettings(); } catch (e) { gr.disabled = false; gr.insertAdjacentHTML('afterend', `<span class="err">${esc(e.message)}</span>`); } };
   v.querySelectorAll('[data-delmem]').forEach(b => b.onclick = () => { db().memories[ctx.userId] = mem.filter(m => m.id !== b.dataset.delmem); save(); audit(ctx.userId, 'memory_deleted', {}); if (ctx.live) Cloud.push(ctx.userId); renderSettings(); });
-  v.querySelectorAll('input[name=voice]').forEach(r => r.onchange = () => { Tone.set(ctx, r.value); v.querySelectorAll('.voice').forEach(l => l.classList.toggle('on', l.contains(r))); const m = v.querySelector('#voicemsg'); if (m) m.innerHTML = `<p class="sent">נשמר ✓ מעכשיו: ${Tone.VOICES[r.value].name}</p>`; });
+  v.querySelectorAll('input[name=gender]').forEach(r => r.onchange = () => { if (!Tone.setGender(ctx, r.value)) return; v.querySelectorAll('input[name=gender]').forEach(x => x.closest('.voice').classList.toggle('on', x === r)); const m = v.querySelector('#gendermsg'); if (m) m.innerHTML = `<p class="sent">נשמר ✓ מעכשיו אלומה פונה אלייך כ${r.value === 'f' ? 'בת' : 'בן'}.</p>`; });
+  v.querySelectorAll('input[name=voice]').forEach(r => r.onchange = () => { Tone.set(ctx, r.value); v.querySelectorAll('.voice:not(.gender)').forEach(l => l.classList.toggle('on', l.contains(r))); const m = v.querySelector('#voicemsg'); if (m) m.innerHTML = `<p class="sent">נשמר ✓ מעכשיו: ${Tone.VOICES[r.value].name}</p>`; });
   const ch = v.querySelector('#clearhist'); if (ch) ch.onclick = () => { if (confirm('למחוק את כל השיחות? אי אפשר לשחזר.')) { Object.keys(db().convs || {}).filter(k => k.startsWith(ctx.userId + '|')).forEach(k => delete db().convs[k]); activeConvId = null; if (ctx.live) Cloud.push(ctx.userId); save(); audit(ctx.userId, 'history_deleted', {}); alert('ההיסטוריה נמחקה.'); } };
   const lf = v.querySelector('#linkform');
   if (lf) lf.onsubmit = e => { e.preventDefault(); linkWithCode(v.querySelector('#code').value); };
