@@ -5,11 +5,16 @@
 //   class – from Mashov's login answer (classCode + classNum, e.g. ט + 2), matched to Shahaf's list of classes
 // Anything Mashov could not give (a login through Mashov's own page has no password; a school where the Shahaf
 // password is different; a class Shahaf writes differently) is asked for – only that.
+// 22.12, the user: most students log in to Shahaf with the Ministry of Education's login, which Aluma cannot use. So the
+// FIRST way is no login at all: the school's Shahaf site (<school>.shahaf.site, the address Mashov names) shows the
+// class timetable, changes, exams and events to anyone (integrations/shahaf/src/site.js). The username / password way
+// (the Shahaf app's student login) stays for a school whose site is closed, or when Mashov names no site.
 // The Shahaf code itself is integrations/shahaf (client, parser and the four AI functions).
 import { AuthManager as ShahafAuth, findClass } from '../../shahaf/src/auth.js';
 import { ShahafError } from '../../shahaf/src/client.js';
 import { toLive as shahafLive } from '../../shahaf/src/live.js';
 import { ilDay } from '../../shahaf/src/time.js';
+import { shahafSiteOf } from '../../shahaf/src/site.js';
 
 // Mashov's class → the name Shahaf would write ("ט'2"); findClass ignores quote marks and spaces
 export const classGuess = cls => (cls && cls.code && cls.num ? `${cls.code}׳${cls.num}` : null);
@@ -42,14 +47,31 @@ export async function offer(state) {
   if (!state.auth || !state.auth.loggedIn) return { can: false, connected: false };
   const { have, missing } = details(state);
   const sh = state.shahaf;
-  return { can: true, connected: !!(sh && sh.cls), site: await site(state), missing, classGuess: have.cls,
+  const st = await site(state);
+  // siteUrl: the school's Shahaf site, ready to read with no login (null: Mashov named none – Aluma asks for it or the login)
+  return { can: true, connected: !!(sh && sh.cls), site: st, siteUrl: shahafSiteOf(st), missing, classGuess: have.cls,
     username: have.username, school: sh && sh.client.session ? sh.client.session.schoolName : null, class: sh ? sh.cls : null };
 }
 
-// connect: Mashov's details, plus what the user typed for the missing ones (body: { schoolId, username, password, cls })
+// connect. body.mode 'site' (the default when the school's site is known): no login – the site Mashov named, or the one
+// the user pasted (body.site). body.mode 'login': Mashov's details, plus what the user typed for the missing ones
+// (body: { schoolId, username, password }). Both: body.cls = the class chosen, else Mashov's class.
 export async function connect(state, body = {}, { mock = false } = {}) {
   if (!state.auth || !state.auth.loggedIn) throw new ShahafError('קודם מתחברים למשוב', { status: 401 });
   const { have } = details(state), cfg = state.auth.cfg || {};
+  const pasted = body.site ? shahafSiteOf(body.site) : null;
+  if (body.site && !pasted) throw Object.assign(new ShahafError('הכתובת לא נראית כמו אתר שחף (צריכה להיות בצורה school.shahaf.site)', { status: 400 }), { missing: ['site'] });
+  const known = pasted || shahafSiteOf(await site(state));
+  const mode = body.mode || (known ? 'site' : 'login');
+  if (mode === 'site') {
+    if (!known && !mock) throw Object.assign(new ShahafError('משוב לא נתן את הכתובת של אתר שחף של בית הספר', { status: 400 }), { missing: ['site'] });
+    const auth = new ShahafAuth(mock ? { mock: true } : { site: known });
+    try { await auth.ensure(); }
+    catch (e) {      // a closed site (asks for the Ministry's login) or none: the username / password way is offered instead
+      throw Object.assign(new ShahafError(`${e.message}. אפשר להתחבר עם שם משתמש וסיסמה של שחף`, { status: 400 }), { useLogin: true });
+    }
+    return finish(state, auth, body, have, { mode: 'site', site: known });
+  }
   const pick = (k, v) => { const t = body[k] != null ? String(body[k]).trim() : ''; return t || v; };
   const schoolId = pick('schoolId', have.schoolId), username = pick('username', have.username);
   const password = body.password ? String(body.password) : cfg.password;
@@ -60,14 +82,17 @@ export async function connect(state, body = {}, { mock = false } = {}) {
   }
   const auth = new ShahafAuth(mock ? { mock: true } : { schoolId, username, password, campus: body.campus || undefined });
   await auth.ensure();                                    // a wrong password throws here; the old Shahaf connection stays as it was
-  // the class: what the user chose, else Mashov's class, else ask
+  return finish(state, auth, body, have, { mode: 'login', samePassword: !body.password });
+}
+
+// the class: what the user chose, else Mashov's class, else ask
+async function finish(state, auth, body, have, extra) {
   const classes = await auth.run(c => c.classes());
   const want = body.cls != null && body.cls !== '' ? String(body.cls) : have.cls;
   const c = findClass(classes, want);
   if (c) { auth.cls = c; auth.cfg.cls = String(c.id); }
   state.shahaf = auth;
-  return { ok: true, school: auth.client.session.schoolName, class: auth.cls, ...(c ? {} : { needClass: true, classes, classGuess: have.cls }),
-    samePassword: !body.password };
+  return { ok: true, school: auth.client.session.schoolName, class: auth.cls, ...(c ? {} : { needClass: true, classes, classGuess: have.cls }), ...extra };
 }
 
 export async function chooseClass(state, cls) {

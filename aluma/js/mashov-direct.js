@@ -35,7 +35,7 @@ export async function call(path, body = {}) {
     case 'shahaf/offer': return (await link()).offer(sh);
     case 'shahaf/connect':
       try { return await (await link()).connect(sh, body, { mock: MOCK }); }
-      catch (e) { throw Object.assign(new Error(e.message), { status: e.status, missing: e.missing || null, wrongPassword: !!e.isAuth }); }
+      catch (e) { throw Object.assign(new Error(e.message), { status: e.status, missing: e.missing || null, wrongPassword: !!e.isAuth, useLogin: !!e.useLogin }); }
     case 'shahaf/class': return (await link()).chooseClass(sh, body.cls);
     case 'shahaf/disconnect': sh.shahaf = null; return { ok: true };
     case 'adopt': {                       // a session from Mashov's own login page (the native login screen)

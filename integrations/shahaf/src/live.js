@@ -3,6 +3,7 @@
 // school events) and announcements (timetable changes and notices). Shahaf has no grades, homework or attendance.
 import { fetchWeeks } from './shahaf.js';
 import { ilDay, addDays, ilMoment } from './time.js';
+import { CHANGE_WORD } from './site.js';
 
 export async function toLive(auth, { now = new Date(), days = 14 } = {}) {
   const errors = [];
@@ -17,7 +18,7 @@ export async function toLive(auth, { now = new Date(), days = 14 } = {}) {
   for (const w of weeks) for (const d of w.days) {
     if (d.date < from || d.date > to) continue;
     for (const l of d.lessons) {
-      events.push({ title: l.subject, start: l.start ? ilMoment(d.date, l.start) : ilMoment(d.date), end: l.end ? ilMoment(d.date, l.end) : null,
+      events.push({ title: l.change ? `${l.subject} – ${CHANGE_WORD[l.change.kind] || 'שינוי'}` : l.subject, change: l.change ? l.change.text : null, start: l.start ? ilMoment(d.date, l.start) : ilMoment(d.date), end: l.end ? ilMoment(d.date, l.end) : null,
         allDay: !l.start, location: l.info.find(x => /חדר|מעבדה|אולם/.test(x)) || '', lesson: l.lesson, teacher: null, details: l.info.join(' · '), source: 'שחף' });
     }
   }

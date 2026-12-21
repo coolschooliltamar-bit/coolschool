@@ -213,57 +213,70 @@ async function startLive(prof) {
 // ---------- Shahaf: after the Mashov login, one question – connect the school's Shahaf timetable with the same details? ----------
 // The school code, username, password and class come from Mashov (integrations/mashov/src/shahaf-link.js); only what
 // Mashov could not give is asked for. The choice is remembered on this device: next time it connects by itself.
-const SH_FIELDS = { schoolId: ['סמל מוסד', 'text', 'numeric'], username: ['שם משתמש בשחף', 'text', ''], password: ['הסיסמה של שחף', 'password', ''] };
+// Two ways (22.12, the user: most students enter Shahaf with the Ministry of Education's login, which Aluma cannot use):
+//   'site'  – no login at all: the school's Shahaf site (the address Mashov names, or one the student pastes)
+//   'login' – the Shahaf app's username and password (Mashov's ones first; only what is missing is asked)
+const SH_FIELDS = { site: ['הכתובת של אתר שחף של בית הספר', 'text', 'url', 'school.shahaf.site'], schoolId: ['סמל מוסד', 'text', 'numeric'], username: ['שם משתמש בשחף', 'text', ''], password: ['הסיסמה של שחף', 'password', ''] };
 async function offerShahaf({ force = false } = {}) {
   if (!ctx || !ctx.mashov || MashovLive.offline) return;
   const id = ctx.userId, o = await MashovLive.shahafOffer();
   if (!ctx || ctx.userId !== id || !o.can || o.connected) return;
   const choice = MashovLive.shahafChoice(id);
   if (!force && choice && choice.skip) return;
-  if (!force && choice && choice.on) {                       // chosen before: connect quietly; ask only if that fails
-    try { const r = await MashovLive.shahafConnect(choice.cls ? { cls: choice.cls } : {}); if (!r.needClass) return shahafDone(r, true); }
+  if (!force && choice && choice.on) {                       // chosen before: connect quietly the same way; ask only if that fails
+    const again = { ...(choice.cls ? { cls: choice.cls } : {}), ...(choice.mode ? { mode: choice.mode } : {}), ...(choice.site ? { site: choice.site } : {}) };
+    try { const r = await MashovLive.shahafConnect(again); if (!r.needClass) return shahafDone(r, true); }
     catch { /* asked below */ }
   }
   if (!force && o.site === '') return;                       // Mashov says the school has no Shahaf site
-  shahafCard(o);
+  shahafCard(o);                                             // the site way first (no login); the username / password way is one button away
 }
 let shahafAsk = null;                                          // { o, opts } while the question waits for an answer
 function closeShahaf() { shahafAsk = null; const c = document.getElementById('shahafcard'); if (c) c.remove(); }
 // the question, in the chat screen above the conversation (a card over the page would hide the composer's buttons)
-function shahafCard(o, { missing = o.missing || [], classes = null, msg = '' } = {}) {
-  shahafAsk = { o, opts: { missing, classes, msg }, id: ctx.userId };
+function shahafCard(o, { mode = 'site', missing = o.siteUrl ? [] : ['site'], classes = null, msg = '' } = {}) {
+  shahafAsk = { o, opts: { mode, missing, classes, msg }, id: ctx.userId };
   const slot = document.getElementById('shahafslot');
   if (!slot) return;                                           // another screen: shown when the chat is open again
   let card = document.getElementById('shahafcard');
   if (!card) { card = document.createElement('div'); card.id = 'shahafcard'; card.className = 'shahaf-ask'; card.setAttribute('role', 'region'); card.setAttribute('aria-label', 'חיבור לשחף'); slot.append(card); }
-  const fields = missing.filter(k => SH_FIELDS[k]).map(k => { const [label, type, mode] = SH_FIELDS[k];
-    return `<label>${label}<input name="${k}" type="${type}" ${mode ? `inputmode="${mode}"` : ''} ${k === 'username' && o.username ? `value="${esc(o.username)}"` : ''} required autocomplete="${type === 'password' ? 'current-password' : 'off'}"></label>`; }).join('');
+  const fields = missing.filter(k => SH_FIELDS[k]).map(k => { const [label, type, im, ph] = SH_FIELDS[k];
+    return `<label>${label}<input name="${k}" type="${type}" ${im ? `inputmode="${im}"` : ''} ${ph ? `placeholder="${ph}" dir="ltr"` : ''} ${k === 'username' && o.username ? `value="${esc(o.username)}"` : ''} required autocomplete="${type === 'password' ? 'current-password' : 'off'}"></label>`; }).join('');
   const pickCls = classes ? `<label>הכיתה שלך בשחף<select name="cls" required><option value="">בחרו…</option>${classes.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></label>` : '';
+  const cls = o.classGuess ? ` (כיתה ${esc(o.classGuess)})` : '';
   const ask = classes ? `לא מצאתי בשחף את הכיתה ${o.classGuess ? `<b>${esc(o.classGuess)}</b> ` : ''}מהמשוב. מה הכיתה שלך?`
-    : missing.length ? 'להתחבר גם לשחף? חסרים לי רק הפרטים האלה:' : `להתחבר גם לשחף עם אותם פרטים של משוב?${o.classGuess ? ` (כיתה ${esc(o.classGuess)})` : ''}<small>כך מערכת השעות תגיע משחף, עם השינויים של כל יום, המבחנים והאירועים.</small>`;
+    : mode === 'site' && !missing.length ? `להתחבר גם לשחף?${cls}<small>בית הספר מפרסם את מערכת השעות באתר שחף, אז לא צריך סיסמה ולא כניסה עם משרד החינוך. מערכת השעות תגיע משחף, עם השינויים של כל יום, המבחנים והאירועים.</small>`
+    : mode === 'site' ? `להתחבר גם לשחף?${cls}<small>לא צריך סיסמה ולא כניסה עם משרד החינוך – רק הכתובת של אתר שחף של בית הספר (למשל מהקישור שבית הספר שולח).</small>`
+    : missing.length ? 'להתחבר לשחף עם שם משתמש וסיסמה? חסרים לי רק הפרטים האלה:' : `להתחבר לשחף עם אותם פרטים של משוב?${cls}`;
+  const other = classes ? '' : mode === 'site' ? '<button class="btn ghost" type="button" data-sh="login">יש לי שם משתמש וסיסמה לשחף</button>'
+    : '<button class="btn ghost" type="button" data-sh="site">נכנסים לשחף עם משרד החינוך</button>';
   card.innerHTML = `<form class="shform"><span>${ask}</span>${fields}${pickCls}${msg ? `<p class="err">${esc(msg)}</p>` : ''}
-    <div class="btns"><button class="btn primary" type="submit">${classes ? 'שמירה' : 'להתחבר לשחף'}</button><button class="btn ghost" type="button" data-sh="later">לא עכשיו</button><button class="btn ghost" type="button" data-sh="never">לא להציע שוב</button></div></form>`;
+    <div class="btns"><button class="btn primary" type="submit">${classes ? 'שמירה' : 'להתחבר לשחף'}</button>${other}<button class="btn ghost" type="button" data-sh="later">לא עכשיו</button><button class="btn ghost" type="button" data-sh="never">לא להציע שוב</button></div></form>`;
   const f = card.querySelector('form'), id = ctx.userId;
   card.querySelector('[data-sh=later]').onclick = () => closeShahaf();
   card.querySelector('[data-sh=never]').onclick = () => { MashovLive.setShahafChoice(id, { skip: true }); closeShahaf(); };
+  const toLogin = card.querySelector('[data-sh=login]'); if (toLogin) toLogin.onclick = () => shahafCard(o, { mode: 'login', missing: o.missing || [] });
+  const toSite = card.querySelector('[data-sh=site]'); if (toSite) toSite.onclick = () => shahafCard(o, { mode: 'site', missing: o.siteUrl ? [] : ['site'] });
   f.onsubmit = async e => {
     e.preventDefault();
     const btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'מתחברת…';
-    const body = Object.fromEntries([...new FormData(f)].filter(([, v]) => v !== ''));
+    const body = { mode, ...Object.fromEntries([...new FormData(f)].filter(([, v]) => v !== '')) };
     try {
       const r = classes ? await MashovLive.shahafClass(body.cls) : await MashovLive.shahafConnect(body);
-      if (r.needClass) return shahafCard(o, { missing: [], classes: r.classes });
+      if (r.needClass) return shahafCard(o, { mode, missing: [], classes: r.classes });
       closeShahaf(); shahafDone(r);
     } catch (err) {
+      // the site is closed or unreachable: the username / password way, with the reason
+      if (err.useLogin) return shahafCard(o, { mode: 'login', missing: o.missing || [], msg: err.message });
       // Shahaf did not take Mashov's password (or what was typed): ask for the Shahaf password (and username) only
       const more = err.missing || (err.wrongPassword ? [...new Set([...missing, 'username', 'password'])] : missing);
-      shahafCard(o, { missing: more, classes, msg: err.wrongPassword ? `שחף לא קיבל את הפרטים. כנראה שהפרטים בשחף שונים – הקלידו את הפרטים של שחף.${/\(([A-Z_]+)\)/.test(err.message || '') ? ` (קוד: ${RegExp.$1})` : ''}` : err.message });
+      shahafCard(o, { mode, missing: more, classes, msg: err.wrongPassword ? `שחף לא קיבל את הפרטים. כנראה שהפרטים בשחף שונים – הקלידו את הפרטים של שחף.${/\(([A-Z_]+)\)/.test(err.message || '') ? ` (קוד: ${RegExp.$1})` : ''}` : err.message });
     }
   };
 }
 async function shahafDone(r, quiet = false) {
   if (!ctx) return;
-  MashovLive.setShahafChoice(ctx.userId, { on: true, cls: r.class ? String(r.class.id) : null });
+  MashovLive.setShahafChoice(ctx.userId, { on: true, cls: r.class ? String(r.class.id) : null, ...(r.mode ? { mode: r.mode } : {}), ...(r.site ? { site: r.site } : {}) });   // no password – never
   if (!quiet) toast(`מחוברת לשחף ✓${r.class ? ` · כיתה ${r.class.name}` : ''} – מערכת השעות מגיעה עכשיו משחף`);
   await refreshMashov();
 }

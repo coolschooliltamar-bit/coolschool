@@ -12,7 +12,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   const root = path.join(dir, 'assets/public'), has = f => fs.existsSync(path.join(root, f));
   const index = has('index.html') ? fs.readFileSync(path.join(root, 'index.html'), 'utf8') : '';
   ok(/window\.ALUMA_MASHOV = true/.test(index) && /<base href="aluma\/">/.test(index), "the app's own start page (Mashov on, base aluma/) – not the public site's page");
-  for (const f of ['aluma/js/app.js', 'aluma/js/mashov-direct.js', 'integrations/mashov/src/auth.js', 'integrations/mashov/src/client.js', 'integrations/mashov/src/live.js', 'integrations/mashov/src/shahaf-link.js', 'integrations/shahaf/src/client.js', 'integrations/shahaf/src/parse.js'])
+  for (const f of ['aluma/js/app.js', 'aluma/js/mashov-direct.js', 'integrations/mashov/src/auth.js', 'integrations/mashov/src/client.js', 'integrations/mashov/src/live.js', 'integrations/mashov/src/shahaf-link.js', 'integrations/shahaf/src/client.js', 'integrations/shahaf/src/parse.js', 'integrations/shahaf/src/site.js', 'integrations/shahaf/src/html.js'])
     ok(has(f), `in the APK: ${f}`);
   ok(!has('integrations/mashov/src/server.js') && !has('aluma/tests'), 'no server or test files');
   // the native parts: the plugins and the morning alarm are compiled in and declared in the manifest

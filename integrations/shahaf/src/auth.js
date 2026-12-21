@@ -3,6 +3,7 @@
 // ONE Shahaf account per process – never share an instance between users.
 import { ShahafClient, ShahafError } from './client.js';
 import { MockClient } from './mock.js';
+import { SiteClient } from './site.js';
 
 export const SESSION_TTL_MS = 45 * 60 * 1000;   // log in again before a token could get old
 
@@ -36,7 +37,8 @@ export function findClass(classes, want) {
 export class AuthManager {
   constructor(cfg, { client, now = () => Date.now() } = {}) {
     this.cfg = cfg;
-    this.client = client || (cfg.mock ? new MockClient() : new ShahafClient());
+    // cfg.site: the school's Shahaf site, read with no login (site.js); otherwise the app's student login (client.js)
+    this.client = client || (cfg.mock ? new MockClient() : cfg.site ? new SiteClient({ site: cfg.site }) : new ShahafClient());
     this.now = now;
     this.logins = 0;
     this.pending = null;

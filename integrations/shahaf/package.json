@@ -13,7 +13,7 @@
     "check": "node test-shahaf-pilot.mjs",
     "check:mock": "node test-shahaf-pilot.mjs --mock",
     "shape": "node test-shahaf-pilot.mjs --shape",
-    "test": "node --test test/unit.test.mjs"
+    "test": "node --test test/unit.test.mjs test/site.test.mjs"
   },
   "dependencies": {
     "express": "^4.21.2"

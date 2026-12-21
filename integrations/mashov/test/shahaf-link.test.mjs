@@ -26,7 +26,9 @@ test('connect: refuses before Mashov, asks for what is missing', async () => {
   await assert.rejects(connect({}, {}), e => e.status === 401);
   const auth = new AuthManager({ external: true }, { client: new MockClient() });
   await auth.client.login(); auth.loginAt = Date.now(); auth.logins = 1;
-  await assert.rejects(connect({ auth }, {}), e => e.status === 400 && e.missing.includes('password') && e.missing.includes('schoolId'));
+  await assert.rejects(connect({ auth }, { mode: 'login' }), e => e.status === 400 && e.missing.includes('password') && e.missing.includes('schoolId'));
+  // the site way: an address that is not a Shahaf site is refused before anything is fetched
+  await assert.rejects(connect({ auth }, { site: 'https://evil.example.com' }), e => e.missing && e.missing[0] === 'site');
 });
 
 test('merge: Shahaf failing leaves Mashov\'s data as it was, with the reason', async () => {

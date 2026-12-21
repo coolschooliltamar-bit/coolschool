@@ -12,7 +12,10 @@ const clip = (s, n) => (s && s.length > n ? s.slice(0, n - 1) + '…' : s);
 export async function fetchWeek(auth, day) {
   if (!auth.cls && auth.cfg.cls) await auth.ensure();
   const want = sunday(day);
-  try { return parseWeek(await auth.run(c => c.week(auth.classId(), want)), want); }
+  try {
+    const raw = await auth.run(c => c.week(auth.classId(), want));
+    return raw && raw.parsedWeek ? raw.parsedWeek : parseWeek(raw, want);   // the site client returns its week already read
+  }
   catch (e) { if (e.noData || e.code === 'NO_DATA') return null; throw e; }
 }
 
@@ -28,7 +31,8 @@ export async function fetchWeeks(auth, from, to) {
   return weeks.filter(Boolean);
 }
 
-const lessonOut = l => ({ lesson: l.lesson, start: l.start, end: l.end, subject: l.subject, ...(l.info.length ? { info: l.info.join(' · ') } : {}) });
+const lessonOut = l => ({ lesson: l.lesson, start: l.start, end: l.end, subject: l.subject, ...(l.info.length ? { info: l.info.join(' · ') } : {}),
+  ...(l.change ? { change: l.change.text } : {}) });   // the site's change in that lesson (בוטל / מילוי מקום / הוזז…), as the school wrote it
 const itemOut = x => ({ date: x.date, ...(x.lesson ? { lesson: x.lesson } : {}), title: clip(x.heading, 120), text: clip(x.text, 400) });
 
 // the items of one kind across weeks, with no repeats (the same notice can come with every week)

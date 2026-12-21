@@ -125,7 +125,7 @@ export function createApp(state, { mock = false, geminiProxy = GEMINI_PROXY } = 
   app.get('/api/mashov/shahaf/offer', wrap(() => ShahafLink.offer(state)));
   app.post('/api/mashov/shahaf/connect', async (req, res) => {
     try { res.json(await ShahafLink.connect(state, req.body || {}, { mock })); }
-    catch (e) { res.status(e.isAuth ? 401 : e.status === 400 || e.status === 404 ? e.status : 502).json({ error: e.message, ...(e.missing ? { missing: e.missing } : {}), wrongPassword: !!e.isAuth }); }
+    catch (e) { res.status(e.isAuth ? 401 : e.status === 400 || e.status === 404 ? e.status : 502).json({ error: e.message, ...(e.missing ? { missing: e.missing } : {}), wrongPassword: !!e.isAuth, useLogin: !!e.useLogin }); }
   });
   app.post('/api/mashov/shahaf/class', wrap(req => ShahafLink.chooseClass(state, (req.body || {}).cls)));
   app.post('/api/mashov/shahaf/disconnect', (req, res) => { ShahafLink.disconnect(state); res.json({ ok: true }); });

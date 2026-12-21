@@ -11,7 +11,7 @@ async function call(path, body) {
   if (DIRECT) return (await import('./mashov-direct.js')).call(path, body);
   const r = await fetch(`/api/mashov/${path}`, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(j.error || `השרת המקומי החזיר שגיאה ${r.status}`), { status: r.status, missing: j.missing || null, wrongPassword: !!j.wrongPassword });
+  if (!r.ok) throw Object.assign(new Error(j.error || `השרת המקומי החזיר שגיאה ${r.status}`), { status: r.status, missing: j.missing || null, wrongPassword: !!j.wrongPassword, useLogin: !!j.useLogin });
   return j;
 }
 
