@@ -18,6 +18,7 @@ const tree = (from, to, label, skip = /^(tests|server|gemini-proxy|tools)\//) =>
 };
 tree(path.join(repo, 'aluma'), path.join(app, 'aluma'), 'aluma/');
 tree(path.join(repo, 'integrations/mashov/src'), path.join(app, 'integrations/mashov/src'), 'the Mashov bridge (src/)', /^$/);
+tree(path.join(repo, 'integrations/shahaf/src'), path.join(app, 'integrations/shahaf/src'), 'the Shahaf code (server.js imports it through shahaf-link.js)', /^$/);
 tree(path.join(repo, 'integrations/mashov/public'), path.join(app, 'integrations/mashov/public'), 'integrations/mashov/public', /^$/);
 ok(!fs.existsSync(path.join(app, 'aluma', 'tests')), 'no test files');
 console.log(fails ? `${fails} FAILED – do not send this build` : 'WINDOWS OK'); process.exit(fails ? 1 : 0);
