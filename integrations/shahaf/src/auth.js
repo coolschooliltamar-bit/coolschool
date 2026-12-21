@@ -26,7 +26,8 @@ export function configFromEnv(env = process.env) {
 }
 
 // the class the user asked for, by id or by name (spaces, quote marks and geresh ignored)
-const norm = s => String(s ?? '').replace(/[\s"'׳״`]/g, '').toLowerCase();
+// "ט'2", "ט׳ 2", "ט-2", "ט/2", "כיתה ט2" are the same class
+const norm = s => String(s ?? '').replace(/^\s*כיתה\s*/, '').replace(/[\s"'׳״`\-/.]/g, '').toLowerCase();
 export function findClass(classes, want) {
   if (want == null || want === '') return null;
   return classes.find(c => String(c.id) === String(want)) || classes.find(c => norm(c.name) === norm(want)) || null;

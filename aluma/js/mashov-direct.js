@@ -41,6 +41,7 @@ export async function call(path, body = {}) {
     case 'adopt': {                       // a session from Mashov's own login page (the native login screen)
       const a = new AuthManager({ external: true }, { client: new MashovClient() });
       a.adopt({ userId: body.userId, csrf: body.csrf, cookie: body.cookie || '' });
+      if (!auth || !auth.client.session || auth.client.session.userId !== body.userId) { sh.shahaf = null; sh.shahafSite = undefined; }   // another student: not their Shahaf
       auth = a; return { ok: true };
     }
     case 'justify': if (!auth) throw new Error('לא מחוברים למשוב'); return sendJustifications(auth, body);

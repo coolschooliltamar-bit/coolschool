@@ -22,7 +22,10 @@ export async function fetchWeeks(auth, from, to) {
   auth.classId();                                         // a clear error before any request when no class was chosen
   const starts = [];
   for (let d = sunday(from); d <= to && starts.length < MAX_WEEKS; d = addDays(d, 7)) starts.push(d);
-  return (await Promise.all(starts.map(d => fetchWeek(auth, d)))).filter(Boolean);
+  // only the first week's error counts: a later week Shahaf answers oddly (not published yet, another week) is left
+  // out, so one bad week never hides the weeks that did come
+  const weeks = await Promise.all(starts.map((d, i) => (i === 0 ? fetchWeek(auth, d) : fetchWeek(auth, d).catch(e => { if (e.isAuth) throw e; return null; }))));
+  return weeks.filter(Boolean);
 }
 
 const lessonOut = l => ({ lesson: l.lesson, start: l.start, end: l.end, subject: l.subject, ...(l.info.length ? { info: l.info.join(' · ') } : {}) });

@@ -275,3 +275,52 @@ test('client: any refusal of the login itself = wrong details (Aluma then asks f
   const later = new ShahafClient({ fetchImpl: async u => (n++ === 0 ? json({ Token: 'T' }) : json({ Status: 'failed', Error: 'NO_LICENSE' })) });
   await assert.rejects(later.login({ schoolId: '1', username: 'u', password: 'p' }), e => !e.isAuth && /רשימת בתי הספר/.test(e.message) && /NO_LICENSE/.test(e.message));
 });
+
+// 21.12 review – the same kind of bug as the first real try: an answer shaped a little differently than the reference
+test('school code: leading zeros, one school under another code, and a clear "check the school code" otherwise', async () => {
+  const json = o => new Response(JSON.stringify(o), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  const make = list => new ShahafClient({ fetchImpl: async u => (String(u).includes('authstudent') ? json({ Token: 'T' }) : json(list)) });
+  const a = make([{ semel: '0123456', code: 3, name: 'א' }]);
+  assert.equal((await a.login({ schoolId: '123456', username: 'u', password: 'p' })).campus, 3);
+  assert.equal(a.session.schoolId, '0123456');                          // the next addresses use Shahaf's own spelling
+  const b = make({ Schools: [{ semel: 999, code: 1, name: 'בית ספר' }] });   // a list inside an object, another code
+  assert.equal((await b.login({ schoolId: '123456', username: 'u', password: 'p' })).campus, 1);
+  const c = make([{ semel: 1, code: 1, name: 'x' }, { semel: 2, code: 2, name: 'y' }]);
+  await assert.rejects(c.login({ schoolId: '3', username: 'u', password: 'p' }), e => e.missing && e.missing[0] === 'schoolId');
+});
+
+test('parser: "שיעור 1", times in one cell, dates like 26/11, footers and unknown sections are skipped', () => {
+  const p = refPayload('2026-11-22');
+  p.views[0].d[0].r[0].h = [txt('שיעור 1'), txt('08:30-09:15')];
+  p.views[0].d.push({ k: 'footer', r: [{ h: [txt('הערות')], i: [txt('משהו')] }] });
+  p.views[1].d[0].r[0].h = [txt('יום ב 23/11')];
+  const w = parseWeek(p, '2026-11-22');
+  assert.equal(w.days[0].lessons[0].lesson, 1);
+  assert.equal(w.days[0].lessons[0].start, '08:30'); assert.equal(w.days[0].lessons[0].end, '09:15');
+  assert.equal(w.changes[0].date, '2026-11-23');
+  assert.equal(hebrewDate('26.11.2026', '2026-11-01'), '2026-11-26');
+  assert.equal(hebrewDate('בשעה 10:30', '2026-11-01'), null);        // a time is not a date
+});
+
+test('parser: rows that do not read as lessons are an error, never "no lessons"', () => {
+  const p = refPayload('2026-11-22');
+  p.views[0].d[0].r = [{ h: [txt('ראשון')], i: [txt('מתמטיקה')] }];
+  assert.throws(() => parseWeek(p, '2026-11-22'), /לא במבנה המוכר/);
+});
+
+test('weeks: a later week that fails is left out; the first week\'s error still counts', async () => {
+  const auth = mockAuth();
+  const orig = auth.client.week.bind(auth.client);
+  auth.client.week = async (id, day) => { if (day > '2026-11-28') throw new ShahafError('שחף החזיר שבוע אחר מזה שביקשנו'); return orig(id, day); };
+  const r = await getScheduleChanges(auth, { days: 14, now: NOW });
+  assert.ok(r.count > 0);
+  auth.client.week = async () => { throw new ShahafError('תקלה'); };
+  await assert.rejects(getScheduleChanges(auth, { days: 14, now: NOW }), /תקלה/);
+});
+
+test('class names written differently are the same class', () => {
+  const list = [{ id: 1, name: 'ט-2' }, { id: 2, name: 'כיתה י1' }, { id: 3, name: 'יא/3' }];
+  assert.equal(findClass(list, 'ט׳2').id, 1);
+  assert.equal(findClass(list, "י'1").id, 2);
+  assert.equal(findClass(list, 'י״א 3').id, 3);
+});

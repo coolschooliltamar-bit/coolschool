@@ -9,6 +9,7 @@
 import { AuthManager as ShahafAuth, findClass } from '../../shahaf/src/auth.js';
 import { ShahafError } from '../../shahaf/src/client.js';
 import { toLive as shahafLive } from '../../shahaf/src/live.js';
+import { ilDay } from '../../shahaf/src/time.js';
 
 // Mashov's class → the name Shahaf would write ("ט'2"); findClass ignores quote marks and spaces
 export const classGuess = cls => (cls && cls.code && cls.num ? `${cls.code}׳${cls.num}` : null);
@@ -81,18 +82,20 @@ export function disconnect(state) { if (state.shahaf) state.shahaf.client.logout
 // If Shahaf fails, Mashov's data stays as it was and the reason is listed in errors.
 export async function mergeLive(d, state, { now = new Date() } = {}) {
   const sh = state.shahaf;
-  if (!sh || !sh.cls) return d;
+  if (!sh || (!sh.cls && !(sh.cfg && sh.cfg.cls))) return d;   // no class yet (still to be chosen): nothing from Shahaf
   let s;
   try { s = await shahafLive(sh, { now }); }
   catch (e) { d.errors.push(`שחף: ${e.message}`); return d; }
   for (const e of s.errors) d.errors.push(`שחף – ${e}`);
   const lessons = s.events.filter(e => !e.kind);
-  if (lessons.length) d.events = d.events.filter(e => e.source === 'שחף');   // Mashov's lessons out (they carry no source)
+  // Mashov's lessons out only on the days Shahaf sent (a week Shahaf has not published keeps Mashov's weekly plan)
+  const covered = new Set(lessons.length ? s.days : []);
+  d.events = d.events.filter(e => e.source === 'שחף' || !covered.has(ilDay(new Date(e.start))));
   d.events = [...d.events, ...s.events].sort((p, q) => p.start.localeCompare(q.start));
   d.announcements = [...s.announcements, ...d.announcements];
   const names = new Set(d.courses.map(c => c.name));
   for (const c of s.courses) if (!names.has(c.name)) d.courses.push({ ...c, id: `${c.id}-sh` });
-  d.calSource = lessons.length ? 'שחף (מערכת שעות)' : d.calSource;
+  d.calSource = lessons.length ? (covered.size && d.events.some(e => !e.source && !covered.has(ilDay(new Date(e.start)))) ? 'שחף ומשוב (מערכת שעות)' : 'שחף (מערכת שעות)') : d.calSource;
   d.exams = s.exams;
   d.shahaf = { class: sh.cls, school: sh.client.session ? sh.client.session.schoolName : null, updatedAt: s.updatedAt };
   return d;

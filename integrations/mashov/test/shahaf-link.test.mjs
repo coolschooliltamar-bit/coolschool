@@ -71,3 +71,16 @@ test('server (mock): Mashov login → offer → connect with the same details �
     assert.equal(state.shahaf, null);
   } finally { await s.close(); }
 });
+
+test('merge: only the days Shahaf sent replace Mashov\'s weekly plan (a week Shahaf has not published keeps Mashov\'s lessons)', async () => {
+  const { AuthManager: ShahafAuth } = await import('../../shahaf/src/auth.js');
+  const { MockClient: ShahafMock } = await import('../../shahaf/src/mock.js');
+  const now = new Date('2026-11-23T09:00:00+02:00');
+  const sh = new ShahafAuth({ mock: true, cls: "ט'2" }, { client: new ShahafMock({ now: () => now, weeksPublished: 1 }) });   // this week only
+  const mashovLesson = day => ({ title: 'מתמטיקה', start: `${day}T08:00:00.000Z`, end: `${day}T08:45:00.000Z`, allDay: false, location: '', lesson: 1 });
+  const d = { events: [mashovLesson('2026-11-24'), mashovLesson('2026-12-01')], announcements: [], courses: [], errors: [], calSource: 'משוב (מערכת שעות)' };
+  const r = await mergeLive(d, { shahaf: sh }, { now });
+  assert.ok(!r.events.some(e => !e.source && e.start.startsWith('2026-11-24')), 'this week: Shahaf\'s lessons, not Mashov\'s');
+  assert.ok(r.events.some(e => !e.source && e.start.startsWith('2026-12-01')), 'next week (not in Shahaf yet): Mashov\'s lesson stays');
+  assert.equal(r.calSource, 'שחף ומשוב (מערכת שעות)');
+});

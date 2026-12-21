@@ -13,6 +13,7 @@ const pad = n => String(n).padStart(2, '0');
 
 export function textParts(cells) {
   if (cells == null) return [];
+  if (typeof cells === 'string') cells = [{ t: cells }];
   if (!Array.isArray(cells)) throw new ShahafError('מבנה טקסט לא מוכר משחף');
   return cells.filter(c => c && typeof c === 'object' && c.t != null).map(c => String(c.t).replace(/\u00a0/g, ' ').trim()).filter(Boolean);
 }
@@ -25,8 +26,16 @@ function nearby(month, day, ref) {
   if (!c.length) return null;
   return c.sort((a, b) => Math.abs(Date.parse(a + 'T00:00:00Z') - at) - Math.abs(Date.parse(b + 'T00:00:00Z') - at))[0];
 }
-// "יום ה 26 נובמבר" / "26 נובמבר 2026" → 'YYYY-MM-DD' (or null)
+// "יום ה 26 נובמבר" / "26 נובמבר 2026" / "26/11" / "26.11.2026" → 'YYYY-MM-DD' (or null)
 export function hebrewDate(text, ref) {
+  const n = /(?:^|[^\d:])(\d{1,2})[./](\d{1,2})(?:[./](\d{2}|\d{4}))?(?![\d:])/.exec(text);
+  if (n) {
+    const day = Number(n[1]), month = Number(n[2]), y = n[3] ? Number(n[3].length === 2 ? '20' + n[3] : n[3]) : null;
+    if (month >= 1 && month <= 12) {
+      if (y) return valid(y, month, day) ? `${y}-${pad(month)}-${pad(day)}` : null;
+      const d = nearby(month, day, ref); if (d) return d;
+    }
+  }
   for (const [name, month] of Object.entries(MONTHS)) {
     const m = new RegExp(`(\\d{1,2})\\s+${name}(?:\\s+(\\d{4}))?`).exec(text);
     if (!m) continue;
@@ -61,13 +70,16 @@ function slot(row, day) {
   const info = textParts(row.i);
   if (!info.length) return null;                                   // an empty period is not a lesson
   const head = textParts(row.h);
-  if (!head.length || !/^\d+$/.test(head[0])) return null;          // a footer or another row that is not a lesson
-  const clocks = head.slice(1).filter(v => /^\d{1,2}:\d{2}$/.test(v)).map(v => v.padStart(5, '0'));
+  // the lesson number: "1", "1." or "שיעור 1" (a row with no number is a footer, not a lesson)
+  const num = head.length ? /^(?:שי?עור\s*)?(\d{1,2})\b/.exec(head[0]) : null;
+  if (!num) return null;
+  // the times: separate cells ("08:00", "08:45") or one cell ("08:00-08:45")
+  const clocks = (head.slice(1).join(' ') + ' ' + head[0].slice(num[0].length)).match(/\b\d{1,2}:\d{2}\b/g)?.map(v => v.padStart(5, '0')) || [];
   const [start, end] = clocks.length >= 2 && clocks[1] > clocks[0] ? clocks : [null, null];
   const subjects = [];
   for (const c of row.i || []) { const v = String((c && c.t) ?? '').trim(); if (v && isBold(c) && !subjects.includes(v)) subjects.push(v); }
   return {
-    lesson: Number(head[0]), start, end,
+    lesson: Number(num[1]), start, end,
     subject: subjects.join(' / ') || info[0],
     subjects,
     info: info.filter(v => !subjects.includes(v)),                  // teachers, room and notes, as Shahaf printed them
@@ -88,9 +100,15 @@ export function parseWeek(payload, requested) {
   const days = [];
   for (const sec of tt.d) {
     const day = byKey[sec && sec.k];
-    if (!day || !Array.isArray(sec.r)) throw new ShahafError('יום לא מוכר במערכת השעות של שחף');
+    if (!day || !Array.isArray(sec.r)) continue;                   // not a day of this week (a footer…): skipped, not fatal
     days.push({ date: day, weekday: weekday(day), lessons: sec.r.map(r => slot(r, day)).filter(Boolean).sort((a, b) => a.lesson - b.lesson) });
   }
+  // not one section was a day of this week: an unknown format – an error, never "no lessons this week"
+  if (!days.length) throw new ShahafError('מבנה לא מוכר במערכת השעות של שחף');
+  // rows with text but not one of them read as a lesson: the rows look different from what we know – an error, so
+  // Aluma never says "no lessons" about a full day
+  const filled = tt.d.reduce((n, sec) => n + ((sec && Array.isArray(sec.r)) ? sec.r.filter(r => textParts(r && r.i).length).length : 0), 0);
+  if (filled > 0 && !days.some(d => d.lessons.length)) throw new ShahafError('השורות במערכת השעות של שחף לא במבנה המוכר');
   const out = { weekStart: start, days: days.sort((a, b) => a.date.localeCompare(b.date)), changes: [], exams: [], events: [], notices: [], updatedAt: null };
   for (const view of views) {
     if (view === tt || !view) continue;

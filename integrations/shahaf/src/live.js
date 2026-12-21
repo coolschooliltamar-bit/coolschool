@@ -38,5 +38,7 @@ export async function toLive(auth, { now = new Date(), days = 14 } = {}) {
   return { profile: { sub: `shahaf-${String(s.schoolId || 'school')}-${auth.cls ? auth.cls.id : 'class'}`, name: auth.cls ? `כיתה ${auth.cls.name}` : 'תלמיד/ה בשחף', email: '', school: s.schoolName || null },
     courses: subjects.map((name, i) => ({ id: `ss-${i}`, name, section: '', link: null, role: 'student' })),
     grades: [], assignments: [], announcements: ann, events, attendance: null, justifyReasons: [], exams: exams.map(x => ({ date: x.date, text: x.text })),
+    // the days Shahaf sent a timetable for (also days with no lessons) – only on these is Mashov's weekly plan replaced
+    days: [...new Set(weeks.flatMap(w => w.days.map(d => d.date)))].filter(d => d >= from && d <= to).sort(),
     errors, updatedAt: weeks.map(w => w.updatedAt).filter(Boolean).sort().pop() || null, fetchedAt };
 }

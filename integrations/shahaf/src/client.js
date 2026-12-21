@@ -42,21 +42,27 @@ export class ShahafClient {
     // only the token is kept – the answer's Student details (name, ID number) are not stored
     this.session = { token: data.Token, at: Date.now(), schoolId: String(schoolId) };
     const campuses = await this.campuses();
-    if (!campuses.length) { this.session = null; throw new ShahafError('סמל המוסד לא נמצא בחשבון הזה', { status: 400, endpoint: 'school/student/' }); }
+    if (!campuses.length) { this.session = null; throw Object.assign(new ShahafError('סמל המוסד לא נמצא בחשבון הזה בשחף – בדקו את סמל המוסד', { status: 400, endpoint: 'school/student/' }), { missing: ['schoolId'] }); }
     const pick = campus != null && campus !== '' ? campuses.find(c => String(c.code) === String(campus)) : campuses[0];
     if (!pick) { this.session = null; throw new ShahafError(`השלוחה ${campus} לא נמצאה בבית הספר`, { status: 400, endpoint: 'school/student/' }); }
-    Object.assign(this.session, { campus: pick.code, schoolName: pick.name, campuses });
+    Object.assign(this.session, { campus: pick.code, schoolName: pick.name, campuses, schoolId: pick.semel || this.session.schoolId });
     return { schoolName: pick.name, campus: pick.code, campuses: campuses.length };
   }
 
   logout() { this.session = null; }
 
   // the campuses of this school that the account can see: [{ code, name }]
+  // The school code is compared as a number (Shahaf or Mashov may write leading zeros). If none matches but the account
+  // sees campuses of ONE school only, those are its campuses (a student account belongs to one school).
   async campuses() {
-    const raw = await this.get('school/student/');
-    if (!Array.isArray(raw)) throw new ShahafError('תשובה לא צפויה משחף (רשימת בתי ספר)', { endpoint: 'school/student/' });
-    return raw.filter(s => s && String(s.semel) === this.session.schoolId && s.code != null)
-      .map(s => ({ code: Number(s.code), name: String(s.name ?? '').trim() }));
+    let raw = await this.get('school/student/');
+    if (raw && !Array.isArray(raw) && typeof raw === 'object') raw = Object.values(raw).find(Array.isArray) || raw;   // { Schools: [...] }
+    if (!Array.isArray(raw)) throw new ShahafError('תשובה לא צפויה משחף (רשימת בתי הספר)', { endpoint: 'school/student/' });
+    const num = v => String(v ?? '').replace(/\D/g, '').replace(/^0+/, '');
+    const all = raw.filter(s => s && s.code != null).map(s => ({ code: Number(s.code), name: String(s.name ?? '').trim(), semel: String(s.semel ?? '').trim() }));
+    let mine = all.filter(s => num(s.semel) === num(this.session.schoolId));
+    if (!mine.length && all.length && new Set(all.map(s => num(s.semel))).size === 1) mine = all;
+    return mine;                                       // [{ code, name, semel – as Shahaf writes it, used in the next addresses }]
   }
 
   // the classes of a campus: [{ id, name }] – the id is Shahaf's own, not grade×100+number
@@ -86,10 +92,12 @@ export class ShahafClient {
     const t = setTimeout(() => ctrl.abort(), this.timeoutMs);
     let res, data;
     try {
-      res = await this.fetch(url.toString(), { headers: { Accept: 'application/json' }, redirect: 'manual', signal: ctrl.signal });
+      // a hard limit too: in the phone app the native HTTP layer ignores the AbortSignal (CLAUDE.md: mashov-direct.js)
+      const late = new Promise((_, no) => { ctrl.signal.addEventListener('abort', () => no(Object.assign(new Error('timeout'), { name: 'AbortError' }))); });
+      res = await Promise.race([this.fetch(url.toString(), { headers: { Accept: 'application/json' }, redirect: 'manual', signal: ctrl.signal }), late]);
       if (res.status === 401 || res.status === 403) throw new ShahafError(authed ? 'הסשן פג תוקף' : 'שם משתמש או סיסמה שגויים', { status: res.status, endpoint });
       if (res.status !== 200) throw new ShahafError(`שחף החזיר שגיאה ${res.status} (${STEP(endpoint)})`, { status: res.status, endpoint });
-      data = await res.json();
+      data = await Promise.race([res.json(), late]);
     } catch (e) {
       if (e instanceof ShahafError) throw e;
       // never e.message of a network error as is: some runtimes put the address (with the password) in it
