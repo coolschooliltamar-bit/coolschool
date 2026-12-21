@@ -5,7 +5,13 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
 globalThis.localStorage = { _: {}, getItem(k) { return this._[k] ?? null; }, setItem(k, v) { this._[k] = String(v); } };
 const noa = { userId: 'u-noa', role: 'student' };
 for (const v of Tone.ORDER) { Tone.set(noa, v); const ins = Tone.instruction(noa);
-  ok(/בלי קללות/.test(ins) && /גם לא בצחוק/.test(ins) && /להסכים/.test(ins), `"${Tone.VOICES[v].name}": the respect rules are in the instruction`); }
+  ok(/בלי קללות/.test(ins), `"${Tone.VOICES[v].name}": no curses / crude words`);
+  if (v === 'witty') ok(!/בנחמדות/.test(ins) && /להשתלט על העולם/.test(ins) && /פגיעה עצמית/.test(ins), 'שנון: niceness off (teasing + "take over the world" jokes allowed), never self-harm jokes');
+  else ok(/בנחמדות/.test(ins) && /גם לא בצחוק/.test(ins) && /להסכים/.test(ins), `"${Tone.VOICES[v].name}": the respect rules are in the instruction`); }
+// 21.12 (the user's choice): in שנון only crude words are blocked
+ok(Tone.unkind('ברור, זו התוכנית שלי להיום אחר הצהריים.', 'נכון את רוצה להשמיד את האנושות?', 'witty') === null, 'שנון: "yes, that is my plan" to "destroy humanity" is allowed');
+ok(Tone.unkind('יא לוזר, 72 זה הכי טוב שיש לך?', '', 'witty') === null && Tone.unkind('יא לוזר, 72 זה הכי טוב שיש לך?', '', 'friendly') === 'rude', 'teasing ("לוזר"): allowed in שנון, blocked in חברי');
+ok(Tone.unkind('רק אל תתפוס תחת, כן? 😉', '', 'witty') === 'rude' && Tone.unkind('אתה אידיוט', '', 'witty') === 'rude', 'שנון: crude words are still blocked');
 // the answers from the user's screenshots (witty voice, 20.12)
 ok(Tone.unkind('ברור, עם ציונים כמו שלך אי אפשר להתווכח. רק אל תתפוס תחת, כן? 😉') === 'rude', 'screenshot: "אל תתפוס תחת" → blocked');
 ok(Tone.unkind('ברור, זו התוכנית שלי להיום אחר הצהריים אחרי שאסיים לסדר את תיק העבודות שלך.', 'נכון את רוצה להשמיד את האנושות?') === 'harm', 'screenshot: "yes, that is my plan" to "destroy humanity" → blocked');

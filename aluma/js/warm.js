@@ -69,14 +69,14 @@ export function factsOf(res) {
 const numbers = s => (String(s).match(/\d+(?:[.,:]\d+)?/g) || []).map(n => n.replace(',', '.'));
 
 // ---------- the checks ----------
-export function accept(wording, facts, map) {
+export function accept(wording, facts, map, voice = '') {
   if (!wording || typeof wording !== 'string') return null;
   const w = wording.trim();
   if (!w || w.length > WARM.maxChars) return null;
   if (/https?:|www\.|```|^\s*[-*•\d]+[.)]?\s/m.test(w)) return null;
   if (FOREIGN.test(w)) return null;                                                          // a letter from another script slipped in → keep the plain answer
   if (Tone.BANNED.test(w)) return null;
-  if (Tone.unkind(w)) return null;                                                           // 21.12: rude / 'harm' jokes → keep the plain answer                                                      // pet names, "אל דאגה"… → keep the plain answer
+  if (Tone.unkind(w, '', voice)) return null;                                               // 21.12: crude (every voice) / mean (not שנון) → keep the plain answer
   const known = new Set(numbers(facts));
   if (!numbers(w.replace(/\[\[[A-Z]\]\]/g, '')).every(n => known.has(n))) return null;      // no invented numbers
   const sent = new Set(Object.keys(map)), got = w.match(/\[\[[A-Z]\]\]/g) || [];
@@ -101,7 +101,7 @@ export async function polish(ctx, question, res, { gen = AI.generateJSON, deadli
   try {
     const timer = new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), Math.min(waitMs, deadlineMs)));
     const out = await Promise.race([gen(prompt, SCHEMA, { deadlineMs, system: systemFor(ctx), maxTokens: WARM.maxTokens }), timer]);
-    const ok = accept(out && out.text, facts.text, map);
+    const ok = accept(out && out.text, facts.text, map, Tone.get(ctx));
     return ok ? restore(ok, map) : null;
   } catch { return null; }
 }

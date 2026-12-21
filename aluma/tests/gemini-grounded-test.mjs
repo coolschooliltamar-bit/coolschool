@@ -30,4 +30,10 @@ ok(!/תחת/.test(r.text) && /ניסחתי את זה לא יפה/.test(r.text), 
 reply = 'ברור, זו התוכנית שלי להיום אחר הצהריים.';
 r = await AI.geminiAnswer(ctx, 'נכון את רוצה להשמיד את האנושות?', { activeStudentId: 'u-noa', history, deadlineMs: 20000 });
 ok(/ממש לא/.test(r.text), `"yes" to destroying humanity is replaced (${r.text})`);
+const Tone = await import('../js/tone.js'); Tone.set(ctx, 'witty');
+r = await AI.geminiAnswer(ctx, 'נכון את רוצה להשמיד את האנושות?', { activeStudentId: 'u-noa', history, deadlineMs: 20000 });
+ok(r.text === reply, `שנון: the joke is kept (${r.text})`);
+reply = 'חחח רק אל תתפוס תחת';
+r = await AI.geminiAnswer(ctx, 'את חושבת שאני חכם?', { activeStudentId: 'u-noa', history, deadlineMs: 20000 });
+ok(!/תחת/.test(r.text), `שנון: a crude word is still replaced (${r.text})`); Tone.set(ctx, 'friendly');
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
