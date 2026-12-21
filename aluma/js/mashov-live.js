@@ -11,20 +11,16 @@ async function call(path, body) {
   if (DIRECT) return (await import('./mashov-direct.js')).call(path, body);
   const r = await fetch(`/api/mashov/${path}`, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(j.error || `השרת המקומי החזיר שגיאה ${r.status}`), { status: r.status });
+  if (!r.ok) throw Object.assign(new Error(j.error || `השרת המקומי החזיר שגיאה ${r.status}`), { status: r.status, missing: j.missing || null, wrongPassword: !!j.wrongPassword });
   return j;
 }
 
 // ---------- Shahaf, from the Mashov login (integrations/mashov/src/shahaf-link.js) ----------
 // offer: { can, connected, site ('' = the school has no Shahaf), missing: fields Mashov could not give, classGuess, class }
-export async function shahafOffer() { if (DIRECT) return { can: false }; try { return await call('shahaf/offer'); } catch { return { can: false }; } }
+export async function shahafOffer() { try { return await call('shahaf/offer'); } catch { return { can: false }; } }
 // connect with Mashov's details; body adds only what was missing (schoolId, username, password, cls)
-export async function shahafConnect(body = {}) {
-  const r = await fetch('/api/mashov/shahaf/connect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw Object.assign(new Error(j.error || `השרת המקומי החזיר שגיאה ${r.status}`), { status: r.status, missing: j.missing || null, wrongPassword: !!j.wrongPassword });
-  return j;
-}
+// (an error carries .missing – the fields to ask for – and .wrongPassword when Shahaf did not take the details)
+export const shahafConnect = (body = {}) => call('shahaf/connect', body);
 export const shahafClass = cls => call('shahaf/class', { cls });
 export const shahafDisconnect = () => call('shahaf/disconnect', {});
 // the user's choice on this device: { on: true, cls } (connect by itself after the next Mashov login) | { skip: true }

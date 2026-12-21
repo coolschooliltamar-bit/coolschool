@@ -1912,7 +1912,7 @@ function renderSettings() {
     pages.mashov = { title: 'משוב', html: `<div class="sgroup"><div class="srow"><span class="st"><b>משוב</b><small>קריאה בלבד · ${L.courses.length} מקצועות · ${L.grades.length} ציונים · ${L.assignments.length} שיעורי בית · ${L.announcements.length} הודעות</small></span><span class="tag ok">מחובר</span></div></div>
     ${L.errors.length ? `<h3>מה לא נקרא ממשוב</h3><ul class="err">${L.errors.map(e => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}
     ${L.shahaf ? `<div class="sgroup"><div class="srow"><span class="st"><b>שחף</b><small>מערכת שעות, שינויים, מבחנים ואירועים${L.shahaf.class ? ` · כיתה ${esc(L.shahaf.class.name)}` : ''}</small></span><span class="tag ok">מחובר</span></div></div>` : ''}
-    <div class="btns"><button class="btn" id="mrefresh">רענון ממשוב</button>${MashovLive.DIRECT ? '' : `<button class="btn ghost" id="shconnect">${L.shahaf ? 'ניתוק משחף' : 'חיבור לשחף'}</button>`}</div>` };
+    <div class="btns"><button class="btn" id="mrefresh">רענון ממשוב</button><button class="btn ghost" id="shconnect">${L.shahaf ? 'ניתוק משחף' : 'חיבור לשחף'}</button></div>` };
     rows.conn.push(sRow('mashov', '🏫', 'משוב', '<span class="sdot ok"></span>מחובר · קריאה בלבד', '', L.errors.length ? '<span class="sbadge">⚠ לבדוק</span>' : ''));
   }
   if (WA.available(ctx) || WA.mode()) {

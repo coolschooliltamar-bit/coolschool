@@ -17,7 +17,7 @@ OUT="${ALUMA_OUT:?set ALUMA_OUT}"; mkdir -p "$OUT"
 export ANDROID_HOME="${ANDROID_HOME:-/opt/android-sdk}"
 
 # the code that goes in: committed, and stamped (aluma/version.json lists every file with its hash)
-if ! git -C "$REPO" diff --quiet HEAD -- aluma integrations/mashov/src integrations/mashov/apps; then
+if ! git -C "$REPO" diff --quiet HEAD -- aluma integrations/mashov/src integrations/mashov/apps integrations/shahaf/src; then
   echo "! uncommitted changes in aluma/ or integrations/mashov – the build has them, the repository does not"; fi
 ( cd "$REPO" && node aluma/tools/stamp.mjs >/dev/null )
 git -C "$REPO" diff --quiet -- aluma/version.json || echo "! aluma/version.json was out of date – stamped now; commit it"
@@ -31,6 +31,7 @@ android() {
   node "$HERE/android/make-index.mjs" "$A/www/index.html" >/dev/null          # the app's own start page (Mashov on)
   cp -r "$REPO/aluma" "$A/www/aluma" && rm -rf "$A/www/aluma/"{tests,server,gemini-proxy,tools}
   cp -r "$REPO/integrations/mashov/src" "$A/www/integrations/mashov/src" && rm -f "$A/www/integrations/mashov/src/"{server.js,whatsapp.js}
+  mkdir -p "$A/www/integrations/shahaf" && cp -r "$REPO/integrations/shahaf/src" "$A/www/integrations/shahaf/src" && rm -f "$A/www/integrations/shahaf/src/server.js"   # Shahaf from the Mashov login (src/shahaf-link.js)
   sed -i -E "s/versionCode [0-9]+/versionCode $VC/; s/versionName \"[^\"]+\"/versionName \"$V\"/" "$G"
   ( cd "$A" && npx cap sync android >/dev/null 2>&1 ) || die "cap sync failed"
   cp "$HERE/android/native/"*.java "$A/android/app/src/main/java/il/aluma/app/"
@@ -45,11 +46,13 @@ windows() {
   local W="${ALUMA_WIN_DIR:?set ALUMA_WIN_DIR}"
   [ -d "$W/node_modules/electron-builder" ] || die "no electron-builder in $W – ALUMA_WIN_DIR is not the Electron build folder"
   echo "▸ Windows $V"
-  rm -rf "$W/app/aluma" "$W/app/integrations/mashov"
+  rm -rf "$W/app/aluma" "$W/app/integrations/mashov" "$W/app/integrations/shahaf"
   cp -r "$REPO/aluma" "$W/app/aluma" && rm -rf "$W/app/aluma/"{tests,server,gemini-proxy,tools}
   mkdir -p "$W/app/integrations/mashov"
   cp -r "$REPO/integrations/mashov/src" "$REPO/integrations/mashov/public" "$W/app/integrations/mashov/"
   echo '{ "type": "module", "private": true }' > "$W/app/integrations/mashov/package.json"
+  mkdir -p "$W/app/integrations/shahaf" && cp -r "$REPO/integrations/shahaf/src" "$W/app/integrations/shahaf/"   # server.js imports it (src/shahaf-link.js)
+  echo '{ "type": "module", "private": true }' > "$W/app/integrations/shahaf/package.json"
   cp "$HERE/windows/"{main.cjs,preload.cjs,official-preload.cjs} "$W/app/"
   node -e 'const f=process.argv[1],p=require(f);p.version=process.argv[2];require("fs").writeFileSync(f,JSON.stringify(p,null,2)+"\n")' "$W/app/package.json" "$V"
   ( cd "$W" && rm -rf dist && npx electron-builder --win --x64 > "$W/build.log" 2>&1 ) || { tail -20 "$W/build.log"; die "electron-builder failed (log: $W/build.log)"; }
