@@ -311,7 +311,12 @@ ${prefs ? `העדפות שהמשתמש ביקש: ${prefs}.` : ''}
 // messages of this conversation (texts + cards – checked on the device only, nothing more goes to Gemini) or the date.
 // 20.12 bug (the user's screenshot): "96" from the previous answer counted as made up, and every reply became the empty
 // "הנה הנתונים כפי שהם במערכת:".
+// 21.12 bug (the user's screenshot, a history quiz): "1945" for "when did WW2 end?" was blocked as a made-up number.
+// The check is for the user's school data, so a general-knowledge answer is not checked: no tool data this turn AND
+// no school-data word in the answer (grades, tests, homework, absences, lessons, times, rooms…). "קיבלת 87" is still checked.
+const SCHOOL_CUE = /(ציון|ציונים|ממוצע|קיבלת|קיבלתם|קיבלתי|מבחן|מבחנים|בוחן|בחינה|עבודה|מטל|שיעורי בית|הגשה|להגיש|היעדרו|חיסור|איחור|נוכחות|שיעור|השיעור|מערכת שעות|בשעה|שעה|חדר|כיתה|מורה|XP|נקודות|הצדק|grade|test|exam|homework|lesson|absen|room|score)/i;
 export function grounded(text, toolJson, question, seen = '') {
+  if (!toolJson && !SCHOOL_CUE.test(String(text || ''))) return true;
   const hay = toolJson + ' ' + question + ' ' + seen + ' ' + NOW.toISOString().slice(0, 10) + ' 1201 105 100 101';   // the date only – the full time's seconds / ms let random numbers through
   return (text.match(/\d{2,}/g) || []).every(n => Number(n) <= 10 || hay.includes(n));
 }

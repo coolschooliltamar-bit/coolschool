@@ -36,4 +36,11 @@ ok(r.text === reply, `שנון: the joke is kept (${r.text})`);
 reply = 'חחח רק אל תתפוס תחת';
 r = await AI.geminiAnswer(ctx, 'את חושבת שאני חכם?', { activeStudentId: 'u-noa', history, deadlineMs: 20000 });
 ok(!/תחת/.test(r.text), `שנון: a crude word is still replaced (${r.text})`); Tone.set(ctx, 'friendly');
+// 21.12 (the user's screenshot, a history quiz): "1945" was blocked as a made-up number
+ok(AI.grounded('לא, 1945. מלחמת העולם השנייה הסתיימה ב-1945.', '', '1942', '') === true, 'grounded: a general-knowledge year (no school data, no tool) is fine');
+ok(AI.grounded('קיבלת 87 בלשון', '', 'מה הציון?', '') === false && AI.grounded('המבחן במתמטיקה ב-14.12', '', 'מתי המבחן?', '') === false, 'grounded: a made-up grade / test date is still caught');
+ok(AI.grounded('יש לך 87', '{"grades":[96]}', 'מה הציון?', '') === false, 'grounded: with tool data every number is still checked');
+reply = 'לא, 1945. מלחמת העולם השנייה הסתיימה ב-1945.';
+r = await AI.geminiAnswer(ctx, '1942', { activeStudentId: 'u-noa', history: [{ who: 'ai', res: { text: 'באיזו שנה הסתיימה מלחמת העולם השנייה?', cards: [] } }], deadlineMs: 20000 });
+ok(r.text === reply, `the screenshot: the quiz answer is shown (${r.text})`);
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
