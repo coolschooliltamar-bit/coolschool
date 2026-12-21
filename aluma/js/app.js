@@ -257,7 +257,7 @@ function shahafCard(o, { missing = o.missing || [], classes = null, msg = '' } =
     } catch (err) {
       // Shahaf did not take Mashov's password (or what was typed): ask for the Shahaf password (and username) only
       const more = err.missing || (err.wrongPassword ? [...new Set([...missing, 'username', 'password'])] : missing);
-      shahafCard(o, { missing: more, classes, msg: err.wrongPassword ? 'שחף לא קיבל את הפרטים. כנראה שהסיסמה בשחף שונה – הקלידו את הפרטים של שחף.' : err.message });
+      shahafCard(o, { missing: more, classes, msg: err.wrongPassword ? `שחף לא קיבל את הפרטים. כנראה שהפרטים בשחף שונים – הקלידו את הפרטים של שחף.${/\(([A-Z_]+)\)/.test(err.message || '') ? ` (קוד: ${RegExp.$1})` : ''}` : err.message });
     }
   };
 }

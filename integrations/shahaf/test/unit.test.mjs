@@ -263,3 +263,15 @@ test('server: only this computer, login → class → data, and the tools API', 
     assert.equal(page.status, 200); assert.match(await page.text(), /בדיקת שחף/);
   } finally { await s.close(); }
 });
+
+// 21.12, the first real try: "שחף דחה את הבקשה" – Shahaf answered with a code the reference does not list
+test('client: any refusal of the login itself = wrong details (Aluma then asks for the Shahaf ones); other refusals name the step and code', async () => {
+  const json = o => new Response(JSON.stringify(o), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  const login = new ShahafClient({ fetchImpl: async () => json({ Status: 'failed', Error: 'USER_BLOCKED' }) });
+  await assert.rejects(login.login({ schoolId: '1', username: 'u', password: 'SECRET1' }), e => e.isAuth && /USER_BLOCKED/.test(e.message) && !/SECRET1/.test(e.message));
+  const noCode = new ShahafClient({ fetchImpl: async () => json({ Status: 'failed' }) });
+  await assert.rejects(noCode.login({ schoolId: '1', username: 'u', password: 'p' }), e => e.isAuth);
+  let n = 0;
+  const later = new ShahafClient({ fetchImpl: async u => (n++ === 0 ? json({ Token: 'T' }) : json({ Status: 'failed', Error: 'NO_LICENSE' })) });
+  await assert.rejects(later.login({ schoolId: '1', username: 'u', password: 'p' }), e => !e.isAuth && /רשימת בתי הספר/.test(e.message) && /NO_LICENSE/.test(e.message));
+});

@@ -22,6 +22,9 @@ export class ShahafError extends Error {
 }
 
 // Shahaf answers an error with HTTP 200 and { Status: 'failed', Error: <code> }
+// which step a path is, in words – so an error says where it failed (never the address: it holds the password)
+const STEP = ep => (/authstudent/.test(ep) ? 'התחברות' : /school\/student/.test(ep) ? 'רשימת בתי הספר' : /classes/.test(ep) ? 'רשימת הכיתות'
+  : /appdata/.test(ep) ? 'מערכת השעות' : 'בקשה');
 const AUTH_CODES = new Set(['INVALID_TOKEN', 'NO_TOKEN', 'NO_USER_OR_PASSWORD', 'INVALID_USER']);
 
 export class ShahafClient {
@@ -85,7 +88,7 @@ export class ShahafClient {
     try {
       res = await this.fetch(url.toString(), { headers: { Accept: 'application/json' }, redirect: 'manual', signal: ctrl.signal });
       if (res.status === 401 || res.status === 403) throw new ShahafError(authed ? 'הסשן פג תוקף' : 'שם משתמש או סיסמה שגויים', { status: res.status, endpoint });
-      if (res.status !== 200) throw new ShahafError(`שחף החזיר שגיאה ${res.status}`, { status: res.status, endpoint });
+      if (res.status !== 200) throw new ShahafError(`שחף החזיר שגיאה ${res.status} (${STEP(endpoint)})`, { status: res.status, endpoint });
       data = await res.json();
     } catch (e) {
       if (e instanceof ShahafError) throw e;
@@ -96,7 +99,10 @@ export class ShahafClient {
       const code = String(data.Error || '');
       if (AUTH_CODES.has(code)) throw new ShahafError(authed && code.includes('TOKEN') ? 'הסשן פג תוקף' : 'שם משתמש או סיסמה שגויים', { status: 401, endpoint, code });
       if (code === 'NO_DATA') throw new ShahafError('בית הספר לא פרסם את המידע הזה בשחף', { status: 404, endpoint, code });
-      throw new ShahafError(`שחף דחה את הבקשה${code ? ` (${code})` : ''}`, { status: 502, endpoint, code });
+      // the login itself refused, whatever the code (Shahaf has more codes than the reference documents): wrong details,
+      // so Aluma asks for the Shahaf username and password instead of stopping
+      if (!authed) throw new ShahafError(`שחף לא קיבל את שם המשתמש והסיסמה${code ? ` (${code})` : ''}`, { status: 401, endpoint, code });
+      throw new ShahafError(`שחף דחה את הבקשה (${STEP(endpoint)}${code ? `, ${code}` : ', בלי קוד'})`, { status: 502, endpoint, code });
     }
     return data;
   }
