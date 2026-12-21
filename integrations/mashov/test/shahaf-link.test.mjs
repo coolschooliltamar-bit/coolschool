@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../src/server.js';
 import { classOf } from '../src/client.js';
-import { classGuess, details, connect, mergeLive } from '../src/shahaf-link.js';
+import { classGuess, details, connect, mergeLive, siteFrom, offer } from '../src/shahaf-link.js';
 import { AuthManager } from '../src/auth.js';
 import { MockClient } from '../src/mock.js';
 
@@ -85,4 +85,23 @@ test('merge: only the days Shahaf sent replace Mashov\'s weekly plan (a week Sha
   assert.ok(!r.events.some(e => !e.source && e.start.startsWith('2026-11-24')), 'this week: Shahaf\'s lessons, not Mashov\'s');
   assert.ok(r.events.some(e => !e.source && e.start.startsWith('2026-12-01')), 'next week (not in Shahaf yet): Mashov\'s lesson stays');
   assert.equal(r.calSource, 'שחף ומשוב (מערכת שעות)');
+});
+
+// 22.12, the user: "take the address by itself"
+test('site from Mashov: any shape of the answer, and a failed request is asked again (not remembered as "no site")', async () => {
+  assert.equal(siteFrom('https://dugma.shahaf.site/'), 'https://dugma.shahaf.site');
+  assert.equal(siteFrom('"dugma.shahaf.site"'), 'https://dugma.shahaf.site');
+  assert.equal(siteFrom('dugma'), 'https://dugma.shahaf.site');
+  assert.equal(siteFrom({ coolSite: { url: 'https://dugma.shahaf.site/?x=1' } }), 'https://dugma.shahaf.site');
+  assert.equal(siteFrom(''), '');                              // Mashov: the school has no Shahaf
+  assert.equal(siteFrom('https://evil.example.com'), null);
+  const auth = new AuthManager({ mock: true }, { client: new MockClient() });
+  await auth.ensure();
+  let n = 0;
+  auth.client.coolSite = async () => { if (n++ === 0) throw new Error('no network'); return 'dugma'; };
+  const state = { auth };
+  assert.equal((await offer(state)).siteUrl, null);           // the first request failed…
+  assert.equal((await offer(state)).siteUrl, 'https://dugma.shahaf.site');   // …and it is asked again
+  assert.equal(n, 2);
+  await offer(state); assert.equal(n, 2);                      // an answer is remembered
 });

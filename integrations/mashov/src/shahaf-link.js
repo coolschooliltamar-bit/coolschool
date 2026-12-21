@@ -32,14 +32,31 @@ export function details(state) {
   return { have, missing };
 }
 
-// does the school use Shahaf? Mashov names its Shahaf site – '' means no; null = could not ask (then Aluma still offers)
+// Mashov's answer → the site: a full address ("https://dugma.shahaf.site/…"), a bare name ("dugma"), or an object that
+// holds one anywhere; '' = Mashov says the school has none; null = not an address
+export function siteFrom(raw) {
+  if (typeof raw === 'string') {
+    const t = raw.trim().replace(/^"|"$/g, '');
+    if (!t) return '';
+    return shahafSiteOf(t) || (/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(t) ? shahafSiteOf(`${t}.shahaf.site`) : null);
+  }
+  if (raw && typeof raw === 'object') {
+    const m = /[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.shahaf\.site/i.exec(JSON.stringify(raw));
+    return m ? shahafSiteOf(m[0]) : null;
+  }
+  return null;
+}
+
+// the school's Shahaf site, as Mashov names it (/api/shahaf/coolSite). Only an ANSWER is remembered (the site, or ''
+// = none): a failed request (no network for a moment, Mashov slow) is asked again next time – before, one failure
+// was remembered as "no site" and Aluma asked the student for the address
 async function site(state) {
-  if (state.shahafSite !== undefined) return state.shahafSite;
-  let v = null;
-  try { const r = await state.auth.run(c => (c.coolSite ? c.coolSite() : null)); v = typeof r === 'string' ? r.trim() : r && typeof r.url === 'string' ? r.url : null; }
-  catch { v = null; }
-  state.shahafSite = v;
-  return v;
+  if (state.shahafSite !== undefined && state.shahafSite !== null) return state.shahafSite;
+  try {
+    const v = siteFrom(await state.auth.run(c => (c.coolSite ? c.coolSite() : null)));
+    if (v !== null) state.shahafSite = v;
+    return v;
+  } catch { return null; }
 }
 
 // for Aluma: { can, connected, site, missing: [fields to ask for], class, school }
