@@ -346,6 +346,8 @@ export async function geminiAnswer(ctx, question, { activeStudentId, history = [
       const text = fixForeign(parts.map(p => p.text || '').join('').trim()) || 'לא מצאתי תשובה.';
       const cards = Object.values(allCards).flat();
       if (!fileParts.length && !grounded(text, toolJson, question, seen)) return { text: cards.length ? 'הנה הנתונים כפי שהם במערכת:' : UNSURE_NUMBER, cards, chips: [], model, toolsUsed: used };
+      const bad = Tone.unkind(text, question);                 // 21.12: never send a rude answer or a 'yes, I'll destroy…' joke, in any voice
+      if (bad) return { text: Tone.KIND_FALLBACK[bad], cards, chips: [], model, toolsUsed: used };
       return { text: text.replace(/^#+\s*/gm, ''), cards, chips: [], model, toolsUsed: used };
     }
     contents.push(cand.content);                     // keep the model turn exactly (incl. any thought signatures)

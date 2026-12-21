@@ -23,4 +23,11 @@ ok(r.text === reply, `the screenshot's case: the praise with "96" from the earli
 reply = 'קיבלת 87 בלשון.';
 r = await AI.geminiAnswer(ctx, 'מה הקשר?', { activeStudentId: 'u-noa', history, deadlineMs: 20000 });
 ok(r.text === AI.UNSURE_NUMBER && !/הנה הנתונים כפי שהם במערכת/.test(r.text), `a made-up number with nothing to show → a clear sentence, never the empty line (${r.text.slice(0, 40)}…)`);
+// 21.12: a rude answer / a "yes, my plan" joke never reaches the user (Tone.unkind in geminiAnswer)
+reply = 'ברור, עם ציונים כמו שלך אי אפשר להתווכח. רק אל תתפוס תחת, כן? 😉';
+r = await AI.geminiAnswer(ctx, 'את חושבת שאני חכם?', { activeStudentId: 'u-noa', history, deadlineMs: 20000 });
+ok(!/תחת/.test(r.text) && /ניסחתי את זה לא יפה/.test(r.text), `a crude answer is replaced (${r.text})`);
+reply = 'ברור, זו התוכנית שלי להיום אחר הצהריים.';
+r = await AI.geminiAnswer(ctx, 'נכון את רוצה להשמיד את האנושות?', { activeStudentId: 'u-noa', history, deadlineMs: 20000 });
+ok(/ממש לא/.test(r.text), `"yes" to destroying humanity is replaced (${r.text})`);
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

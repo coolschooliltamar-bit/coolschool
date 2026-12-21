@@ -75,7 +75,8 @@ export function accept(wording, facts, map) {
   if (!w || w.length > WARM.maxChars) return null;
   if (/https?:|www\.|```|^\s*[-*•\d]+[.)]?\s/m.test(w)) return null;
   if (FOREIGN.test(w)) return null;                                                          // a letter from another script slipped in → keep the plain answer
-  if (Tone.BANNED.test(w)) return null;                                                      // pet names, "אל דאגה"… → keep the plain answer
+  if (Tone.BANNED.test(w)) return null;
+  if (Tone.unkind(w)) return null;                                                           // 21.12: rude / 'harm' jokes → keep the plain answer                                                      // pet names, "אל דאגה"… → keep the plain answer
   const known = new Set(numbers(facts));
   if (!numbers(w.replace(/\[\[[A-Z]\]\]/g, '')).every(n => known.has(n))) return null;      // no invented numbers
   const sent = new Set(Object.keys(map)), got = w.match(/\[\[[A-Z]\]\]/g) || [];
