@@ -1,0 +1,105 @@
+// A thin Shahaf client on Node's built-in fetch.
+// It calls the same endpoints as the Android app "שחף מערכת שעות" (com.shahafsoft.timetableapp), as documented by the
+// open-source Home Assistant integration NirBY/ha-shahaf (MIT, custom_components/shahaf/api.py), which is kept as the
+// reference. Shahaf has no official public API: these endpoints are unofficial and may change without notice.
+//
+// Shahaf takes the username, the password and the session token IN THE ADDRESS (query string). So an address is
+// never printed, logged or put in an error – only the path, with no query.
+
+// SHAHAF_API_BASE: tests only (a fake Shahaf on this computer)
+export const BASE_URL = (globalThis.process && process.env && process.env.SHAHAF_API_BASE) || 'https://view.shahaf.info/api/';
+
+export class ShahafError extends Error {
+  constructor(message, { status = 0, endpoint = '', code = '' } = {}) {
+    super(message);
+    this.name = 'ShahafError';
+    this.status = status;
+    this.endpoint = endpoint;
+    this.code = code;
+  }
+  get isAuth() { return this.status === 401 || this.status === 403; }
+  get noData() { return this.code === 'NO_DATA'; }
+}
+
+// Shahaf answers an error with HTTP 200 and { Status: 'failed', Error: <code> }
+const AUTH_CODES = new Set(['INVALID_TOKEN', 'NO_TOKEN', 'NO_USER_OR_PASSWORD', 'INVALID_USER']);
+
+export class ShahafClient {
+  // fetchImpl: injectable for tests; timeoutMs: per request
+  constructor({ fetchImpl = globalThis.fetch, timeoutMs = 30000 } = {}) {
+    this.fetch = (...a) => fetchImpl(...a);
+    this.timeoutMs = timeoutMs;
+    this.session = null;   // { token, at, schoolId, campus, schoolName, campuses }
+  }
+
+  // log in as a student, then find the school's campus(es) by the school code (סמל מוסד)
+  async login({ schoolId, username, password, campus }) {
+    const data = await this.#call('user/authstudent/', { usr: username, pwd: password }, false);
+    if (!data || typeof data.Token !== 'string' || !data.Token) throw new ShahafError('שם משתמש או סיסמה שגויים', { status: 401, endpoint: 'user/authstudent/' });
+    // only the token is kept – the answer's Student details (name, ID number) are not stored
+    this.session = { token: data.Token, at: Date.now(), schoolId: String(schoolId) };
+    const campuses = await this.campuses();
+    if (!campuses.length) { this.session = null; throw new ShahafError('סמל המוסד לא נמצא בחשבון הזה', { status: 400, endpoint: 'school/student/' }); }
+    const pick = campus != null && campus !== '' ? campuses.find(c => String(c.code) === String(campus)) : campuses[0];
+    if (!pick) { this.session = null; throw new ShahafError(`השלוחה ${campus} לא נמצאה בבית הספר`, { status: 400, endpoint: 'school/student/' }); }
+    Object.assign(this.session, { campus: pick.code, schoolName: pick.name, campuses });
+    return { schoolName: pick.name, campus: pick.code, campuses: campuses.length };
+  }
+
+  logout() { this.session = null; }
+
+  // the campuses of this school that the account can see: [{ code, name }]
+  async campuses() {
+    const raw = await this.get('school/student/');
+    if (!Array.isArray(raw)) throw new ShahafError('תשובה לא צפויה משחף (רשימת בתי ספר)', { endpoint: 'school/student/' });
+    return raw.filter(s => s && String(s.semel) === this.session.schoolId && s.code != null)
+      .map(s => ({ code: Number(s.code), name: String(s.name ?? '').trim() }));
+  }
+
+  // the classes of a campus: [{ id, name }] – the id is Shahaf's own, not grade×100+number
+  async classes(campus = this.session?.campus) {
+    const raw = await this.get(`student/${enc(this.session?.schoolId)}/${Number(campus)}/classes/`);
+    if (!raw || !Array.isArray(raw.Classes)) throw new ShahafError('תשובה לא צפויה משחף (רשימת כיתות)', { endpoint: 'classes' });
+    return raw.Classes.filter(c => c && c.Id != null).map(c => ({ id: Number(c.Id), name: String(c.Name ?? '').trim() }));
+  }
+
+  // one week of the app's views (timetable, changes, exams, events, messages) for a class; day = any day of that week
+  async week(classId, day, campus = this.session?.campus) {
+    const raw = await this.get(`view/${enc(this.session?.schoolId)}/${Number(campus)}/appdata/`, { clsid: Number(classId), date: String(day).replace(/-/g, '') });
+    if (!raw || !Array.isArray(raw.views)) throw new ShahafError('תשובה לא צפויה משחף (מערכת שעות)', { endpoint: 'appdata' });
+    return raw;
+  }
+
+  async get(path, params = {}) {
+    if (!this.session) throw new ShahafError('אין סשן פעיל', { status: 401, endpoint: path });
+    return this.#call(path, { ...params, token: this.session.token }, true);
+  }
+
+  async #call(path, params, authed) {
+    const url = new URL(path, BASE_URL);
+    for (const [k, v] of Object.entries(params)) url.searchParams.set(k, String(v));
+    const endpoint = path.replace(/\/\d+\//g, '/:n/');
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), this.timeoutMs);
+    let res, data;
+    try {
+      res = await this.fetch(url.toString(), { headers: { Accept: 'application/json' }, redirect: 'manual', signal: ctrl.signal });
+      if (res.status === 401 || res.status === 403) throw new ShahafError(authed ? 'הסשן פג תוקף' : 'שם משתמש או סיסמה שגויים', { status: res.status, endpoint });
+      if (res.status !== 200) throw new ShahafError(`שחף החזיר שגיאה ${res.status}`, { status: res.status, endpoint });
+      data = await res.json();
+    } catch (e) {
+      if (e instanceof ShahafError) throw e;
+      // never e.message of a network error as is: some runtimes put the address (with the password) in it
+      throw new ShahafError(e.name === 'AbortError' ? 'שחף לא ענה בזמן' : e instanceof SyntaxError ? 'תשובה לא תקינה משחף' : 'אין חיבור לשחף', { endpoint });
+    } finally { clearTimeout(t); }
+    if (data && typeof data === 'object' && data.Status === 'failed') {
+      const code = String(data.Error || '');
+      if (AUTH_CODES.has(code)) throw new ShahafError(authed && code.includes('TOKEN') ? 'הסשן פג תוקף' : 'שם משתמש או סיסמה שגויים', { status: 401, endpoint, code });
+      if (code === 'NO_DATA') throw new ShahafError('בית הספר לא פרסם את המידע הזה בשחף', { status: 404, endpoint, code });
+      throw new ShahafError(`שחף דחה את הבקשה${code ? ` (${code})` : ''}`, { status: 502, endpoint, code });
+    }
+    return data;
+  }
+}
+
+const enc = v => encodeURIComponent(String(v ?? ''));

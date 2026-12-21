@@ -44,6 +44,22 @@ function cookieHeader(res, csrf) {
   return Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ');
 }
 
+// the student's class from the login answer – grade letters (classCode, e.g. ט) and number (classNum, e.g. 2) –
+// for connecting Shahaf with the same class. Best effort: the field names are unofficial, so a few places are looked at.
+export function classOf(...places) {
+  const seen = new Set();
+  const find = (o, depth) => {
+    if (!o || typeof o !== 'object' || depth > 3 || seen.has(o)) return null;
+    seen.add(o);
+    const code = String(o.classCode ?? '').trim(), num = String(o.classNum ?? '').trim();
+    if (code && code.length <= 6 && /^\d{1,2}$/.test(num)) return { code, num };
+    for (const v of Array.isArray(o) ? o : Object.values(o)) { const r = find(v, depth + 1); if (r) return r; }
+    return null;
+  };
+  for (const p of places) { const r = find(p, 0); if (r) return r; }
+  return null;
+}
+
 export class MashovClient {
   // fetchImpl: injectable for tests; timeoutMs: per request
   constructor({ fetchImpl = globalThis.fetch, timeoutMs = 15000 } = {}) {
@@ -67,7 +83,7 @@ export class MashovClient {
     const kid = children[0] || {}, a = body.accessToken || {}, c = body.credential || {};
     const name = kid.childName || [kid.privateName, kid.familyName].filter(Boolean).join(' ') || a.displayName || c.displayName
       || [a.privateName || c.privateName, a.familyName || c.familyName].filter(Boolean).join(' ') || null;   // best effort: field names are unofficial
-    this.session = { userId, csrf, cookie: cookieHeader(res, csrf), at: Date.now(), children: children.length, name };
+    this.session = { userId, csrf, cookie: cookieHeader(res, csrf), at: Date.now(), children: children.length, name, cls: classOf(kid, a, c, body) };
     return { userId, children: children.length, name };
   }
 
@@ -102,6 +118,8 @@ export class MashovClient {
   timetable() { return this.get(`/students/${this.session?.userId}/timetable`); }
   bells() { return this.get('/bells'); }
   behave() { return this.get(`/students/${this.session?.userId}/behave`); }   // absences, lateness and other lesson events
+  // the school's Shahaf timetable site, as Mashov names it ('' when the school has none) – used only as a hint
+  coolSite() { return this.get('/shahaf/coolSite'); }
   conversations(take = 20) { return this.get(`/mail/inbox/conversations?skip=0&take=${Math.max(1, Math.min(50, take))}`); }
 
   // ---------- justification requests (בקשות הצדקה): exactly what Mashov's own site sends ----------

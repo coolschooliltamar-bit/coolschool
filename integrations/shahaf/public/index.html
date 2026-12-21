@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>אלומה · בדיקת שחף</title>
+<style>
+  :root { --bg: #f6f7fb; --card: #fff; --ink: #141a33; --ink2: #5b6380; --line: #e3e6ef; --gold: #a9781e; --ok: #2f9e6b; --bad: #d64545; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0b1020; --card: #141b30; --ink: #eef0f7; --ink2: #9aa3bd; --line: #27304a; --gold: #e5bf6a; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.6 system-ui, "Segoe UI", Arial, sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--line); background: var(--card); flex-wrap: wrap; }
+  header h1 { font-size: 19px; margin: 0; }
+  header h1 span { color: var(--gold); }
+  .pill { font-size: 13px; padding: 3px 10px; border-radius: 99px; border: 1px solid var(--line); color: var(--ink2); }
+  .pill.live { border-color: var(--ok); color: var(--ok); } .pill.mock { border-color: var(--gold); color: var(--gold); } .pill.err { border-color: var(--bad); color: var(--bad); }
+  .spacer { flex: 1; }
+  main { max-width: 900px; margin: 0 auto; padding: 18px 16px 40px; }
+  .note { background: var(--card); border: 1px solid var(--line); border-inline-start: 4px solid var(--gold); border-radius: 10px; padding: 10px 14px; color: var(--ink2); font-size: 14px; }
+  .box { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-top: 14px; }
+  .box summary { font-weight: 700; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; margin-top: 10px; }
+  .row label { display: grid; gap: 2px; font-size: 13px; color: var(--ink2); }
+  input, select { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+  .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0; }
+  button { font: inherit; cursor: pointer; border-radius: 10px; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); padding: 8px 14px; }
+  button:hover { border-color: var(--gold); }
+  button.on { border-color: var(--gold); background: color-mix(in srgb, var(--gold) 14%, transparent); font-weight: 700; }
+  .ctl { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; color: var(--ink2); font-size: 14px; flex-wrap: wrap; }
+  .ctl input { width: 150px; }
+  .list { display: grid; gap: 8px; }
+  .item { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; display: flex; gap: 12px; align-items: flex-start; }
+  .item .big { font-size: 22px; font-weight: 800; color: var(--gold); min-width: 64px; text-align: center; }
+  .item .t { font-weight: 700; } .item .m { color: var(--ink2); font-size: 13.5px; white-space: pre-line; }
+  .item.change { border-color: var(--bad); }
+  .empty, .error { padding: 14px; border-radius: 12px; background: var(--card); border: 1px dashed var(--line); color: var(--ink2); }
+  .error { border-color: var(--bad); color: var(--bad); }
+  details.json { margin-top: 14px; } summary { cursor: pointer; color: var(--ink2); }
+  pre { direction: ltr; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px; overflow: auto; font-size: 12.5px; max-height: 420px; }
+  .meta { color: var(--ink2); font-size: 13px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>אלומה · <span>בדיקת שחף</span></h1>
+  <span class="pill" id="mode">טוען…</span>
+  <span class="spacer"></span>
+  <button id="relogin" title="התחברות מחדש לשחף">התחברות מחדש</button>
+  <button id="logout">התנתקות</button>
+</header>
+<main>
+  <p class="note">עמוד בדיקה מקומי. הוא רץ רק על המחשב הזה ולא נמצא באתר של אלומה, והנתונים לא נשלחים ל-AI. כך רואים בדיוק מה הסוכן יקבל. הסיסמה עוברת רק לשרת הקטן שרץ אצלכם ומשם ישר לשחף, ולא נשמרת.</p>
+
+  <details class="box" id="loginBox">
+    <summary>התחברות לשחף</summary>
+    <form id="loginForm" class="row" autocomplete="off">
+      <label>סמל מוסד <input id="schoolId" inputmode="numeric" pattern="\d+" required style="width:110px"></label>
+      <label>שם משתמש <input id="username" required autocomplete="username"></label>
+      <label>סיסמה <input id="password" type="password" required autocomplete="current-password"></label>
+      <button type="submit">התחברות</button>
+    </form>
+    <div id="loginMsg" class="meta"></div>
+  </details>
+
+  <div class="box row" id="classBox" hidden>
+    <label>כיתה <select id="cls"></select></label>
+    <span class="meta" id="school"></span>
+  </div>
+
+  <div class="tabs" role="tablist">
+    <button data-k="schedule" class="on">מערכת יומית</button>
+    <button data-k="changes">שינויים</button>
+    <button data-k="exams">מבחנים</button>
+    <button data-k="events">אירועים והודעות</button>
+    <button data-k="tools">הגדרות כלים ל-AI</button>
+  </div>
+  <div class="ctl" id="ctl"></div>
+  <div id="out" aria-live="polite"></div>
+  <details class="json"><summary>ה-JSON שהסוכן מקבל</summary><pre id="raw"></pre></details>
+  <div class="meta" id="meta"></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date());
+const item = (x, cls = '') => `<div class="item ${cls}"><div class="big">${esc(x.lesson ?? '')}</div><div><div class="t">${esc(x.date || 'בלי תאריך')} · ${esc(x.title)}</div><div class="m">${esc(x.text)}</div></div></div>`;
+const VIEWS = {
+  schedule: { url: v => `/api/schedule?date=${v}`, ctl: ['תאריך', today(), 'date'],
+    draw: d => [...d.lessons.map(l => `<div class="item"><div class="big">${esc(l.lesson)}</div><div><div class="t">${esc(l.subject)}</div><div class="m">${l.start ? esc(l.start + '–' + l.end) + ' · ' : ''}${esc(l.info || '')}</div></div></div>`),
+      ...d.changes.map(c => item(c, 'change'))] },
+  changes: { url: v => `/api/changes?days=${v}`, ctl: ['ימים קדימה', 7], draw: d => d.changes.map(c => item(c, 'change')) },
+  exams: { url: v => `/api/exams?days=${v}`, ctl: ['ימים קדימה', 30], draw: d => d.exams.map(x => item(x)) },
+  events: { url: v => `/api/events?days=${v}`, ctl: ['ימים קדימה', 14], draw: d => [...d.events, ...d.notices].map(x => item(x)) },
+  tools: { url: v => `/api/tools?format=${v}`, ctl: ['פורמט', 'anthropic', 'select'], draw: null },
+};
+let cur = 'schedule';
+async function api(url, opts) {
+  const r = await fetch(url, opts); const j = await r.json().catch(() => ({ error: 'תשובה לא תקינה' }));
+  if (!r.ok) throw new Error(j.error || r.status); return j;
+}
+const post = (url, body) => api(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
+function drawCtl() {
+  const [label, def, kind] = VIEWS[cur].ctl;
+  $('ctl').innerHTML = `<label>${label} ${kind === 'select' ? `<select id="v"><option>anthropic</option><option>openai</option><option>gemini</option></select>`
+    : `<input id="v" type="${kind || 'number'}" value="${def}" ${kind ? '' : 'min="0" max="42"'}>`}</label><button id="go">הצגה</button>`;
+  $('go').onclick = load; $('v').onchange = load;
+}
+async function load() {
+  const v = $('v').value, view = VIEWS[cur];
+  $('out').innerHTML = '<div class="empty">טוען משחף…</div>'; $('raw').textContent = ''; $('meta').textContent = '';
+  const t0 = performance.now();
+  try {
+    const d = await api(view.url(v));
+    const json = JSON.stringify(d, null, 2);
+    $('raw').textContent = json;
+    $('meta').textContent = `${Math.round(performance.now() - t0)} מ״ש · ${JSON.stringify(d).length.toLocaleString()} תווים (כ-${Math.ceil(JSON.stringify(d).length / 3.5).toLocaleString()} טוקנים)${d.updatedAt ? ' · עודכן בשחף: ' + d.updatedAt : ''}`;
+    if (!view.draw) { $('out').innerHTML = '<div class="empty">הגדרות הכלים מופיעות ב-JSON למטה – פותחים את "ה-JSON שהסוכן מקבל".</div>'; $('raw').parentElement.open = true; return; }
+    const rows = view.draw(d);
+    $('out').innerHTML = rows.length ? `<div class="list">${rows.join('')}</div>` : `<div class="empty">${esc(d.note || 'אין נתונים בטווח הזה.')}</div>`;
+  } catch (e) { $('out').innerHTML = `<div class="error">${esc(e.message)}</div>`; }
+  status();
+}
+async function classes(chosen) {
+  try {
+    const { classes } = await api('/api/shahaf/classes');
+    $('cls').innerHTML = `<option value="">בחרו כיתה…</option>` + classes.map(c => `<option value="${esc(c.id)}" ${chosen && chosen.id === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
+    $('classBox').hidden = false;
+  } catch { $('classBox').hidden = true; }
+}
+async function status() {
+  try { const s = await api('/api/status');
+    $('mode').className = 'pill ' + (s.mode === 'mock' ? 'mock' : s.loggedIn ? 'live' : '');
+    $('mode').textContent = s.mode === 'mock' ? 'נתונים מומצאים' : s.loggedIn ? `מחובר לשחף · ${s.sessionAgeMin} דק׳` : 'לא מחובר עדיין';
+    $('school').textContent = s.school ? `${s.school}${s.class ? ' · כיתה ' + s.class.name : ''}` : '';
+    if (!s.loggedIn && s.mode !== 'mock') $('loginBox').open = true;
+    return s;
+  } catch { $('mode').className = 'pill err'; $('mode').textContent = 'השרת המקומי לא עונה'; return {}; }
+}
+$('loginForm').onsubmit = async e => {
+  e.preventDefault(); $('loginMsg').textContent = 'מתחבר…';
+  try {
+    const r = await post('/api/shahaf/login', { schoolId: $('schoolId').value, username: $('username').value, password: $('password').value });
+    $('password').value = ''; $('loginMsg').textContent = `מחובר: ${r.school}`; $('loginBox').open = false;
+    await classes(r.class); if (r.class) load(); else $('out').innerHTML = '<div class="empty">בחרו כיתה למעלה.</div>';
+  } catch (err) { $('loginMsg').textContent = err.message; }
+  status();
+};
+$('cls').onchange = async () => { if (!$('cls').value) return; try { await post('/api/shahaf/class', { cls: $('cls').value }); load(); } catch (e) { $('out').innerHTML = `<div class="error">${esc(e.message)}</div>`; } };
+document.querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
+  document.querySelectorAll('[data-k]').forEach(x => x.classList.toggle('on', x === b)); cur = b.dataset.k; drawCtl(); load(); });
+$('relogin').onclick = async () => { $('mode').textContent = 'מתחבר…'; try { await post('/api/login'); } catch (e) { $('out').innerHTML = `<div class="error">${esc(e.message)}</div>`; } status(); };
+$('logout').onclick = async () => { await post('/api/shahaf/logout').catch(() => {}); $('classBox').hidden = true; $('out').innerHTML = ''; status(); };
+drawCtl();
+(async () => { const s = await status(); const st = await api('/api/shahaf/status').catch(() => ({})); if (st.loggedIn || s.mode === 'mock') await classes(st.class); load(); })();
+</script>
+</body>
+</html>

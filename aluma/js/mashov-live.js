@@ -15,6 +15,23 @@ async function call(path, body) {
   return j;
 }
 
+// ---------- Shahaf, from the Mashov login (integrations/mashov/src/shahaf-link.js) ----------
+// offer: { can, connected, site ('' = the school has no Shahaf), missing: fields Mashov could not give, classGuess, class }
+export async function shahafOffer() { if (DIRECT) return { can: false }; try { return await call('shahaf/offer'); } catch { return { can: false }; } }
+// connect with Mashov's details; body adds only what was missing (schoolId, username, password, cls)
+export async function shahafConnect(body = {}) {
+  const r = await fetch('/api/mashov/shahaf/connect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.error || `השרת המקומי החזיר שגיאה ${r.status}`), { status: r.status, missing: j.missing || null, wrongPassword: !!j.wrongPassword });
+  return j;
+}
+export const shahafClass = cls => call('shahaf/class', { cls });
+export const shahafDisconnect = () => call('shahaf/disconnect', {});
+// the user's choice on this device: { on: true, cls } (connect by itself after the next Mashov login) | { skip: true }
+const SH_KEY = id => `aluma-shahaf:${id}`;
+export function shahafChoice(id) { try { return JSON.parse(localStorage.getItem(SH_KEY(id)) || 'null'); } catch { return null; } }
+export function setShahafChoice(id, v) { try { if (v) localStorage.setItem(SH_KEY(id), JSON.stringify(v)); else localStorage.removeItem(SH_KEY(id)); } catch { /* ignore */ } }
+
 // the local server's state: { running, loggedIn, mock, name }
 export async function status() {
   try { return { running: true, ...(await call('status')) }; }
@@ -110,7 +127,7 @@ export async function reconnect(ms = RECONNECT_MS) {
 
 function apply(d) {
   Object.assign(LIVE, {
-    source: 'משוב', calSource: 'משוב (מערכת שעות)',
+    source: 'משוב', calSource: d.calSource || 'משוב (מערכת שעות)', shahaf: d.shahaf || null,
     profile: d.profile, courses: d.courses, grades: d.grades, assignments: d.assignments,
     announcements: d.announcements, events: d.events, attendance: d.attendance || null, justifyReasons: d.justifyReasons || [], teachers: [], errors: d.errors || [], fetchedAt: d.fetchedAt,
   });

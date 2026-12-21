@@ -13,7 +13,7 @@
     "check": "node test-mashov-pilot.mjs",
     "check:mock": "node test-mashov-pilot.mjs --mock",
     "shape": "node test-mashov-pilot.mjs --shape",
-    "test": "node --test test/unit.test.mjs test/whatsapp.test.mjs test/justify.test.mjs test/wa-understand.test.mjs test/wa-understand-java.test.mjs test/wa-trust.test.mjs test/wa-timetable.test.mjs test/new-features.test.mjs"
+    "test": "node --test test/unit.test.mjs test/shahaf-link.test.mjs test/whatsapp.test.mjs test/justify.test.mjs test/wa-understand.test.mjs test/wa-understand-java.test.mjs test/wa-trust.test.mjs test/wa-timetable.test.mjs test/new-features.test.mjs"
   },
   "dependencies": {
     "baileys": "7.0.1",

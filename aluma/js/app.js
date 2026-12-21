@@ -208,7 +208,64 @@ async function startLive(prof) {
   ctx = liveContext(prof); activeStudentId = ctx.userId; activeConvId = null; view = 'chat';
   await Cloud.pull(ctx.userId);
   audit(ctx.userId, 'login', {}); render(); startReminders(); Cloud.metric('visit'); applyRole();
-  if (ctx.mashov) { lastFresh = Date.now(); keepFresh(); if (!MashovLive.offline && !syncing) { sendQueued(); checkGrades(); } await Morning.useAccount(ctx.userId); pushMorning(); }
+  if (ctx.mashov) { lastFresh = Date.now(); keepFresh(); if (!MashovLive.offline && !syncing) { sendQueued(); checkGrades(); } await Morning.useAccount(ctx.userId); pushMorning(); offerShahaf(); }
+}
+// ---------- Shahaf: after the Mashov login, one question – connect the school's Shahaf timetable with the same details? ----------
+// The school code, username, password and class come from Mashov (integrations/mashov/src/shahaf-link.js); only what
+// Mashov could not give is asked for. The choice is remembered on this device: next time it connects by itself.
+const SH_FIELDS = { schoolId: ['סמל מוסד', 'text', 'numeric'], username: ['שם משתמש בשחף', 'text', ''], password: ['הסיסמה של שחף', 'password', ''] };
+async function offerShahaf({ force = false } = {}) {
+  if (!ctx || !ctx.mashov || MashovLive.offline) return;
+  const id = ctx.userId, o = await MashovLive.shahafOffer();
+  if (!ctx || ctx.userId !== id || !o.can || o.connected) return;
+  const choice = MashovLive.shahafChoice(id);
+  if (!force && choice && choice.skip) return;
+  if (!force && choice && choice.on) {                       // chosen before: connect quietly; ask only if that fails
+    try { const r = await MashovLive.shahafConnect(choice.cls ? { cls: choice.cls } : {}); if (!r.needClass) return shahafDone(r, true); }
+    catch { /* asked below */ }
+  }
+  if (!force && o.site === '') return;                       // Mashov says the school has no Shahaf site
+  shahafCard(o);
+}
+let shahafAsk = null;                                          // { o, opts } while the question waits for an answer
+function closeShahaf() { shahafAsk = null; const c = document.getElementById('shahafcard'); if (c) c.remove(); }
+// the question, in the chat screen above the conversation (a card over the page would hide the composer's buttons)
+function shahafCard(o, { missing = o.missing || [], classes = null, msg = '' } = {}) {
+  shahafAsk = { o, opts: { missing, classes, msg }, id: ctx.userId };
+  const slot = document.getElementById('shahafslot');
+  if (!slot) return;                                           // another screen: shown when the chat is open again
+  let card = document.getElementById('shahafcard');
+  if (!card) { card = document.createElement('div'); card.id = 'shahafcard'; card.className = 'shahaf-ask'; card.setAttribute('role', 'region'); card.setAttribute('aria-label', 'חיבור לשחף'); slot.append(card); }
+  const fields = missing.filter(k => SH_FIELDS[k]).map(k => { const [label, type, mode] = SH_FIELDS[k];
+    return `<label>${label}<input name="${k}" type="${type}" ${mode ? `inputmode="${mode}"` : ''} ${k === 'username' && o.username ? `value="${esc(o.username)}"` : ''} required autocomplete="${type === 'password' ? 'current-password' : 'off'}"></label>`; }).join('');
+  const pickCls = classes ? `<label>הכיתה שלך בשחף<select name="cls" required><option value="">בחרו…</option>${classes.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></label>` : '';
+  const ask = classes ? `לא מצאתי בשחף את הכיתה ${o.classGuess ? `<b>${esc(o.classGuess)}</b> ` : ''}מהמשוב. מה הכיתה שלך?`
+    : missing.length ? 'להתחבר גם לשחף? חסרים לי רק הפרטים האלה:' : `להתחבר גם לשחף עם אותם פרטים של משוב?${o.classGuess ? ` (כיתה ${esc(o.classGuess)})` : ''}<small>כך מערכת השעות תגיע משחף, עם השינויים של כל יום, המבחנים והאירועים.</small>`;
+  card.innerHTML = `<form class="shform"><span>${ask}</span>${fields}${pickCls}${msg ? `<p class="err">${esc(msg)}</p>` : ''}
+    <div class="btns"><button class="btn primary" type="submit">${classes ? 'שמירה' : 'להתחבר לשחף'}</button><button class="btn ghost" type="button" data-sh="later">לא עכשיו</button><button class="btn ghost" type="button" data-sh="never">לא להציע שוב</button></div></form>`;
+  const f = card.querySelector('form'), id = ctx.userId;
+  card.querySelector('[data-sh=later]').onclick = () => closeShahaf();
+  card.querySelector('[data-sh=never]').onclick = () => { MashovLive.setShahafChoice(id, { skip: true }); closeShahaf(); };
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'מתחברת…';
+    const body = Object.fromEntries([...new FormData(f)].filter(([, v]) => v !== ''));
+    try {
+      const r = classes ? await MashovLive.shahafClass(body.cls) : await MashovLive.shahafConnect(body);
+      if (r.needClass) return shahafCard(o, { missing: [], classes: r.classes });
+      closeShahaf(); shahafDone(r);
+    } catch (err) {
+      // Shahaf did not take Mashov's password (or what was typed): ask for the Shahaf password (and username) only
+      const more = err.missing || (err.wrongPassword ? [...new Set([...missing, 'username', 'password'])] : missing);
+      shahafCard(o, { missing: more, classes, msg: err.wrongPassword ? 'שחף לא קיבל את הפרטים. כנראה שהסיסמה בשחף שונה – הקלידו את הפרטים של שחף.' : err.message });
+    }
+  };
+}
+async function shahafDone(r, quiet = false) {
+  if (!ctx) return;
+  MashovLive.setShahafChoice(ctx.userId, { on: true, cls: r.class ? String(r.class.id) : null });
+  if (!quiet) toast(`מחוברת לשחף ✓${r.class ? ` · כיתה ${r.class.name}` : ''} – מערכת השעות מגיעה עכשיו משחף`);
+  await refreshMashov();
 }
 // ---------- new grade (idea 4): after every real update from Mashov (never from the saved copy) ----------
 function checkGrades() {
@@ -647,7 +704,7 @@ function sideUser() {
       <span class="avatar">${esc(ctx.user.name[0])}</span><span class="who-t"><b>${esc(ctx.user.name)}</b><small>${esc(ROLE_NAMES[ctx.role])}</small></span><span class="acct-chev up" aria-hidden="true">⌃</span></button>
   </div></div>`;
 }
-function logout() { stopNet(); stopFresh(); syncing = false; MashovLive.accounts().then(a => { if (!a.length) Lock.off(); }).catch(() => Lock.off());   /* the lock is for the whole device: it stays while other accounts are kept here */ Morning.clear(); NewGrades.clear(ctx); WA.signOut(); AI.setOffline(false); audit(ctx.userId, 'logout', {}); if (ctx.mashov) MashovLive.logout(); else if (ctx.live) G.signOut(); setSession(null); ctx = null; document.body.classList.remove('side-open'); renderLogin(); }
+function logout() { closeShahaf(); stopNet(); stopFresh(); syncing = false; MashovLive.accounts().then(a => { if (!a.length) Lock.off(); }).catch(() => Lock.off());   /* the lock is for the whole device: it stays while other accounts are kept here */ Morning.clear(); NewGrades.clear(ctx); WA.signOut(); AI.setOffline(false); audit(ctx.userId, 'logout', {}); if (ctx.mashov) MashovLive.logout(); else if (ctx.live) G.signOut(); setSession(null); ctx = null; document.body.classList.remove('side-open'); renderLogin(); }
 // ---------- quick account switch on a shared phone / PC (idea 3) ----------
 // Every account kept on this device ("להישאר מחובר") can be switched to without logging in again. Before another
 // account opens, the phone's own lock is asked (fingerprint / screen-lock code) if the phone has one – so a sister
@@ -1022,10 +1079,12 @@ function renderChat() {
       ${noKids ? '' : `<div class="suggest">${sugs.map(([q, d, i]) => `<button class="sug" data-q="${esc(q)}" title="${esc(d)}">${icon(i)}<span><b>${esc(q)}</b><small>${esc(d)}</small></span></button>`).join('')}</div>`}
       ${rems.length ? `<div class="rem-strip" role="status"><b>${icon('bell', 15)} לפני שתשאלו</b><div class="rem-row">${rems.map(x => `<div class="rem ${x.level}"><small>${REM_KIND[x.kind] || 'תזכורת'}</small><span>${esc(x.kind === 'late' ? x.text.replace('באיחור: ', '') : x.text)}</span></div>`).join('')}</div></div>` : ''}
     </section>`}
+    <div id="shahafslot"></div>
     <section class="chat" id="chat" aria-label="שיחה עם אלומה"></section>
     ${composer}
   </div>`;
   const chat = document.getElementById('chat');
+  if (shahafAsk && shahafAsk.id === ctx.userId) shahafCard(shahafAsk.o, shahafAsk.opts);   // the Shahaf question stays until answered (in the page, never over it)
   tr.forEach((m, i) => chat.appendChild(m.who === 'me' ? userMsg(m.text) : aiMsg(m.res, i === tr.length - 1)));
   v.querySelectorAll('.sug').forEach(b => b.onclick = () => ask(b.dataset.q));
   const q = document.getElementById('q');
@@ -1852,7 +1911,8 @@ function renderSettings() {
     const L = G.LIVE;
     pages.mashov = { title: 'משוב', html: `<div class="sgroup"><div class="srow"><span class="st"><b>משוב</b><small>קריאה בלבד · ${L.courses.length} מקצועות · ${L.grades.length} ציונים · ${L.assignments.length} שיעורי בית · ${L.announcements.length} הודעות</small></span><span class="tag ok">מחובר</span></div></div>
     ${L.errors.length ? `<h3>מה לא נקרא ממשוב</h3><ul class="err">${L.errors.map(e => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}
-    <div class="btns"><button class="btn" id="mrefresh">רענון ממשוב</button></div>` };
+    ${L.shahaf ? `<div class="sgroup"><div class="srow"><span class="st"><b>שחף</b><small>מערכת שעות, שינויים, מבחנים ואירועים${L.shahaf.class ? ` · כיתה ${esc(L.shahaf.class.name)}` : ''}</small></span><span class="tag ok">מחובר</span></div></div>` : ''}
+    <div class="btns"><button class="btn" id="mrefresh">רענון ממשוב</button>${MashovLive.DIRECT ? '' : `<button class="btn ghost" id="shconnect">${L.shahaf ? 'ניתוק משחף' : 'חיבור לשחף'}</button>`}</div>` };
     rows.conn.push(sRow('mashov', '🏫', 'משוב', '<span class="sdot ok"></span>מחובר · קריאה בלבד', '', L.errors.length ? '<span class="sbadge">⚠ לבדוק</span>' : ''));
   }
   if (WA.available(ctx) || WA.mode()) {
@@ -2038,6 +2098,11 @@ function renderSettings() {
   if (wb && WA.available(ctx) && WA.mode() === 'notifications') WA.status().then(st => st.state === 'connected' ? WA.checkSetup(ctx) : []).then(pr => { if (wb.isConnected && pr.some(x => x.level !== 'info')) wb.hidden = false; }).catch(() => {});
   const mr = v.querySelector('#mrefresh');
   if (mr) mr.onclick = async () => { mr.disabled = true; mr.textContent = 'מרעננת…'; if (MashovLive.offline) { await tryReconnect(); if (MashovLive.offline) { mr.disabled = false; mr.textContent = 'לנסות שוב'; mr.insertAdjacentHTML('afterend', '<span class="err"> עדיין אין חיבור למשוב.</span>'); } return; } try { await MashovLive.load(); await WA.refresh(ctx); renderSettings(); } catch (e) { mr.disabled = false; mr.insertAdjacentHTML('afterend', `<span class="err">${esc(e.message)}</span>`); } };
+  const shc = v.querySelector('#shconnect');
+  if (shc) shc.onclick = async () => {
+    if (G.LIVE.shahaf) { await MashovLive.shahafDisconnect().catch(() => {}); MashovLive.setShahafChoice(ctx.userId, { skip: true }); await refreshMashov(); renderSettings(); }
+    else offerShahaf({ force: true });
+  };
   const gr = v.querySelector('#grefresh');
   if (gr) gr.onclick = async () => { gr.disabled = true; gr.textContent = 'מרעננת…'; try { await G.refresh(); renderSettings(); } catch (e) { gr.disabled = false; gr.insertAdjacentHTML('afterend', `<span class="err">${esc(e.message)}</span>`); } };
   v.querySelectorAll('[data-delmem]').forEach(b => b.onclick = () => { db().memories[ctx.userId] = mem.filter(m => m.id !== b.dataset.delmem); save(); audit(ctx.userId, 'memory_deleted', {}); if (ctx.live) Cloud.push(ctx.userId); renderSettings(); });

@@ -1285,3 +1285,11 @@ ul.sgroup.wa-trust .wa-trust-ed { padding: 0 14px 12px; }
 .lockscreen .lock-in { max-width: 340px; display: grid; gap: 10px; justify-items: center; }
 .lockscreen h2 { margin: 6px 0 0; font-size: 1.25rem; }
 body.locked { overflow: hidden; }
+/* Shahaf from the Mashov login: one question card in the chat screen (app.js shahafCard) */
+.shahaf-ask { margin: 8px 0 4px; padding: 12px 14px; border-radius: 14px; background: var(--card, #fff); border: 1px solid var(--line, #ddd); border-inline-start: 4px solid var(--gold, #a9781e); }
+.shahaf-ask .shform { display: grid; gap: 8px; }
+.shahaf-ask .shform small { display: block; color: var(--ink2, #555); font-size: .85rem; }
+.shahaf-ask label { display: grid; gap: 2px; font-size: .88rem; max-width: 320px; }
+.shahaf-ask input, .shahaf-ask select { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line, #ddd); background: var(--card, #fff); color: var(--ink, #111); }
+.shahaf-ask .btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.shahaf-ask .err { margin: 0; }

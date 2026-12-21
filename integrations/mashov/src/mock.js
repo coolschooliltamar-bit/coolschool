@@ -64,8 +64,9 @@ export const MOCK_SCHOOLS = [
 
 export class MockClient {
   constructor({ failNext = 0 } = {}) { this.session = null; this.failNext = failNext; this.data = rawFixtures(); }
-  async login() { this.session = { userId: 'mock-student', csrf: 'x', cookie: 'x', at: Date.now(), children: 0, name: 'נועה (נתונים מומצאים)' }; return { userId: 'mock-student', children: 0, name: this.session.name }; }
+  async login() { this.session = { userId: 'mock-student', csrf: 'x', cookie: 'x', at: Date.now(), children: 0, name: 'נועה (נתונים מומצאים)', cls: { code: 'ט', num: '2' } }; return { userId: 'mock-student', children: 0, name: this.session.name }; }
   logout() { this.session = null; }
+  async coolSite() { return 'https://demo.shahaf.site'; }   // the invented school uses Shahaf too
   async schools() { return structuredClone(MOCK_SCHOOLS); }
   async #get(key) {
     if (!this.session) throw new MashovError('אין סשן פעיל', { status: 401 });

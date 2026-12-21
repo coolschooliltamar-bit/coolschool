@@ -14,6 +14,7 @@ import { MockClient } from './mock.js';
 import { anthropicTools, openaiTools, geminiTools, runTool } from './tools.js';
 import { toLive } from './live.js';
 import { sendJustifications, cancelJustification } from './justify.js';
+import * as ShahafLink from './shahaf-link.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const ALUMA_DIR = resolve(process.env.ALUMA_DIR || join(HERE, '..', '..', '..', 'aluma'));
@@ -38,6 +39,9 @@ const GEMINI_ORIGIN = 'http://localhost:8765';
 export function adoptSession(state, session) {
   const auth = new AuthManager({ external: true }, { client: new MashovClient() });
   auth.adopt(session);
+  if (/^\d{5,9}$/.test(String(session.tz || ''))) auth.client.session.tz = String(session.tz);   // the ID number – a username to offer for Shahaf
+  const prev = state.auth && state.auth.client.session;
+  if (!prev || prev.userId !== session.userId) { ShahafLink.disconnect(state); state.shahafSite = undefined; }   // another student
   state.auth = auth;
   return auth;
 }
@@ -110,11 +114,21 @@ export function createApp(state, { mock = false, geminiProxy = GEMINI_PROXY } = 
       MASHOV_USERNAME: String(b.username || '').trim(), MASHOV_PASSWORD: String(b.password || ''), MASHOV_STUDENT_ID: b.studentId ? String(b.studentId) : '' });
     const auth = new AuthManager(cfg);
     await auth.ensure();                 // a wrong password throws here, and the old session stays as it was
+    const prev = state.auth && state.auth.cfg, same = prev && String(prev.schoolId) === String(cfg.schoolId) && String(prev.username) === String(cfg.username);
+    if (!same) { ShahafLink.disconnect(state); state.shahafSite = undefined; }   // another account: its Shahaf is connected again from its own login
     state.auth = auth;
     return { ok: true, name: auth.client.session.name };
   }));
-  app.post('/api/mashov/logout', (req, res) => { if (state.auth) state.auth.client.logout(); state.auth = null; res.json({ ok: true }); });
-  app.get('/api/mashov/live', wrap(() => toLive(need())));
+  app.post('/api/mashov/logout', (req, res) => { if (state.auth) state.auth.client.logout(); state.auth = null; ShahafLink.disconnect(state); state.shahafSite = undefined; res.json({ ok: true }); });
+  app.get('/api/mashov/live', wrap(async () => ShahafLink.mergeLive(await toLive(need()), state)));
+  // Shahaf with the Mashov login's details (src/shahaf-link.js) – offered by Aluma after logging in to Mashov
+  app.get('/api/mashov/shahaf/offer', wrap(() => ShahafLink.offer(state)));
+  app.post('/api/mashov/shahaf/connect', async (req, res) => {
+    try { res.json(await ShahafLink.connect(state, req.body || {}, { mock })); }
+    catch (e) { res.status(e.isAuth ? 401 : e.status === 400 || e.status === 404 ? e.status : 502).json({ error: e.message, ...(e.missing ? { missing: e.missing } : {}), wrongPassword: !!e.isAuth }); }
+  });
+  app.post('/api/mashov/shahaf/class', wrap(req => ShahafLink.chooseClass(state, (req.body || {}).cls)));
+  app.post('/api/mashov/shahaf/disconnect', (req, res) => { ShahafLink.disconnect(state); res.json({ ok: true }); });
   // justification requests – sent only when the user pressed "אישור ושליחה" in Aluma
   app.post('/api/mashov/justify', wrap(req => sendJustifications(need(), req.body || {})));
   app.post('/api/mashov/unjustify', wrap(req => cancelJustification(need(), req.body || {})));
