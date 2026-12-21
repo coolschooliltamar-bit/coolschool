@@ -217,16 +217,26 @@ async function startLive(prof) {
 //   'site'  – no login at all: the school's Shahaf site (the address Mashov names, or one the student pastes)
 //   'login' – the Shahaf app's username and password (Mashov's ones first; only what is missing is asked)
 const SH_FIELDS = { site: ['הכתובת של אתר שחף של בית הספר', 'text', 'url', 'school.shahaf.site'], schoolId: ['סמל מוסד', 'text', 'numeric'], username: ['שם משתמש בשחף', 'text', ''], password: ['הסיסמה של שחף', 'password', ''] };
+// 22.12, the user: the timetable comes from Shahaf BY DEFAULT – after the Mashov login Aluma connects by itself (the
+// school's site, no login; or Mashov's details) and asks only when something is missing. "ניתוק משחף" in the settings
+// (or "לא להציע שוב") turns this off for the account; "חיבור לשחף" (force) asks again.
 async function offerShahaf({ force = false } = {}) {
   if (!ctx || !ctx.mashov || MashovLive.offline) return;
   const id = ctx.userId, o = await MashovLive.shahafOffer();
   if (!ctx || ctx.userId !== id || !o.can || o.connected) return;
   const choice = MashovLive.shahafChoice(id);
   if (!force && choice && choice.skip) return;
-  if (!force && choice && choice.on) {                       // chosen before: connect quietly the same way; ask only if that fails
-    const again = { ...(choice.cls ? { cls: choice.cls } : {}), ...(choice.mode ? { mode: choice.mode } : {}), ...(choice.site ? { site: choice.site } : {}) };
-    try { const r = await MashovLive.shahafConnect(again); if (!r.needClass) return shahafDone(r, true); }
-    catch { /* asked below */ }
+  if (!force && !(o.site === '' && !(choice && choice.on))) {   // by itself: the way chosen before, else the school's site, else Mashov's details
+    const again = choice && choice.on ? { ...(choice.cls ? { cls: choice.cls } : {}), ...(choice.mode ? { mode: choice.mode } : {}), ...(choice.site ? { site: choice.site } : {}) }
+      : o.siteUrl ? { mode: 'site' } : !(o.missing || []).length ? { mode: 'login' } : null;
+    if (again) {
+      try {
+        const r = await MashovLive.shahafConnect(again);
+        if (!ctx || ctx.userId !== id) return;
+        if (!r.needClass) return shahafDone(r, !!(choice && choice.on));   // the first time a short note, later quietly
+        return shahafCard(o, { mode: r.mode || 'site', missing: [], classes: r.classes });   // only the class is missing
+      } catch { /* asked below */ }
+    }
   }
   if (!force && o.site === '') return;                       // Mashov says the school has no Shahaf site
   shahafCard(o);                                             // the site way first (no login); the username / password way is one button away
@@ -277,7 +287,7 @@ function shahafCard(o, { mode = 'site', missing = o.siteUrl ? [] : ['site'], cla
 async function shahafDone(r, quiet = false) {
   if (!ctx) return;
   MashovLive.setShahafChoice(ctx.userId, { on: true, cls: r.class ? String(r.class.id) : null, ...(r.mode ? { mode: r.mode } : {}), ...(r.site ? { site: r.site } : {}) });   // no password – never
-  if (!quiet) toast(`מחוברת לשחף ✓${r.class ? ` · כיתה ${r.class.name}` : ''} – מערכת השעות מגיעה עכשיו משחף`);
+  if (!quiet) toast(`מערכת השעות מגיעה עכשיו משחף${r.class ? ` (כיתה ${r.class.name})` : ''} ✓ – אפשר לנתק בהגדרות ← משוב`);
   await refreshMashov();
 }
 // ---------- new grade (idea 4): after every real update from Mashov (never from the saved copy) ----------
@@ -2114,7 +2124,7 @@ function renderSettings() {
   const shc = v.querySelector('#shconnect');
   if (shc) shc.onclick = async () => {
     if (G.LIVE.shahaf) { await MashovLive.shahafDisconnect().catch(() => {}); MashovLive.setShahafChoice(ctx.userId, { skip: true }); await refreshMashov(); renderSettings(); }
-    else offerShahaf({ force: true });
+    else { go('chat'); offerShahaf({ force: true }); }   // the question is in the chat screen – go there to show it
   };
   const gr = v.querySelector('#grefresh');
   if (gr) gr.onclick = async () => { gr.disabled = true; gr.textContent = 'מרעננת…'; try { await G.refresh(); renderSettings(); } catch (e) { gr.disabled = false; gr.insertAdjacentHTML('afterend', `<span class="err">${esc(e.message)}</span>`); } };

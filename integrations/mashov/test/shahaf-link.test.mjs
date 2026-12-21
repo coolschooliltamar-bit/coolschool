@@ -45,6 +45,7 @@ async function serve(state, opts) {
   return { base: `http://127.0.0.1:${server.address().port}`, close: () => new Promise(r => server.close(r)) };
 }
 
+process.env.MASHOV_MOCK_SHAHAF = '1';   // the invented school with a Shahaf site, for the server test below
 test('server (mock): Mashov login → offer → connect with the same details → Shahaf in the live data → logout drops it', async () => {
   const state = { auth: null };
   const s = await serve(state, { mock: true, geminiProxy: 'http://127.0.0.1:9' });

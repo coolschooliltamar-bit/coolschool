@@ -66,7 +66,13 @@ export class MockClient {
   constructor({ failNext = 0 } = {}) { this.session = null; this.failNext = failNext; this.data = rawFixtures(); }
   async login() { this.session = { userId: 'mock-student', csrf: 'x', cookie: 'x', at: Date.now(), children: 0, name: 'נועה (נתונים מומצאים)', cls: { code: 'ט', num: '2' } }; return { userId: 'mock-student', children: 0, name: this.session.name }; }
   logout() { this.session = null; }
-  async coolSite() { return 'https://demo.shahaf.site'; }   // the invented school uses Shahaf too
+  // the invented school: by default WITHOUT Shahaf ('' – like many real schools), so the Mashov tests see Mashov's own
+  // timetable; with MASHOV_MOCK_SHAHAF=1 (or window.ALUMA_MOCK_SHAHAF in the phone mode) it has a Shahaf site, and
+  // Aluma connects to it by itself (test/shahaf-offer.e2e.cjs)
+  async coolSite() {
+    const on = (globalThis.process && process.env && process.env.MASHOV_MOCK_SHAHAF === '1') || globalThis.ALUMA_MOCK_SHAHAF === true;
+    return on ? 'https://demo.shahaf.site' : '';
+  }
   async schools() { return structuredClone(MOCK_SCHOOLS); }
   async #get(key) {
     if (!this.session) throw new MashovError('אין סשן פעיל', { status: 401 });
