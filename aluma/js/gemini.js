@@ -320,6 +320,18 @@ export function grounded(text, toolJson, question, seen = '') {
 export const UNSURE_NUMBER = 'לא רציתי לכתוב מספר שלא בדקתי במערכת. אפשר לשאול שוב, למשל "מה הציון שלי בלשון?"';
 // The whole answer has a hard deadline: if Google is busy, the app answers locally instead of waiting (ו).
 export const ANSWER_DEADLINE_MS = 18000;
+// 21.12 (the user's screenshot): sometimes the model writes its own thinking into the answer as plain text –
+// "המשתמש שואל… אני צריכה לענות בקצרה, בשנינות… אני לא צריכה להפעיל שום כלי… תשובה משוננת: <the answer>".
+// leaked() spots such a start; unleak() keeps only what follows the last "תשובה…:" label (null = nothing usable → ask again).
+const LEAK = /^\s*(?:המשתמש(?:ת)?\s+(?:שואל|שואלת|כותב|כותבת|מבקש|מבקשת|רוצה|אומר|אומרת)|השאלה של המשתמש|המשתמש\/ת|אני צריכה (?:לענות|להגיב|לשמור)|אני לא צריכה להפעיל|הוראות:|ניתוח:|מחשבה:|the user (?:asks|is asking|wants|says)\b)/i;
+const LEAK_ANY = /(אני לא צריכה להפעיל (?:שום )?כלי|בלי לצאת מהדמות|(?:^|\n)\s*(?:המשתמש|המשתמשת) (?:שואל|שואלת|כותב|כותבת|מבקש|מבקשת))/;
+export const leaked = t => LEAK.test(String(t || '')) || LEAK_ANY.test(String(t || ''));
+export function unleak(t) {
+  const m = [...String(t || '').matchAll(/(?:^|\n|\.\s)\s*\**(?:תשובה|התשובה|answer|final answer)[^:\n]{0,25}:\**\s*/gi)].pop();
+  const rest = m ? String(t).slice(m.index + m[0].length).trim().replace(/^["“”]|["“”]$/g, '').trim() : '';
+  return rest && !leaked(rest) ? rest : null;
+}
+
 export async function geminiAnswer(ctx, question, { activeStudentId, history = [], onStep, deadlineMs = ANSWER_DEADLINE_MS, fileParts = [] } = {}) {
   const until = Date.now() + deadlineMs;
   let model = await pickModel();
@@ -329,7 +341,7 @@ export async function geminiAnswer(ctx, question, { activeStudentId, history = [
   // numbers already shown in this conversation (for grounded – stays on the device)
   const seen = history.slice(-20).map(m => (m.who === 'me' ? m.text : `${(m.res && m.res.text) || ''} ${JSON.stringify((m.res && m.res.cards) || [])}`)).join(' ');
   const tools = declarations(ctx);
-  const allCards = {}; let toolJson = ''; const used = [];
+  const allCards = {}; let toolJson = ''; const used = []; let retried = false;
   db().stats.questions++; save(); audit(ctx.userId, 'question', {});
   for (let round = 0; round < 6; round++) {
     const out = await generate({
@@ -343,7 +355,13 @@ export async function geminiAnswer(ctx, question, { activeStudentId, history = [
     const parts = cand.content.parts || [];
     const calls = parts.filter(p => p.functionCall);
     if (!calls.length) {
-      const text = fixForeign(parts.map(p => p.text || '').join('').trim()) || 'לא מצאתי תשובה.';
+      let text = fixForeign(parts.filter(p => !p.thought).map(p => p.text || '').join('').trim()) || 'לא מצאתי תשובה.';   // parts Google marks as thinking are never shown
+      if (leaked(text)) {                                   // 21.12: the model's thinking leaked into the answer
+        const clean = unleak(text);
+        if (clean) text = clean;
+        else if (!retried) { retried = true; round--; continue; }   // nothing usable → ask once more (same question, no extra tools)
+        else return { text: 'לא הצלחתי לנסח תשובה ברורה. אפשר לשאול שוב?', cards: Object.values(allCards).flat(), chips: [], model, toolsUsed: used };
+      }
       const cards = Object.values(allCards).flat();
       if (!fileParts.length && !grounded(text, toolJson, question, seen)) return { text: cards.length ? 'הנה הנתונים כפי שהם במערכת:' : UNSURE_NUMBER, cards, chips: [], model, toolsUsed: used };
       const bad = Tone.unkind(text, question, Tone.get(ctx));                 // 21.12: no crude words in any voice; mean words / 'yes, I'll destroy…' jokes only in שנון
