@@ -257,6 +257,7 @@ async function shahafAnswer() {
   setTimeout(() => offerShahaf({ force: true }), 0);              // the card shows above the conversation
   return r('עוד לא מחוברת לשחף. פתחתי למעלה, מעל השיחה, כרטיס **"חיבור לשחף"**: ברוב בתי הספר מספיקה הכתובת של אתר שחף של בית הספר – בלי סיסמה ובלי כניסה עם משרד החינוך. יש לך שם משתמש וסיסמה לשחף? יש שם כפתור גם לזה.');
 }
+const SH_LOGIN = o => [...new Set([...(o.missing || []), 'username', 'password'])];   // the login way: always the Shahaf username + password
 let shahafAsk = null;                                          // { o, opts } while the question waits for an answer
 function closeShahaf() { shahafAsk = null; const c = document.getElementById('shahafcard'); if (c) c.remove(); }
 // the question, in the chat screen above the conversation (a card over the page would hide the composer's buttons)
@@ -273,7 +274,7 @@ function shahafCard(o, { mode = 'site', missing = o.siteUrl ? [] : ['site'], cla
   const ask = classes ? `לא מצאתי בשחף את הכיתה ${o.classGuess ? `<b>${esc(o.classGuess)}</b> ` : ''}מהמשוב. מה הכיתה שלך?`
     : mode === 'site' && !missing.length ? `להתחבר גם לשחף?${cls}<small>בית הספר מפרסם את מערכת השעות באתר שחף, אז לא צריך סיסמה ולא כניסה עם משרד החינוך. מערכת השעות תגיע משחף, עם השינויים של כל יום, המבחנים והאירועים.</small>`
     : mode === 'site' ? `להתחבר גם לשחף?${cls}<small>לא צריך סיסמה ולא כניסה עם משרד החינוך – רק הכתובת של אתר שחף של בית הספר (למשל מהקישור שבית הספר שולח).</small>`
-    : missing.length ? 'להתחבר לשחף עם שם משתמש וסיסמה? חסרים לי רק הפרטים האלה:' : `להתחבר לשחף עם אותם פרטים של משוב?${cls}`;
+    : missing.includes('password') ? 'להתחבר לשחף עם שם משתמש וסיסמה – הקלידו את הפרטים של שחף:' : missing.length ? 'להתחבר לשחף עם שם משתמש וסיסמה? חסרים לי רק הפרטים האלה:' : `להתחבר לשחף עם אותם פרטים של משוב?${cls}`;
   const other = classes ? '' : mode === 'site' ? '<button class="btn ghost" type="button" data-sh="login">יש לי שם משתמש וסיסמה לשחף</button>'
     : '<button class="btn ghost" type="button" data-sh="site">נכנסים לשחף עם משרד החינוך</button>';
   card.innerHTML = `<form class="shform"><span>${ask}</span>${fields}${pickCls}${msg ? `<p class="err">${esc(msg)}</p>` : ''}
@@ -281,7 +282,9 @@ function shahafCard(o, { mode = 'site', missing = o.siteUrl ? [] : ['site'], cla
   const f = card.querySelector('form'), id = ctx.userId;
   card.querySelector('[data-sh=later]').onclick = () => closeShahaf();
   card.querySelector('[data-sh=never]').onclick = () => { MashovLive.setShahafChoice(id, { skip: true }); closeShahaf(); };
-  const toLogin = card.querySelector('[data-sh=login]'); if (toLogin) toLogin.onclick = () => shahafCard(o, { mode: 'login', missing: o.missing || [] });
+  // 23.12 (the user's recording): "יש לי שם משתמש וסיסמה לשחף" showed only "עם אותם פרטים של משוב?" – no place to type
+  // the Shahaf details. Now it always asks for the Shahaf username + password (the username starts as Mashov's).
+  const toLogin = card.querySelector('[data-sh=login]'); if (toLogin) toLogin.onclick = () => shahafCard(o, { mode: 'login', missing: SH_LOGIN(o) });
   const toSite = card.querySelector('[data-sh=site]'); if (toSite) toSite.onclick = () => shahafCard(o, { mode: 'site', missing: o.siteUrl ? [] : ['site'] });
   f.onsubmit = async e => {
     e.preventDefault();
@@ -293,7 +296,7 @@ function shahafCard(o, { mode = 'site', missing = o.siteUrl ? [] : ['site'], cla
       closeShahaf(); shahafDone(r);
     } catch (err) {
       // the site is closed or unreachable: the username / password way, with the reason
-      if (err.useLogin) return shahafCard(o, { mode: 'login', missing: o.missing || [], msg: err.message });
+      if (err.useLogin) return shahafCard(o, { mode: 'login', missing: SH_LOGIN(o), msg: err.message });
       // Shahaf did not take Mashov's password (or what was typed): ask for the Shahaf password (and username) only
       const more = err.missing || (err.wrongPassword ? [...new Set([...missing, 'username', 'password'])] : missing);
       shahafCard(o, { mode, missing: more, classes, msg: err.wrongPassword ? `שחף לא קיבל את הפרטים. כנראה שהפרטים בשחף שונים – הקלידו את הפרטים של שחף.${/\(([A-Z_]+)\)/.test(err.message || '') ? ` (קוד: ${RegExp.$1})` : ''}` : err.message });

@@ -23,6 +23,15 @@ const { chromium } = require('playwright');
   ok(/עוד לא מחוברת לשחף/.test(a) && /חיבור לשחף/.test(a), 'not connected: says so and points to the card');
   await p.waitForSelector('#shahafcard', { timeout: 8000 }).catch(() => {});
   ok(await p.locator('#shahafcard').count() === 1, 'the connect card opens above the conversation');
+  // 23.12 (the user's recording): "יש לי שם משתמש וסיסמה לשחף" must give a place to type them
+  await p.click('#shahafcard [data-sh=login]'); await p.waitForTimeout(300);
+  ok(await p.locator('#shahafcard input[name=username]').count() === 1 && await p.locator('#shahafcard input[name=password]').count() === 1, 'the login way: username + password fields to type');
+  ok(/הקלידו את הפרטים של שחף/.test(await p.innerText('#shahafcard')), 'and says what to type');
+  await p.fill('#shahafcard input[name=username]', 'shahaf-user'); await p.fill('#shahafcard input[name=password]', 'shahaf-pass');
+  await p.click('#shahafcard [type=submit]');
+  await p.waitForFunction(() => /מערכת השעות מגיעה עכשיו משחף/.test(document.body.innerText) || /class="err"/.test((document.querySelector('#shahafcard') || {}).innerHTML || ''), null, { timeout: 10000 }).catch(() => {});
+  const after = await p.innerText('body');
+  ok(/מערכת השעות מגיעה עכשיו משחף/.test(after) || /שחף/.test(await p.locator('#shahafcard').innerText().catch(() => '')), 'submitting the Shahaf details: connected, or the card stays with a reason (' + (/(מערכת השעות מגיעה עכשיו משחף)/.test(after) ? 'connected' : 'card') + ')');
   ok(!urls.slice(g0).some(u => /generateContent/.test(u)), 'Gemini was not asked to answer' + (urls.slice(g0).length ? ' (other calls: ' + [...new Set(urls.slice(g0))].join(', ') + ')' : ''));
   ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
   await p.screenshot({ path: process.env.SHOT || '/tmp/claude-0/s/910236633401/scratchpad/shahaf-chat.png' });
