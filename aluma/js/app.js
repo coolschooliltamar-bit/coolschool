@@ -241,6 +241,22 @@ async function offerShahaf({ force = false } = {}) {
   if (!force && o.site === '') return;                       // Mashov says the school has no Shahaf site
   shahafCard(o);                                             // the site way first (no login); the username / password way is one button away
 }
+// 23.12 (the user's screenshot): "איך אני מחבר אותך לשחף?" / "את מחוברת לשחף?" went to Gemini, which knows nothing about
+// Shahaf ("אין לי גישה אליה או לשום תלמיד אחר"). Now the app answers from the real state and opens the connect card.
+const SH_Q = /(מחובר|מחוברת|מחבר|מחברת|אחבר|נחבר|לחבר|תחבר|מתחבר|להתחבר|התחבר|חיבור|לנתק|ניתוק|מנותק|עובד|עובדת|מה זה שחף|connect)/;
+function isShahafQuestion(text) { const t = String(text || ''); return /שחף|shahaf/i.test(t) && SH_Q.test(t) && t.length <= 80; }
+async function shahafAnswer() {
+  const r = text => ({ text, cards: [], chips: [] });
+  if (!ctx.mashov) return r('שחף (מערכת השעות של בית הספר) מתחבר דרך הכניסה עם **משוב**: אחרי שמתחברים למשוב באפליקציה של אלומה, אני מתחברת לשחף לבד.');
+  const L = G.LIVE.shahaf;
+  if (L) return r(`כן, אני מחוברת לשחף${L.class ? ` (כיתה ${L.class.name})` : ''} ✓ מערכת השעות, השינויים, המבחנים והאירועים מגיעים משם. לנתק: הגדרות ← משוב ← "ניתוק משחף".`);
+  if (MashovLive.offline) return r('כרגע אין חיבור לאינטרנט, אז אי אפשר להתחבר לשחף. כשהחיבור יחזור – הגדרות ← משוב ← "חיבור לשחף".');
+  const o = await MashovLive.shahafOffer();
+  if (o.connected) return r('כן, אני מחוברת לשחף ✓ אם המערכת עוד לא התעדכנה – הגדרות ← משוב ← "רענון ממשוב".');
+  if (!o.can) return r('כרגע לא הצלחתי לבדוק את החיבור לשחף. אפשר לנסות שוב בעוד רגע, או בהגדרות ← משוב ← "חיבור לשחף".');
+  setTimeout(() => offerShahaf({ force: true }), 0);              // the card shows above the conversation
+  return r('עוד לא מחוברת לשחף. פתחתי למעלה, מעל השיחה, כרטיס **"חיבור לשחף"**: ברוב בתי הספר מספיקה הכתובת של אתר שחף של בית הספר – בלי סיסמה ובלי כניסה עם משרד החינוך. יש לך שם משתמש וסיסמה לשחף? יש שם כפתור גם לזה.');
+}
 let shahafAsk = null;                                          // { o, opts } while the question waits for an answer
 function closeShahaf() { shahafAsk = null; const c = document.getElementById('shahafcard'); if (c) c.remove(); }
 // the question, in the chat screen above the conversation (a card over the page would hide the composer's buttons)
@@ -1307,9 +1323,10 @@ async function ask(text, { full = false } = {}) {
   // "תדברי רשמי", "תעני לי יותר קצר" – a short request about HOW Aluma talks (not a question with it)
   const voiceReq = !quick && !file && !tool && text.length <= 60 && !/(מה |מתי|כמה|איזה|איפה|למה|\?)/.test(text) ? Tone.parseVoiceRequest(text) : null;
   const waq = !voiceReq && !wantChart && !quick && !file && !tool && WA.isQuestion(text);   // WhatsApp: the exact answer (access, groups, messages) – never "I have no access" from Gemini
-  const just = !voiceReq && !waq && !wantChart && !quick && !file && !tool && J.isJustifyRequest(ctx, text);
+  const shq = !voiceReq && !waq && !wantChart && !quick && !file && !tool && isShahafQuestion(text);   // 23.12: Shahaf's connection – the real state, never Gemini's guess
+  const just = !voiceReq && !waq && !shq && !wantChart && !quick && !file && !tool && J.isJustifyRequest(ctx, text);
   const mreq = !voiceReq && !wantChart && !quick && !file && !tool && !just ? (J.isCatalog(ctx, text) ? 'catalog' : J.requestKind(ctx, text)) : null;   // other requests in Mashov
-  const routed = egg || voiceReq || quick || file || full || waq || just || mreq || (english && AI.enabled()) ? null : routeQuestion(ctx, enHe || text);
+  const routed = egg || voiceReq || quick || file || full || waq || shq || just || mreq || (english && AI.enabled()) ? null : routeQuestion(ctx, enHe || text);
   const fastIntent = quick ? 'safety' : routed ? routed.intent : null;
   if (wantChart) {
     st.querySelector('.steps').innerHTML = ['מבינה את הבקשה', 'אוספת את הנתונים', 'מציירת גרף'].map(x => `<div class="step run"><span class="dot"></span>${x}</div>`).join('');
@@ -1319,6 +1336,8 @@ async function ask(text, { full = false } = {}) {
     res = { text: 'כרמונז? **אגדה.** 😎', cards: [], chips: [] }; confetti();
   } else if (voiceReq) {
     Tone.set(ctx, voiceReq); res = { text: Tone.switchedText(voiceReq), cards: [], chips: [] };
+  } else if (shq) {
+    res = await shahafAnswer();
   } else if (english && !AI.enabled() && !enHe) {
     res = { text: EN.NOT_UNDERSTOOD, cards: [], chips: ['my grades', 'homework due tomorrow', 'my schedule tomorrow'] };
   } else if (waq) {   // waFrom: from where the text is WhatsApp content – it is never sent to Gemini (also not as chat history)
