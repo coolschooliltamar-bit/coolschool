@@ -29,6 +29,7 @@ import * as Lock from './lock.js';
 import * as Morning from './morning.js';
 import * as NewGrades from './new-grades.js';
 import * as Battery from './battery.js';
+import * as Bugs from './bugs.js';
 import { DEMO_LOGOUT_BUTTON } from './config.js';
 Rem.addSource(() => [...WA.setupReminders(), ...WA.reminders(), ...WA.homeworkReminders(), ...(ctx && ctx.mashov ? NewGrades.reminders(ctx, G.LIVE.grades) : [])]);   // WhatsApp updates + new homework understood on the device (trusted senders) + new grades → the bell
 
@@ -2059,6 +2060,15 @@ function renderSettings() {
     rows.priv.unshift(sRow('kids', '👨‍👩‍👧', 'הילדים שלי', '', String(links.filter(l => l.status === 'active').length)));
   }
   rows.priv.push(sToggle('sharelearn', '🤝', 'עזרה בשיפור אלומה', 'משתפת רק מילים בודדות – בלי משפטים, שמות או מידע אישי', (db().settings[ctx.userId] || {}).shareLearning !== false));
+  // bug reports (24.12, the user's choice) – for everyone; a row in the owner's Google Sheet at once (js/bugs.js)
+  pages.bug = { title: 'דיווח על באג', html: Bugs.ready() ? `<p class="hint">משהו לא עבד כמו שצריך? ספרו מה קרה – הדיווח מגיע ישר לצוות של אלומה.</p>
+    <form id="bugform" class="bugform"><label for="bugscreen">איפה זה קרה?</label><select id="bugscreen">${['צ׳אט', 'מערכת שעות', 'ציונים', 'שיעורי בית', 'וואטסאפ', 'שחף', 'הגדרות', 'כניסה / התחברות', 'התראות', 'אחר'].map(x => `<option>${x}</option>`).join('')}</select>
+    <label for="bugtext">מה קרה?</label><textarea id="bugtext" rows="5" maxlength="${Bugs.MAX_TEXT}" required placeholder="למשל: שאלתי מה יש לי מחר וקיבלתי תשובה ריקה"></textarea>
+    <label class="chk"><input type="checkbox" id="bugchat"><span>לצרף את ${Bugs.MAX_CHAT} ההודעות האחרונות בשיחה <small>(עוזר להבין באגים בתשובות; עלול לכלול ציונים או פרטים מהמשוב. תוכן מוואטסאפ לא נשלח אף פעם, ומספרי ת״ז, מיילים וטלפונים מוסתרים)</small></span></label>
+    <div class="btns"><button class="btn primary" type="submit">שליחת הדיווח</button></div></form><div id="bugmsg" aria-live="polite"></div>
+    <p class="hint">נשלחים: מה שכתבת, גרסת האפליקציה, סוג המכשיר וסוג החשבון. לא נשלחים שם, סיסמה או מספר זהות.</p>`
+    : '<p class="hint">הדיווח על באגים עוד לא הוגדר באפליקציה הזאת. בינתיים אפשר לספר לצוות של אלומה ישירות.</p>' };
+  rows.more.push(sRow('bug', '🐞', 'דיווח על באג', 'משהו לא עבד? ספרו לנו'));
   rows.priv.push(`<button class="srow sdel" type="button" id="clearhist"><span class="sic" aria-hidden="true">🗑️</span><span class="st"><b>מחיקת כל השיחות</b></span></button>`);
   if (setPage && !pages[setPage]) setPage = null;
   const html = setPage ? `<section class="spage" id="${setPage === 'wa' ? 'waset' : 'sp-' + setPage}"><div class="sp-h"><button class="iconbtn ghost" type="button" id="spback" aria-label="חזרה להגדרות">›</button><h2>${pages[setPage].title}</h2></div>${pages[setPage].html}</section>`
@@ -2068,6 +2078,20 @@ function renderSettings() {
   v.innerHTML = html;
   v.querySelectorAll('[data-spage]').forEach(b => b.onclick = () => { setPage = b.dataset.spage; renderSettings(); window.scrollTo(0, 0); const m = document.querySelector('.main'); if (m) m.scrollTop = 0; });
   const back = v.querySelector('#spback'); if (back) back.onclick = () => { setPage = null; renderSettings(); };
+  const bugf = v.querySelector('#bugform');
+  if (bugf) bugf.onsubmit = async e => {
+    e.preventDefault();
+    const btn = bugf.querySelector('[type=submit]'), msg = v.querySelector('#bugmsg'), text = v.querySelector('#bugtext').value.trim();
+    if (!text) return;
+    btn.disabled = true; btn.textContent = 'שולחת…';
+    let version = ''; try { version = ((await (await fetch('version.json', { cache: 'no-store' })).json()) || {}).v || ''; } catch { /* no version */ }
+    try {
+      const id = await Bugs.send(Bugs.build({ text, withChat: v.querySelector('#bugchat').checked, messages: (currentConv(false) || { messages: [] }).messages, ctx, screen: v.querySelector('#bugscreen').value, version }));
+      audit(ctx.userId, 'bug_report', {});
+      bugf.reset(); msg.innerHTML = `<p class="sent">תודה! הדיווח נשלח ✓ (מספר ${esc(id)})</p>`;
+    } catch { msg.innerHTML = '<p class="err">הדיווח לא נשלח – כנראה שאין חיבור לאינטרנט. אפשר לנסות שוב.</p>'; }
+    btn.disabled = false; btn.textContent = 'שליחת הדיווח';
+  };
   const picker = v.querySelector('#gpicker');
   if (picker) {
     const boxes = [...picker.querySelectorAll('[data-pick]')], all = picker.querySelector('#gall'), go = picker.querySelector('#gconnect');

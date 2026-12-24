@@ -15,3 +15,6 @@ export const WARM_PHRASING = true;
 // Booth demo: a clear "התנתקות" button in the top bar (next to the theme button).
 // true = shown. Set to false to go back to logout only from the account menu.
 export const DEMO_LOGOUT_BUTTON = true;
+// Bug reports (js/bugs.js, settings → "דיווח על באג"): the address of the Google Apps Script web app on the owner's
+// "אלומה – דיווחי באגים" sheet (integrations/bugs/README.md). Empty = the settings page says it is not set up yet.
+export const BUG_REPORT_URL = '';
