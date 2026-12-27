@@ -21,6 +21,15 @@ const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 
 const fmtDate = d => { d = new Date(d); return `${d.getDate()}.${d.getMonth() + 1}`; };
 const dayName = d => DAYS[new Date(d).getDay()];
 const firstName = n => n.split(' ')[0];
+// a parent's "הבן שלי" / "הבת שלי" (no name): the one son / the one daughter – training 28.12: with a daughter chosen,
+// "מה הציונים של הבן שלי" answered about her. Two sons (or none) → null: the chosen child stays.
+function childByWord(ctx, t) {
+  if (ctx.role !== 'parent' || ctx.allowedStudentIds.length < 2) return null;
+  const want = /(^| )(ה|ל|של ה|שה|מה|לה|וה)?בן (שלי|שלנו)( |$)/.test(t) ? 'm' : /(^| )(ה|ל|של ה|שה|מה|לה|וה)?בת (שלי|שלנו)( |$)/.test(t) ? 'f' : null;
+  if (!want) return null;
+  const hit = ctx.allowedStudentIds.filter(id => (STUDENTS.find(s => s.id === id) || {}).gender === want);
+  return hit.length === 1 ? hit[0] : null;
+}
 const norm = s => s.replace(/[֑-ׇ]/g, '').replace(/[״"׳']/g, '').replace(/\s+/g, ' ').trim();
 
 // school subjects that are not in this student's data – recognised so the fast engine can answer
@@ -206,7 +215,7 @@ function route(ctx, t, raw, activeStudentId, convo) {
   // ---- student / parent ----
   if (!ctx.allowedStudentIds.length) return reply('עדיין אין ילדים מקושרים לחשבון. אפשר להזין קוד הזמנה מבית הספר בהגדרות (⚙️).');
   const other = ctx.live ? null : mentionedStudent(t, ctx);
-  let studentIds = [activeStudentId || ctx.allowedStudentIds[0]];
+  let studentIds = [childByWord(ctx, t) || activeStudentId || ctx.allowedStudentIds[0]];
   if (other) {
     if (!ctx.allowedStudentIds.includes(other.id)) {
       // still call the tool: the permission check lives there, not here
@@ -418,7 +427,7 @@ const DISPATCH = {
 };
 function dispatch(ctx, it, t, activeStudentId) {
   liveMode = !!ctx.live;
-  let ids = [activeStudentId || ctx.allowedStudentIds[0]];
+  let ids = [childByWord(ctx, t) || activeStudentId || ctx.allowedStudentIds[0]];
   if (ctx.role === 'parent') {
     const named = ctx.allowedStudentIds.filter(id => t.includes(firstName(STUDENTS.find(s => s.id === id).name)));
     if (named.length) ids = named;

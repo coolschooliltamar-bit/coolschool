@@ -18,4 +18,10 @@ ok(followUp(G, 'מה הציון שלי באנגלית') === null, 'a full questi
   ok(/בשיעור 3 יש \*\*/.test(A('איזה שיעור יש לי בשעה השלישית')), '"בשעה השלישית" → that one lesson');
   ok(/מחר בשיעור 4 יש \*\*/.test(A('מה השיעור הרביעי מחר')), '"השיעור הרביעי מחר" → tomorrow\'s 4th lesson');
   ok(/אין שיעור 8/.test(A('מה יש לי בשעה השמינית')), 'no such lesson → says so'); }
+// a parent with a son and a daughter: "הבן שלי" / "הבת שלי" pick that child, even when the other one is chosen (training 28.12)
+{ const { answer, routeQuestion } = await import('../js/engine.js'); const { buildContext } = await import('../js/auth.js'); const ctx = buildContext('u-avi');
+  const A = q => { const r = routeQuestion(ctx, q); return answer(ctx, q, { activeStudentId: 'u-dana', intent: r.intent || undefined, routed: r.t }).text; };
+  ok(/יואב/.test(A('מה הציון האחרון של הבן שלי')) && !/דנה/.test(A('מה הציון האחרון של הבן שלי')), 'Dana chosen + "הבן שלי" → Yoav');
+  ok(/דנה/.test(A('כמה חיסורים יש לבת שלי')), '"הבת שלי" → Dana');
+  ok(/דנה/.test(A('מה הציון האחרון של הילד')), '"הילד" (either) → the chosen child'); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
