@@ -502,6 +502,13 @@ function gradesAnswer(ctx, sid, subject, plural, t) {
   const named = byTitle(r.data, t);
   if (named.length) { r = { ...r, data: named }; subject = subject || named[0].subject; }
   const who0 = ctx.role === 'parent' ? `ל${nameOf(sid)} ` : '';
+  // "כמה 100 קיבלתי" / "כמה פעמים קיבלתי 90" → how many grades of exactly that score (training 28.12: it asked "על איזה מקצוע?")
+  const exact = t.match(/(^| )כמה (פעמים )?(קיבלתי |קיבל |קיבלה )?(\d{2,3})( |$)/) || (/(^| )כמה פעמים( |$)/.test(t) && t.match(/(^| )(קיבלתי|קיבל|קיבלה) (\d{2,3})( |$)/));
+  if (exact && !/(פחות|מתחת|נמוך|מעל|יותר|גבוה)/.test(t)) {
+    const n = +(exact[4] || exact[3]), hit = r.data.filter(x => x.score === n);
+    const inSub = subject ? ` ב${subjectName(subject)}` : '', got = ctx.role === 'parent' ? `${nameOf(sid)} ${g(STUDENTS.find(s => s.id === sid), 'קיבל', 'קיבלה')}` : 'קיבלת';
+    return reply(hit.length ? `${got} **${n}** ${hit.length === 1 ? 'פעם אחת' : `${hit.length} פעמים`}${inSub}${hit.length <= 5 ? ': ' + hit.map(x => subject ? fmtDate(x.date) : `${subjectName(x.subject)} (${fmtDate(x.date)})`).join(', ') : ''}.` : `עוד לא ${got} ${n}${inSub}.`, { cards: hit.slice(0, 6).map(x => ({ ...x, gtype: x.type, type: 'grade' })) });
+  }
   const thr = t.match(/(פחות מ|מתחת ל|נמוך מ|מעל|יותר מ|גבוה מ)[- ]?(\d{1,3})/);
   if (thr) {
     const n = +thr[2], below = /(פחות|מתחת|נמוך)/.test(thr[1]);
