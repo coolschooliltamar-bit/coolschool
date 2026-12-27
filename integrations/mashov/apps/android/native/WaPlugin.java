@@ -92,6 +92,21 @@ public class WaPlugin extends Plugin {
         r.put("items", out); call.resolve(r);
     }
 
+    /** 27.12: the Shahaf app's notifications (ShahafNotes) – on / off (off deletes what was kept) */
+    @PluginMethod
+    public void setShahafNotes(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+        ShahafNotes.setOn(getContext(), on);
+        if (on) WaNotificationService.rescan();                   // what the Shahaf app is showing right now
+        JSObject r = new JSObject(); r.put("on", on); r.put("enabled", enabled()); call.resolve(r);
+    }
+    @PluginMethod
+    public void shahafNotes(PluginCall call) {
+        JSObject r = new JSObject(); JSArray out = new JSArray();
+        try { JSONArray a = ShahafNotes.list(getContext()); for (int i = a.length() - 1; i >= 0; i--) out.put(a.getJSONObject(i)); } catch (Exception ignored) { }
+        r.put("on", ShahafNotes.on(getContext())); r.put("enabled", enabled()); r.put("items", out); call.resolve(r);
+    }
+
     /** Android's page for notification access (this app's switch where possible) */
     @PluginMethod
     public void openSettings(PluginCall call) {

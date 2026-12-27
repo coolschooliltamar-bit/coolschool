@@ -30,9 +30,35 @@ const androidAdapter = P => ({
   getChosen: async () => (await P.getChosen()) || {},
   setDismiss: on => P.setDismiss({ on }),
   setDismissAll: on => (P.setDismissAll ? P.setDismissAll({ on }) : null),
+  shahafNotes: async () => (P.shahafNotes ? await P.shahafNotes() : null),
+  setShahafNotes: async on => (P.setShahafNotes ? await P.setShahafNotes({ on }) : null),
+  openSettings: () => P.openSettings(),
 });
 const W = () => (phone() ? androidAdapter(phone()) : globalThis.alumaWhatsApp);
 export const available = ctx => !!(ctx && ctx.whatsapp && W());
+
+// ---------- Shahaf's app notifications (27.12, the user's choice) ----------
+// Most students use the Shahaf app with the Ministry's login, which Aluma cannot use. On the phone, the notifications the
+// Shahaf app shows ("בוטל", "מילוי מקום"…) are read through the same notification access (native ShahafNotes.java) –
+// only while this switch is on – and go through the SAME understanding as the WhatsApp updates (wa-understand.js, on the
+// phone, never an AI): the bell, the timetable marks, the morning summary and "מה יש לי מחר?". Labelled "שחף".
+const SHN = 'aluma-shahaf-notes';
+export const shahafNotesAvailable = () => !!phone();
+export const shahafNotesOn = () => { try { return localStorage.getItem(SHN) === 'on'; } catch { return false; } };
+export async function setShahafNotes(on) {
+  try { localStorage.setItem(SHN, on ? 'on' : 'off'); } catch { /* ignore */ }
+  let r = null; try { const w = W(); if (w && w.setShahafNotes) r = await w.setShahafNotes(!!on); } catch { /* ignore */ }
+  if (!on) LIVE.shahafNotes = [];
+  return { on: !!on, enabled: !!(r && r.enabled) };           // enabled = Aluma has notification access on this phone
+}
+export const openNotificationAccess = () => { try { const w = W(); return w && w.openSettings && w.openSettings(); } catch { /* ignore */ } };
+// a Shahaf note in the shape of a WhatsApp update (group 'שחף', no sender – no trust list, so it counts)
+export const shahafItem = o => ({ id: 'sh-' + o.id, src: 'shahaf', group: 'שחף', from: '', text: [o.title, o.text].filter(Boolean).join(': '), at: new Date(Number(o.at) || o.at).toISOString() });
+async function readShahaf() {
+  if (!phone() || !shahafNotesOn()) { LIVE.shahafNotes = []; return; }
+  try { const w = W(), r = w && w.shahafNotes ? await w.shahafNotes() : null; LIVE.shahafNotes = ((r && r.items) || []).map(shahafItem); } catch { /* keep the last */ }
+}
+const srcOf = u => (u && u.src === 'shahaf' ? 'אפליקציית שחף' : `וואטסאפ – ${u.group}`);
 // the groups: the user picks them (kept on this device); an admin may have limited the choice to some groups
 // invisible marks WhatsApp may put around a name (direction marks, isolates, zero-width) – "⁨9th grade Group A⁩" is the same group
 const nrm = s => String(s || '').normalize('NFC').replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').replace(/[״"׳']/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -165,7 +191,7 @@ export function place(id, day, i) {
   all[String(id)] = l ? { subject: l.subject, lesson: l.lesson ?? null, start: l.start || null } : { none: true };
   const keep = Object.fromEntries(Object.entries(all).slice(-300));
   try { localStorage.setItem(PLACED, JSON.stringify(keep)); } catch { /* ignore */ }
-  const u = (LIVE.whatsapp || []).find(x => String(x.id) === String(id)), s = l ? wordSubject(l.subject) : null;
+  const u = [...(LIVE.whatsapp || []), ...(LIVE.shahafNotes || [])].find(x => String(x.id) === String(id)), s = l ? wordSubject(l.subject) : null;
   if (u && u.from && s) {                                       // the sender teaches this subject: remembered for next time
     const h = read(HINTS) || {}; h[hintKey(u)] = s;
     try { localStorage.setItem(HINTS, JSON.stringify(h)); } catch { /* ignore */ }
@@ -191,18 +217,18 @@ function notifyHere(list) {
   if (mode() !== 'linked' || !alertsOn() || typeof Notification === 'undefined') return;
   let done = read(NOTIFIED) || [];
   for (const u of list.filter(u => !done.includes(String(u.id)) && Date.now() - new Date(u.at) < 6 * 3600e3).slice(0, 3)) {
-    try { new Notification('אלומה · שינוי במערכת', { body: `${u.info.summary}\n(וואטסאפ – ${u.group})`, tag: 'wa-' + u.id, lang: 'he', dir: 'rtl' }); } catch { /* ignore */ }
+    try { new Notification('אלומה · שינוי במערכת', { body: `${u.info.summary}\n(${srcOf(u)})`, tag: 'wa-' + u.id, lang: 'he', dir: 'rtl' }); } catch { /* ignore */ }
     done.push(String(u.id));
   }
   try { localStorage.setItem(NOTIFIED, JSON.stringify(done.slice(-200))); } catch { /* ignore */ }
 }
 // the timetable goes to the phone service so it can understand messages while Aluma is closed
 async function sendContext() { try { const w = W(); if (w && w.setContext) await w.setContext(lessons().filter(l => l.day >= ymd(new Date()))); } catch { /* ignore */ } }
-function update() { learnHints(); LIVE.waAlerts = alerts(); }
+function update() { learnHints(); LIVE.waAlerts = [...alerts(), ...alerts(LIVE.shahafNotes || [])].sort((a, b) => new Date(b.at) - new Date(a.at)); }
 // the bell: every alert, until dismissed
 export const reminders = () => (LIVE.waAlerts || []).filter(u => !((read(PLACED) || {})[String(u.id)] || {}).none).map(u => ({ key: 'wa:' + u.id, kind: 'change', level: u.info.day === ymd(new Date()) ? 'urgent' : 'soon', icon: 'calendar', at: u.at,
   place: isUnplaced(u) && lessonsOn(u.info.day).length ? { id: u.id, day: u.info.day } : null,
-  text: `${u.info.summary} (וואטסאפ – ${u.group}${u.from ? `, ${String(u.from).replace(/^[~\s]+/, '')}` : ''})` }));
+  text: `${u.info.summary} (${srcOf(u)}${u.from ? `, ${String(u.from).replace(/^[~\s]+/, '')}` : ''})` }));
 
 // the timetable in Aluma: what the WhatsApp alerts say about one lesson (a calendar event) – the newest alert wins,
 // so "the lesson is on after all" (normal) undoes an earlier "cancelled". → null | { kind: 'cancelled'|'changed', note, from }
@@ -212,7 +238,7 @@ export function changeFor(e) {
   const d = new Date(e.start), day = ymd(d), start = e.allDay ? null : hm(e.start), title = e.title || e.summary || '';
   for (const u of LIVE.waAlerts || []) {
     const i = u.info; if (!i || i.day !== day) continue;
-    const from = `${i.summary} (וואטסאפ – ${u.group})`;
+    const from = `${i.summary} (${srcOf(u)})`;
     if (i.kind === 'off') return { kind: 'cancelled', note: 'אין לימודים', from };
     if (i.kind === 'remote') { const p = (i.summary.match(/\((ב[^)]+)\)$/) || [])[1]; return { kind: 'changed', note: `מרחוק${p ? ' ' + p : ''}`, from }; }
     if (i.kind === 'early') {   // "יציאה מוקדמת – ב-12:30" / "– אחרי שיעור 4": the lessons after it are off
@@ -241,7 +267,7 @@ export const todayUpdates = () => (LIVE.waAlerts || []).filter(u => u.info && u.
 export function unplaced(date) {
   const d = date instanceof Date ? date : new Date(date); if (isNaN(d)) return [];
   return (LIVE.waAlerts || []).filter(isUnplaced).filter(u => u.info.day === ymd(d))
-    .map(u => ({ id: u.id, day: u.info.day, text: String(u.text || '').slice(0, 80), group: u.group, from: String(u.from || '').replace(/^[~\s]+/, '') }));
+    .map(u => ({ id: u.id, src: u.src || 'whatsapp', day: u.info.day, text: String(u.text || '').slice(0, 80), group: u.group, from: String(u.from || '').replace(/^[~\s]+/, '') }));
 }
 // "מה יש לי מחר?": what the trusted senders wrote about that day – added under the timetable in the chat (on the device,
 // after any Gemini step; never sent to it). '' when nothing was written about that day.
@@ -249,7 +275,7 @@ export function dayNote(date) {
   const d = date instanceof Date ? date : new Date(date); if (isNaN(d)) return '';
   const list = (LIVE.waAlerts || []).filter(u => u.info && u.info.day === ymd(d));
   if (!list.length) return '';
-  return `**עדכון מוואטסאפ ${list.length === 1 ? '' : `(${list.length}) `}ליום הזה:**\n${list.map(u => `- ${u.info.summary} (${u.group}${u.from ? ` – ${String(u.from).replace(/^[~\s]+/, '')}` : ''})`).join('\n')}`;
+  return `**${list.every(u => u.src === 'shahaf') ? 'עדכון משחף' : 'עדכון מוואטסאפ'} ${list.length === 1 ? '' : `(${list.length}) `}ליום הזה:**\n${list.map(u => `- ${u.info.summary} (${u.src === 'shahaf' ? 'אפליקציית שחף' : u.group}${u.from ? ` – ${String(u.from).replace(/^[~\s]+/, '')}` : ''})`).join('\n')}`;
 }
 
 // the phone: clear the picked groups' notifications from the shade once Aluma read them (on unless turned off)
@@ -285,7 +311,8 @@ export const openAppInfo = () => { const w = W(); return w && w.appInfo && w.app
 export async function logout() { try { await W().logout(); } catch { /* ignore */ } LIVE.whatsapp = []; merge(); }
 // the latest updates → LIVE.whatsapp and the messages list (source "וואטסאפ – <group>")
 export async function refresh(ctx) {
-  if (!available(ctx)) return [];
+  await readShahaf();                                           // Shahaf's app notifications – no WhatsApp access needed
+  if (!available(ctx)) { update(); return []; }
   let list = []; try { const c = reading(ctx); list = c.length ? await W().list(c) : []; } catch { list = []; }
   LIVE.whatsapp = list; LIVE.whatsappAt = new Date().toISOString(); merge(); report(ctx, list);
   update(); notifyHere(LIVE.waAlerts); lastCtx = ctx; notifyHomeworkHere(ctx); sendContext(); checkSetup(ctx).catch(() => {});
