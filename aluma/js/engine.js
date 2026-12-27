@@ -245,6 +245,11 @@ function route(ctx, t, raw, activeStudentId, convo) {
   if (ctx.role === 'parent' && /(מה המצב|איך (הוא|היא|הילד|הבן|הבת|הם)|לדעת השבוע|משהו שאני צריך|בלימודים|סיכום)/.test(t)) return perStudent(ctx, studentIds, sid => weeklySummary(ctx, sid));
   if (/(היעדר|נוכחות|איחור|חיסור|חיסורים|נעדר)/.test(t)) return perStudent(ctx, studentIds, sid => attendanceAnswer(ctx, sid, t));
   if (/(ממוצע)/.test(t)) return perStudent(ctx, studentIds, sid => averageAnswer(ctx, sid, subject));
+  // (no internet / Gemini busy) an UPCOMING test – "על מה המבחן", "יש לי מבחן מחר" – is not a past grade; a matriculation
+  // exam is not in the school data at all (training 28.12: both answered with an old grade)
+  const gotIt = /(ציון|ציונים|קיבלתי|קיבל|קיבלה|הוצאתי|הוציא)/.test(t);
+  if (!gotIt && /בגרות/.test(t)) return reply('על בגרויות אין לי נתונים – הן לא מופיעות בנתונים של בית הספר שאני רואה.');
+  if (!gotIt && /(מבחן|מבחנים|בוחן|בחנים)/.test(t) && /(מתי|על מה|יש לי|יש מבחן|הבא|הבאה|הקרוב|הקרובה|מחר|השבוע|בקרוב|איזה)/.test(t)) return perStudent(ctx, studentIds, sid => examsAnswer(ctx, sid, t, subject));
   if (/(ציון|ציונים|קיבלתי|קיבל|קיבלה|מבחן|בוחן|בגרות)/.test(t) && !/(מתי המבחן|מתי יש מבחן)/.test(t)) {
     const plural = /(ציונים|כל ה)/.test(t);
     return perStudent(ctx, studentIds, sid => gradesAnswer(ctx, sid, subject, plural, t));
