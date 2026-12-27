@@ -1238,6 +1238,26 @@ export function routeQuestion(ctx, raw) {
   return { intent: null, why };
 }
 export const intent = (ctx, raw) => routeQuestion(ctx, raw).intent;
+// ---------- follow-ups (training 28.12): "ובאנגלית?" after a grade, "ומה הממוצע שם?", "ובהיסטוריה?" after homework ----------
+// prev = the last question that got a fast answer in THIS conversation: { text, intent }. A short message that starts with
+// "ו" and names a subject (or says "שם / בו" = the same subject) becomes the full question of the same topic. Anything
+// else → null (the message is handled as it is). Pure: the app keeps prev per conversation.
+const FU_TOPIC = { grades: n => `מה הציון שלי ב${n}`, average: n => `מה הממוצע שלי ב${n}`, assignments: n => `מה צריך להגיש ב${n}`,
+  attendance: n => `כמה חיסורים יש לי ב${n}`, teachers: n => `מי המורה ל${n}`, exams: n => `מתי המבחן ב${n}` };
+const FU_METRIC = [[/(ממוצע)/, 'average'], [/(ציון|ציונים|קיבלתי)/, 'grades'], [/(מטלה|מטלות|להגיש|הגשות|שיעורי בית)/, 'assignments'], [/(חיסור|חיסורים|היעדרו|איחור|איחורים)/, 'attendance'], [/(מורה|מלמד|מלמדת)/, 'teachers'], [/(מבחן|מבחנים|בוחן)/, 'exams']];
+export function followUp(prev, raw) {
+  if (!prev || !prev.intent || !prev.text) return null;
+  const t = String(raw || '').replace(/[?!.,]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!/^ו/.test(t) || t.split(' ').length > 6) return null;
+  const rest = t.slice(1);
+  const id = findSubjectId(norm(' ' + rest + ' ')), before = findSubjectId(norm(' ' + prev.text + ' '));
+  const metric = (FU_METRIC.find(([r]) => r.test(rest)) || [])[1];
+  const same = /(^| )(שם|בו|בה|בזה|באותו מקצוע)( |$)/.test(rest);
+  const topic = metric || prev.intent, subj = id || (same ? before : null);
+  if (!subj || !FU_TOPIC[topic]) return null;
+  if (!metric && !FU_TOPIC[prev.intent]) return null;
+  return FU_TOPIC[topic](subjectName(subj));
+}
 // every key a shared / learned / "common" word could match in this question: the stems and skeletons of its words, exactly
 // as routeQuestion sees them. The server keeps these keys for all eval questions (aluma/server/eval-keys.js, made by
 // tools/eval-keys.mjs) – a trainer word that none of them has cannot change any eval answer (worker.js autoReview).

@@ -3,7 +3,7 @@ import { STUDENTS, TEACHERS, PARENTS, ADMINS, CLASSES, SCHOOL, NOW, subjectName 
 import { db, save, audit, getSession, setSession, resetAll, unlock as unlockStore } from './store.js';
 import { buildContext, findUser, ROLE_NAMES, activeLinks, g } from './auth.js';
 import * as T from './tools.js';
-import { answer, welcome, routeQuestion, rememberMiss, rememberHit, learnFromModel, keywordIntent, canonical, setSharedVocab, setLearnSink, sharedSize, setTools as engineTools, TOOLS_SOON, TOOL_CHIP } from './engine.js';
+import { answer, welcome, routeQuestion, followUp, rememberMiss, rememberHit, learnFromModel, keywordIntent, canonical, setSharedVocab, setLearnSink, sharedSize, setTools as engineTools, TOOLS_SOON, TOOL_CHIP } from './engine.js';
 import * as L from './learn.js';
 import { icon, mark } from './icons.js';
 import * as G from './google.js';
@@ -271,6 +271,7 @@ async function shahafNotes(on) {
   return on ? '<p class="sent">✓ מעכשיו אלומה קוראת את ההתראות של אפליקציית שחף. כשהאפליקציה של שחף תקפיץ שינוי, הוא יופיע בפעמון ובמערכת השעות.</p>' : '<p class="sent">כבוי – מה שנשמר מההתראות של שחף נמחק.</p>';
 }
 const SH_LOGIN = o => [...new Set([...(o.missing || []), 'username', 'password'])];   // the login way: always the Shahaf username + password
+let lastFast = null;                                              // the last fast answer's question + topic (follow-ups, above)
 let shahafAsk = null;                                          // { o, opts } while the question waits for an answer
 function closeShahaf() { shahafAsk = null; const c = document.getElementById('shahafcard'); if (c) c.remove(); }
 // the question, in the chat screen above the conversation (a card over the page would hide the composer's buttons)
@@ -1345,7 +1346,11 @@ async function ask(text, { full = false } = {}) {
   const shq = !voiceReq && !waq && !wantChart && !quick && !file && !tool && isShahafQuestion(text);   // 23.12: Shahaf's connection – the real state, never Gemini's guess
   const just = !voiceReq && !waq && !shq && !wantChart && !quick && !file && !tool && J.isJustifyRequest(ctx, text);
   const mreq = !voiceReq && !wantChart && !quick && !file && !tool && !just ? (J.isCatalog(ctx, text) ? 'catalog' : J.requestKind(ctx, text)) : null;   // other requests in Mashov
-  const routed = egg || voiceReq || quick || file || full || waq || shq || just || mreq || (english && AI.enabled()) ? null : routeQuestion(ctx, enHe || text);
+  // follow-ups (training 28.12): "ובאנגלית?" after a grade / "ומה הממוצע שם?" → the full question of the same topic (the
+  // last fast answer in THIS conversation); the message on screen stays as typed
+  const fu = !quick && !file && !tool && !english && !voiceReq && !waq && !shq && lastFast && lastFast.conv === activeConvId ? followUp(lastFast, text) : null;
+  const qtext = fu || text;
+  const routed = egg || voiceReq || quick || file || full || waq || shq || just || mreq || (english && AI.enabled()) ? null : routeQuestion(ctx, enHe || qtext);
   const fastIntent = quick ? 'safety' : routed ? routed.intent : null;
   if (wantChart) {
     st.querySelector('.steps').innerHTML = ['מבינה את הבקשה', 'אוספת את הנתונים', 'מציירת גרף'].map(x => `<div class="step run"><span class="dot"></span>${x}</div>`).join('');
@@ -1394,6 +1399,7 @@ async function ask(text, { full = false } = {}) {
         box.querySelectorAll('.run').forEach(x => x.classList.replace('run', 'done'));
         box.insertAdjacentHTML('beforeend', `<div class="step run"><span class="dot"></span>${STEP[n] || n}</div>`); scrollDown(); } });
       if (!file && !full) learnFromModel(ctx, text, res.toolsUsed);   // Gemini needed just one data tool → next time the fast engine answers
+      lastFast = null;                                            // Gemini answered: a follow-up is Gemini's (it has the conversation)
     } catch (e) {
       // Gemini busy or too slow → never leave the user waiting: answer locally right away (ו)
       res = answer(ctx, text, { activeStudentId });
@@ -1401,7 +1407,8 @@ async function ask(text, { full = false } = {}) {
         note: e.deadline ? 'Gemini עמוס כרגע אצל Google, אז ענתה המנוע המהיר של אלומה. אפשר לשאול שוב בעוד רגע לתשובה מלאה.' : `Gemini לא זמין (${e.message}) – ענה המנוע המהיר של אלומה.` };
     }
   } else {
-    res = answer(ctx, enHe || text, { activeStudentId, intent: fastIntent && fastIntent !== 'safety' ? fastIntent : undefined, routed: routed && routed.t });
+    res = answer(ctx, enHe || qtext, { activeStudentId, intent: fastIntent && fastIntent !== 'safety' ? fastIntent : undefined, routed: routed && routed.t });
+    lastFast = fastIntent && fastIntent !== 'safety' ? { text: qtext, intent: fastIntent, conv: activeConvId } : null;
     if (enHe) res = { ...res, note: [res.note, EN.NO_AI_NOTE].filter(Boolean).join(' ') };
     if (MashovLive.offline && AI.wanted() && !fastIntent) res = { ...res, note: [res.note, 'אין אינטרנט, אז Gemini לא זמין – ענה המנוע המהיר ממה שנשמר במכשיר.'].filter(Boolean).join(' ') };
     if (fastIntent && fastIntent !== 'safety' && AI.enabled()) res = { ...res, fast: true, q: text };
