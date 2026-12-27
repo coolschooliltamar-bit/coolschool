@@ -650,7 +650,17 @@ function attendanceAnswer(ctx, sid, t = '') {
   // only what was asked: late arrivals, absences, or both
   const onlyLate = /(איחור|איחרתי|איחר|מאחר)/.test(t) && !/(חיסור|חיסר|היעדר|נעדר|נוכחות|לא הגע|לא הייתי|פספס|החסר)/.test(t);
   const onlyAbs = /(חיסור|חיסר|היעדר|נעדר|לא הגע|לא הייתי|פספס|החסר)/.test(t) && !/(איחור|איחרתי|איחר|מאחר)/.test(t);
-  const shown = data.filter(a => (onlyLate ? a.status === 'late' : onlyAbs ? a.status === 'absent' : true));
+  let shown = data.filter(a => (onlyLate ? a.status === 'late' : onlyAbs ? a.status === 'absent' : true));
+  // "יש לי חיסורים לא מוצדקים?" – Mashov marks each one (justified); the demo data does not, then the count stays as it was (training 28.12)
+  const unj = /(לא מוצדק|שלא הוצדק|לא הוצדק|לא צודק|בלי הצדקה|ללא הצדקה)/.test(t), jus = !unj && /(^| )(מוצדק|מוצדקים|מוצדקות|שהוצדק|הוצדקו)( |$)/.test(t);
+  const known = shown.some(a => typeof a.justified === 'boolean');
+  if ((unj || jus) && known) {
+    const sel = shown.filter(a => (unj ? a.justified === false : a.justified === true));
+    const who0 = ctx.role === 'parent' ? ` ל${nameOf(sid)}` : ' לך';
+    if (!sel.length) return reply(unj ? `${when}${inSub} אין${who0} היעדרויות או איחורים שלא הוצדקו.${emoji(ctx, ' 👍')}` : `${when}${inSub} אין${who0} היעדרויות שהוצדקו.`);
+    const n1 = sel.length === 1, noun = sel.every(a => a.status === 'late') ? (n1 ? 'איחור אחד' : `**${sel.length}** איחורים`) : (n1 ? 'היעדרות אחת' : `**${sel.length}** היעדרויות`);
+    return reply(`${when}${inSub} יש${who0} ${noun} ${unj ? (n1 ? 'שלא הוצדק' + (noun.startsWith('היעדרות') ? 'ה' : '') : 'שלא הוצדקו') : (n1 ? 'שהוצדק' + (noun.startsWith('היעדרות') ? 'ה' : '') : 'שהוצדקו')}: ${sel.slice(0, 5).map(a => `יום ${dayName(a.date)} ${fmtDate(a.date)} (${subjectName(a.subject)}${a.status === 'late' ? ', איחור' : ''})`).join(', ')}.${unj && ctx.mashov ? ' אפשר לבקש הצדקה – "תצדיקי לי את החיסור".' : ''}`, { cards: sel.map(a => ({ type: 'attendance', ...a })) });
+  }
   const abs = shown.filter(a => a.status === 'absent').length, late = shown.filter(a => a.status === 'late').length;
   const who = ctx.role === 'parent' ? ` ל${nameOf(sid)}` : '';
   const word = onlyLate ? 'איחורים' : onlyAbs ? 'היעדרויות' : 'היעדרויות או איחורים';
