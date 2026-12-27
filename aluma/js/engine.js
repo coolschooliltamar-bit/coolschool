@@ -494,7 +494,9 @@ function averageAnswer(ctx, sid, subject) {
 }
 
 function assignmentsAnswer(ctx, sid, subject, t) {
-  const week = /(השבוע|הקרוב|מחר|היום)/.test(t) || !/(כל)/.test(t);
+  // 28.12 (training): "כמה מטלות יש לי החודש" answered with the WEEK – a month question gets the next 31 days, said as "החודש"
+  const month = /(^| )(החודש|בחודש|לחודש)( |$)/.test(t);
+  const week = !month && (/(השבוע|הקרוב|מחר|היום)/.test(t) || !/(כל)/.test(t));
   const all = T.getAssignments(ctx, { studentId: sid, subject });
   const named = byTitle(all.data, t);
   if (named.length) {   // a specific assignment was named – answer about it, submitted or not
@@ -536,14 +538,15 @@ function assignmentsAnswer(ctx, sid, subject, t) {
   }
   const r = { ...all, data: all.data.filter(a => a.status !== 'submitted') };
   const late = r.data.filter(a => a.due && new Date(a.due) < NOW);
-  const upcoming = r.data.filter(a => !a.due || (new Date(a.due) >= NOW && (!week || new Date(a.due) - NOW < 7 * 864e5)));
+  const span = month ? 31 : 7;
+  const upcoming = r.data.filter(a => !a.due || (new Date(a.due) >= NOW && (!(week || month) || new Date(a.due) - NOW < span * 864e5)));
   if (/איחור/.test(t)) {   // "יש לי מטלות באיחור?" – answer exactly that
     const txt = late.length ? `יש ${childPrefix(ctx, sid)}${late.length === 1 ? 'מטלה אחת' : `${late.length} מטלות`} באיחור – עבר מועד ההגשה ולא ${late.length === 1 ? 'הוגשה' : 'הוגשו'}.` : `אין ${childPrefix(ctx, sid)}מטלות באיחור.${emoji(ctx, '✅')}${upcoming.length ? ` יש ${upcoming.length} מטלות פתוחות השבוע.` : ''}`;
     return reply(txt, { cards: [...late, ...upcoming].slice(0, 6).map(a => ({ type: 'assignment', ...a })) });
   }
-  if (!late.length && !upcoming.length) return reply(`אין ${childPrefix(ctx, sid)}מטלות פתוחות${week ? ' השבוע' : ''}.${emoji(ctx, '✅')}`);
+  if (!late.length && !upcoming.length) return reply(`אין ${childPrefix(ctx, sid)}מטלות פתוחות${month ? ' החודש' : week ? ' השבוע' : ''}.${emoji(ctx, '✅')}`);
   const inSub = subject ? ` ב${subjName(subject)}` : '';
-  let text = upcoming.length ? `יש ${childPrefix(ctx, sid)}${upcoming.length === 1 ? 'מטלה אחת' : `${upcoming.length} מטלות`}${inSub} להגשה${week ? ' השבוע' : ''}.` : '';
+  let text = upcoming.length ? `יש ${childPrefix(ctx, sid)}${upcoming.length === 1 ? 'מטלה אחת' : `${upcoming.length} מטלות`}${inSub} להגשה${month ? ' החודש' : week ? ' השבוע' : ''}.` : '';
   if (late.length) text += `${text ? ' ' : ''}שימו לב: ${late.length === 1 ? 'מטלה אחת עברה' : late.length + ' מטלות עברו'} את מועד ההגשה ולא ${late.length === 1 ? 'הוגשה' : 'הוגשו'}.`;
   return reply(text, { cards: [...late, ...upcoming].map(a => ({ type: 'assignment', ...a })) });
 }
@@ -871,9 +874,9 @@ const PHRASES = [
   [/(^| )(שם של|השם של) (ה)?(מורה|מורה של|מחנכת|מחנך) /g, '$1מי ה$4 '],                                     // "שם של המורה לתנך"
   [/^ (ה)?(מורה|מחנכת|מחנך) (ל|של )([^ ]+) מי (זה|זאת|זו|היא|הוא) /, ' מי ה$2 $3$4 '],                          // "מורה לפיזיקה מי זה"
   [/^ (יש לי )?(משהו|דברים|דבר) (פתוח|פתוחים) /, ' יש לי מטלות פתוחות '],                                    // "יש לי משהו פתוח"
-  [/(^| )מהחודש( הזה)? /g, '$1החודש '],
+  [/(^| )מהחודש( הזה)? /g, '$1החודש '], [/(^| )(מהשבוע|בשבוע) הזה /g, '$1השבוע '],                             // "מה קיבלתי בשבוע הזה" (not "בחודש": assignments answer a week – Gemini answers a month right)
   [/^ (ה)?(מורים|המורים) (שלי )?$/, ' מי המורים שלי '],                                                    // "מורים" alone
-  [/^ איך (ה)?(בן|בת|ילד|ילדה) שלי (ב|עם ה?)?(מבחנים|ציונים|בחנים)( לאחרונה| השבוע| החודש)? /, ' מה הציונים האחרונים של ה$2 שלי '],   // a parent: "איך הבן שלי במבחנים לאחרונה"                                                                    // "מה הציונים שלי מהחודש הזה"
+  [/^ איך (ה)?(בן|בת|ילד|ילדה) שלי (ב|עם ה?)?(מבחנים|ציונים|בחנים)( לאחרונה| השבוע| החודש)? /, ' מה הציונים האחרונים של ה$2 שלי '],   // a parent: "איך הבן שלי במבחנים לאחרונה"
   // what to hand in: "חייבת להגיש", "משהו לסגור", "מה לא סגרתי", "עבודות תקועות"
   [/(^| )(חייב|חייבת|חייבים) /g, '$1צריך '], [/(^| )(משהו|מה) (לסגור|לסיים|להשלים) /g, '$1מה להגיש '], [/(^| )(צריך|צריכה|צריכים) (לסגור|להשלים) (?=(עבודה|עבודות|מטלה|מטלות|משימה|משימות|משהו|הכל|הכול|השבוע|היום|מחר|למחר|עד|ב\S+|את ה(עבודה|עבודות|מטלה|מטלות|משימה|משימות|פרויקט|שיעורי|ש"ב)) |$)/g, '$1צריך להגיש '],   // not "לסגור את המחשב / החלון"
   [/(^| )(עוד )?לא (סגרתי|השלמתי|סיימתי) /g, '$1לא הגשתי '], [/(^| )(עבודות|מטלות|משימות) (תקועות|תקועים|שנשארו|שנשארו לי) /g, '$1מטלות פתוחות '],
