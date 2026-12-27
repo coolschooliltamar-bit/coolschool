@@ -817,7 +817,7 @@ function teacherRoute(ctx, t, intent) {
     // "מי לא הגיש" → the names (up to 6) in the answer itself; "כמה הגישו" → the numbers
     const m = r.missing, names = m.length <= 6 ? m.join(', ') : `${m.slice(0, 6).join(', ')} ועוד ${m.length - 6}`;
     const lead = `"${r.assignment.title}" (${subjectName(r.subject)}, ${r.className}): ${r.total - m.length} מתוך ${r.total} הגישו.`;
-    return reply(!m.length ? `${lead} כולם הגישו ✓` : /(^| )(מי|רשימה|שמות)( |$)/.test(t) ? `${lead} עוד לא ${m.length === 1 ? 'הגיש/ה' : 'הגישו'}: **${names}**.` : lead, { cards: r.missing.length ? [{ type: 'list', title: 'עוד לא הגישו', rows: r.missing.map(n => [n, '']) }] : [] });
+    return reply(!m.length ? `${lead} כולם הגישו ✓` : /(^| )(מי|רשימה|שמות|איזה|אילו|איזו)( |$)/.test(t) ? `${lead} עוד לא ${m.length === 1 ? 'הגיש/ה' : 'הגישו'}: **${names}**.` : lead, { cards: r.missing.length ? [{ type: 'list', title: 'עוד לא הגישו', rows: r.missing.map(n => [n, '']) }] : [] });
   }
   if (/(שלום|היי|עזרה|מה את יודעת)/.test(t)) return reply('אני יכולה לעזור עם הכיתות שלך: מי לא הגיש, ממוצעים במבחנים, היעדרויות (למחנכים) וסיכום ההודעות.', { chips: DEFAULT_CHIPS.teacher });
   return reply('אפשר לשאול אותי על הכיתות שלך, למשל:', { chips: DEFAULT_CHIPS.teacher });
