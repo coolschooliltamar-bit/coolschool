@@ -16,7 +16,7 @@ app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(
 // If the system offers no real encryption (e.g. Linux without a keyring), nothing is saved at all.
 // a few named items only: the login, a mark that "stay signed in" was chosen, and the key of the last copy of the Mashov data
 // (its encryption key only: the copy is encrypted by the page; shown with no internet, 7 days at most). Each item: own file, size limit.
-const VAULT = { 'aluma-mashov-login': ['mashov-login.bin', 4096], 'aluma-mashov-keep': ['mashov-keep.bin', 16], 'aluma-mashov-snap': ['mashov-snap-key.bin', 128] };
+const VAULT = { 'aluma-mashov-login': ['mashov-login.bin', 4096], 'aluma-mashov-keep': ['mashov-keep.bin', 16], 'aluma-mashov-snap': ['mashov-snap-key.bin', 128], 'aluma-chat-key': ['chat-key.bin', 128] };   // + the chat history's key (28.12, aluma/js/store.js)
 // several accounts on one PC (quick switch, aluma/js/mashov-live.js park/unpark): each parked account's saved login in
 // its own file, and the list of parked accounts (slot, Aluma id, name – no password). Slots are 8 letters/digits only.
 const SLOT_ITEM = /^aluma-mashov-login\|([a-z0-9]{8})$/;

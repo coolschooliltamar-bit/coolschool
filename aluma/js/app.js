@@ -1,6 +1,6 @@
 // Aluma prototype – UI. Roles: student, parent, teacher, school admin (specs 06–09).
 import { STUDENTS, TEACHERS, PARENTS, ADMINS, CLASSES, SCHOOL, NOW, subjectName } from './data.js';
-import { db, save, audit, getSession, setSession, resetAll } from './store.js';
+import { db, save, audit, getSession, setSession, resetAll, unlock as unlockStore } from './store.js';
 import { buildContext, findUser, ROLE_NAMES, activeLinks, g } from './auth.js';
 import * as T from './tools.js';
 import { answer, welcome, routeQuestion, rememberMiss, rememberHit, learnFromModel, keywordIntent, canonical, setSharedVocab, setLearnSink, sharedSize, setTools as engineTools, TOOLS_SOON, TOOL_CHIP } from './engine.js';
@@ -84,7 +84,9 @@ function followKeyboard() {
 // /aluma-demo/ is the same site with demo accounts only: no Google sign-in at all
 const NO_GOOGLE = window.ALUMA_NO_GOOGLE === true;
 // the fingerprint lock (phone app, if turned on): nothing of the account is shown before it opens
-function boot() {
+// 28.12: in the apps the chat history is kept encrypted (store.js) – it is opened BEFORE anything reads it
+async function boot() {
+  try { await unlockStore(MashovLive.chatSealer); } catch { /* plain, as before */ }
   if (Lock.on()) { Lock.gate(mark(56)).then(boot2); return; }
   boot2();
 }
