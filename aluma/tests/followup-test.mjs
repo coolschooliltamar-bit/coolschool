@@ -24,4 +24,15 @@ ok(followUp(G, 'מה הציון שלי באנגלית') === null, 'a full questi
   ok(/יואב/.test(A('מה הציון האחרון של הבן שלי')) && !/דנה/.test(A('מה הציון האחרון של הבן שלי')), 'Dana chosen + "הבן שלי" → Yoav');
   ok(/דנה/.test(A('כמה חיסורים יש לבת שלי')), '"הבת שלי" → Dana');
   ok(/דנה/.test(A('מה הציון האחרון של הילד')), '"הילד" (either) → the chosen child'); }
+// the last lesson; "now" by the clock (training 28.12: after school "מה יש לי עכשיו" answered the morning's first lesson)
+{ const { answer, routeQuestion } = await import('../js/engine.js'); const { buildContext } = await import('../js/auth.js'); const D = await import('../js/data.js'); const ctx = buildContext('u-noa');
+  const A = q => { const r = routeQuestion(ctx, q); return answer(ctx, q, { activeStudentId: 'u-noa', intent: r.intent || 'schedule', routed: r.t }).text; };
+  ok(/השיעור האחרון הוא \*\*/.test(A('מה יש לי בשיעור האחרון היום')), '"בשיעור האחרון" → that one lesson');
+  const real = D.NOW.getTime(), at = (h, m) => { const x = new Date(real); x.setHours(h, m, 0, 0); D.NOW.setTime(x.getTime()); };
+  at(23, 0); const late = A('מה יש לי עכשיו');
+  at(9, 0); const mid = A('מה יש לי עכשיו');
+  D.NOW.setTime(real);
+  ok(/עכשיו אין שיעור/.test(late) && !/היום ב-08:00/.test(late) || /אין .*לימודים/.test(late), '23:00 "עכשיו" → no lesson now, then the next one (not the morning\'s first)');
+  ok(/השיעור עכשיו|אין .*לימודים/.test(mid), '09:00 "עכשיו" → the lesson that is on now');
+  ok(/הפסקות אין לי/.test(answer(ctx, 'מתי ההפסקה הגדולה', { activeStudentId: 'u-noa' }).text), 'no Gemini: breaks are not in the data → says so'); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

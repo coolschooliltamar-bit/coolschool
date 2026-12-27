@@ -249,6 +249,7 @@ function route(ctx, t, raw, activeStudentId, convo) {
     return reply('נשמע שזה לא פשוט עכשיו. כרגע אני יכולה רק לבדוק נתונים (ציונים, מטלות, מערכת), אבל לא צריך להתמודד עם זה לבד – אפשר לדבר עם היועצת או עם מבוגר שסומכים עליו, ובכל שעה גם עם ער״ן בטלפון 1201.', { chips: DEFAULT_CHIPS[ctx.role] });
   if (/^(למה|מדוע) /.test(t) || /(^| )(איך (ל|לה|מ|עושים|משפרים|מצדיקים|כותבים|מתכוננים|פותרים|לומדים|מבקשים)|מה עושים|מה לעשות|תסביר|תסבירי|הסבר|טיפ|טיפים|עצה|עצות|בדיחה|ספרי לי|ספר לי|תכתבי לי|תכתוב לי)( |$)/.test(t))
     return reply('על שאלה כזאת עונה Gemini – והוא כבוי או לא זמין כרגע. בינתיים אני יכולה לבדוק נתונים: ציונים, מטלות, מערכת שעות, נוכחות והודעות.', { chips: DEFAULT_CHIPS[ctx.role] });
+  if (/(^| )(ה)?(הפסקה|הפסקות|ההפסקה)( |$)/.test(t)) return reply('את שעות ההפסקות אין לי בנתונים – רק את השיעורים עצמם. אפשר לשאול "מה המערכת שלי היום" ולראות את הפערים בין השיעורים.');
   if (/(היעדר|נוכחות|איחור|חיסור|חיסורים|נעדר)/.test(t)) return perStudent(ctx, studentIds, sid => attendanceAnswer(ctx, sid, t));
   if (/(ממוצע)/.test(t)) return perStudent(ctx, studentIds, sid => averageAnswer(ctx, sid, subject));
   // (no internet / Gemini busy) an UPCOMING test – "על מה המבחן", "יש לי מבחן מחר" – is not a past grade; a matriculation
@@ -345,14 +346,17 @@ function scheduleSmart(ctx, sid, t, sub) {
   // "איזה שיעור יש לי בשעה השלישית / מה השיעור הרביעי מחר / שיעור 5" → that one lesson (training 28.12: it answered the whole day)
   const om = t.match(/(^| )ב?(ה)?(שעה|שיעור) (ה)?(ראשונה|ראשון|שנייה|שניה|שני|שלישית|שלישי|רביעית|רביעי|חמישית|חמישי|שישית|שישי|שביעית|שביעי|שמינית|שמיני|תשיעית|תשיעי)( |$)/)
     || t.match(/(^| )(שיעור) (מספר )?()([1-9])( |$)/);
-  if (om && !sub) {
+  const lastQ = !om && !sub && /(^| )ב?(ה)?(שיעור|שעה) (ה)?(אחרון|אחרונה)( |$)/.test(t);   // "מה יש לי בשיעור האחרון היום" → that lesson
+  if ((om || lastQ) && !sub) {
     const ORD = { ראשונה: 1, ראשון: 1, שנייה: 2, שניה: 2, שני: 2, שלישית: 3, שלישי: 3, רביעית: 4, רביעי: 4, חמישית: 5, חמישי: 5, שישית: 6, שישי: 6, שביעית: 7, שביעי: 7, שמינית: 8, שמיני: 8, תשיעית: 9, תשיעי: 9 };
-    const n = ORD[om[5]] || Number(om[5]), d = day ?? 0;
+    const d = day ?? 0;
     const r = T.getSchedule(ctx, { studentId: sid, dayOffsetN: d });
+    const n = lastQ ? (r.data || []).length : ORD[om[5]] || Number(om[5]);
     if (n && r.data && !r.calendar && !r.notConnected) {
       const when = d === 0 ? 'היום' : d === 1 ? 'מחר' : d === -1 ? 'אתמול' : `ביום ${dayName(r.date)}`;
       const l = r.data.find((x, i) => (x.lesson != null ? Number(x.lesson) : i + 1) === n);
       if (!r.data.length) return reply(`${when} אין ${whose}לימודים.`);
+      if (lastQ) { const l = r.data[r.data.length - 1]; return reply(`${when} השיעור האחרון${whose ? ' ' + whose.trim() : ''} הוא **${subjectName(l.subject)}**, ${l.start}–${l.end}${l.room ? `, חדר ${l.room}` : ''}${l.change ? ` (${l.change.kind === 'cancelled' ? 'בוטל' : l.change.note || 'יש שינוי'})` : ''}.`, { cards: [{ type: 'schedule', studentId: sid, date: r.date, lessons: r.data, source: r.source, fetchedAt: r.fetchedAt }] }); }
       if (!l) return reply(`${when} אין ${whose}שיעור ${n} – ${r.data.length === 1 ? 'יש רק שיעור אחד' : `יש ${r.data.length} שיעורים`}, עד ${r.data[r.data.length - 1].end}.`, { cards: [{ type: 'schedule', studentId: sid, date: r.date, lessons: r.data, source: r.source, fetchedAt: r.fetchedAt }] });
       const ch = l.change ? ` (${l.change.kind === 'cancelled' ? 'בוטל' : l.change.note || 'יש שינוי'})` : '';
       return reply(`${when} בשיעור ${n} יש${whose ? ' ' + whose.trim() : ''} **${subjectName(l.subject)}**, ${l.start}–${l.end}${l.room ? `, חדר ${l.room}` : ''}${ch}.`, { cards: [{ type: 'schedule', studentId: sid, date: r.date, lessons: r.data, source: r.source, fetchedAt: r.fetchedAt }] });
@@ -374,10 +378,22 @@ function scheduleSmart(ctx, sid, t, sub) {
   }
   // next lesson (in a subject, or at all)
   if (sub || /(הבא|הבאה|עכשיו|כרגע)/.test(t)) {
+    // today = by the clock (training 28.12: after school "מה יש לי עכשיו" answered the morning's first lesson – "עכשיו" made
+    // day 0, and a named day skipped the clock); "עכשיו" with no lesson now says so, then the next one
+    const nowQ = /(עכשיו|כרגע)/.test(t), byClock = d => d === 0 && (day == null || day === 0) && (nowQ || /(הבא|הבאה)/.test(t) || day == null);
+    let pre = '';
+    if (nowQ && !sub) {
+      const r0 = T.getSchedule(ctx, { studentId: sid, dayOffsetN: 0 }), ls0 = (r0.data || []).filter(live);
+      const cur = ls0.find(x => x.start <= nowHM() && x.end > nowHM());
+      if (!cur && !r0.calendar && !r0.notConnected) pre = !ls0.length ? `היום אין ${whose}לימודים. ` : ls0[ls0.length - 1].end <= nowHM() ? `עכשיו אין שיעור – הלימודים היום נגמרו ב-${ls0[ls0.length - 1].end}. ` : ls0[0].start > nowHM() ? `עכשיו עוד אין שיעור. ` : 'עכשיו הפסקה. ';
+    }
     for (let d = day ?? 0; d < (day ?? 0) + 8; d++) {
       const r = T.getSchedule(ctx, { studentId: sid, dayOffsetN: d });
       if (r.calendar || r.notConnected) break;
-      const l = (r.data || []).filter(live).find(x => (!sub || x.subject === sub) && (d > 0 || day != null || (/(עכשיו|כרגע)/.test(t) ? x.end > nowHM() : x.start > nowHM())));
+      const l = (r.data || []).filter(live).find(x => (!sub || x.subject === sub) && (!byClock(d) || (nowQ ? x.end > nowHM() : x.start > nowHM())));
+      if (l && d === 0 && sub && l.end <= nowHM()) return reply(`כן, היום ${ctx.role === 'parent' ? `היה ל${nameOf(sid)}` : 'היה לך'} ${subjectName(sub)} ב-${l.start} (חדר ${l.room}) – השיעור כבר נגמר.`, { cards: [{ type: 'schedule', studentId: sid, date: r.date, lessons: r.data, source: r.source, fetchedAt: r.fetchedAt }] });
+      if (l && d > 0 && day === 0 && /(^| )היום( |$)/.test(t) && !pre) pre = `היום כבר אין ${whose}עוד שיעורים. `;
+      if (l && pre) { const when = d === 0 ? 'היום' : d === 1 ? 'מחר' : `ביום ${dayName(r.date)}`; return reply(`${pre}השיעור הבא${whose ? ' ' + whose.trim() : ''}: **${when} ב-${l.start}** – ${subjectName(l.subject)}, חדר ${l.room}${l.change ? ` (${l.change.note})` : ''}.`, { cards: [{ type: 'schedule', studentId: sid, date: r.date, lessons: r.data, source: r.source, fetchedAt: r.fetchedAt }] }); }
       if (l) {
         const when = d === 0 ? (l.start <= nowHM() && l.end > nowHM() ? 'עכשיו' : 'היום') : d === 1 ? 'מחר' : `ביום ${dayName(r.date)}`;
         return reply(`${sub ? `השיעור הבא ב${subjectName(sub)}` : when === 'עכשיו' ? 'השיעור עכשיו' : 'השיעור הבא'}${whose ? ' ' + whose.trim() : ''}: **${when} ב-${l.start}** – ${subjectName(l.subject)}, חדר ${l.room}${l.change ? ` (${l.change.note})` : ''}.`, { cards: [{ type: 'schedule', studentId: sid, date: r.date, lessons: r.data, source: r.source, fetchedAt: r.fetchedAt }] });
