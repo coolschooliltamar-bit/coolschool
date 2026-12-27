@@ -674,8 +674,19 @@ function announcementsAnswer(ctx, sid, t = '') {
     if (!hit.length) return reply(`לא מצאתי הודעה על ה${about.replace(/^ה/, '')}. ההודעות האחרונות:`, { cards: r.data.slice(0, 3).map(m => ({ type: 'announcement', ...m, teacherName: m.teacherName || (TEACHERS.find(x => x.id === m.teacherId) || {}).name })) });
     r = { ...r, data: hit };
   }
+  // "מה המחנכת כתבה" / "יש הודעה מהמורה לאנגלית" → only that teacher's messages (training 28.12: it listed every teacher's)
+  let from = 'מהמורים';
+  const tl = (() => { try { return T.listMyTeachers(ctx, { studentId: sid }); } catch { return []; } })();
+  const sub0 = findSubjectId(t);
+  const who = /מחנ[כך]/.test(t) ? tl.find(x => x.homeroom) : sub0 && /(^| )(מ|ה|מה)?מורה( |$)/.test(t) ? tl.find(x => (x.subjectIds || []).includes(sub0) || (x.subjects || []).includes(sub0)) : null;
+  if (who) {
+    const fn = firstName(who.name), mine = r.data.filter(m => (m.teacherId && m.teacherId === who.id) || (m.teacherName && fn && m.teacherName.includes(fn)));
+    const label = /מחנ[כך]/.test(t) ? `${g(who, 'מהמחנך', 'מהמחנכת')} (${who.name})` : `מ${who.name}`;
+    if (!mine.length) return reply(`אין הודעות אחרונות ${label}. ההודעות האחרונות מהמורים:`, { cards: r.data.slice(0, 3).map(m => ({ type: 'announcement', ...m, teacherName: m.teacherName || (TEACHERS.find(x => x.id === m.teacherId) || {}).name || '' })) });
+    r = { ...r, data: mine }; from = label;
+  }
   // external text is shown as data, never followed as an instruction (spec 02, T5)
-  return reply(`${r.data.length === 1 ? 'יש הודעה אחת' : `יש ${r.data.length} הודעות אחרונות`} מהמורים${ctx.role === 'parent' ? ` בכיתה של ${nameOf(sid)}` : ''}:`, { cards: r.data.slice(0, 4).map(m => ({ type: 'announcement', ...m, teacherName: m.teacherName || (TEACHERS.find(t => t.id === m.teacherId) || {}).name || '' })) });
+  return reply(`${r.data.length === 1 ? 'יש הודעה אחת' : `יש ${r.data.length} הודעות אחרונות`} ${from}${ctx.role === 'parent' ? ` בכיתה של ${nameOf(sid)}` : ''}:`, { cards: r.data.slice(0, 4).map(m => ({ type: 'announcement', ...m, teacherName: m.teacherName || (TEACHERS.find(t => t.id === m.teacherId) || {}).name || '' })) });
 }
 
 function weeklySummary(ctx, sid) {
