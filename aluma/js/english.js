@@ -26,7 +26,8 @@ export function toHebrew(text) {
   if (/\b(absence|absences|absent|missed|attendance|miss)\b/.test(t)) return `כמה חיסורים יש לי${inSubj}${at}`;
   if (/\b(homework|assignment|assignments|due|submit|hand in|tasks?)\b/.test(t)) return `מה יש להגיש${at || ''}${inSubj}`.trim();
   if (/\bwho\b/.test(t) && /\bteacher|teaches\b/.test(t)) return subj ? `מי המורה ל${subj}` : 'מי המחנכת שלי';
-  if (/\b(messages?|announcements?|news|updates?)\b/.test(t)) return 'מה ההודעות';
+  if (/\b(messages?|announcements?|news|updates?)\b/.test(t) || (/\bteachers?\b/.test(t) && /\b(post|posted|wrote|write|sent|send)\b/.test(t))) return 'מה ההודעות';   // "did my teacher post anything" (training 28.12)
+  if (/\b(what time|when)\b/.test(t) && /\b(school|classes|day)\b/.test(t) && /\b(start|starts|begin|begins)\b/.test(t)) return `מתי אני מתחיל${at || ' מחר'}`;   // "what time does school start tomorrow"
   if (/\bwhen\b/.test(t) && /\b(school|classes|day)\b/.test(t) && /\b(end|ends|finish|finishes|over|out)\b/.test(t)) return `מתי אני מסיים${at || ' היום'}`;   // "when does school end today" (training 28.12)
   if (/\b(schedule|timetable|classes|lessons|lesson|class)\b/.test(t) || /\bwhat do i have\b/.test(t)) return `מה יש לי${at || ' מחר'}`;
   return null;
