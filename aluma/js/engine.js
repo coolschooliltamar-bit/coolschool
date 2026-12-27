@@ -463,12 +463,16 @@ function gradesAnswer(ctx, sid, subject, plural, t) {
     if (!on.length) return reply(`אין ${who0}ציון מ-${+dm[1]}.${+dm[2]}${subject ? ` ב${subjectName(subject)}` : ''}.`);
     r = { ...r, data: on }; subject = subject || on[0].subject;
   }
-  if (!subject && !plural && /(מבחן|קיבלתי|קיבל|הציון)/.test(t)) {
+  // "which subject?" – but not for "the LAST test": that is the newest grade, whatever the subject (training 28.12)
+  if (!subject && !plural && /(מבחן|קיבלתי|קיבל|הציון)/.test(t) && !/(^| )(ה)?(אחרון|אחרונה)( |$)/.test(t)) {
     const recent = r.data.slice(0, 3);
     const subs = [...new Set(recent.map(g => g.subject))];
     if (subs.length > 1) return reply('על איזה מקצוע? הציונים האחרונים הם ב:', { chips: subs.map(s => ctx.role === 'parent' ? `מה הציון האחרון ב${subjectName(s)}?` : `כמה קיבלתי ב${subjectName(s)}?`) });
   }
-  const list = plural ? r.data.slice(0, 5) : r.data.slice(0, 1);
+  let list = plural ? r.data.slice(0, 5) : r.data.slice(0, 1);
+  // "כמה ציונים קיבלתי החודש / השבוע" – the grades of that period, counted (training 28.12: it showed the last 5, no number)
+  const pd = plural ? periodDays(t) : 0, inPeriod = pd && pd < 365 ? r.data.filter(x => x.date && NOW - new Date(x.date) <= pd * 864e5) : null;
+  if (inPeriod) list = inPeriod.slice(0, 12);
   const g0 = list[0];
   const who = ctx.role === 'parent' ? `${nameOf(sid)} ${g(STUDENTS.find(s => s.id === sid), 'קיבל', 'קיבלה')}` : 'קיבלת';
   let text;
@@ -477,7 +481,9 @@ function gradesAnswer(ctx, sid, subject, plural, t) {
       : `${who} **${g0.score}** ב${typeName(g0.type)} "${g0.title}" ב${subjectName(g0.subject)} (${fmtDate(g0.date)}).`;
     if (ctx.role === 'student' && g0.score >= 85 && Tone.praises(ctx)) text += ` כל הכבוד!${emoji(ctx, '🎉')}`;
   } else {
-    text = subject ? `הציונים האחרונים ב${subjectName(subject)}:` : 'הציונים האחרונים:';
+    const pName = pd === 1 ? 'היום' : pd === 7 ? 'בשבוע האחרון' : 'בחודש האחרון', inS = subject ? ` ב${subjectName(subject)}` : '';
+    text = inPeriod ? (inPeriod.length ? `${pName} ${ctx.role === 'parent' ? `${nameOf(sid)} ${g(STUDENTS.find(s => s.id === sid), 'קיבל', 'קיבלה')}` : 'קיבלת'} ${inPeriod.length === 1 ? 'ציון אחד' : `${inPeriod.length} ציונים`}${inS}:` : `${pName} לא נכנסו ${who0}ציונים${inS}.`)
+      : subject ? `הציונים האחרונים ב${subjectName(subject)}:` : 'הציונים האחרונים:';
   }
   return reply(text, { cards: list.map(gr => ({ ...gr, gtype: gr.type, type: 'grade' })) });
 }
@@ -560,7 +566,7 @@ function scheduleAnswer(ctx, sid, d) {
   if (r.weekend) return reply(`${label}${/^ב/.test(label) ? '' : ` (${dayName(r.date) === 'שבת' ? 'שבת' : `יום ${dayName(r.date)}`})`} אין${ctx.role === 'parent' ? ` ל${nameOf(sid)}` : ''} לימודים.`, { chips: ['מה יש ביום ראשון?'] });
   const changes = r.data.filter(l => l.change);
   const past = d < 0, has = past ? 'היו' : 'יש';   // "אתמול היו לך…"
-  let text = `${label} (יום ${dayName(r.date)}, ${fmtDate(r.date)}) ${ctx.role === 'parent' ? `${has} ל${nameOf(sid)}` : `${has} לך`} ${r.data.length} שיעורים, ${r.data[0].start}–${r.data[r.data.length - 1].end}.`;
+  let text = `${label} (${/^ב?יום /.test(label) ? '' : `יום ${dayName(r.date)}, `}${fmtDate(r.date)}) ${ctx.role === 'parent' ? `${has} ל${nameOf(sid)}` : `${has} לך`} ${r.data.length} שיעורים, ${r.data[0].start}–${r.data[r.data.length - 1].end}.`;
   if (changes.length) text += ` ${changes.length === 1 ? 'יש שינוי אחד' : `יש ${changes.length} שינויים`} – מסומן בכתום.`;
   return reply(text, { cards: [{ type: 'schedule', studentId: sid, date: r.date, lessons: r.data, source: r.source, fetchedAt: r.fetchedAt }] });
 }
