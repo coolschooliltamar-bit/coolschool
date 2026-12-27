@@ -12,4 +12,10 @@ ok(followUp(G, 'וכמה חיסורים יש לי שם?') === 'כמה חיסור
 ok(followUp(G, 'ותודה רבה') === null && followUp(G, 'ואיך אני משפרת את הציון בלשון כדי שאצליח בבגרות בסוף') === null, 'not a follow-up (thanks / a long question) → left as is');
 ok(followUp(null, 'ובאנגלית?') === null && followUp({ text: 'מה יש לי מחר', intent: 'schedule' }, 'ומחרתיים?') === null, 'no earlier fast answer / days (already handled) → left as is');
 ok(followUp(G, 'מה הציון שלי באנגלית') === null, 'a full question (no "ו") → left as is');
+// one lesson by its number (training 28.12: it answered the whole day)
+{ const { answer, routeQuestion } = await import('../js/engine.js'); const { buildContext } = await import('../js/auth.js'); const ctx = buildContext('u-noa');
+  const A = q => { const r = routeQuestion(ctx, q); return answer(ctx, q, { activeStudentId: 'u-noa', intent: r.intent || undefined, routed: r.t }).text; };
+  ok(/בשיעור 3 יש \*\*/.test(A('איזה שיעור יש לי בשעה השלישית')), '"בשעה השלישית" → that one lesson');
+  ok(/מחר בשיעור 4 יש \*\*/.test(A('מה השיעור הרביעי מחר')), '"השיעור הרביעי מחר" → tomorrow\'s 4th lesson');
+  ok(/אין שיעור 8/.test(A('מה יש לי בשעה השמינית')), 'no such lesson → says so'); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
