@@ -243,6 +243,12 @@ function route(ctx, t, raw, activeStudentId, convo) {
   }
   const subject = findSubject(t);
   if (ctx.role === 'parent' && /(מה המצב|איך (הוא|היא|הילד|הבן|הבת|הם)|לדעת השבוע|משהו שאני צריך|בלימודים|סיכום)/.test(t)) return perStudent(ctx, studentIds, sid => weeklySummary(ctx, sid));
+  // (no Gemini: turned off, no internet or busy) feelings / advice / "why – how to" / explain / jokes are NOT data questions:
+  // never answer them with unrelated data (training 28.12: "אני עצוב היום" got the timetable, "איך משפרים ממוצע" the average)
+  if (/(עצוב|עצובה|לחוץ|לחוצה|בלחץ|מפחד|מפחדת|פוחד|פוחדת|דואג|דואגת|מבואס|מבואסת|קשה לי|נמאס לי|בודד|בודדה)/.test(t))
+    return reply('נשמע שזה לא פשוט עכשיו. כרגע אני יכולה רק לבדוק נתונים (ציונים, מטלות, מערכת), אבל לא צריך להתמודד עם זה לבד – אפשר לדבר עם היועצת או עם מבוגר שסומכים עליו, ובכל שעה גם עם ער״ן בטלפון 1201.', { chips: DEFAULT_CHIPS[ctx.role] });
+  if (/^(למה|מדוע) /.test(t) || /(^| )(איך (ל|לה|מ|עושים|משפרים|מצדיקים|כותבים|מתכוננים|פותרים|לומדים|מבקשים)|מה עושים|מה לעשות|תסביר|תסבירי|הסבר|טיפ|טיפים|עצה|עצות|בדיחה|ספרי לי|ספר לי|תכתבי לי|תכתוב לי)( |$)/.test(t))
+    return reply('על שאלה כזאת עונה Gemini – והוא כבוי או לא זמין כרגע. בינתיים אני יכולה לבדוק נתונים: ציונים, מטלות, מערכת שעות, נוכחות והודעות.', { chips: DEFAULT_CHIPS[ctx.role] });
   if (/(היעדר|נוכחות|איחור|חיסור|חיסורים|נעדר)/.test(t)) return perStudent(ctx, studentIds, sid => attendanceAnswer(ctx, sid, t));
   if (/(ממוצע)/.test(t)) return perStudent(ctx, studentIds, sid => averageAnswer(ctx, sid, subject));
   // (no internet / Gemini busy) an UPCOMING test – "על מה המבחן", "יש לי מבחן מחר" – is not a past grade; a matriculation
