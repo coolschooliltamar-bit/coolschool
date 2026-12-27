@@ -581,6 +581,21 @@ function assignmentsAnswer(ctx, sid, subject, t) {
     const miss = all.data.filter(a => a.status !== 'submitted');
     return reply(miss.length ? `${miss.length === 1 ? 'מטלה אחת' : `${miss.length} מטלות`} ${ctx.role === 'parent' ? `ש${nameOf(sid)} עוד לא ${g(STUDENTS.find(s => s.id === sid), 'הגיש', 'הגישה')}` : 'שעוד לא הגשת'}:` : `${ctx.role === 'parent' ? nameOf(sid) + ' ' + g(STUDENTS.find(s => s.id === sid), 'הגיש', 'הגישה') : 'הגשת'} הכול.${emoji(ctx, ' ✅')}`, { cards: miss.map(x => ({ type: 'assignment', ...x })) });
   }
+  // "מה הגשתי השבוע" → what WAS handed in (training 28.12: it listed what is still open)
+  if (/(^| )(הגשתי|הגיש|הגישה|הוגשו|שהגשתי)( |$)/.test(t) && !/(לא|עוד לא|מתי|עד מתי)/.test(t)) {
+    const pd = periodDays(t, 0), done = all.data.filter(a => a.status === 'submitted' && (!pd || !a.submittedAt || NOW - new Date(a.submittedAt) <= pd * 864e5));
+    const dated = done.some(a => a.submittedAt);   // the data may not say WHEN it was handed in → no period word then (never claim "השבוע")
+    const when = dated ? ({ 0: '', 1: ' היום', 7: ' השבוע', 30: ' החודש', 365: ' השנה' }[pd] ?? '') : '';
+    const who = ctx.role === 'parent' ? `${nameOf(sid)} ${g(STUDENTS.find(s => s.id === sid), 'הגיש', 'הגישה')}` : 'הגשת';
+    return reply(done.length ? `${when ? when.trim() + ' ' : ''}${who} ${done.length === 1 ? 'מטלה אחת' : `${done.length} מטלות`}${subject ? ` ב${subjName(subject)}` : ''}:` : `לא מצאתי מטלות ש${who}${when}.`, { cards: done.slice(0, 6).map(a => ({ type: 'assignment', ...a })) });
+  }
+  // "יש לי משהו להגיש היום" → due today
+  if (/(^| )(היום|להיום)( |$)/.test(t) && !/(מחר|למחר)/.test(t)) {
+    const td = all.data.filter(a => a.status !== 'submitted' && a.due && new Date(a.due).toDateString() === NOW.toDateString());
+    const inSub = subject ? ` ב${subjName(subject)}` : '', has = ctx.role === 'parent' ? `יש ל${nameOf(sid)}` : 'יש לך';
+    const nxt = all.data.filter(a => a.status !== 'submitted' && a.due && new Date(a.due) > NOW).sort((a, b) => new Date(a.due) - new Date(b.due))[0];
+    return reply(td.length ? `היום ${has} ${td.length === 1 ? 'מטלה אחת' : `${td.length} מטלות`}${inSub} להגשה:` : `היום אין ${childPrefix(ctx, sid)}מטלות${inSub} להגשה.${nxt ? ` הבאה: "${nxt.title}" (${subjectName(nxt.subject)}) – עד יום ${dayName(nxt.due)} ${fmtDate(nxt.due)}.` : ''}`, { cards: (td.length ? td : nxt ? [nxt] : []).map(a => ({ type: 'assignment', ...a })) });
+  }
   if (/(מחר|למחר)/.test(t)) {
     const tm = all.data.filter(a => a.status !== 'submitted' && a.due && new Date(a.due).toDateString() === dayOffset(1).toDateString());
     const inSub = subject ? ` ב${subjName(subject)}` : '';
@@ -604,7 +619,8 @@ function assignmentsAnswer(ctx, sid, subject, t) {
   }
   if (!late.length && !upcoming.length) return reply(`אין ${childPrefix(ctx, sid)}מטלות פתוחות${month ? ' החודש' : week ? ' השבוע' : ''}.${emoji(ctx, '✅')}`);
   const inSub = subject ? ` ב${subjName(subject)}` : '';
-  let text = upcoming.length ? `יש ${childPrefix(ctx, sid)}${upcoming.length === 1 ? 'מטלה אחת' : `${upcoming.length} מטלות`}${inSub} להגשה${month ? ' החודש' : week ? ' השבוע' : ''}.` : '';
+  const one = upcoming.length === 1 && upcoming[0].due ? `: "${upcoming[0].title}" – עד יום ${dayName(upcoming[0].due)} ${fmtDate(upcoming[0].due)}` : '';   // "מה הדדליין של העבודה בהיסטוריה" – the date in the answer itself
+  let text = upcoming.length ? `יש ${childPrefix(ctx, sid)}${upcoming.length === 1 ? 'מטלה אחת' : `${upcoming.length} מטלות`}${inSub} להגשה${month ? ' החודש' : week ? ' השבוע' : ''}${one}.` : '';
   if (late.length) text += `${text ? ' ' : ''}שימו לב: ${late.length === 1 ? 'מטלה אחת עברה' : late.length + ' מטלות עברו'} את מועד ההגשה ולא ${late.length === 1 ? 'הוגשה' : 'הוגשו'}.`;
   return reply(text, { cards: [...late, ...upcoming].map(a => ({ type: 'assignment', ...a })) });
 }
