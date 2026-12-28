@@ -70,4 +70,10 @@ ok(followUp(G, 'מה הציון שלי באנגלית') === null, 'a full questi
   ok(EN.toHebrew('how many absences does my son have') === 'כמה חיסורים יש לבן שלי', 'EN: "absences does my son have"');
   ok(EN.toHebrew('who did not submit the assignment') === 'מי לא הגיש', 'EN teacher: "who did not submit"');
   ok(EN.toHebrew('what are my grades') === 'מה הציונים שלי', 'EN: "my grades" unchanged'); }
+// round 30: two questions in one → both answered (the second half keeps the first half's day)
+{ const { answer, routeQuestion } = await import('../js/engine.js'); const { buildContext } = await import('../js/auth.js'); const ctx = buildContext('u-noa');
+  const A = q => { const r = routeQuestion(ctx, q); return answer(ctx, q, { activeStudentId: 'u-noa', intent: r.intent || undefined, routed: r.t }).text; };
+  const x = A('מה יש לי מחר ויש לי מבחן'); ok(/שיעורים/.test(x) && /(מבחן|בוחן)/.test(x), '"מה יש לי מחר ויש לי מבחן" → the timetable AND the exams');
+  const y = A('מה הציונים והממוצע שלי'); ok(/הציונים/.test(y) && /הממוצע/.test(y), '"מה הציונים והממוצע שלי" → both');
+  ok(!/\n\n/.test(A('מה הציונים שלי במתמטיקה ובאנגלית')), 'two subjects of one topic → not split'); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

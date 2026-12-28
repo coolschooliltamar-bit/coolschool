@@ -155,7 +155,34 @@ export function welcome(ctx, activeStudent) {
     { chips: DEFAULT_CHIPS[ctx.role] });
 }
 
-export function answer(ctx, rawText, { activeStudentId, convo, intent: forced, routed } = {}) {
+export function answer(ctx, rawText, opts = {}) {
+  // two questions in one ("מה יש לי מחר ויש לי מבחן?", "מה הציונים והממוצע שלי") – training 28.12: only one part was
+  // answered. When both halves are data questions of DIFFERENT topics, answer each and put them together.
+  if (opts.intent !== 'safety' && ctx.role !== 'teacher' && !opts._part && !(answer.safety && answer.safety(ctx, rawText))) {
+    const two = splitTwo(ctx, rawText);
+    if (two) {
+      const a = answer(ctx, two[0].q, { ...opts, intent: two[0].intent, routed: two[0].t, _part: true }), b = answer(ctx, two[1].q, { ...opts, intent: two[1].intent, routed: two[1].t, _part: true });
+      return { ...a, text: `${a.text}\n\n${b.text}`, cards: [...(a.cards || []), ...(b.cards || [])], chips: a.chips || [] };
+    }
+  }
+  return answer1(ctx, rawText, opts);
+}
+// "X ו-Y" → two routed questions of different topics, or null. "ויש לי", "ומה", "וכמה", "ומתי", "והממוצע"…
+function splitTwo(ctx, raw) {
+  const t = String(raw || '').trim().replace(/[?]/g, '');
+  const m = t.match(/^(.{4,}?) ו(יש לי |יש |מה |מתי |כמה |איזה |ה?ממוצע|ה?ציונים|ה?מבחנים|ה?מטלות|ה?חיסורים|ה?מערכת)(.*)$/);
+  if (!m) return null;
+  let p1 = m[1].trim(), p2 = (m[2] + m[3]).trim();
+  if (/^(ה?ממוצע|ה?ציונים|ה?מבחנים|ה?מטלות|ה?חיסורים|ה?מערכת)/.test(p2) && /(^| )(מה|כמה) ה?(ציונים|ממוצע|מטלות|מבחנים|חיסורים) (שלי|של )/.test(p1)) p2 = `מה ${p2.replace(/^(ה?)/, 'ה')}${/שלי|של /.test(p2) ? '' : ' שלי'}`;   // "מה הציונים והממוצע שלי" → "מה הממוצע שלי"
+  else if (/^(ה?ממוצע|ה?ציונים|ה?מבחנים|ה?מטלות|ה?חיסורים|ה?מערכת)/.test(p2)) p2 = `מה ${p2}`;
+  if (p2.split(' ').length < 2) return null;
+  const tw = (p1.match(/(^| )(מחרתיים|מחר|היום|השבוע|בשבוע הבא|החודש)( |$)/) || [])[2];   // "מה יש לי מחר ויש לי מבחן" – the second half is about tomorrow too
+  if (tw && !/(מחרתיים|מחר|היום|השבוע|שבוע|החודש|ביום)/.test(p2)) p2 = `${p2} ${tw}`;
+  const r1 = routeQuestion(ctx, p1), r2 = routeQuestion(ctx, p2);
+  if (!r1.intent || !r2.intent || r1.intent === r2.intent || r1.intent === 'safety' || r2.intent === 'safety' || TALK.has(r1.intent) || TALK.has(r2.intent)) return null;
+  return [{ q: p1, intent: r1.intent, t: r1.t }, { q: p2, intent: r2.intent, t: r2.t }];
+}
+function answer1(ctx, rawText, { activeStudentId, convo, intent: forced, routed } = {}) {
   db().stats.questions++; save();
   audit(ctx.userId, 'question', {});
   const t = applyPhrases(norm(rawText));      // "איך הלך לי במבחן" → "מה קיבלתי במבחן"
