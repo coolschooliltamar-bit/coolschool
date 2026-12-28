@@ -384,6 +384,26 @@ function scheduleSmart(ctx, sid, t, sub) {
       return reply(`בשבוע הבא ${ctx.role === 'parent' ? `יש ל${nameOf(sid)}` : 'יש לך'} ${rows.length} ימי לימודים${ex.length ? `, ו${ex.length === 1 ? 'מבחן אחד' : `-${ex.length} מבחנים`}: ${ex.map(x => `${examLabel(x)} ביום ${dayName(x.date)}`).join(', ')}` : ''}.`, { cards: [{ type: 'list', title: 'השבוע הבא', rows }] });
     }
   }
+  // round 35: "כמה שיעורים יש לי השבוע" answered today → this week (Sunday–Thursday), per day, longest / shortest day
+  if (!sub && day == null && /(^| )(כמה|מספר) (ה)?שיעורים/.test(t) && /(^| )(השבוע|בשבוע)( |$)/.test(t)) {
+    let d0 = 0; while (dayOffset(d0).getDay() !== 0) d0--;
+    const rows = [];
+    for (let d = d0; d < d0 + 6; d++) { const r = T.getSchedule(ctx, { studentId: sid, dayOffsetN: d }); if (r.calendar || r.notConnected) { rows.length = 0; break; } if (r.weekend || !r.data || !r.data.length) continue; rows.push({ d, n: r.data.filter(live).length, date: r.date, end: r.data[r.data.length - 1].end }); }
+    if (rows.length) {
+      const tot = rows.reduce((a, x) => a + x.n, 0), max = Math.max(...rows.map(x => x.n)), min = Math.min(...rows.map(x => x.n));
+      const names = n => { const a = rows.filter(x => x.n === n).map(x => DAYS[x.date.getDay()]); return a.length > 1 ? `${a.slice(0, -1).join(', ')} ו${a[a.length - 1]}` : a[0]; };
+      const ext = max === min ? ` – ${max} בכל יום` : `. הכי הרבה ביום ${names(max)} (${max}), הכי מעט ביום ${names(min)} (${min})`;
+      return reply(`השבוע ${ctx.role === 'parent' ? `יש ל${nameOf(sid)}` : 'יש לך'} **${tot}** שיעורים ב-${rows.length} ימים${ext}.`, { cards: [{ type: 'list', title: 'השבוע', rows: rows.map(x => [`יום ${DAYS[x.date.getDay()]} ${fmtDate(x.date)}`, `${x.n} שיעורים, עד ${x.end}`]) }] });
+    }
+  }
+  // round 35: "מה היה / מה למדנו בשיעור (האחרון) במתמטיקה" – what was TAUGHT is not in the data; say so, with when it was
+  if (/(^| )מה (היה|למדנו|למדו|לימדו|עשינו|עשו)( היום| אתמול)? ב(ה)?(שיעור|שיעורים)/.test(t) || (sub && /(^| )מה (למדנו|למדו|לימדו|עשינו)( |$)/.test(t))) {
+    let last = null;
+    for (let d = 0; d >= -14 && !last; d--) { const r = T.getSchedule(ctx, { studentId: sid, dayOffsetN: d }); if (r.calendar || r.notConnected || !r.data) break;
+      const ls = r.data.filter(l => (!sub || l.subject === sub) && live(l) && (d < 0 || l.end <= nowHM())); if (ls.length) last = [d, r.date, ls[ls.length - 1]]; }
+    const when = last ? (last[0] === 0 ? 'היום' : last[0] === -1 ? 'אתמול' : `ביום ${dayName(last[1])} (${fmtDate(last[1])})`) : '';
+    return reply(`מה למדו בשיעור אין לי – המערכת שולחת רק את השיעורים עצמם, לא את התוכן.${last ? ` השיעור האחרון${sub ? ` ב${subjectName(sub)}` : ''} היה ${when} ב-${last[2].start}.` : ''} אפשר לבדוק בהודעות של המורה או לשאול חבר מהכיתה.`);
+  }
   // "איזה שיעור יש לי בשעה השלישית / מה השיעור הרביעי מחר / שיעור 5" → that one lesson (training 28.12: it answered the whole day)
   const om = t.match(/(^| )ב?(ה)?(שעה|שיעור) (ה)?(ראשונה|ראשון|שנייה|שניה|שני|שלישית|שלישי|רביעית|רביעי|חמישית|חמישי|שישית|שישי|שביעית|שביעי|שמינית|שמיני|תשיעית|תשיעי)( |$)/)
     || t.match(/(^| )(שיעור) (מספר )?()([1-9])( |$)/);
@@ -634,6 +654,14 @@ function assignmentsAnswer(ctx, sid, subject, t) {
   const week = !month && (/(השבוע|הקרוב|מחר|היום)/.test(t) || !/(כל)/.test(t));
   const all = T.getAssignments(ctx, { studentId: sid, subject });
   const named = byTitle(all.data, t);
+  // round 35: "מתי ההגשה הבאה / מה ההגשה הקרובה" → the one open assignment due soonest, with its date
+  if (!named.length && /(^| )(ה)?(הגשה|מטלה|עבודה) (ה)?(הבאה|הקרובה)( |$)/.test(t)) {
+    const open = all.data.filter(a => a.status !== 'submitted' && a.due && new Date(a.due) >= dayOffset(0)).sort((a, b) => new Date(a.due) - new Date(b.due));
+    if (!open.length) return reply(`אין ${ctx.role === 'parent' ? `ל${nameOf(sid)} ` : 'לך '}מטלות פתוחות להגשה${subject ? ` ב${subjectName(subject)}` : ''}.${emoji(ctx, ' ✅')}`);
+    const a = open[0], d = Math.round((new Date(new Date(a.due).toDateString()) - new Date(NOW.toDateString())) / 864e5);
+    const when = d === 0 ? 'היום' : d === 1 ? 'מחר' : `ביום ${dayName(a.due)} (${fmtDate(a.due)}) – בעוד ${d} ימים`;
+    return reply(`ההגשה הבאה: **"${a.title}"** (${subjectName(a.subject)}) – ${when}.`, { cards: [{ type: 'assignment', ...a }] });
+  }
   if (named.length) {   // a specific assignment was named – answer about it, submitted or not
     const a = named[0];
     const st = a.status === 'submitted' ? 'כבר הוגשה ✓' : a.due && new Date(a.due) < NOW ? 'לא הוגשה ועבר מועד ההגשה' : a.due ? `צריך להגיש עד יום ${dayName(a.due)} ${fmtDate(a.due)}` : 'אין לה תאריך הגשה';
@@ -752,8 +780,11 @@ function examsAnswer(ctx, sid, t, sub) {
   const when = w.when;
   if (!list.length) return reply(`אין ${who}${sub ? `מבחן ב${subjectName(sub)} ` : 'מבחנים '}${when}.${emoji(ctx, '🙂')}`);
   const x = list[0];
-  const text = list.length === 1 ? `יש ${who}${examLabel(x)} ביום ${dayName(x.date)} (${fmtDate(x.date)}).`
-    : `יש ${who}${list.length} מבחנים ${when}. הקרוב: ${examLabel(x)} ביום ${dayName(x.date)} (${fmtDate(x.date)}).`;
+  // round 35: how far it is ("כמה ימים עד המבחן") – said for the nearest one
+  const dd = Math.round((new Date(new Date(x.date).toDateString()) - new Date(NOW.toDateString())) / 864e5);
+  const far = dd === 0 ? ' – היום' : dd === 1 ? ' – מחר' : dd > 1 ? ` – בעוד ${dd} ימים` : '';
+  const text = list.length === 1 ? `יש ${who}${examLabel(x)} ביום ${dayName(x.date)} (${fmtDate(x.date)})${far}.`
+    : `יש ${who}${list.length} מבחנים ${when}. הקרוב: ${examLabel(x)} ביום ${dayName(x.date)} (${fmtDate(x.date)})${far}.`;
   return reply(text, { cards: [{ type: 'list', title: 'מבחנים קרובים', rows: list.map(e => [examLabel(e), `${dayName(e.date)} ${fmtDate(e.date)}`]) }] });
 }
 // "מה יש לי השבוע": tests and assignments due in the next 7 days
@@ -1087,6 +1118,14 @@ const PHRASES = [
   // short typos the letter rules miss (training 28.12): "מכר" (כ/ח – a 3-letter word, too short for lev1) after "יש לי / מה",
   // "ממוצה" (ה instead of ע)
   [/ (יש לי|יש|מה|ומה|ויש) מכר( |$)/g, ' $1 מחר$2'], [/ (ה|ב|ו)?ממוצה( |$)/g, ' $1ממוצע$2'],
+  // round 35 (time words): "בעוד יומיים / בעוד 3 ימים" → that day; "כמה ימים עד המבחן ב…" → when is it;
+  // "באיזה יום יש לי הכי הרבה / הכי מעט שיעורים" → the week's count (it names the longest and shortest day)
+  [/^ מה (למדנו|למדו|לימדו|עשינו)( היום| אתמול)? ב(ה)?(שיעור )?([^ ]+) $/, (m, a, b, c, d, sub) => ` מה היה בשיעור ב${sub} `],   // what was taught → not in the data (scheduleSmart says so)
+  [/ בעוד יומיים /, ' מחרתיים '],
+  [/ בעוד (\d|שלושה|ארבעה|חמישה|שישה) ימים /, (m, n) => { const k = { שלושה: 3, ארבעה: 4, חמישה: 5, שישה: 6 }[n] || Number(n); return k >= 1 && k <= 6 ? ` ביום ${DAYS[dayOffset(k).getDay()]} ` : m; }],
+  [/^ (כמה ימים|בעוד כמה ימים|עוד כמה ימים)( נשארו| יש)?( לי)? (עד )?(ה)?(מבחן|בוחן|בחינה)( הבא| הקרוב)?( ב[^ ]+)? $/, (m, a, b, c, d, e, f, g, sub) => ` מתי המבחן${sub || ''} `],
+  [/^ (באיזה|איזה) יום (יש לי|בשבוע יש לי|יש לי בשבוע) (הכי (הרבה|מעט)|הכי (ארוך|קצר)|יותר) שיעורים $/, ' כמה שיעורים יש לי השבוע '],
+  [/^ (איזה|מה) (יום|היום) (הכי )?(ארוך|קצר)( שלי)?( בשבוע| השבוע)? $/, ' כמה שיעורים יש לי השבוע '],
   // tests: "טסט" = מבחן ("בטסט", "הטסט", "טסטים")
   [/(^| )([ובהלמש]{0,2})טסטים /g, '$1$2מבחנים '], [/(^| )([ובהלמש]{0,2})טסט /g, '$1$2מבחן '],
   [/(^| )(נופלים|נופל|נופלות|נופלת) (עליי|עלי|לי) /g, '$1יש לי '],                                         // "כמה מבחנים נופלים עליי"

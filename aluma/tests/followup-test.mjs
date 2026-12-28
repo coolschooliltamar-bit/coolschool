@@ -83,4 +83,12 @@ ok(followUp(G, 'מה הציון שלי באנגלית') === null, 'a full questi
   const d = A('u-rina', 'מה המערכת שלי היום'); ok(/היסטוריה · ט׳2/.test(d) && !/מתמטיקה/.test(d), 'teacher: own lessons only (history), with the class');
   ok(/עם ט׳2/.test(A('u-rina', 'מתי יש לי שיעור עם ט2')), 'teacher: the next lesson with a class');
   ok(/נעדר/.test(A('u-rina', 'מי חיסר היום')), 'teacher: attendance is still attendance'); }
+// round 35: time words
+{ const { answer, routeQuestion } = await import('../js/engine.js'); const { buildContext } = await import('../js/auth.js'); const ctx = buildContext('u-noa');
+  const A = q => { const r = routeQuestion(ctx, q); return answer(ctx, q, { activeStudentId: 'u-noa', intent: r.intent || undefined, routed: r.t }).text; };
+  ok(!/^היום/.test(A('מה יש לי בעוד יומיים')), '"בעוד יומיים" is not today');
+  ok(/(מחר|היום|בעוד \d+ ימים)\./.test(A('כמה ימים עד המבחן במתמטיקה')), '"כמה ימים עד המבחן" → how far');
+  ok(/^ההגשה הבאה/.test(A('מתי ההגשה הבאה')), '"מתי ההגשה הבאה" → the next one');
+  ok(/^השבוע יש לך \*\*\d+\*\* שיעורים/.test(A('כמה שיעורים יש לי השבוע')), '"כמה שיעורים יש לי השבוע" → the week');
+  ok(/לא את התוכן/.test(A('מה למדנו היום בהיסטוריה')), 'what was taught → not in the data'); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
