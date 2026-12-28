@@ -388,7 +388,11 @@ function scheduleSmart(ctx, sid, t, sub) {
   if (!sub && day == null && /(^| )(כמה|מספר) (ה)?שיעורים/.test(t) && /(^| )(השבוע|בשבוע)( |$)/.test(t)) {
     let d0 = 0; while (dayOffset(d0).getDay() !== 0) d0--;
     const rows = [];
-    for (let d = d0; d < d0 + 6; d++) { const r = T.getSchedule(ctx, { studentId: sid, dayOffsetN: d }); if (r.calendar || r.notConnected) { rows.length = 0; break; } if (r.weekend || !r.data || !r.data.length) continue; rows.push({ d, n: r.data.filter(live).length, date: r.date, end: r.data[r.data.length - 1].end }); }
+    // Mashov's timetable arrives as calendar events (one per lesson) – counted the same way; a Google calendar is not lessons
+    const hm = x => { const d = new Date(x); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+    for (let d = d0; d < d0 + 6; d++) { const r = T.getSchedule(ctx, { studentId: sid, dayOffsetN: d }); if (r.notConnected || (r.calendar && LIVE.source !== 'משוב')) { rows.length = 0; break; }
+      if (r.calendar) { const ev = (r.events || []).filter(e => !/(מבחן|בוחן|בחינה)/.test(e.title || '')); if (ev.length && r.date.getDay() < 6) rows.push({ d, n: ev.length, date: r.date, end: hm(ev[ev.length - 1].end || ev[ev.length - 1].start) }); continue; }
+      if (r.weekend || !r.data || !r.data.length) continue; rows.push({ d, n: r.data.filter(live).length, date: r.date, end: r.data[r.data.length - 1].end }); }
     if (rows.length) {
       const tot = rows.reduce((a, x) => a + x.n, 0), max = Math.max(...rows.map(x => x.n)), min = Math.min(...rows.map(x => x.n));
       const names = n => { const a = rows.filter(x => x.n === n).map(x => DAYS[x.date.getDay()]); return a.length > 1 ? `${a.slice(0, -1).join(', ')} ו${a[a.length - 1]}` : a[0]; };
@@ -399,7 +403,9 @@ function scheduleSmart(ctx, sid, t, sub) {
   // round 35: "מה היה / מה למדנו בשיעור (האחרון) במתמטיקה" – what was TAUGHT is not in the data; say so, with when it was
   if (/(^| )מה (היה|למדנו|למדו|לימדו|עשינו|עשו)( היום| אתמול)? ב(ה)?(שיעור|שיעורים)/.test(t) || (sub && /(^| )מה (למדנו|למדו|לימדו|עשינו)( |$)/.test(t))) {
     let last = null;
-    for (let d = 0; d >= -14 && !last; d--) { const r = T.getSchedule(ctx, { studentId: sid, dayOffsetN: d }); if (r.calendar || r.notConnected || !r.data) break;
+    for (let d = 0; d >= -14 && !last; d--) { const r = T.getSchedule(ctx, { studentId: sid, dayOffsetN: d });
+      if (r.calendar && LIVE.source === 'משוב') { const ev = (r.events || []).filter(e => (!sub || (e.title || '').includes(subjectName(sub))) && new Date(e.end || e.start) <= NOW); if (ev.length) { const e = ev[ev.length - 1], st = new Date(e.start); last = [d, r.date, { start: `${String(st.getHours()).padStart(2, '0')}:${String(st.getMinutes()).padStart(2, '0')}` }]; } continue; }
+      if (r.calendar || r.notConnected || !r.data) break;
       const ls = r.data.filter(l => (!sub || l.subject === sub) && live(l) && (d < 0 || l.end <= nowHM())); if (ls.length) last = [d, r.date, ls[ls.length - 1]]; }
     const when = last ? (last[0] === 0 ? 'היום' : last[0] === -1 ? 'אתמול' : `ביום ${dayName(last[1])} (${fmtDate(last[1])})`) : '';
     return reply(`מה למדו בשיעור אין לי – המערכת שולחת רק את השיעורים עצמם, לא את התוכן.${last ? ` השיעור האחרון${sub ? ` ב${subjectName(sub)}` : ''} היה ${when} ב-${last[2].start}.` : ''} אפשר לבדוק בהודעות של המורה או לשאול חבר מהכיתה.`);
@@ -616,8 +622,8 @@ function gradesAnswer(ctx, sid, subject, plural, t) {
   if (/(^| )(חדש|חדשים|חדשה)( |$)/.test(t) && !dm) {
     const fresh = r.data.filter(x => x.date && NOW - new Date(x.date) <= 7 * 864e5);
     const inS = subject ? ` ב${subjectName(subject)}` : '';
-    if (!fresh.length) { const l = r.data[0]; return reply(`בשבוע האחרון לא ${ctx.role === 'parent' ? `נכנסו ל${nameOf(sid)}` : 'נכנסו'} ציונים חדשים${inS}. האחרון: **${l.score}** ב${typeName(l.type)} "${l.title}" ב${subjectName(l.subject)} (${fmtDate(l.date)}).`, { cards: [{ ...l, gtype: l.type, type: 'grade' }] }); }
-    return reply(`בשבוע האחרון ${fresh.length === 1 ? 'נכנס' : 'נכנסו'}${ctx.role === 'parent' ? ` ל${nameOf(sid)}` : ''} ${fresh.length === 1 ? 'ציון חדש אחד' : `${fresh.length} ציונים חדשים`}${inS}: ${fresh.slice(0, 5).map(x => subject ? `**${x.score}** (${fmtDate(x.date)})` : `${subjectName(x.subject)} **${x.score}**`).join(', ')}.`, { cards: fresh.slice(0, 8).map(x => ({ ...x, gtype: x.type, type: 'grade' })) });
+    if (!fresh.length) { const l = r.data.find(x => !x.missing && x.score != null) || r.data[0]; return reply(`בשבוע האחרון לא ${ctx.role === 'parent' ? `נכנסו ל${nameOf(sid)}` : 'נכנסו'} ציונים חדשים${inS}. האחרון: **${l.score ?? '–'}** ב${typeName(l.type)} "${l.title}" ב${subjectName(l.subject)} (${fmtDate(l.date)}).`, { cards: [{ ...l, gtype: l.type, type: 'grade' }] }); }
+    return reply(`בשבוע האחרון ${fresh.length === 1 ? 'נכנס' : 'נכנסו'}${ctx.role === 'parent' ? ` ל${nameOf(sid)}` : ''} ${fresh.length === 1 ? 'ציון חדש אחד' : `${fresh.length} ציונים חדשים`}${inS}: ${fresh.slice(0, 5).map(x => { const sc = x.missing || x.score == null ? 'חסר ציון' : `**${x.score}**`; return subject ? `${sc} (${fmtDate(x.date)})` : `${subjectName(x.subject)} ${sc}`; }).join(', ')}.`, { cards: fresh.slice(0, 8).map(x => ({ ...x, gtype: x.type, type: 'grade' })) });
   }
   // "מה קיבלתי בבוחן / בעבודה" (no subject) → the newest grade of that kind
   const kind = !subject && (t.match(/(^| )ב(ה)?(בוחן|עבודה)( האחרון| האחרונה)?$/) || [])[3];
@@ -1156,7 +1162,7 @@ const PHRASES = [
   [/ (יש לי|יש|מה|ומה|ויש) מכר( |$)/g, ' $1 מחר$2'], [/ (ה|ב|ו)?ממוצה( |$)/g, ' $1ממוצע$2'],
   // round 35 (time words): "בעוד יומיים / בעוד 3 ימים" → that day; "כמה ימים עד המבחן ב…" → when is it;
   // "באיזה יום יש לי הכי הרבה / הכי מעט שיעורים" → the week's count (it names the longest and shortest day)
-  [/^ מה (למדנו|למדו|לימדו|עשינו)( היום| אתמול)? ב(ה)?(שיעור )?([^ ]+) $/, (m, a, b, c, d, sub) => ` מה היה בשיעור ב${sub} `],   // what was taught → not in the data (scheduleSmart says so)
+  [/^ מה (למדנו|למדו|לימדו|עשינו)( היום| אתמול)? ב(ה)?(שיעור )?([^ ]+) $/, (m, a, b, c, d, sub) => ` מה היה בשיעור ב${d && /^ב/.test(sub) ? sub.slice(1) : sub} `],   // what was taught → not in the data (scheduleSmart says so)
   // round 36: a failing grade (under 55) – "כמה נכשלתי", "יש לי ציון נכשל", "נכשלתי במשהו"
   [/^ (כמה (פעמים )?נכשלתי|יש לי (ציון |ציונים )?(נכשל|נכשלים)|נכשלתי (במשהו|במבחן)?|כמה (ציונים )?נכשלים יש לי|יש לי נכשלים) $/, ' כמה ציונים מתחת ל-55 יש לי '],
   // round 37: "באיזה מקצוע אני הכי מחסיר / יש לי הכי הרבה חיסורים / אני הכי מאחר" (it gave the best AVERAGE) → attendance per subject
@@ -1493,6 +1499,9 @@ export function keywordIntent(ctx, t) {
   if (/(^| )מי /.test(t) && /(מורה|מורים|מחנ[כך]|מלמד|נותן|נותנת)/.test(t) || /(המורים שלי|המורה שלי ל)/.test(t)) return 'teachers';
   if (!ctx.live && (findDay(t) != null || /(מערכת|שיעור|עכשיו|כרגע|(^| )(באיזה|איזה) חדר|(^| )(מסיים|מסיימת|מסיימים|מתחיל|מתחילה|מתחילים)( |$))/.test(t) || (/(^| )(מתי|באיזו שעה|באיזה שעה) /.test(t) && findSubject(t)))) return 'schedule';
   if (ctx.live && LIVE.events && /(יומן|מחר|היום)/.test(t)) return 'schedule';
+  // round 39 (Mashov's timetable = calendar events): the week's count and "what was taught" reach scheduleSmart, which
+  // handles Mashov's events (they were answered with today's calendar)
+  if (ctx.live && LIVE.events && LIVE.source === 'משוב' && ((/(^| )(כמה|מספר) (ה)?שיעורים/.test(t) && /(^| )(השבוע|בשבוע)( |$)/.test(t)) || /(^| )מה היה ב(ה)?שיעור/.test(t))) return 'schedule';
   return null;
 }
 // returns { intent, t } for the fast engine, or { intent: null, why } – "why" is kept for tests and debugging
