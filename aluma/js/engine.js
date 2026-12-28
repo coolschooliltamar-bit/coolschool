@@ -504,7 +504,7 @@ function subjectOverview(ctx, sid, sub) {
 const DISPATCH = {
   subject: (ctx, sid, t, sub) => subjectOverview(ctx, sid, sub),
   grades: (ctx, sid, t, sub) => EXTREME.test(t) && !sub ? (/מקצוע/.test(t) ? rankAnswer(ctx, sid, t) : extremeGrade(ctx, sid, t)) : gradesAnswer(ctx, sid, sub, /(ציונים|כל ה)/.test(t), t),
-  average: (ctx, sid, t, sub) => EXTREME.test(t) || (/באיזה מקצוע/.test(t) && !sub) ? rankAnswer(ctx, sid, t) : averageAnswer(ctx, sid, sub),
+  average: (ctx, sid, t, sub) => EXTREME.test(t) || (/באיזה מקצוע/.test(t) && !sub) ? rankAnswer(ctx, sid, t) : averageAnswer(ctx, sid, sub, t),
   assignments: (ctx, sid, t, sub) => /(הכי (דחופ|קרוב|קרובה|דחוף)|הבאה להגשה|הבאה שצריך)/.test(t) ? urgentAnswer(ctx, sid, sub) : assignmentsAnswer(ctx, sid, sub, t),
   attendance: (ctx, sid, t) => attendanceAnswer(ctx, sid, t),
   announcements: (ctx, sid, t) => announcementsAnswer(ctx, sid, t),
@@ -612,6 +612,16 @@ function gradesAnswer(ctx, sid, subject, plural, t) {
     if (!on.length) return reply(`אין ${who0}ציון מ-${+dm[1]}.${+dm[2]}${subject ? ` ב${subjectName(subject)}` : ''}.`);
     r = { ...r, data: on }; subject = subject || on[0].subject;
   }
+  // round 36: "קיבלתי משהו חדש / יש ציונים חדשים" → the grades of the last 7 days (or: none, and the newest one)
+  if (/(^| )(חדש|חדשים|חדשה)( |$)/.test(t) && !dm) {
+    const fresh = r.data.filter(x => x.date && NOW - new Date(x.date) <= 7 * 864e5);
+    const inS = subject ? ` ב${subjectName(subject)}` : '';
+    if (!fresh.length) { const l = r.data[0]; return reply(`בשבוע האחרון לא ${ctx.role === 'parent' ? `נכנסו ל${nameOf(sid)}` : 'נכנסו'} ציונים חדשים${inS}. האחרון: **${l.score}** ב${typeName(l.type)} "${l.title}" ב${subjectName(l.subject)} (${fmtDate(l.date)}).`, { cards: [{ ...l, gtype: l.type, type: 'grade' }] }); }
+    return reply(`בשבוע האחרון ${fresh.length === 1 ? 'נכנס' : 'נכנסו'}${ctx.role === 'parent' ? ` ל${nameOf(sid)}` : ''} ${fresh.length === 1 ? 'ציון חדש אחד' : `${fresh.length} ציונים חדשים`}${inS}: ${fresh.slice(0, 5).map(x => subject ? `**${x.score}** (${fmtDate(x.date)})` : `${subjectName(x.subject)} **${x.score}**`).join(', ')}.`, { cards: fresh.slice(0, 8).map(x => ({ ...x, gtype: x.type, type: 'grade' })) });
+  }
+  // "מה קיבלתי בבוחן / בעבודה" (no subject) → the newest grade of that kind
+  const kind = !subject && (t.match(/(^| )ב(ה)?(בוחן|עבודה)( האחרון| האחרונה)?$/) || [])[3];
+  if (kind) { const k = kind === 'בוחן' ? 'quiz' : 'assignment', hit = r.data.filter(x => x.type === k); if (hit.length) r = { ...r, data: hit }, subject = hit[0].subject; }
   // "which subject?" – but not for "the LAST test": that is the newest grade, whatever the subject (training 28.12)
   if (!subject && !plural && /(מבחן|קיבלתי|קיבל|הציון)/.test(t) && !/(^| )(ה)?(אחרון|אחרונה)( |$)/.test(t)) {
     const recent = r.data.slice(0, 3);
@@ -638,9 +648,15 @@ function gradesAnswer(ctx, sid, subject, plural, t) {
 }
 const typeName = t => ({ exam: 'מבחן', quiz: 'בוחן', assignment: 'עבודה' }[t] || 'מבחן');
 
-function averageAnswer(ctx, sid, subject) {
+function averageAnswer(ctx, sid, subject, t = '') {
   const r0 = T.getGrades(ctx, { studentId: sid, subject }), r = { ...r0, data: T.graded(r0.data) };
   if (!r.data.length) return reply('אין מספיק ציונים לחישוב ממוצע.');
+  // round 36: "מה הממוצע שלי בכל מקצוע / לפי מקצוע" → one average per subject (it gave only the overall one)
+  if (!subject && /(בכל מקצוע|לפי מקצוע|לפי מקצועות|בכל אחד מהמקצועות|של כל מקצוע|לכל מקצוע)/.test(t)) {
+    const by = {}; for (const x of r.data) (by[x.subject] = by[x.subject] || []).push(x.score);
+    const rows = Object.entries(by).map(([s, a]) => [subjectName(s), Math.round(a.reduce((p, q) => p + q, 0) / a.length), a.length]).sort((a, b) => b[1] - a[1]);
+    return reply(`${ctx.role === 'parent' ? `${nameOf(sid)}: ` : ''}הממוצע בכל מקצוע (ממוצע פשוט של הציונים): ${rows.map(x => `${x[0]} **${x[1]}**`).join(' · ')}.`, { cards: [{ type: 'list', title: 'ממוצע לפי מקצוע', rows: rows.map(x => [x[0], `${x[1]} (${x[2]} ציונים)`]) }] });
+  }
   const avg = Math.round(r.data.reduce((a, b) => a + b.score, 0) / r.data.length);
   const scope = subject ? `ב${subjectName(subject)}` : 'בכל המקצועות';
   const text = `${ctx.role === 'parent' ? `${nameOf(sid)}: ` : ''}הממוצע הפשוט ${scope} הוא **${avg}** (${r.data.length} ציונים: ${r.data.slice(0, 6).map(x => x.score).join(', ')}${r.data.length > 6 ? '…' : ''}).` +
@@ -1121,6 +1137,8 @@ const PHRASES = [
   // round 35 (time words): "בעוד יומיים / בעוד 3 ימים" → that day; "כמה ימים עד המבחן ב…" → when is it;
   // "באיזה יום יש לי הכי הרבה / הכי מעט שיעורים" → the week's count (it names the longest and shortest day)
   [/^ מה (למדנו|למדו|לימדו|עשינו)( היום| אתמול)? ב(ה)?(שיעור )?([^ ]+) $/, (m, a, b, c, d, sub) => ` מה היה בשיעור ב${sub} `],   // what was taught → not in the data (scheduleSmart says so)
+  // round 36: a failing grade (under 55) – "כמה נכשלתי", "יש לי ציון נכשל", "נכשלתי במשהו"
+  [/^ (כמה (פעמים )?נכשלתי|יש לי (ציון |ציונים )?(נכשל|נכשלים)|נכשלתי (במשהו|במבחן)?|כמה (ציונים )?נכשלים יש לי|יש לי נכשלים) $/, ' כמה ציונים מתחת ל-55 יש לי '],
   [/ בעוד יומיים /, ' מחרתיים '],
   [/ בעוד (\d|שלושה|ארבעה|חמישה|שישה) ימים /, (m, n) => { const k = { שלושה: 3, ארבעה: 4, חמישה: 5, שישה: 6 }[n] || Number(n); return k >= 1 && k <= 6 ? ` ביום ${DAYS[dayOffset(k).getDay()]} ` : m; }],
   [/^ (כמה ימים|בעוד כמה ימים|עוד כמה ימים)( נשארו| יש)?( לי)? (עד )?(ה)?(מבחן|בוחן|בחינה)( הבא| הקרוב)?( ב[^ ]+)? $/, (m, a, b, c, d, e, f, g, sub) => ` מתי המבחן${sub || ''} `],

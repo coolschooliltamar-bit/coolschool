@@ -91,4 +91,11 @@ ok(followUp(G, 'מה הציון שלי באנגלית') === null, 'a full questi
   ok(/^ההגשה הבאה/.test(A('מתי ההגשה הבאה')), '"מתי ההגשה הבאה" → the next one');
   ok(/^השבוע יש לך \*\*\d+\*\* שיעורים/.test(A('כמה שיעורים יש לי השבוע')), '"כמה שיעורים יש לי השבוע" → the week');
   ok(/לא את התוכן/.test(A('מה למדנו היום בהיסטוריה')), 'what was taught → not in the data'); }
+// round 36: grades
+{ const { answer, routeQuestion } = await import('../js/engine.js'); const { buildContext } = await import('../js/auth.js'); const ctx = buildContext('u-noa');
+  const A = q => { const r = routeQuestion(ctx, q); return answer(ctx, q, { activeStudentId: 'u-noa', intent: r.intent || undefined, routed: r.t }).text; };
+  ok(/55/.test(A('יש לי ציון נכשל')) && !/כל הכבוד/.test(A('יש לי ציון נכשל')), '"יש לי ציון נכשל" → under 55, no praise');
+  ok(/הממוצע בכל מקצוע/.test(A('מה הממוצע שלי בכל מקצוע')), 'average per subject');
+  ok(/^בשבוע האחרון/.test(A('קיבלתי משהו חדש')), '"קיבלתי משהו חדש" → the last week');
+  ok(/בבוחן/.test(A('מה קיבלתי בבוחן')), '"מה קיבלתי בבוחן" → the newest quiz'); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
