@@ -720,7 +720,10 @@ function attendanceAnswer(ctx, sid, t = '') {
   const r = T.getAttendance(ctx, { studentId: sid, days });
   if (r.notConnected) return reply(`נתוני נוכחות עוד לא מחוברים ${ctx.live ? `ל${LIVE.source || 'חשבון הזה'}` : ''} – אז אני לא יודעת כמה היעדרויות היו. אפשר לבדוק ישירות ב${r.source || 'משוב'}.`);
   const sub = findSubject(t);
-  const data = sub ? r.data.filter(a => a.subject === sub) : r.data;
+  let data = sub ? r.data.filter(a => a.subject === sub) : r.data;
+  // "חיסרתי אתמול?" – that day only (training 28.12: it answered the whole year)
+  let when2 = when;
+  if (/(^| )אתמול( |$)/.test(t)) { const y = dayOffset(-1).toDateString(); data = data.filter(a => new Date(a.date).toDateString() === y); when2 = 'אתמול'; }
   const inSub = sub ? ` ב${subjectName(sub)}` : '';
   // only what was asked: late arrivals, absences, or both
   const onlyLate = /(איחור|איחרתי|איחר|מאחר)/.test(t) && !/(חיסור|חיסר|היעדר|נעדר|נוכחות|לא הגע|לא הייתי|פספס|החסר)/.test(t);
@@ -732,20 +735,20 @@ function attendanceAnswer(ctx, sid, t = '') {
   if ((unj || jus) && known) {
     const sel = shown.filter(a => (unj ? a.justified === false : a.justified === true));
     const who0 = ctx.role === 'parent' ? ` ל${nameOf(sid)}` : ' לך';
-    if (!sel.length) return reply(unj ? `${when}${inSub} אין${who0} היעדרויות או איחורים שלא הוצדקו.${emoji(ctx, ' 👍')}` : `${when}${inSub} אין${who0} היעדרויות שהוצדקו.`);
+    if (!sel.length) return reply(unj ? `${when2}${inSub} אין${who0} היעדרויות או איחורים שלא הוצדקו.${emoji(ctx, ' 👍')}` : `${when2}${inSub} אין${who0} היעדרויות שהוצדקו.`);
     const n1 = sel.length === 1, noun = sel.every(a => a.status === 'late') ? (n1 ? 'איחור אחד' : `**${sel.length}** איחורים`) : (n1 ? 'היעדרות אחת' : `**${sel.length}** היעדרויות`);
-    return reply(`${when}${inSub} יש${who0} ${noun} ${unj ? (n1 ? 'שלא הוצדק' + (noun.startsWith('היעדרות') ? 'ה' : '') : 'שלא הוצדקו') : (n1 ? 'שהוצדק' + (noun.startsWith('היעדרות') ? 'ה' : '') : 'שהוצדקו')}: ${sel.slice(0, 5).map(a => `יום ${dayName(a.date)} ${fmtDate(a.date)} (${subjectName(a.subject)}${a.status === 'late' ? ', איחור' : ''})`).join(', ')}.${unj && ctx.mashov ? ' אפשר לבקש הצדקה – "תצדיקי לי את החיסור".' : ''}`, { cards: sel.map(a => ({ type: 'attendance', ...a })) });
+    return reply(`${when2}${inSub} יש${who0} ${noun} ${unj ? (n1 ? 'שלא הוצדק' + (noun.startsWith('היעדרות') ? 'ה' : '') : 'שלא הוצדקו') : (n1 ? 'שהוצדק' + (noun.startsWith('היעדרות') ? 'ה' : '') : 'שהוצדקו')}: ${sel.slice(0, 5).map(a => `יום ${dayName(a.date)} ${fmtDate(a.date)} (${subjectName(a.subject)}${a.status === 'late' ? ', איחור' : ''})`).join(', ')}.${unj && ctx.mashov ? ' אפשר לבקש הצדקה – "תצדיקי לי את החיסור".' : ''}`, { cards: sel.map(a => ({ type: 'attendance', ...a })) });
   }
   const abs = shown.filter(a => a.status === 'absent').length, late = shown.filter(a => a.status === 'late').length;
   const who = ctx.role === 'parent' ? ` ל${nameOf(sid)}` : '';
   const word = onlyLate ? 'איחורים' : onlyAbs ? 'היעדרויות' : 'היעדרויות או איחורים';
-  if (!shown.length) return reply(`${when} אין${who} ${word}${inSub}.${emoji(ctx, '👍')}`);
+  if (!shown.length) return reply(`${when2} ${when2 === 'אתמול' ? 'לא היו' : 'אין'}${who} ${word}${inSub}.${emoji(ctx, '👍')}`);
   const cnt = (n, one, many) => (n === 1 ? `${one} אחת` : `**${n}** ${many}`).replace(/^איחור אחת$/, 'איחור אחד');
   const parts = [!onlyLate && abs ? cnt(abs, 'היעדרות', 'היעדרויות') : '', !onlyAbs && late ? cnt(late, 'איחור', 'איחורים') : ''].filter(Boolean);
   const dates = /(^| )(מתי|באיזה (יום|ימים|שיעור|שיעורים)|באיזו)( |$)/.test(t)
     ? ': ' + shown.slice(0, 5).map(a => `יום ${dayName(a.date)} ${fmtDate(a.date)} (${subjectName(a.subject)})`).join(', ') : '';
   const verb = shown.length === 1 ? (abs ? 'הייתה' : 'היה') : 'היו';   // "היה לך איחור אחד" / "הייתה היעדרות אחת"
-  return reply(`${when}${inSub} ${verb}${who || ' לך'} ${parts.join(' ו-')}${dates}.`, { cards: shown.map(a => ({ type: 'attendance', ...a })) });
+  return reply(`${when2}${inSub} ${verb}${who || ' לך'} ${parts.join(' ו-')}${dates}.`, { cards: shown.map(a => ({ type: 'attendance', ...a })) });
 }
 
 function announcementsAnswer(ctx, sid, t = '') {
@@ -758,6 +761,11 @@ function announcementsAnswer(ctx, sid, t = '') {
     const hit = r.data.filter(m => (m.subject + ' ' + m.body).replace(/[םןץףך]/g, c => ({ 'ם': 'מ', 'ן': 'נ', 'ץ': 'צ', 'ף': 'פ', 'ך': 'כ' }[c])).includes(stem));
     if (!hit.length) return reply(`לא מצאתי הודעה על ה${about.replace(/^ה/, '')}. ההודעות האחרונות:`, { cards: r.data.slice(0, 3).map(m => ({ type: 'announcement', ...m, teacherName: m.teacherName || (TEACHERS.find(x => x.id === m.teacherId) || {}).name })) });
     r = { ...r, data: hit };
+  }
+  // "מה ההודעה האחרונה" → just the newest one (training 28.12: it listed all)
+  if (/(^| )(ה)?הודעה (ה)?(אחרונה|הכי חדשה|החדשה ביותר)( |$)/.test(t) && !/(מורה|מחנכ)/.test(t)) {
+    const m = r.data[0];
+    return reply(`ההודעה האחרונה${ctx.role === 'parent' ? ` בכיתה של ${nameOf(sid)}` : ''}, ${fmtDate(m.date)}:`, { cards: [{ type: 'announcement', ...m, teacherName: m.teacherName || (TEACHERS.find(x => x.id === m.teacherId) || {}).name || '' }] });
   }
   // "מה המחנכת כתבה" / "יש הודעה מהמורה לאנגלית" → only that teacher's messages (training 28.12: it listed every teacher's)
   let from = 'מהמורים';
@@ -981,6 +989,7 @@ const PHRASES = [
   [/^ מה (הולך|קורה|יש) (מחר|היום|מחרתיים|ביום [^ ]+)( ב(בית ה?ספר|ביה"ס|ביהס|תיכון|כיתה))? /, ' מה יש לי $2 '],
   [/(^| )(מי|מישהו|מישהי) (מחליף|מחליפה|ממלא מקום|ממלאת מקום|בא במקום|באה במקום)( את)?( ה?מורה| המורה)?/g, '$1יש שינויים במערכת'], [/(^| )(יש )?(מילוי מקום|ממלא מקום|ממלאת מקום|מחליף|מחליפה)( מחר| היום)? /g, '$1יש שינויים במערכת$4 '],   // "מי מחליף את המורה מחר" (training 28.12)
   [/^ (מה|איך) (יש לי|יש|נראה|נראית|נראה לי) (ב|ה)?שבוע (ה)?הבא $/, ' מה המערכת שלי בשבוע הבא '],   // training 28.12
+  [/(^| )(האם )?(הייתי|היה|הייתה|היתה) ([^ ]+ )?ב(כל )?(ה)?(שיעורים|לימודים|בית ספר|ביה"ס)( השבוע| החודש| היום| אתמול)? $/, (m, a, b, c) => `${a}${c === 'הייתי' ? 'היו לי' : 'היו'} היעדרויות${m.match(/( השבוע| החודש| היום| אתמול)? $/)[1] || ''} `],   // "הייתי בכל השיעורים השבוע" = attendance (training 28.12)
   // tests: "טסט" = מבחן ("בטסט", "הטסט", "טסטים")
   [/(^| )([ובהלמש]{0,2})טסטים /g, '$1$2מבחנים '], [/(^| )([ובהלמש]{0,2})טסט /g, '$1$2מבחן '],
   [/(^| )(נופלים|נופל|נופלות|נופלת) (עליי|עלי|לי) /g, '$1יש לי '],                                         // "כמה מבחנים נופלים עליי"
