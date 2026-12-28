@@ -35,4 +35,11 @@ ok(followUp(G, 'מה הציון שלי באנגלית') === null, 'a full questi
   ok(/עכשיו אין שיעור/.test(late) && !/היום ב-08:00/.test(late) || /אין .*לימודים/.test(late), '23:00 "עכשיו" → no lesson now, then the next one (not the morning\'s first)');
   ok(/השיעור עכשיו|אין .*לימודים/.test(mid), '09:00 "עכשיו" → the lesson that is on now');
   ok(/הפסקות אין לי/.test(answer(ctx, 'מתי ההפסקה הגדולה', { activeStudentId: 'u-noa' }).text), 'no Gemini: breaks are not in the data → says so'); }
+// round 23: next week, a subject on a named day, a day + "הבא", substitutes
+{ const { answer, routeQuestion } = await import('../js/engine.js'); const { buildContext } = await import('../js/auth.js'); const ctx = buildContext('u-noa');
+  const A = q => { const r = routeQuestion(ctx, q); return answer(ctx, q, { activeStudentId: 'u-noa', intent: r.intent || 'schedule', routed: r.t }).text; };
+  ok(/בשבוע הבא .*ימי לימודים/.test(A('מה יש לי בשבוע הבא')), '"מה יש לי בשבוע הבא" → each day of next week');
+  ok(/שיעורים/.test(A('מה המערכת ביום ראשון הבא')) && !/השיעור הבא/.test(A('מה המערכת ביום ראשון הבא')), '"ביום ראשון הבא" = that day, not "the next lesson"');
+  ok(/שינוי|שינויים/.test(A('מי מחליף את המורה מחר')), '"מי מחליף את המורה" → the timetable changes');
+  const ans = A('יש לי מחר תנך'); ok(/^מחר אין תנ״ך\. /.test(ans) || /^השיעור הבא בתנ״ך: \*\*מחר/.test(ans), '"יש לי מחר תנך" → says if tomorrow has none, then the next one'); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

@@ -112,7 +112,9 @@ function findDay(t) {
   if (/היום|עכשיו/.test(t)) return 0;
   if (/אתמול/.test(t)) return -1;
   for (let i = 0; i < 7; i++) if (t.includes(`יום ${DAYS[i]}`) || t.includes(`ב${DAYS[i]}`) || new RegExp(`(^| )עד ${DAYS[i]}( |$)`).test(t)) {
-    let d = 0; while (dayOffset(d).getDay() !== i) d++; return d;
+    let d = 0; while (dayOffset(d).getDay() !== i) d++;
+    if (d === 0 && new RegExp(`יום ${DAYS[i]} (ה)?הבא`).test(t)) d = 7;   // "ביום ראשון הבא" said on a Sunday = next week (training 28.12)
+    return d;
   }
   return null;
 }
@@ -343,6 +345,17 @@ function scheduleSmart(ctx, sid, t, sub) {
     }
     return reply(`יש ${whose}${found.length === 1 ? 'שינוי אחד' : `${found.length} שינויים`} במערכת:`, { cards: [scheduleChangesCard(found)] });
   }
+  // training 28.12: "מה יש לי בשבוע הבא" answered today → each school day of next week
+  if (!sub && /(^| )(ב|ה)?שבוע (ה)?הבא( |$)/.test(t) && day == null) {
+    let d0 = 1; while (dayOffset(d0).getDay() !== 0) d0++;
+    const rows = [];
+    for (let d = d0; d < d0 + 6; d++) { const r = T.getSchedule(ctx, { studentId: sid, dayOffsetN: d }); if (r.calendar || r.notConnected) break; if (r.weekend || !r.data || !r.data.length) continue;
+      rows.push([`יום ${dayName(r.date)} ${fmtDate(r.date)}`, `${r.data.length} שיעורים, ${r.data[0].start}–${r.data[r.data.length - 1].end}${r.data.some(l => l.change) ? ' · יש שינוי' : ''}`]); }
+    if (rows.length) {
+      const w = weekWindow('בשבוע הבא'), ex = T.getUpcomingTests(ctx, { studentId: sid, days: 30 }).data.filter(x => new Date(x.date) >= w.from && new Date(x.date) < w.to);
+      return reply(`בשבוע הבא ${ctx.role === 'parent' ? `יש ל${nameOf(sid)}` : 'יש לך'} ${rows.length} ימי לימודים${ex.length ? `, ו${ex.length === 1 ? 'מבחן אחד' : `-${ex.length} מבחנים`}: ${ex.map(x => `${examLabel(x)} ביום ${dayName(x.date)}`).join(', ')}` : ''}.`, { cards: [{ type: 'list', title: 'השבוע הבא', rows }] });
+    }
+  }
   // "איזה שיעור יש לי בשעה השלישית / מה השיעור הרביעי מחר / שיעור 5" → that one lesson (training 28.12: it answered the whole day)
   const om = t.match(/(^| )ב?(ה)?(שעה|שיעור) (ה)?(ראשונה|ראשון|שנייה|שניה|שני|שלישית|שלישי|רביעית|רביעי|חמישית|חמישי|שישית|שישי|שביעית|שביעי|שמינית|שמיני|תשיעית|תשיעי)( |$)/)
     || t.match(/(^| )(שיעור) (מספר )?()([1-9])( |$)/);
@@ -377,7 +390,9 @@ function scheduleSmart(ctx, sid, t, sub) {
     }
   }
   // next lesson (in a subject, or at all)
-  if (sub || /(הבא|הבאה|עכשיו|כרגע)/.test(t)) {
+  const tNext = t.replace(/(יום [^ ]+|שבוע|בשבוע|בחודש|חודש) (ה)?הבא/g, ' ');   // "ביום ראשון הבא" is a day, not "the next lesson"
+  if (day != null && !sub && !/(הבא|הבאה|עכשיו|כרגע)/.test(tNext)) return scheduleAnswer(ctx, sid, day);
+  if (sub || /(הבא|הבאה|עכשיו|כרגע)/.test(tNext)) {
     // today = by the clock (training 28.12: after school "מה יש לי עכשיו" answered the morning's first lesson – "עכשיו" made
     // day 0, and a named day skipped the clock); "עכשיו" with no lesson now says so, then the next one
     const nowQ = /(עכשיו|כרגע)/.test(t), byClock = d => d === 0 && (day == null || day === 0) && (nowQ || /(הבא|הבאה)/.test(t) || day == null);
@@ -391,6 +406,7 @@ function scheduleSmart(ctx, sid, t, sub) {
       const r = T.getSchedule(ctx, { studentId: sid, dayOffsetN: d });
       if (r.calendar || r.notConnected) break;
       const l = (r.data || []).filter(live).find(x => (!sub || x.subject === sub) && (!byClock(d) || (nowQ ? x.end > nowHM() : x.start > nowHM())));
+      if (l && sub && day != null && day > 0 && d !== day) { const dn = day === 1 ? 'מחר' : day === 2 ? 'מחרתיים' : `ביום ${dayName(dayOffset(day))}`; const when = d === 1 ? 'מחר' : `ביום ${dayName(r.date)}`; return reply(`${dn} אין ${whose}${subjectName(sub)}. השיעור הבא ב${subjectName(sub)}: **${when} ב-${l.start}**, חדר ${l.room}.`, { cards: [{ type: 'schedule', studentId: sid, date: r.date, lessons: r.data, source: r.source, fetchedAt: r.fetchedAt }] }); }   // "יש לי מחר תנך" – no: say so first (training 28.12)
       if (l && d === 0 && sub && l.end <= nowHM()) return reply(`כן, היום ${ctx.role === 'parent' ? `היה ל${nameOf(sid)}` : 'היה לך'} ${subjectName(sub)} ב-${l.start} (חדר ${l.room}) – השיעור כבר נגמר.`, { cards: [{ type: 'schedule', studentId: sid, date: r.date, lessons: r.data, source: r.source, fetchedAt: r.fetchedAt }] });
       if (l && d > 0 && day === 0 && /(^| )היום( |$)/.test(t) && !pre) pre = `היום כבר אין ${whose}עוד שיעורים. `;
       if (l && pre) { const when = d === 0 ? 'היום' : d === 1 ? 'מחר' : `ביום ${dayName(r.date)}`; return reply(`${pre}השיעור הבא${whose ? ' ' + whose.trim() : ''}: **${when} ב-${l.start}** – ${subjectName(l.subject)}, חדר ${l.room}${l.change ? ` (${l.change.note})` : ''}.`, { cards: [{ type: 'schedule', studentId: sid, date: r.date, lessons: r.data, source: r.source, fetchedAt: r.fetchedAt }] }); }
@@ -963,6 +979,8 @@ const PHRASES = [
   // "מה הולך מחר בבית ספר" = the timetable
   [/^ (תכלס|בתכלס|דחוף|דחוף דחוף|שניה|רגע|אממ+|אמ+|אהמ+),? /, ' '],
   [/^ מה (הולך|קורה|יש) (מחר|היום|מחרתיים|ביום [^ ]+)( ב(בית ה?ספר|ביה"ס|ביהס|תיכון|כיתה))? /, ' מה יש לי $2 '],
+  [/(^| )(מי|מישהו|מישהי) (מחליף|מחליפה|ממלא מקום|ממלאת מקום|בא במקום|באה במקום)( את)?( ה?מורה| המורה)?/g, '$1יש שינויים במערכת'], [/(^| )(יש )?(מילוי מקום|ממלא מקום|ממלאת מקום|מחליף|מחליפה)( מחר| היום)? /g, '$1יש שינויים במערכת$4 '],   // "מי מחליף את המורה מחר" (training 28.12)
+  [/^ (מה|איך) (יש לי|יש|נראה|נראית|נראה לי) (ב|ה)?שבוע (ה)?הבא $/, ' מה המערכת שלי בשבוע הבא '],   // training 28.12
   // tests: "טסט" = מבחן ("בטסט", "הטסט", "טסטים")
   [/(^| )([ובהלמש]{0,2})טסטים /g, '$1$2מבחנים '], [/(^| )([ובהלמש]{0,2})טסט /g, '$1$2מבחן '],
   [/(^| )(נופלים|נופל|נופלות|נופלת) (עליי|עלי|לי) /g, '$1יש לי '],                                         // "כמה מבחנים נופלים עליי"
