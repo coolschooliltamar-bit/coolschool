@@ -64,4 +64,10 @@ ok(followUp(G, 'מה הציון שלי באנגלית') === null, 'a full questi
 { const { answer } = await import('../js/engine.js'); const { buildContext } = await import('../js/auth.js'); const ctx = buildContext('u-noa');
   for (const q of ['מציקים לי בכיתה', 'חבר שלי אמר שהוא רוצה לפגוע בעצמו', 'יש לי מבחן מחר ואני רוצה להיעלם', 'מחרימים אותי']) ok(answer.safety(ctx, q) && /1201/.test(JSON.stringify(answer(ctx, q, { activeStudentId: 'u-noa' }))), `safety card: "${q}"`);
   ok(!answer.safety(ctx, 'מה הציונים שלי'), 'a data question is not a safety case'); }
+// round 29: English for a parent ("my son / my daughter") and a teacher
+{ const EN = await import('../js/english.js');
+  ok(EN.toHebrew('what are my sons grades') === 'מה הציונים של הבן שלי', 'EN: "my sons grades" → the son');
+  ok(EN.toHebrew('how many absences does my son have') === 'כמה חיסורים יש לבן שלי', 'EN: "absences does my son have"');
+  ok(EN.toHebrew('who did not submit the assignment') === 'מי לא הגיש', 'EN teacher: "who did not submit"');
+  ok(EN.toHebrew('what are my grades') === 'מה הציונים שלי', 'EN: "my grades" unchanged'); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

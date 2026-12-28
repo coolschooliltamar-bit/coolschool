@@ -10,12 +10,26 @@ const SUBJ = [[/\bmath(s|ematics)?\b/, 'מתמטיקה'], [/\benglish\b/, 'אנ�
   [/\bliterature\b/, 'ספרות'], [/\bbible\b/, 'תנ"ך'], [/\bhebrew\b/, 'לשון'], [/\b(pe|sport|sports|gym)\b/, 'חינוך גופני'], [/\bgeography\b/, 'גאוגרפיה'], [/\bcivics\b/, 'אזרחות']];
 const WHEN = [[/\bday after tomorrow\b/, 'מחרתיים'], [/\btomorrow\b/, 'מחר'], [/\btoday|tonight\b/, 'היום'], [/\bnext week\b/, 'בשבוע הבא'], [/\bthis week|week\b/, 'השבוע'], [/\b(this )?month\b/, 'החודש'],
   [/\bsunday\b/, 'ביום ראשון'], [/\bmonday\b/, 'ביום שני'], [/\btuesday\b/, 'ביום שלישי'], [/\bwednesday\b/, 'ביום רביעי'], [/\bthursday\b/, 'ביום חמישי'], [/\bfriday\b/, 'ביום שישי']];
-export function toHebrew(text) {
+// "my son / my daughter / my kids" (a parent, training 28.12): the Hebrew question is about that child, not "me"
+const KID = [[/\bmy (sons?|boys?)\b/, 'הבן שלי', 'לבן שלי'], [/\bmy (daughters?|girls?)\b/, 'הבת שלי', 'לבת שלי'], [/\bmy (kids|children)\b/, 'הילדים שלי', 'לילדים שלי']];
+function forKid(t, he) {
+  const k = KID.find(([r]) => r.test(t));
+  if (!he || !k) return he;
+  if (/ יש לי( |$)/.test(he)) return he.replace(/ יש לי( |$)/, ` יש ${k[2]}$1`);
+  if (/^מתי אני (מסיים|מתחיל)/.test(he)) return he.replace(/^מתי אני (מסיים|מתחיל)/, `מתי ${k[1]} $1`);
+  if (/ שלי( |$)/.test(he)) return he.replace(/ שלי( |$)/, ` של ${k[1]}$1`);
+  return `${he} של ${k[1]}`;
+}
+export function toHebrew(text) { const t0 = String(text || '').toLowerCase().replace(/[?!.,']/g, ' ').replace(/\s+/g, ' ').trim(); return forKid(t0, toHebrew0(text)); }
+function toHebrew0(text) {
   const t = String(text || '').toLowerCase().replace(/[?!.,]/g, ' ').replace(/\s+/g, ' ').trim();
   const subj = (SUBJ.find(([r]) => r.test(t)) || [])[1], when = (WHEN.find(([r]) => r.test(t)) || [])[1];
   const inSubj = subj ? ` ב${subj}` : '', at = when ? ` ${when}` : '';
   // why / how / advice / writing → only the language model can answer that (the user gets the 'turn on AI' message)
   if (/\b(why|how (can|do|should|to)|explain|should i|help me|write|advice|tips?|improve|better|worried|stressed)\b/.test(t)) return null;
+  // a teacher (training 28.12): "who did not submit", "how many students are in my class"
+  if (/\b(didn t|did not|didnt|hasn t|has not|havent|haven t|have not)\b/.test(t) && /\b(submit|submitted|hand in|handed in|turn in|turned in)\b/.test(t)) return 'מי לא הגיש';
+  if (/\bhow many students\b/.test(t)) return 'כמה תלמידים יש בכיתה';
   if (/\b(hi|hello|hey)\b/.test(t) && t.split(' ').length <= 3) return 'שלום';
   if (/\b(thanks|thank you|thx|ok|okay|cool|great|nice)\b/.test(t) && t.split(' ').length <= 3) return 'תודה';
   if (/^xp$/.test(t)) return 'כמה xp יש לי';
