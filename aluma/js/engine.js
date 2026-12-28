@@ -225,6 +225,7 @@ function route(ctx, t, raw, activeStudentId, convo) {
     }
     studentIds = [other.id];
   }
+  { const k = kidsAnswer(ctx, t); if (k) return k; }
   if (ctx.role === 'parent' && /(כל הילדים|ילדים|שניהם|שתיהן)/.test(t)) studentIds = ctx.allowedStudentIds;
 
   if (/(xp|באיזו רמה|הרמה שלי|הרמה של|כמה נקודות|הקלפים שלי|כמה קלפים|ההישגים|הישגים|פרסים)/i.test(t)) return perStudent(ctx, studentIds, sid => progressAnswer(ctx, sid));
@@ -391,7 +392,6 @@ function scheduleSmart(ctx, sid, t, sub) {
   }
   // next lesson (in a subject, or at all)
   const tNext = t.replace(/(יום [^ ]+|שבוע|בשבוע|בחודש|חודש) (ה)?הבא/g, ' ');   // "ביום ראשון הבא" is a day, not "the next lesson"
-  if (day != null && !sub && !/(הבא|הבאה|עכשיו|כרגע)/.test(tNext)) return scheduleAnswer(ctx, sid, day);
   if (sub || /(הבא|הבאה|עכשיו|כרגע)/.test(tNext)) {
     // today = by the clock (training 28.12: after school "מה יש לי עכשיו" answered the morning's first lesson – "עכשיו" made
     // day 0, and a named day skipped the clock); "עכשיו" with no lesson now says so, then the next one
@@ -466,7 +466,7 @@ const DISPATCH = {
   progress: (ctx, sid) => progressAnswer(ctx, sid),
   exams: (ctx, sid, t, sub) => examsAnswer(ctx, sid, t, sub),
   week: (ctx, sid) => weekAnswer(ctx, sid),
-  weekly: (ctx, sid) => weeklySummary(ctx, sid),
+  weekly: (ctx, sid, t, sub) => (sub ? subjectOverview(ctx, sid, sub) : weeklySummary(ctx, sid)),   // "מה המצב של הבן שלי באנגלית" = that subject (training 28.12)
 };
 function dispatch(ctx, it, t, activeStudentId) {
   liveMode = !!ctx.live;
@@ -476,6 +476,7 @@ function dispatch(ctx, it, t, activeStudentId) {
     if (named.length) ids = named;
     if (/(כל הילדים|ילדים|שניהם|שתיהן)/.test(t)) ids = ctx.allowedStudentIds;
   }
+  { const k = kidsAnswer(ctx, t); if (k) return k; }
   setTitles(ctx);
   const sub = findSubject(t);
   const WHAT = { grades: 'ציונים', average: 'ציונים', assignments: 'מטלות', schedule: 'שיעורים', teachers: 'מורה', attendance: 'נוכחות', announcements: 'הודעות' };
@@ -494,10 +495,16 @@ function dispatch(ctx, it, t, activeStudentId) {
 }
 const TALK = new Set(['thanks', 'hello']);
 
+// a parent's "כמה ילדים יש לי (במערכת)" / "אילו ילדים מחוברים" → the linked children (training 28.12: it gave both timetables)
+function kidsAnswer(ctx, t) {
+  if (ctx.role !== 'parent' || !/(^| )(כמה|איזה|אילו|מי) (ה)?ילדים( |$)/.test(t) || /(ציון|מבחן|חיס|היעדר|נעדר|איח|מטל|הגיש|שיעור|קיבל|ממוצע|מערכת שעות)/.test(t.replace(/במערכת/, ''))) return null;
+  const ns = ctx.allowedStudentIds.map(id => (STUDENTS.find(s => s.id === id) || {}).name).filter(Boolean);
+  return reply(`${ns.length === 1 ? 'מקושר לחשבון שלך ילד אחד' : `מקושרים לחשבון שלך ${ns.length} ילדים`}: ${ns.join(', ')}.`);
+}
 function perStudent(ctx, ids, fn) {
   if (ids.length === 1) return fn(ids[0]);
   const parts = ids.map(fn);
-  return { text: parts.map((p, i) => `**${firstName(STUDENTS.find(s => s.id === ids[i]).name)}:** ${p.text}`).join('\n\n'), cards: parts.flatMap(p => p.cards), chips: [] };
+  return { text: parts.map((p, i) => { const fn = firstName(STUDENTS.find(s => s.id === ids[i]).name); return `**${fn}:** ${p.text.replace(new RegExp(`^${fn}: `), '')}`; }).join('\n\n'), cards: parts.flatMap(p => p.cards), chips: [] };
 }
 const nameOf = id => firstName(STUDENTS.find(s => s.id === id).name);
 const childPrefix = (ctx, sid) => (ctx.role === 'parent' ? `ל${nameOf(sid)} ` : 'לך ');
@@ -1017,6 +1024,10 @@ const PHRASES = [
   [/(^| )(מי|מישהו|מישהי) (מחליף|מחליפה|ממלא מקום|ממלאת מקום|בא במקום|באה במקום)( את)?( ה?מורה| המורה)?/g, '$1יש שינויים במערכת'], [/(^| )(יש )?(מילוי מקום|ממלא מקום|ממלאת מקום|מחליף|מחליפה)( מחר| היום)? /g, '$1יש שינויים במערכת$4 '],   // "מי מחליף את המורה מחר" (training 28.12)
   [/^ (מה|איך) (יש לי|יש|נראה|נראית|נראה לי) (ב|ה)?שבוע (ה)?הבא $/, ' מה המערכת שלי בשבוע הבא '],   // training 28.12
   [/(^| )(האם )?(הייתי|היה|הייתה|היתה) ([^ ]+ )?ב(כל )?(ה)?(שיעורים|לימודים|בית ספר|ביה"ס)( השבוע| החודש| היום| אתמול)? $/, (m, a, b, c) => `${a}${c === 'הייתי' ? 'היו לי' : 'היו'} היעדרויות${m.match(/( השבוע| החודש| היום| אתמול)? $/)[1] || ''} `],   // "הייתי בכל השיעורים השבוע" = attendance (training 28.12)
+  // "איך דנה במתמטיקה" / "איך אני באנגלית" = that subject's overview (training 28.12); exactly "איך X ב<one or two words>"
+  // – anything longer ("איך דנה ביחס לכיתה", "איך אני מצליחה יותר באנגלית") stays with Gemini
+  [/^ איך (אני|הבן שלי|הבת שלי|הילד שלי|הילדה שלי) ב([^ ]+( [^ ]+)?) $/, (m, w, sub) => ` מה המצב ${w === 'אני' ? 'שלי' : `של ${w}`} ב${sub} `],
+  [/^ איך ([^ ]{2,}) ב([^ ]+) $/, (m, w, sub) => (/^(הכיתה|הולך|הלך|זה|יצא|יצאתי|היה|הייתי|הם|הוא|היא|אתה|את|מתפקד|מתפקדת)$/.test(w) ? m : ` מה המצב של ${w} ב${sub} `)],
   // tests: "טסט" = מבחן ("בטסט", "הטסט", "טסטים")
   [/(^| )([ובהלמש]{0,2})טסטים /g, '$1$2מבחנים '], [/(^| )([ובהלמש]{0,2})טסט /g, '$1$2מבחן '],
   [/(^| )(נופלים|נופל|נופלות|נופלת) (עליי|עלי|לי) /g, '$1יש לי '],                                         // "כמה מבחנים נופלים עליי"

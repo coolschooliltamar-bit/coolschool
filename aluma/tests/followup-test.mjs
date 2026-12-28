@@ -51,4 +51,13 @@ ok(followUp(G, 'מה הציון שלי באנגלית') === null, 'a full questi
   ok(/מבחן|בוחן/.test(A('u-rina', 'מתי המבחן הבא שלי')) && !/ממוצע/.test(A('u-rina', 'מתי המבחן הבא שלי')), 'teacher: the next exams (not the last exam\'s average)');
   ok(/אין לך הרשאה/.test(A('u-rina', 'מי קיבל מתחת ל-70 במתמטיקה בז׳1')), 'teacher: another subject in a class she does not educate → refused');
   ok(!/תמר/.test(A('u-noa', 'מה הציון של תמר')), 'student: another student\'s grade → never shown'); }
+// round 26: parents + a regression ("מתי אני מסיים מחר" answered the whole day after round 23)
+{ const { answer, routeQuestion } = await import('../js/engine.js'); const { buildContext } = await import('../js/auth.js');
+  const A = (u, sid, q) => { const ctx = buildContext(u); const r = routeQuestion(ctx, q); return answer(ctx, q, { activeStudentId: sid, intent: r.intent || undefined, routed: r.t }).text; };
+  ok(/נגמרים ב-/.test(A('u-noa', 'u-noa', 'מתי אני מסיים מחר')), '"מתי אני מסיים מחר" → the end time');
+  ok(/נגמרים ב-/.test(A('u-avi', 'u-dana', 'מתי יואב מסיים מחר')) && /יואב/.test(A('u-avi', 'u-dana', 'מתי יואב מסיים מחר')), 'parent: "מתי יואב מסיים מחר"');
+  ok(/^\*\*מתמטיקה\*\* – דנה/.test(A('u-avi', 'u-yoav', 'איך דנה במתמטיקה')), 'parent: "איך דנה במתמטיקה" → that subject');
+  ok(/^\*\*אנגלית\*\* – יואב/.test(A('u-avi', 'u-dana', 'איך הבן שלי באנגלית')), 'parent: "איך הבן שלי באנגלית" → that subject, the son');
+  ok(/2 ילדים: דנה כהן, יואב כהן/.test(A('u-avi', 'u-dana', 'כמה ילדים יש לי במערכת')), 'parent: "כמה ילדים יש לי במערכת"');
+  ok(!/\*\*דנה:\*\* דנה:/.test(A('u-avi', 'u-dana', 'מה הממוצע של שני הילדים')), 'two children: the name is not repeated'); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
