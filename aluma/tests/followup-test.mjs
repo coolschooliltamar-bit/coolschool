@@ -42,4 +42,13 @@ ok(followUp(G, 'מה הציון שלי באנגלית') === null, 'a full questi
   ok(/שיעורים/.test(A('מה המערכת ביום ראשון הבא')) && !/השיעור הבא/.test(A('מה המערכת ביום ראשון הבא')), '"ביום ראשון הבא" = that day, not "the next lesson"');
   ok(/שינוי|שינויים/.test(A('מי מחליף את המורה מחר')), '"מי מחליף את המורה" → the timetable changes');
   const ans = A('יש לי מחר תנך'); ok(/^מחר אין תנ״ך\. /.test(ans) || /^השיעור הבא בתנ״ך: \*\*מחר/.test(ans), '"יש לי מחר תנך" → says if tomorrow has none, then the next one'); }
+// round 25: a teacher's class (demo) – roster, next exams, one student, below / above a score; permissions kept
+{ const { answer, routeQuestion } = await import('../js/engine.js'); const { buildContext } = await import('../js/auth.js');
+  const A = (u, q) => { const ctx = buildContext(u); const r = routeQuestion(ctx, q); return answer(ctx, q, { activeStudentId: u, intent: r.intent || undefined, routed: r.t }).text; };
+  ok(/יש \*\*10\*\* תלמידים/.test(A('u-rina', 'כמה תלמידים יש בכיתה שלי')), 'teacher: "כמה תלמידים יש בכיתה שלי"');
+  ok(/מתחת ל-70: \*\*/.test(A('u-rina', 'מי קיבל מתחת ל-70')), 'teacher: who is below 70 on the last exam (names)');
+  ok(/הממוצע של נועה לוי/.test(A('u-rina', 'מה הממוצע של נועה')), 'teacher: a student\'s average (not the class average)');
+  ok(/מבחן|בוחן/.test(A('u-rina', 'מתי המבחן הבא שלי')) && !/ממוצע/.test(A('u-rina', 'מתי המבחן הבא שלי')), 'teacher: the next exams (not the last exam\'s average)');
+  ok(/אין לך הרשאה/.test(A('u-rina', 'מי קיבל מתחת ל-70 במתמטיקה בז׳1')), 'teacher: another subject in a class she does not educate → refused');
+  ok(!/תמר/.test(A('u-noa', 'מה הציון של תמר')), 'student: another student\'s grade → never shown'); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

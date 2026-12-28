@@ -216,6 +216,25 @@ export function classSummary(ctx, { classId, subject }) {
   };
 }
 
+// The teacher's own subject in their own class (same checks as classSummary): every student's score on the last exam,
+// and the class's upcoming exams. Training 28.12: "מי קיבל מתחת ל-70" / "מה הציון של נועה" / "מתי המבחן הבא" had no
+// answer (or a wrong one – the class average). Demo data only (Mashov accounts are students).
+export function classExamScores(ctx, { classId, subject }) {
+  requireScope(ctx, 'classSummary');
+  if (!ctx.classIds.includes(classId)) throw new Forbidden('זו לא כיתה שלך.');
+  const allowedSubs = teacherSubjectsIn(ctx, classId), sub = subject || ctx.subjects[0];
+  if (allowedSubs && !allowedSubs.includes(sub)) throw new Forbidden(`אין לך הרשאה לנתוני ${subjectName(sub)} בכיתה הזו.`);
+  const studs = STUDENTS.filter(s => s.classId === classId);
+  const last = GRADES.filter(g => g.subject === sub && studs.some(s => s.id === g.studentId)).sort((a, b) => new Date(b.date) - new Date(a.date))[0];
+  const rows = last ? GRADES.filter(g => g.subject === sub && g.title === last.title && studs.some(s => s.id === g.studentId) && g.score > 0)
+    .map(g => ({ name: studs.find(s => s.id === g.studentId).name, studentId: g.studentId, score: g.score })).sort((a, b) => a.score - b.score) : [];
+  const upcoming = EXAMS.filter(x => x.classId === classId && (!allowedSubs || allowedSubs.includes(x.subject)) && new Date(x.date) >= dayOffset(0)).sort((a, b) => new Date(a.date) - new Date(b.date));
+  audit(ctx.userId, 'class_exam_scores', { classId, subject: sub });
+  const avgs = {};   // each student's simple average in this subject (all their grades in it)
+  for (const st of studs) { const gs = GRADES.filter(g => g.studentId === st.id && g.subject === sub && g.score > 0); if (gs.length) avgs[st.id] = { avg: Math.round(gs.reduce((a, b) => a + b.score / (b.max || 100) * 100, 0) / gs.length), n: gs.length }; }
+  return { className: CLASSES.find(c => c.id === classId).name, subject: sub, title: last ? last.title : null, date: last ? last.date : null, rows, avgs, students: studs.map(s => s.name), upcoming };
+}
+
 export function classAttendance(ctx, { classId, days = 0, threshold = 3, status = 'absent', date = null }) {
   if (ctx.homeroom !== classId) throw new Forbidden('נתוני נוכחות של כל הכיתה זמינים רק למחנך/ת.');
   const studs = STUDENTS.filter(s => s.classId === classId);

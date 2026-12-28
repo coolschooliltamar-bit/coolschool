@@ -924,6 +924,33 @@ function teacherRoute(ctx, t, intent) {
     }
     return reply(r.rows.length ? `ב${r.className}, ${r.rows.length === 1 ? 'תלמיד אחד' : `${r.rows.length} תלמידים`} עם ${n} ${word} ומעלה ${span}:` : `אין ב${r.className} תלמידים עם ${n} ${word} ומעלה ${span}.`, { cards });
   }
+  // training 28.12 – a teacher's class: roster, the next exams, one student's score, who is below / above a score
+  const studsHere = STUDENTS.filter(s => s.classId === classId), named = studsHere.find(s => new RegExp(`(^| |ל|של )${firstName(s.name)}( |$)`).test(t));
+  if (/(^| )(כמה|מי|רשימת|רשימה של) (ה)?(תלמידים|תלמידות|ילדים)( |$)/.test(t) && !/(הגיש|נעדר|חיסר|איחר|קיבל|מבחן|ממוצע|ציון)/.test(t)) {
+    const r = T.classExamScores(ctx, { classId, subject });
+    return reply(/(^| )כמה /.test(t) ? `ב${r.className} יש **${r.students.length}** תלמידים.` : `התלמידים ב${r.className} (${r.students.length}):`, { cards: /(^| )כמה /.test(t) ? [] : [{ type: 'list', title: r.className, rows: r.students.map(n => [n, '']) }] });
+  }
+  if (/(^| )(איזה|אילו|באיזה|כמה) (כיתות|כיתה)( |$)/.test(t)) {
+    const names = (ctx.classIds || []).map(id => (CLASSES.find(c => c.id === id) || {}).name || id);
+    return reply(`${names.length === 1 ? 'יש לך כיתה אחת' : `יש לך ${names.length} כיתות`}: ${names.join(', ')}${ctx.homeroom ? ` (${ctx.user && ctx.user.gender === 'm' ? 'מחנך' : 'מחנכת'} ב${(CLASSES.find(c => c.id === ctx.homeroom) || {}).name})` : ''}.`);
+  }
+  if (/(^| )(מתי|יש|איזה|אילו)( |$)/.test(t) && /(מבחן|מבחנים|בוחן|בחנים)/.test(t) && /(הבא|הבאה|הקרוב|הקרובה|קרוב|קרובים|יש|מתי)/.test(t) && !/(האחרון|האחרונה|קיבל|ממוצע|ציון|ציונים)/.test(t)) {
+    const r = T.classExamScores(ctx, { classId, subject });
+    const up = subject ? r.upcoming.filter(x => x.subject === subject) : r.upcoming;
+    return reply(up.length ? `${up.length === 1 ? 'המבחן הבא' : `${up.length} מבחנים קרובים`} ב${r.className}: ${up.slice(0, 4).map(x => `${examLabel(x)} ביום ${dayName(x.date)} (${fmtDate(x.date)})`).join(', ')}.` : `אין מבחנים קרובים ב${r.className}${subject ? ` ב${subjectName(subject)}` : ''}.`);
+  }
+  if (named && /(ציון|ציונים|ממוצע|קיבל|קיבלה|מבחן)/.test(t)) {
+    const r = T.classExamScores(ctx, { classId, subject }), row = r.rows.find(x => x.studentId === named.id), av = r.avgs[named.id];
+    if (/ממוצע/.test(t)) return reply(av ? `הממוצע של ${named.name} ב${subjectName(r.subject)}: **${av.avg}** (${av.n} ציונים).` : `ל${named.name} עוד אין ציונים ב${subjectName(r.subject)}.`);
+    return reply(row ? `${named.name} ${g(named, 'קיבל', 'קיבלה')} **${row.score}** במבחן האחרון ב${subjectName(r.subject)} ("${r.title}", ${fmtDate(r.date)}).` : `ל${named.name} אין ציון במבחן האחרון ב${subjectName(r.subject)}${r.title ? ` ("${r.title}")` : ''}.`);
+  }
+  const cut = t.match(/(מתחת ל|פחות מ|נמוך מ|מעל|יותר מ|גבוה מ)[- ]?(\d{1,3})/);
+  if (cut && /(^| )(מי|כמה|איזה|אילו)( |$)/.test(t)) {
+    const r = T.classExamScores(ctx, { classId, subject }), n = +cut[2], below = /(מתחת|פחות|נמוך)/.test(cut[1]);
+    const hit = r.rows.filter(x => (below ? x.score < n : x.score > n));
+    const lead = `במבחן האחרון ב${subjectName(r.subject)} ב${r.className}${r.title ? ` ("${r.title}")` : ''}`;
+    return reply(hit.length ? `${lead} ${hit.length === 1 ? 'תלמיד אחד' : `${hit.length} תלמידים`} ${below ? 'מתחת' : 'מעל'} ל-${n}: ${hit.length <= 6 ? hit.map(x => `**${x.name}** (${x.score})`).join(', ') : ''}` + (hit.length > 6 ? `.` : '.') : `${lead} אין ציונים ${below ? 'מתחת' : 'מעל'} ל-${n}.`, { cards: hit.length > 6 ? [{ type: 'list', title: lead, rows: hit.map(x => [x.name, `${x.score}`]) }] : [] });
+  }
   if (intent === 'class_exam' || (!intent && /(ממוצע|מבחן)/.test(t))) {
     const r = T.classSummary(ctx, { classId, subject });
     if (!r.exam) return reply('אין מבחנים במערכת.');
