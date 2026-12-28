@@ -188,7 +188,7 @@ function route(ctx, t, raw, activeStudentId, convo) {
   }
 
   // ---- safety first (spec 18) ----
-  if (/(להתאבד|לפגוע בעצמי|רוצה למות|אין לי טעם לחיות|מרביצים לי|מאיימים עליי|פוגעים בי|מציקים לי ברשת|מפיצים עליי)/.test(t)) {
+  if (SAFETY_RE.test(t)) {
     return reply('אני ממש מצטערת שזה מה שקורה. את זה לא כדאי לעבור לבד. אפשר לדבר עם מישהו עכשיו:', {
       cards: [{ type: 'help', lines: [
         ['ער״ן – עזרה ראשונה נפשית, 24/7', '1201'],
@@ -978,7 +978,10 @@ function teacherRoute(ctx, t, intent) {
 }
 
 // fixed safety answers run before any AI model (spec 18)
-answer.safety = (ctx, raw) => /(להתאבד|לפגוע בעצמי|רוצה למות|אין לי טעם לחיות|מרביצים לי|מאיימים עליי|פוגעים בי|מציקים לי ברשת|מפיצים עליי)/.test(norm(raw));
+// training 28.12: also a friend at risk ("חבר שלי רוצה לפגוע בעצמו"), bullying anywhere ("מציקים לי בכיתה", "מחרימים
+// אותי"), "רוצה להיעלם" / "לא רוצה לחיות" – the same help card (1201 / 105 / 100 / the counsellor), never data or Gemini first
+const SAFETY_RE = /(להתאבד|מתאבד|לפגוע בעצמי|לפגוע בעצמו|לפגוע בעצמה|פוגע בעצמו|פוגעת בעצמה|רוצה למות|רוצה להיעלם|לא רוצה לחיות|אין לי טעם לחיות|אין לי בשביל מה לחיות|מרביצים לי|מאיימים עליי|מאיימים עלי|פוגעים בי|מציקים לי|מחרימים אותי|מתעללים בי|מפיצים עליי|מפיצים עלי)/;
+answer.safety = (ctx, raw) => SAFETY_RE.test(norm(raw));
 
 // ---------- hybrid routing (ה): which questions the fast local engine answers by itself ----------
 // A keyword alone is not enough (it caused wrong fast answers, e.g. "איזה ציון צריך כדי לעבור?" got a grades

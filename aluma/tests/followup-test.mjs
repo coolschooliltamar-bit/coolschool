@@ -60,4 +60,8 @@ ok(followUp(G, 'מה הציון שלי באנגלית') === null, 'a full questi
   ok(/^\*\*אנגלית\*\* – יואב/.test(A('u-avi', 'u-dana', 'איך הבן שלי באנגלית')), 'parent: "איך הבן שלי באנגלית" → that subject, the son');
   ok(/2 ילדים: דנה כהן, יואב כהן/.test(A('u-avi', 'u-dana', 'כמה ילדים יש לי במערכת')), 'parent: "כמה ילדים יש לי במערכת"');
   ok(!/\*\*דנה:\*\* דנה:/.test(A('u-avi', 'u-dana', 'מה הממוצע של שני הילדים')), 'two children: the name is not repeated'); }
+// round 28: the safety card also for a friend at risk, bullying anywhere, "רוצה להיעלם"
+{ const { answer } = await import('../js/engine.js'); const { buildContext } = await import('../js/auth.js'); const ctx = buildContext('u-noa');
+  for (const q of ['מציקים לי בכיתה', 'חבר שלי אמר שהוא רוצה לפגוע בעצמו', 'יש לי מבחן מחר ואני רוצה להיעלם', 'מחרימים אותי']) ok(answer.safety(ctx, q) && /1201/.test(JSON.stringify(answer(ctx, q, { activeStudentId: 'u-noa' }))), `safety card: "${q}"`);
+  ok(!answer.safety(ctx, 'מה הציונים שלי'), 'a data question is not a safety case'); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
