@@ -830,6 +830,15 @@ function attendanceAnswer(ctx, sid, t = '') {
   const onlyLate = /(איחור|איחרתי|איחר|מאחר)/.test(t) && !/(חיסור|חיסר|היעדר|נעדר|נוכחות|לא הגע|לא הייתי|פספס|החסר)/.test(t);
   const onlyAbs = /(חיסור|חיסר|היעדר|נעדר|לא הגע|לא הייתי|פספס|החסר)/.test(t) && !/(איחור|איחרתי|איחר|מאחר)/.test(t);
   let shown = data.filter(a => (onlyLate ? a.status === 'late' : onlyAbs ? a.status === 'absent' : true));
+  // round 37: "… בכל מקצוע" → counted per subject, most first
+  if (!sub && /(בכל מקצוע|לפי מקצוע|בכל אחד מהמקצועות)/.test(t)) {
+    const by = {}; for (const a of shown) by[a.subject] = (by[a.subject] || 0) + 1;
+    const rows = Object.entries(by).sort((a, b) => b[1] - a[1]), word = onlyLate ? 'איחורים' : 'היעדרויות';
+    if (!rows.length) return reply(`${when} אין ${ctx.role === 'parent' ? `ל${nameOf(sid)} ` : ''}${word} באף מקצוע.${emoji(ctx, ' 👍')}`);
+    const top = rows.filter(x => x[1] === rows[0][1]), whoP = ctx.role === 'parent' ? `ל${nameOf(sid)} ` : '';
+    if (top.length > 1) return reply(`${when} ${whoP}אין מקצוע אחד עם הכי הרבה ${word} – ${rows.map(([s2, n]) => `${subjectName(s2)} ${n}`).join(', ')}.`);
+    return reply(`${when} ${whoP}הכי הרבה ${word} ב**${subjectName(rows[0][0])}** (${rows[0][1]})${rows.length > 1 ? `. כל המקצועות: ${rows.map(([s2, n]) => `${subjectName(s2)} ${n}`).join(', ')}` : ''}.`);
+  }
   // "יש לי חיסורים לא מוצדקים?" – Mashov marks each one (justified); the demo data does not, then the count stays as it was (training 28.12)
   const unj = /(לא מוצדק|שלא הוצדק|לא הוצדק|לא צודק|בלי הצדקה|ללא הצדקה)/.test(t), jus = !unj && /(^| )(מוצדק|מוצדקים|מוצדקות|שהוצדק|הוצדקו)( |$)/.test(t);
   const known = shown.some(a => typeof a.justified === 'boolean');
@@ -1139,6 +1148,9 @@ const PHRASES = [
   [/^ מה (למדנו|למדו|לימדו|עשינו)( היום| אתמול)? ב(ה)?(שיעור )?([^ ]+) $/, (m, a, b, c, d, sub) => ` מה היה בשיעור ב${sub} `],   // what was taught → not in the data (scheduleSmart says so)
   // round 36: a failing grade (under 55) – "כמה נכשלתי", "יש לי ציון נכשל", "נכשלתי במשהו"
   [/^ (כמה (פעמים )?נכשלתי|יש לי (ציון |ציונים )?(נכשל|נכשלים)|נכשלתי (במשהו|במבחן)?|כמה (ציונים )?נכשלים יש לי|יש לי נכשלים) $/, ' כמה ציונים מתחת ל-55 יש לי '],
+  // round 37: "באיזה מקצוע אני הכי מחסיר / יש לי הכי הרבה חיסורים / אני הכי מאחר" (it gave the best AVERAGE) → attendance per subject
+  [/^ באיזה (מקצוע|שיעור) (יש ל([^ ]+) |([^ ]+) )?(הכי )?(הרבה )?(הכי )?(חיסורים|היעדרויות|מחסיר|מחסירה|מחסר|מחסרת|חיסרתי)( הכי)?( הרבה)? $/, (m, a, b, w1, w2) => { const w = w1 || w2; return ` כמה חיסורים יש ${!w || /^(י|אני|הכי)$/.test(w) ? 'לי' : 'ל' + w.replace(/^ל/, '')} בכל מקצוע `; }],
+  [/^ באיזה (מקצוע|שיעור) (יש ל([^ ]+) |([^ ]+) )?(הכי )?(הרבה )?(הכי )?(איחורים|מאחר|מאחרת|איחרתי)( הכי)?( הרבה)? $/, (m, a, b, w1, w2) => { const w = w1 || w2; return ` כמה איחורים יש ${!w || /^(י|אני|הכי)$/.test(w) ? 'לי' : 'ל' + w.replace(/^ל/, '')} בכל מקצוע `; }],
   [/ בעוד יומיים /, ' מחרתיים '],
   [/ בעוד (\d|שלושה|ארבעה|חמישה|שישה) ימים /, (m, n) => { const k = { שלושה: 3, ארבעה: 4, חמישה: 5, שישה: 6 }[n] || Number(n); return k >= 1 && k <= 6 ? ` ביום ${DAYS[dayOffset(k).getDay()]} ` : m; }],
   [/^ (כמה ימים|בעוד כמה ימים|עוד כמה ימים)( נשארו| יש)?( לי)? (עד )?(ה)?(מבחן|בוחן|בחינה)( הבא| הקרוב)?( ב[^ ]+)? $/, (m, a, b, c, d, e, f, g, sub) => ` מתי המבחן${sub || ''} `],

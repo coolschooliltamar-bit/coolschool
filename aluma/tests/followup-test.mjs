@@ -98,4 +98,10 @@ ok(followUp(G, 'מה הציון שלי באנגלית') === null, 'a full questi
   ok(/הממוצע בכל מקצוע/.test(A('מה הממוצע שלי בכל מקצוע')), 'average per subject');
   ok(/^בשבוע האחרון/.test(A('קיבלתי משהו חדש')), '"קיבלתי משהו חדש" → the last week');
   ok(/בבוחן/.test(A('מה קיבלתי בבוחן')), '"מה קיבלתי בבוחן" → the newest quiz'); }
+// round 37: attendance per subject (it gave the best AVERAGE)
+{ const { answer, routeQuestion } = await import('../js/engine.js'); const { buildContext } = await import('../js/auth.js');
+  const A = (u, sid, q) => { const ctx = buildContext(u); const r = routeQuestion(ctx, q); return answer(ctx, q, { activeStudentId: sid, intent: r.intent || undefined, routed: r.t }).text; };
+  ok(!/ממוצע/.test(A('u-noa', 'u-noa', 'באיזה מקצוע אני הכי הרבה מחסיר')), '"הכי מחסיר" is not about the average');
+  ok(/איחורים/.test(A('u-noa', 'u-noa', 'באיזה מקצוע אני הכי מאחר')), '"הכי מאחר" → late arrivals per subject');
+  ok(/לדנה/.test(A('u-avi', 'u-yoav', 'באיזה מקצוע דנה הכי מחסירה')), 'parent: a named child'); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
