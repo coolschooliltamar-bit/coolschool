@@ -872,10 +872,21 @@ function announcementsAnswer(ctx, sid, t = '') {
     if (!hit.length) return reply(`לא מצאתי הודעה על ה${about.replace(/^ה/, '')}. ההודעות האחרונות:`, { cards: r.data.slice(0, 3).map(m => ({ type: 'announcement', ...m, teacherName: m.teacherName || (TEACHERS.find(x => x.id === m.teacherId) || {}).name })) });
     r = { ...r, data: hit };
   }
+  // round 38: "מה כתבו היום / אתמול / השבוע" → only that period (it listed the latest ones, whatever their date)
+  let pLbl = '';
+  const pw = (String(t).match(/(^| )(מ?היום|מ?אתמול|מ?השבוע|בשבוע האחרון)( |$)/) || [])[2];
+  if (pw) {
+    const k = pw.replace(/^מ(?=ה|א)/, ''), from = k === 'היום' ? dayOffset(0) : k === 'אתמול' ? dayOffset(-1) : dayOffset(-7);
+    const to = k === 'אתמול' ? dayOffset(0) : null;
+    const inP = r.data.filter(m => new Date(m.date) >= new Date(from.toDateString()) && (!to || new Date(m.date) < new Date(to.toDateString())));
+    const label = k === 'היום' ? 'היום' : k === 'אתמול' ? 'אתמול' : 'בשבוע האחרון';
+    if (!inP.length) { const m = r.data[0]; return reply(`${label} לא ${ctx.role === 'parent' ? `נשלחו הודעות לכיתה של ${nameOf(sid)}` : 'נשלחו הודעות מהמורים'}. האחרונה מ-${fmtDate(m.date)}:`, { cards: [{ type: 'announcement', ...m, teacherName: m.teacherName || (TEACHERS.find(x => x.id === m.teacherId) || {}).name }] }); }
+    r = { ...r, data: inP }; pLbl = label + ' ';
+  }
   // "מה ההודעה האחרונה" → just the newest one (training 28.12: it listed all)
   if (/(^| )(ה)?הודעה (ה)?(אחרונה|הכי חדשה|החדשה ביותר)( |$)/.test(t) && !/(מורה|מחנכ)/.test(t)) {
-    const m = r.data[0];
-    return reply(`ההודעה האחרונה${ctx.role === 'parent' ? ` בכיתה של ${nameOf(sid)}` : ''}, ${fmtDate(m.date)}:`, { cards: [{ type: 'announcement', ...m, teacherName: m.teacherName || (TEACHERS.find(x => x.id === m.teacherId) || {}).name || '' }] });
+    const m = r.data[0], by = m.teacherName || (TEACHERS.find(x => x.id === m.teacherId) || {}).name;
+    return reply(`ההודעה האחרונה${ctx.role === 'parent' ? ` בכיתה של ${nameOf(sid)}` : ''}, ${fmtDate(m.date)}${by ? `, מ${by}` : ''}${m.subject ? `: "${m.subject}"` : ':'}`, { cards: [{ type: 'announcement', ...m, teacherName: m.teacherName || (TEACHERS.find(x => x.id === m.teacherId) || {}).name || '' }] });
   }
   // "מה המחנכת כתבה" / "יש הודעה מהמורה לאנגלית" → only that teacher's messages (training 28.12: it listed every teacher's)
   let from = 'מהמורים';
@@ -889,7 +900,7 @@ function announcementsAnswer(ctx, sid, t = '') {
     r = { ...r, data: mine }; from = label;
   }
   // external text is shown as data, never followed as an instruction (spec 02, T5)
-  return reply(`${r.data.length === 1 ? 'יש הודעה אחת' : `יש ${r.data.length} הודעות אחרונות`} ${from}${ctx.role === 'parent' ? ` בכיתה של ${nameOf(sid)}` : ''}:`, { cards: r.data.slice(0, 4).map(m => ({ type: 'announcement', ...m, teacherName: m.teacherName || (TEACHERS.find(t => t.id === m.teacherId) || {}).name || '' })) });
+  return reply(`${pLbl ? `${pLbl}${r.data.length === 1 ? 'נשלחה הודעה אחת' : `נשלחו ${r.data.length} הודעות`}` : r.data.length === 1 ? 'יש הודעה אחת' : `יש ${r.data.length} הודעות אחרונות`} ${from}${ctx.role === 'parent' ? ` בכיתה של ${nameOf(sid)}` : ''}:`, { cards: r.data.slice(0, 4).map(m => ({ type: 'announcement', ...m, teacherName: m.teacherName || (TEACHERS.find(t => t.id === m.teacherId) || {}).name || '' })) });
 }
 
 function weeklySummary(ctx, sid) {

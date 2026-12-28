@@ -104,4 +104,10 @@ ok(followUp(G, 'מה הציון שלי באנגלית') === null, 'a full questi
   ok(!/ממוצע/.test(A('u-noa', 'u-noa', 'באיזה מקצוע אני הכי הרבה מחסיר')), '"הכי מחסיר" is not about the average');
   ok(/איחורים/.test(A('u-noa', 'u-noa', 'באיזה מקצוע אני הכי מאחר')), '"הכי מאחר" → late arrivals per subject');
   ok(/לדנה/.test(A('u-avi', 'u-yoav', 'באיזה מקצוע דנה הכי מחסירה')), 'parent: a named child'); }
+// round 38: messages by period, the sender of the newest one
+{ const { answer, routeQuestion } = await import('../js/engine.js'); const { buildContext } = await import('../js/auth.js'); const ctx = buildContext('u-noa');
+  const A = q => { const r = routeQuestion(ctx, q); return answer(ctx, q, { activeStudentId: 'u-noa', intent: r.intent || undefined, routed: r.t }).text; };
+  ok(/^היום לא נשלחו/.test(A('מה כתבו היום')), '"מה כתבו היום" → today only');
+  ok(/^אתמול נשלחה/.test(A('יש הודעות מאתמול')), '"מאתמול" → yesterday only');
+  ok(/מרינה אברהם/.test(A('מי שלח את ההודעה האחרונה')), 'the newest message names its sender'); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
