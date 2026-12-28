@@ -76,4 +76,11 @@ ok(followUp(G, 'מה הציון שלי באנגלית') === null, 'a full questi
   const x = A('מה יש לי מחר ויש לי מבחן'); ok(/שיעורים/.test(x) && /(מבחן|בוחן)/.test(x), '"מה יש לי מחר ויש לי מבחן" → the timetable AND the exams');
   const y = A('מה הציונים והממוצע שלי'); ok(/הציונים/.test(y) && /הממוצע/.test(y), '"מה הציונים והממוצע שלי" → both');
   ok(!/\n\n/.test(A('מה הציונים שלי במתמטיקה ובאנגלית')), 'two subjects of one topic → not split'); }
+// round 32–33: short typos; a teacher's own timetable (only the teacher's lessons)
+{ const { answer, routeQuestion } = await import('../js/engine.js'); const { buildContext } = await import('../js/auth.js');
+  const A = (u, q) => { const ctx = buildContext(u); const r = routeQuestion(ctx, q); return answer(ctx, q, { activeStudentId: u === 'u-noa' ? 'u-noa' : undefined, intent: r.intent || undefined, routed: r.t }).text; };
+  ok(/^מחר/.test(A('u-noa', 'מה יש לי מכר')), 'typo "מכר" → מחר'); ok(/הממוצע/.test(A('u-noa', 'מה הממוצה שלי')), 'typo "ממוצה" → ממוצע');
+  const d = A('u-rina', 'מה המערכת שלי היום'); ok(/היסטוריה · ט׳2/.test(d) && !/מתמטיקה/.test(d), 'teacher: own lessons only (history), with the class');
+  ok(/עם ט׳2/.test(A('u-rina', 'מתי יש לי שיעור עם ט2')), 'teacher: the next lesson with a class');
+  ok(/נעדר/.test(A('u-rina', 'מי חיסר היום')), 'teacher: attendance is still attendance'); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

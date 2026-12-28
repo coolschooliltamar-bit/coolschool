@@ -195,6 +195,23 @@ export function tagFor(body) {
 
 // ----- teacher tools -----
 const teacherSubjectsIn = (ctx, classId) => ctx.homeroom === classId ? null : ctx.subjects; // null = all subjects
+// a teacher's OWN lessons on a day (training 28.12: "מה יש לי מחר" from a teacher was not understood) – only lessons
+// whose teacher is this user, in the teacher's own classes; no student data
+export function teacherSchedule(ctx, { dayOffsetN = 0 } = {}) {
+  if (ctx.role !== 'teacher' || ctx.live) throw new Forbidden();
+  const date = dayOffset(dayOffsetN), wd = date.getDay();
+  if (wd > 4) return { data: [], date, weekend: true };
+  const data = [];
+  for (const classId of ctx.classIds || []) {
+    const cls = CLASSES.find(c => c.id === classId), plan = SCHEDULE[classId]; if (!plan) continue;
+    const changes = SCHEDULE_CHANGES.filter(c => c.classId === classId && new Date(c.date).toDateString() === date.toDateString());
+    for (const l of plan[wd]) if (l.teacherId === ctx.userId) data.push({ ...l, classId, className: cls ? cls.name : classId, change: changes.find(c => c.subject === l.subject) || null });
+  }
+  data.sort((a, b) => a.start.localeCompare(b.start));
+  audit(ctx.userId, 'teacher_schedule', {});
+  return { data, date };
+}
+
 export function classSummary(ctx, { classId, subject }) {
   requireScope(ctx, 'classSummary');
   if (!ctx.classIds.includes(classId)) throw new Forbidden('זו לא כיתה שלך.');

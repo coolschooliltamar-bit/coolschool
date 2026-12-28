@@ -528,6 +528,26 @@ function kidsAnswer(ctx, t) {
   const ns = ctx.allowedStudentIds.map(id => (STUDENTS.find(s => s.id === id) || {}).name).filter(Boolean);
   return reply(`${ns.length === 1 ? 'מקושר לחשבון שלך ילד אחד' : `מקושרים לחשבון שלך ${ns.length} ילדים`}: ${ns.join(', ')}.`);
 }
+// a teacher's own lessons: a day ("מה יש לי מחר"), the next one ("השיעור הבא שלי"), or with one class ("מתי יש לי שיעור עם ט2")
+function teacherScheduleAnswer(ctx, t) {
+  const line = l => `${l.start}–${l.end} ${subjectName(l.subject)} · ${l.className}${l.room ? ` (חדר ${l.room})` : ''}${l.change ? ` – ${l.change.type || 'שינוי'}` : ''}`;
+  const cls = findClass(t);
+  if (cls || /(הבא|מתי)/.test(t) && findDay(t) == null) {   // the next lesson (with that class)
+    const nowM = nowHM();
+    for (let d = 0; d < 14; d++) {
+      const r = T.teacherSchedule(ctx, { dayOffsetN: d });
+      const l = r.data.find(x => (!cls || x.classId === cls) && (d > 0 || x.end > nowM));
+      if (l) { const when = d === 0 ? 'היום' : d === 1 ? 'מחר' : `ביום ${dayName(r.date)} (${fmtDate(r.date)})`; return reply(`השיעור הבא שלך${cls ? ` עם ${l.className}` : ''}: ${when} ${line(l)}.`); }
+    }
+    return reply(cls ? 'לא מצאתי שיעור שלך עם הכיתה הזאת בשבועיים הקרובים.' : 'לא מצאתי שיעורים שלך בשבועיים הקרובים.');
+  }
+  const day = findDay(t) ?? 0, r = T.teacherSchedule(ctx, { dayOffsetN: day });
+  const label = day === 0 ? 'היום' : day === 1 ? 'מחר' : `ביום ${dayName(r.date)}`;
+  if (r.weekend) return reply(`${label} אין לימודים.`);
+  if (!r.data.length) return reply(`${label} (${fmtDate(r.date)}) אין לך שיעורים.`);
+  const n = r.data.length;
+  return reply(`${label} (${fmtDate(r.date)}) יש לך ${n === 1 ? 'שיעור אחד' : `${n} שיעורים`}, ${r.data[0].start}–${r.data[n - 1].end}:\n${r.data.map(l => `• ${line(l)}`).join('\n')}`);
+}
 function perStudent(ctx, ids, fn) {
   if (ids.length === 1) return fn(ids[0]);
   const parts = ids.map(fn);
@@ -904,6 +924,7 @@ function composeBody(ctx, t, raw, stu, teacher) {
 
 // ---- teacher (spec 08) ----
 function teacherRoute(ctx, t, intent) {
+  if (intent === 'schedule' || (!intent && keywordIntent(ctx, t) === 'schedule')) return teacherScheduleAnswer(ctx, t);
   const classId = findClass(t) || ctx.homeroom || ((ctx.classIds || []).length === 1 ? ctx.classIds[0] : null);
   if (!classId) {   // several classes and none named: ask, with one button per class
     const q = t.replace(/[?]/g, '').trim();
@@ -1063,6 +1084,9 @@ const PHRASES = [
   [/^ מה (חשוב|כדאי) (לי )?לדעת (מחר|היום) $/, ' מה יש לי $3 '],
   [/^ ((תני|תן) לי )?תמונת מצב( שלי)? $/, ' מה יש לי השבוע '], [/^ (מה )?המצב שלי( בלימודים)? $/, ' מה יש לי השבוע '],
   [/^ על מה (אני )?(צריך|צריכה) לשים לב( השבוע)? $/, ' מה יש לי השבוע '], [/^ מה (קורה|הולך) איתי( בלימודים)? $/, ' מה יש לי השבוע '],
+  // short typos the letter rules miss (training 28.12): "מכר" (כ/ח – a 3-letter word, too short for lev1) after "יש לי / מה",
+  // "ממוצה" (ה instead of ע)
+  [/ (יש לי|יש|מה|ומה|ויש) מכר( |$)/g, ' $1 מחר$2'], [/ (ה|ב|ו)?ממוצה( |$)/g, ' $1ממוצע$2'],
   // tests: "טסט" = מבחן ("בטסט", "הטסט", "טסטים")
   [/(^| )([ובהלמש]{0,2})טסטים /g, '$1$2מבחנים '], [/(^| )([ובהלמש]{0,2})טסט /g, '$1$2מבחן '],
   [/(^| )(נופלים|נופל|נופלות|נופלת) (עליי|עלי|לי) /g, '$1יש לי '],                                         // "כמה מבחנים נופלים עליי"
@@ -1362,6 +1386,8 @@ export function keywordIntent(ctx, t) {
   if (ctx.role === 'teacher') {
     // the class: named in the question, or the homeroom; a teacher of several classes without one is asked which
     const cls = findClass(t) || ctx.homeroom || (ctx.classIds || []).length > 0;
+    // the teacher's own timetable (training 28.12): "מה יש לי מחר", "מתי אני מלמדת", "מתי יש לי שיעור עם ט2", "השיעור הבא שלי"
+    if (!ctx.live && !/(ציון|ממוצע|מבחן|היעדר|חיסור|חיסר|נעדר|איחור|איחר|הגיש|מטל|עבודה|הודע|תלמיד)/.test(t) && (/^(מה|כמה שיעורים|איזה שיעורים) יש לי (היום|מחר|מחרתיים|ביום [^ ]+)( בבוקר)?$/.test(t) || /(מתי|באיזה שעה|איפה) (אני )?(מלמד|מלמדת)/.test(t) || /(מתי|איזה יום|באיזה יום) יש לי שיעור (עם|ב)/.test(t) || /^(מה )?(ה)?(מערכת|השיעור הבא|שיעור הבא) (שלי|שלי היום|שלי מחר)/.test(t) || /^מה המערכת שלי/.test(t))) return 'schedule';
     if ((/(הודעות|תיבה|פניות)/.test(t) || /(^| )(כתבו|שלחו) לי( |$)/.test(t)) && !/(מי|ממוצע)/.test(t)) return 'inbox';
     if (/(היעדר|נוכחות|חיסור|חיסר|נעדר|מאחר|איחור|איחר|מחסר)/.test(t) && cls) return 'class_attendance';
     if (/(ממוצע|מבחן)/.test(t) && cls) return 'class_exam';
