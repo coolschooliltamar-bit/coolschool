@@ -178,10 +178,15 @@ function renderLogin() {
 }
 
 // "התחברות עם משוב": an explanation and the way to the app – never a password field on the site (see config.js)
+const APP_ICON = {
+  android: '<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><path fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" d="m14.5 11.5 4 6.5M33.5 11.5l-4 6.5"/><path fill="#fff" d="M6 34a18 18 0 0 1 36 0z"/><circle cx="16.5" cy="26.5" r="2.2" fill="#1f9d57"/><circle cx="31.5" cy="26.5" r="2.2" fill="#1f9d57"/></svg>',
+  windows: '<svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true"><path fill="#fff" d="M7 7h16v16H7zM25 7h16v16H25zM7 25h16v16H7zM25 25h16v16H25z"/></svg>',
+};
 function openMashovInfo() {
   let dlg = document.getElementById('mashovdlg');
   if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'mashovdlg'; dlg.className = 'weekdlg mashovdlg'; dlg.setAttribute('aria-labelledby', 'mashovt'); document.body.append(dlg); dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); }); }
-  const links = [['android', 'הורדה לאנדרואיד'], ['windows', 'הורדה ל-Windows']].filter(([k]) => /^https:\/\//.test(MASHOV_APP[k] || ''));
+  const apps = [['android', 'אנדרואיד'], ['windows', 'Windows']].map(([k, t]) => ({ k, t, url: /^https:\/\//.test(MASHOV_APP[k] || '') ? MASHOV_APP[k] : null }));
+  const face = (a, note) => `<span class="appicon-i">${APP_ICON[a.k]}</span><b>${a.t}</b><small>${note}</small>`;
   dlg.innerHTML = `<div class="wk-h"><h2 id="mashovt">התחברות עם משוב</h2><button class="iconbtn ghost" id="mashovx" aria-label="סגירה">✕</button></div>
     <p>ההתחברות למשוב עובדת <b>באפליקציה של אלומה</b> (אנדרואיד ו-Windows), כי משוב לא מאפשר לאתרים אחרים להתחבר אליו.</p>
     <ul class="mashov-points">
@@ -189,7 +194,8 @@ function openMashovInfo() {
       <li>${icon('check', 18)}<span>אם בוחרים להישאר מחוברים, הפרטים נשמרים מוצפנים במכשיר בלבד.</span></li>
       <li>${icon('alert', 18)}<span>באתר הזה אף פעם לא נבקש את הסיסמה של משוב. אל תקלידו אותה כאן.</span></li>
     </ul>
-    ${links.length ? `<div class="btns">${links.map(([k, t]) => `<a class="btn primary" href="${esc(MASHOV_APP[k])}" target="_blank" rel="noopener">${t}</a>`).join('')}</div>` : '<p class="mashov-ask">האפליקציה עדיין בפיילוט. כדי לקבל אותה, פנו לצוות אלומה בבית הספר.</p>'}
+    <div class="appdl">${apps.map(a => (a.url ? `<a class="appicon ${a.k}" href="${esc(a.url)}" download rel="noopener" aria-label="הורדת האפליקציה ל${a.k === 'windows' ? '-' : ''}${a.t}">${face(a, 'לחיצה מורידה')}</a>` : `<div class="appicon soon ${a.k}">${face(a, 'בקרוב')}</div>`)).join('')}</div>
+    ${apps.some(a => a.url) ? '' : '<p class="mashov-ask">האפליקציה עדיין בפיילוט. כדי לקבל אותה, פנו לצוות אלומה בבית הספר.</p>'}
     <p class="hint">זה חיבור לא רשמי, שלא פותח על ידי משוב.</p>`;
   dlg.querySelector('#mashovx').onclick = () => dlg.close();
   dlg.showModal();
