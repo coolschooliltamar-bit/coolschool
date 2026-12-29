@@ -15,3 +15,7 @@ export const WARM_PHRASING = true;
 // Booth demo: a clear "התנתקות" button in the top bar (next to the theme button).
 // true = shown. Set to false to go back to logout only from the account menu.
 export const DEMO_LOGOUT_BUTTON = true;
+// "התחברות עם משוב" on the login screen. Mashov does not accept requests from other websites, so the login itself
+// works only in Aluma's app; the button explains that and leads to the download. No password is ever typed on the site.
+// The addresses to download the app from (https). Empty = the window says to ask the Aluma team for the app.
+export const MASHOV_APP = { android: '', windows: '' };
