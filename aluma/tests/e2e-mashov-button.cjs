@@ -19,6 +19,16 @@ const BASE = 'http://localhost:8765/';
   await q.route('**/js/config.js', async r => { const res = await r.fetch(); r.fulfill({ response: res, body: (await res.text()).replace(/MASHOV_APP = \{.*\}/, "MASHOV_APP = { android: 'https://example.com/a', windows: 'javascript:alert(1)' }") }); });
   await q.goto(BASE + 'aluma/'); await q.click('#mashovbtn');
   ok((await q.locator('#mashovdlg a').count()) === 1 && (await q.locator('#mashovdlg a').getAttribute('href')) === 'https://example.com/a', 'with an address: a download button (https only)');
+  // both apps: two icons, each one downloads the file at once, with no other page opened
+  const w = await c.newPage();
+  await c.route('https://example.com/**', r => r.fulfill({ body: 'app', headers: { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="${r.request().url().split('/').pop()}"` } }));
+  await w.route('**/js/config.js', async r => { const res = await r.fetch(); r.fulfill({ response: res, body: (await res.text()).replace(/MASHOV_APP = \{.*\}/, "MASHOV_APP = { android: 'https://example.com/Aluma.apk', windows: 'https://example.com/Aluma.exe' }") }); });
+  await w.goto(BASE + 'aluma/'); await w.click('#mashovbtn');
+  if (process.env.SHOT) await w.screenshot({ path: process.env.SHOT.replace('.png', '-3.png') });
+  for (const [k, f] of [['android', 'Aluma.apk'], ['windows', 'Aluma.exe']]) {
+    const [dl] = await Promise.all([w.waitForEvent('download', { timeout: 8000 }), w.click(`.appicon.${k}`)]);
+    ok(dl.suggestedFilename() === f && w.url().endsWith('/aluma/'), `the ${k} icon downloads ${f}, the page stays`);
+  }
   const d = await c.newPage(); await d.goto(BASE + 'aluma-demo/'); await d.waitForSelector('[data-login]');
   ok(!(await d.locator('#mashovbtn').count()), 'not on the demo copy');
   ok(!errs.length, 'no page errors ' + errs.join(' | '));
