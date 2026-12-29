@@ -1114,7 +1114,7 @@ input.sw:focus-visible { box-shadow: var(--ring); outline: none; }
 .mashov-points li { display: flex; gap: 10px; align-items: flex-start; }
 .mashov-points svg { flex: none; margin-top: 3px; }
 .mashovdlg .mashov-ask { background: var(--hover); border-radius: 10px; padding: 10px 12px; }
-.appdl { display: flex; justify-content: center; gap: 28px; margin: 18px 0 14px; }
+.appdl { display: flex; justify-content: center; gap: 12px; margin: 18px 0 14px; }
 .appicon { display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--ink); text-decoration: none; border-radius: 18px; padding: 6px; }
 .appicon-i { width: 80px; height: 80px; border-radius: 20px; display: grid; place-items: center; margin-bottom: 6px; box-shadow: var(--shadow-lg); transition: transform .15s; }
 .appicon.android .appicon-i { background: #1f9d57; }
@@ -1122,4 +1122,6 @@ input.sw:focus-visible { box-shadow: var(--ring); outline: none; }
 .appicon:hover .appicon-i { transform: translateY(-2px); }
 .appicon.soon .appicon-i { filter: grayscale(1); opacity: .45; box-shadow: none; transform: none; }
 .appicon small { color: var(--mute); }
+button.appicon { background: none; border: 0; font: inherit; cursor: pointer; }
+.appdl .appicon { width: 150px; box-sizing: border-box; text-align: center; }   /* the progress text must not move the icons */
 @media (prefers-reduced-motion: reduce) { .appicon-i { transition: none; } }
