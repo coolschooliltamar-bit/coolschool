@@ -19,6 +19,7 @@ import * as Intro from './intro.js';
 import * as QT from './qtypes.js';
 import * as Rem from './reminders.js';
 import * as MashovLive from './mashov-live.js';
+import * as TimetableFile from './timetable-file.js';
 import * as Charts from './charts.js';
 import * as Roles from './roles.js';
 import * as J from './justify.js';
@@ -1921,6 +1922,17 @@ function renderAdmin() {
     go.disabled = false; go.textContent = 'כניסה'; pw.select();
   };
 }
+// "מערכת שעות מקובץ" (settings → משוב): a weekly timetable the student uploads (Excel / CSV) instead of Mashov's fixed one
+// – for a school without Shahaf (22.12, the user). Read and kept on this device only (timetable-file.js).
+function timetableFileHTML() {
+  const plan = G.LIVE.profile ? TimetableFile.saved(G.LIVE.profile.sub) : null;
+  const days = plan ? plan.days.map(d => 'אבגדהו'[d] + '׳').join(', ') : '';
+  return `<h3 class="sgl">מערכת שעות מקובץ</h3><div class="sgroup"><div class="srow"><span class="st"><b>מערכת שעות מקובץ Excel</b>
+    <small>${plan ? `${esc(plan.name)} · ${plan.lessons.length} שיעורים בימים ${days}${/^שחף/.test(G.LIVE.calSource || '') ? ' · כרגע המערכת מגיעה משחף, שיש בה את השינויים של כל יום' : ' · מחליפה את המערכת הקבועה של משוב'}`
+      : 'בית ספר בלי שחף? מעלים את המערכת השבועית (Excel או CSV), והיא תחליף את המערכת הקבועה של משוב. הקובץ נשאר רק במכשיר הזה.'}</small></span>${plan ? '<span class="tag ok">פעילה</span>' : ''}</div></div>
+    <div class="btns"><label class="btn">${plan ? 'החלפת הקובץ' : 'העלאת קובץ'}<input type="file" id="ttfile" class="file-in" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>${plan ? '<button class="btn ghost" type="button" id="ttdel">מחיקת המערכת מהקובץ</button>' : ''}</div>
+    <p class="hint">איך הקובץ צריך להיראות: הימים בשורה העליונה (ראשון, שני… או א׳, ב׳…), מספרי השיעורים בעמודה הראשונה (אפשר גם עם השעה, למשל 1 08:00-08:45), ובכל תא המקצוע, ובשורה הבאה באותו תא המורה והחדר. אם אין שעות בקובץ, השעות נלקחות ממשוב.</p><div id="ttmsg"></div>`;
+}
 // Settings: a short list (one line each, the state at a glance); the details open as a page of their own.
 var setPage = null;   // the open settings page – null = the list
 const sRow = (page, ic, title, sub, val = '', badge = '') => `<button class="srow" type="button" data-spage="${page}"><span class="sic" aria-hidden="true">${ic}</span><span class="st"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>${badge}${val ? `<span class="sval">${val}</span>` : ''}<span class="schev" aria-hidden="true">‹</span></button>`;
@@ -1935,6 +1947,7 @@ function renderSettings() {
     pages.mashov = { title: 'משוב', html: `<div class="sgroup"><div class="srow"><span class="st"><b>משוב</b><small>קריאה בלבד · ${L.courses.length} מקצועות · ${L.grades.length} ציונים · ${L.assignments.length} שיעורי בית · ${L.announcements.length} הודעות</small></span><span class="tag ok">מחובר</span></div></div>
     ${L.errors.length ? `<h3>מה לא נקרא ממשוב</h3><ul class="err">${L.errors.map(e => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}
     ${L.shahaf ? `<div class="sgroup"><div class="srow"><span class="st"><b>שחף</b><small>מערכת שעות, שינויים, מבחנים ואירועים${L.shahaf.class ? ` · כיתה ${esc(L.shahaf.class.name)}` : ''}</small></span><span class="tag ok">מחובר</span></div></div>` : ''}
+    ${timetableFileHTML()}
     <div class="btns"><button class="btn" id="mrefresh">רענון ממשוב</button><button class="btn ghost" id="shconnect">${L.shahaf ? 'ניתוק משחף' : 'חיבור לשחף'}</button></div>` };
     rows.conn.push(sRow('mashov', '🏫', 'משוב', '<span class="sdot ok"></span>מחובר · קריאה בלבד', '', L.errors.length ? '<span class="sbadge">⚠ לבדוק</span>' : ''));
   }
@@ -2121,6 +2134,20 @@ function renderSettings() {
   if (wb && WA.available(ctx) && WA.mode() === 'notifications') WA.status().then(st => st.state === 'connected' ? WA.checkSetup(ctx) : []).then(pr => { if (wb.isConnected && pr.some(x => x.level !== 'info')) wb.hidden = false; }).catch(() => {});
   const mr = v.querySelector('#mrefresh');
   if (mr) mr.onclick = async () => { mr.disabled = true; mr.textContent = 'מרעננת…'; if (MashovLive.offline) { await tryReconnect(); if (MashovLive.offline) { mr.disabled = false; mr.textContent = 'לנסות שוב'; mr.insertAdjacentHTML('afterend', '<span class="err"> עדיין אין חיבור למשוב.</span>'); } return; } try { await MashovLive.load(); await WA.refresh(ctx); renderSettings(); } catch (e) { mr.disabled = false; mr.insertAdjacentHTML('afterend', `<span class="err">${esc(e.message)}</span>`); } };
+  const ttf = v.querySelector('#ttfile');
+  if (ttf) ttf.onchange = async () => {
+    const f = ttf.files[0]; ttf.value = ''; if (!f) return;
+    const msg = v.querySelector('#ttmsg'); msg.innerHTML = '<p class="hint">קוראת את הקובץ…</p>';
+    try {
+      const plan = await TimetableFile.readTimetableFile(f);
+      if (!TimetableFile.save(G.LIVE.profile.sub, plan)) throw new Error('לא הצלחתי לשמור את המערכת במכשיר.');
+      MashovLive.reapply(); renderSettings();
+      const m2 = document.getElementById('ttmsg');
+      if (m2) m2.innerHTML = `<p class="sent">✓ נמצאו ${plan.lessons.length} שיעורים בימים ${plan.days.map(d => 'אבגדהו'[d] + '׳').join(', ')}. מעכשיו מערכת השעות מגיעה מהקובץ.</p>`;
+    } catch (e) { msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  };
+  const ttd = v.querySelector('#ttdel');
+  if (ttd) ttd.onclick = () => { TimetableFile.remove(G.LIVE.profile.sub); MashovLive.reapply(); renderSettings(); };
   const shc = v.querySelector('#shconnect');
   if (shc) shc.onclick = async () => {
     if (G.LIVE.shahaf) { await MashovLive.shahafDisconnect().catch(() => {}); MashovLive.setShahafChoice(ctx.userId, { skip: true }); await refreshMashov(); renderSettings(); }

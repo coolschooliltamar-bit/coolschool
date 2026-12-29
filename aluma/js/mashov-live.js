@@ -2,6 +2,7 @@
 // (integrations/mashov). Active only on that page (window.ALUMA_MASHOV); the public site never loads Mashov data.
 // The password goes from this page to the local server only, and from there to Mashov – never to Aluma's servers.
 import { LIVE } from './google.js';
+import * as TimetableFile from './timetable-file.js';
 
 export const ON = globalThis.ALUMA_MASHOV === true;
 
@@ -121,7 +122,12 @@ export async function reconnect(ms = RECONNECT_MS) {
   return limit(load(), LOAD_MS, 'משוב לא סיים לשלוח את המידע בזמן');
 }
 
-function apply(d) {
+// the last data as it came (before the timetable file is put in): uploading or deleting a file re-applies it at once
+let lastRaw = null;
+export function reapply() { if (lastRaw) apply(lastRaw); }
+function apply(raw) {
+  lastRaw = raw;
+  const d = TimetableFile.applyTo(raw);                // a timetable the student uploaded replaces Mashov's fixed one
   Object.assign(LIVE, {
     source: 'משוב', calSource: d.calSource || 'משוב (מערכת שעות)', shahaf: d.shahaf || null,
     profile: d.profile, courses: d.courses, grades: d.grades, assignments: d.assignments,
