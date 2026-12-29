@@ -1,0 +1,59 @@
+# Aluma for iPhone: checks the app on a simulator against a fake Mashov, then builds an unsigned Aluma.ipa (an artifact).
+# The app's code is the pilot branch; nothing here publishes anything.
+name: iPhone app
+on:
+  push:
+    branches: ['claude/affectionate-wozniak-wepmxa']
+    paths: ['ios-app/**', '.github/workflows/ios-app.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: { group: ios-app, cancel-in-progress: true }
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: { kind: [test, real] }
+    defaults: { run: { working-directory: ios-app } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: feat/mashov-integration-pilot, path: pilot }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Project
+        env: { KIND: '${{ matrix.kind }}' }
+        run: |
+          npm install --no-audit --no-fund
+          ./make-www.sh ../pilot "$KIND"
+          npx cap add ios
+          V=$(date -u +%Y.%m%d.%H%M)
+          ./plist.sh ios/App/App/Info.plist "$V" "$GITHUB_RUN_NUMBER" "$KIND"
+          I=$(find ios/App/App/Assets.xcassets/AppIcon.appiconset -name '*.png'); [ "$(echo "$I" | wc -l)" -eq 1 ] && cp icon-1024.png "$I"
+          mkdir -p out; ls ios/App
+      - name: Simulator test
+        if: matrix.kind == 'test'
+        run: |
+          set -o pipefail
+          node fake-mashov.mjs ../pilot out/report.jsonl > out/fake.log 2>&1 &
+          UDID=$(xcrun simctl list devices available -j | node -e "const d=Object.entries(JSON.parse(require('fs').readFileSync(0)).devices).filter(([k])=>/iOS/.test(k)).flatMap(([,v])=>v).filter(x=>/^iPhone/.test(x.name));console.error(d.map(x=>x.name).join(', '));console.log(d[d.length-1].udid)")
+          xcrun simctl boot "$UDID" &
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug -destination "id=$UDID" -derivedDataPath dd build > out/xcodebuild.log 2>&1 || { grep -E "error:|FAILED" out/xcodebuild.log | head -30; tail -20 out/xcodebuild.log; exit 1; }
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" dd/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch "$UDID" il.aluma.app; sleep 5; xcrun simctl io "$UDID" screenshot out/1.png
+          for i in $(seq 40); do grep -q DONE out/report.jsonl 2>/dev/null && break; sleep 3; done
+          sleep 2; xcrun simctl io "$UDID" screenshot out/2.png
+          cat out/fake.log; echo ----; cat out/report.jsonl
+          grep -q DONE out/report.jsonl && ! grep -q '"ok":false' out/report.jsonl
+      - name: Unsigned IPA
+        if: matrix.kind == 'real'
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release -sdk iphoneos -derivedDataPath dd CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build > out/xcodebuild.log 2>&1 || { grep -E "error:|FAILED" out/xcodebuild.log | head -30; tail -20 out/xcodebuild.log; exit 1; }
+          mkdir Payload && cp -R dd/Build/Products/Release-iphoneos/App.app Payload/ && zip -qry out/Aluma.ipa Payload
+          ls -la out; shasum -a 256 out/Aluma.ipa
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'aluma-${{ matrix.kind }}', path: ios-app/out, retention-days: 30 }

@@ -1,0 +1,10 @@
+{
+  "appId": "il.aluma.app",
+  "appName": "אלומה",
+  "webDir": "www",
+  "ios": { "contentInset": "always", "backgroundColor": "#0b1636" },
+  "plugins": {
+    "CapacitorHttp": { "enabled": true },
+    "CapacitorCookies": { "enabled": true }
+  }
+}
