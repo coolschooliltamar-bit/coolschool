@@ -1,6 +1,6 @@
 Aluma app files (no source code).
 
-Aluma.apk – Android 2026.1229.1215, versionCode 600005.
-Aluma.exe.part0 + Aluma.exe.part1 – Windows 2026.1229.1100, one portable Aluma.exe (115,531,327 bytes) split in two because GitHub refuses files over 100 MB. Join: copy /b Aluma.exe.part0+Aluma.exe.part1 Aluma.exe
-WHOLE Aluma.exe SHA-256: 47eb272f74e3ffe658011168c67b8b9e824102b58f3a7d6eb6397ad4c7ee0794
+Aluma.apk – Android 2026.1229.1245, versionCode 600006.
+Aluma.exe.part0 + Aluma.exe.part1 – Windows 2026.1229.1245, one portable Aluma.exe (115591726 bytes) split in two because GitHub refuses files over 100 MB. Join: copy /b Aluma.exe.part0+Aluma.exe.part1 Aluma.exe
+WHOLE Aluma.exe SHA-256: 6a856c2c219d0bac4a7f70ea050b43df77cf3f1338fb43ead5a3388e5797950a
 Not signed; never started on a real Windows PC.
