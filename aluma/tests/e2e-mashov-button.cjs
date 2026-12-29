@@ -57,6 +57,23 @@ const BASE = 'http://localhost:8765/';
   mode = 'ok';
   const [sp] = await Promise.all([s.waitForEvent('download', { timeout: 8000 }), s.click('.appicon.windows')]);
   ok(sp.suggestedFilename() === 'Aluma.exe' && readFileSync(await sp.path()).equals(whole) && await note('הקובץ ירד'), 'two good parts → one whole Aluma.exe');
+  // iPhone: no file to download – the steps for adding the site to the home screen
+  const { devices } = require('playwright');
+  for (const [name, home] of [['iPhone SE', false], ['iPhone 13', false], ['iPhone 13', true]]) {
+    const ic = await b.newContext({ ...devices[name], defaultBrowserType: undefined }); await ic.route(/^https:/, r => r.abort());
+    if (home) await ic.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
+    const i = await ic.newPage(); i.on('pageerror', e => errs.push(e.message)); await i.goto(BASE + 'aluma/'); await i.click('#mashovbtn');
+    if (home) { ok(!(await i.locator('#iphonebtn').count()), 'already on the home screen: no iPhone icon'); await ic.close(); continue; }
+    ok(await i.locator('#iphonehow').isHidden(), `${name}: the steps are closed at first`);
+    await i.click('#iphonebtn');
+    ok(await i.locator('#iphonehow').isVisible() && (await i.locator('#iphonehow li').count()) === 3 && (await i.locator('#iphonebtn').getAttribute('aria-expanded')) === 'true', `${name}: the icon opens the steps`);
+    ok(await i.evaluate(() => { const d = document.getElementById('mashovdlg'), t = new Set([...d.querySelectorAll('.appicon')].map(x => Math.round(x.getBoundingClientRect().top))); return d.scrollWidth <= d.clientWidth && t.size === 1; }), `${name}: three icons in one row, nothing cut`);
+    if (process.env.SHOT) await i.screenshot({ path: process.env.SHOT.replace('.png', `-${name.replace(' ', '')}.png`) });
+    await ic.close();
+  }
+  const man = JSON.parse(readFileSync(join(__dirname, '../manifest.webmanifest'), 'utf8'));
+  ok(man.display === 'standalone' && man.icons.every(x => existsSync(join(__dirname, '..', x.src))), 'the manifest: opens like an app, its icons exist');
+  ok(!readFileSync(join(__dirname, '../../aluma-demo/index.html'), 'utf8').includes('rel="manifest"'), 'the demo copy does not point to the real site’s manifest');
   const d = await c.newPage(); await d.goto(BASE + 'aluma-demo/'); await d.waitForSelector('[data-login]');
   ok(!(await d.locator('#mashovbtn').count()), 'not on the demo copy');
   ok(!errs.length, 'no page errors ' + errs.join(' | '));

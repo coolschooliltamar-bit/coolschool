@@ -169,10 +169,11 @@ function renderLogin() {
   const gs = document.getElementById('gsignin');
   if (gs) gs.onclick = async e => {
     const b = e.currentTarget, msg = document.getElementById('gmsg');
-    b.disabled = true; msg.innerHTML = '<p class="hint">מתחברת ל-Google ומושכת את הנתונים מ-Classroom…</p>';
+    const inSafari = HOME_SCREEN ? '<p class="hint">אם חלון Google לא חוזר לאלומה, סגרו אותה ופתחו את האתר בדפדפן.</p>' : '';
+    b.disabled = true; msg.innerHTML = '<p class="hint">מתחברת ל-Google ומושכת את הנתונים מ-Classroom…</p>' + inSafari;
     try {
       await startLive(await G.signIn());
-    } catch (err) { b.disabled = false; msg.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+    } catch (err) { b.disabled = false; msg.innerHTML = `<p class="err">${esc(err.message)}</p>` + inSafari; }
   };
   const mb = document.getElementById('mashovbtn'); if (mb) mb.onclick = openMashovInfo;
   document.getElementById('reset').onclick = () => { if (confirm('לאפס את כל נתוני הדמה בדפדפן הזה?')) { resetAll(); renderLogin(); } };
@@ -182,7 +183,10 @@ function renderLogin() {
 const APP_ICON = {
   android: '<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><path fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" d="m14.5 11.5 4 6.5M33.5 11.5l-4 6.5"/><path fill="#fff" d="M6 34a18 18 0 0 1 36 0z"/><circle cx="16.5" cy="26.5" r="2.2" fill="#1f9d57"/><circle cx="31.5" cy="26.5" r="2.2" fill="#1f9d57"/></svg>',
   windows: '<svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true"><path fill="#fff" d="M7 7h16v16H7zM25 7h16v16H25zM7 25h16v16H7zM25 25h16v16H25z"/></svg>',
+  iphone: '<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><rect x="13" y="5" width="22" height="38" rx="5.5" fill="none" stroke="#fff" stroke-width="3"/><path fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" d="M21.5 10.5h5M24 19v11M18.5 24.5h11"/></svg>',
 };
+// opened from the iPhone's home screen (installed), not in a browser tab
+const HOME_SCREEN = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 function openMashovInfo() {
   let dlg = document.getElementById('mashovdlg');
   if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'mashovdlg'; dlg.className = 'weekdlg mashovdlg'; dlg.setAttribute('aria-labelledby', 'mashovt'); document.body.append(dlg); dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); }); }
@@ -199,11 +203,16 @@ function openMashovInfo() {
       <li>${icon('check', 18)}<span>אם בוחרים להישאר מחוברים, הפרטים נשמרים מוצפנים במכשיר בלבד.</span></li>
       <li>${icon('alert', 18)}<span>באתר הזה אף פעם לא נבקש את הסיסמה של משוב. אל תקלידו אותה כאן.</span></li>
     </ul>
-    <div class="appdl">${apps.map(a => (a.url ? `<a class="appicon ${a.k}" href="${esc(a.url)}" download rel="noopener" aria-label="הורדת האפליקציה ל${a.k === 'windows' ? '-' : ''}${a.t}">${face(a, 'לחיצה מורידה')}</a>` : a.split ? `<button type="button" class="appicon ${a.k}" data-split="${a.k}" aria-label="הורדת האפליקציה ל${a.k === 'windows' ? '-' : ''}${a.t}">${face(a, 'לחיצה מורידה')}</button>` : `<div class="appicon soon ${a.k}">${face(a, 'בקרוב')}</div>`)).join('')}</div>
+    <div class="appdl">${apps.map(a => (a.url ? `<a class="appicon ${a.k}" href="${esc(a.url)}" download rel="noopener" aria-label="הורדת האפליקציה ל${a.k === 'windows' ? '-' : ''}${a.t}">${face(a, 'לחיצה מורידה')}</a>` : a.split ? `<button type="button" class="appicon ${a.k}" data-split="${a.k}" aria-label="הורדת האפליקציה ל${a.k === 'windows' ? '-' : ''}${a.t}">${face(a, 'לחיצה מורידה')}</button>` : `<div class="appicon soon ${a.k}">${face(a, 'בקרוב')}</div>`)).join('')}${HOME_SCREEN ? '' : `<button type="button" class="appicon iphone" id="iphonebtn" aria-expanded="false" aria-controls="iphonehow">${face({ k: 'iphone', t: 'אייפון' }, 'בלי משוב')}</button>`}</div>
+    <div id="iphonehow" class="iphonehow" hidden><b>אלומה על מסך הבית באייפון</b>
+      <ol><li>פותחים את האתר הזה באייפון, ב-Safari.</li><li>לוחצים על כפתור השיתוף (ריבוע עם חץ למעלה). אם הוא לא מופיע, הוא בתפריט <span dir="ltr">•••</span>.</li><li>גוללים ובוחרים "הוספה למסך הבית", ואז "הוספה".</li></ol>
+      <p>האתר נפתח כמו אפליקציה. ההתחברות למשוב לא עובדת באייפון.</p></div>
     <p class="sr-only" role="status" id="appdlmsg"></p>
     ${apps.some(a => a.url || a.split) ? '' : '<p class="mashov-ask">האפליקציה עדיין בפיילוט. כדי לקבל אותה, פנו לצוות אלומה בבית הספר.</p>'}
     <p class="hint">זה חיבור לא רשמי, שלא פותח על ידי משוב.</p>`;
   dlg.querySelector('#mashovx').onclick = () => dlg.close();
+  const ib = dlg.querySelector('#iphonebtn'), how = dlg.querySelector('#iphonehow');
+  if (ib) ib.onclick = () => { how.hidden = !how.hidden; ib.setAttribute('aria-expanded', String(!how.hidden)); if (!how.hidden) how.scrollIntoView({ block: 'nearest' }); };
   // a file in parts: progress under the icon; a second click cancels. Closing the window does not stop the download.
   dlg.querySelectorAll('[data-split]').forEach(b => {
     const note = b.querySelector('small'), live = dlg.querySelector('#appdlmsg'); let run = null;
