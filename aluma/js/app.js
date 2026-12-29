@@ -24,6 +24,7 @@ import * as J from './justify.js';
 import * as EN from './english.js';
 import * as Voice from './voice.js';
 import { DEMO_LOGOUT_BUTTON, MASHOV_APP } from './config.js';
+import { downloadParts } from './split-download.js';
 
 const $app = document.getElementById('app');
 const live = document.getElementById('live');
@@ -185,7 +186,11 @@ const APP_ICON = {
 function openMashovInfo() {
   let dlg = document.getElementById('mashovdlg');
   if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'mashovdlg'; dlg.className = 'weekdlg mashovdlg'; dlg.setAttribute('aria-labelledby', 'mashovt'); document.body.append(dlg); dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); }); }
-  const apps = [['android', 'אנדרואיד'], ['windows', 'Windows']].map(([k, t]) => ({ k, t, url: /^https:\/\//.test(MASHOV_APP[k] || '') ? MASHOV_APP[k] : null }));
+  if (dlg.querySelector('[aria-busy]')) { dlg.showModal(); return; }   // a download is still running: keep its progress
+  const apps = [['android', 'אנדרואיד'], ['windows', 'Windows']].map(([k, t]) => {
+    const v = MASHOV_APP[k] || '', https = u => /^https:\/\//.test(u);
+    return { k, t, url: typeof v === 'string' && https(v) ? v : null, split: v.parts?.length && v.parts.every(https) ? v : null };
+  });
   const face = (a, note) => `<span class="appicon-i">${APP_ICON[a.k]}</span><b>${a.t}</b><small>${note}</small>`;
   dlg.innerHTML = `<div class="wk-h"><h2 id="mashovt">התחברות עם משוב</h2><button class="iconbtn ghost" id="mashovx" aria-label="סגירה">✕</button></div>
     <p>ההתחברות למשוב עובדת <b>באפליקציה של אלומה</b> (אנדרואיד ו-Windows), כי משוב לא מאפשר לאתרים אחרים להתחבר אליו.</p>
@@ -194,10 +199,25 @@ function openMashovInfo() {
       <li>${icon('check', 18)}<span>אם בוחרים להישאר מחוברים, הפרטים נשמרים מוצפנים במכשיר בלבד.</span></li>
       <li>${icon('alert', 18)}<span>באתר הזה אף פעם לא נבקש את הסיסמה של משוב. אל תקלידו אותה כאן.</span></li>
     </ul>
-    <div class="appdl">${apps.map(a => (a.url ? `<a class="appicon ${a.k}" href="${esc(a.url)}" download rel="noopener" aria-label="הורדת האפליקציה ל${a.k === 'windows' ? '-' : ''}${a.t}">${face(a, 'לחיצה מורידה')}</a>` : `<div class="appicon soon ${a.k}">${face(a, 'בקרוב')}</div>`)).join('')}</div>
-    ${apps.some(a => a.url) ? '' : '<p class="mashov-ask">האפליקציה עדיין בפיילוט. כדי לקבל אותה, פנו לצוות אלומה בבית הספר.</p>'}
+    <div class="appdl">${apps.map(a => (a.url ? `<a class="appicon ${a.k}" href="${esc(a.url)}" download rel="noopener" aria-label="הורדת האפליקציה ל${a.k === 'windows' ? '-' : ''}${a.t}">${face(a, 'לחיצה מורידה')}</a>` : a.split ? `<button type="button" class="appicon ${a.k}" data-split="${a.k}" aria-label="הורדת האפליקציה ל${a.k === 'windows' ? '-' : ''}${a.t}">${face(a, 'לחיצה מורידה')}</button>` : `<div class="appicon soon ${a.k}">${face(a, 'בקרוב')}</div>`)).join('')}</div>
+    <p class="sr-only" role="status" id="appdlmsg"></p>
+    ${apps.some(a => a.url || a.split) ? '' : '<p class="mashov-ask">האפליקציה עדיין בפיילוט. כדי לקבל אותה, פנו לצוות אלומה בבית הספר.</p>'}
     <p class="hint">זה חיבור לא רשמי, שלא פותח על ידי משוב.</p>`;
   dlg.querySelector('#mashovx').onclick = () => dlg.close();
+  // a file in parts: progress under the icon; a second click cancels. Closing the window does not stop the download.
+  dlg.querySelectorAll('[data-split]').forEach(b => {
+    const note = b.querySelector('small'), live = dlg.querySelector('#appdlmsg'); let run = null;
+    const say = t => { note.textContent = t; live.textContent = t; };
+    b.onclick = async () => {
+      if (run) return run.abort();
+      const me = run = new AbortController(); say('מתחילים להוריד…'); b.setAttribute('aria-busy', 'true');
+      try {
+        await downloadParts(MASHOV_APP[b.dataset.split], f => { note.textContent = f < 1 ? `${Math.floor(f * 100)}% · לחיצה מבטלת` : 'בודקים את הקובץ…'; }, me.signal);
+        say('הקובץ ירד');
+      } catch { say(me.signal.aborted ? 'ההורדה בוטלה' : 'ההורדה נכשלה. נסו שוב'); }
+      run = null; b.removeAttribute('aria-busy');
+    };
+  });
   dlg.showModal();
 }
 

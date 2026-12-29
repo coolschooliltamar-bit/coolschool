@@ -35,6 +35,28 @@ const BASE = 'http://localhost:8765/';
     const [dl] = await Promise.all([w.waitForEvent('download', { timeout: 8000 }), w.click(`.appicon.${k}`)]);
     ok(dl.suggestedFilename() === f && w.url().endsWith('/aluma/'), `the ${k} icon downloads ${f}, the page stays`);
   }
+  // a file in two parts: joined, checked, saved whole; a damaged or missing part saves nothing
+  const whole = Buffer.from(Array.from({ length: 300000 }, (_, i) => (i * 7) % 251)), sum = require('node:crypto').createHash('sha256').update(whole).digest('hex');
+  let mode = 'ok', waiting = null;
+  await c.route('https://parts.example/**', async r => {
+    const n = +r.request().url().slice(-1), body = Buffer.from(n ? whole.subarray(200000) : whole.subarray(0, 200000)), headers = { 'Access-Control-Allow-Origin': '*' };
+    if (mode === 'missing' && n) return r.fulfill({ status: 404, headers, body: 'no' });
+    if (mode === 'damaged' && n) body[5] ^= 1;
+    if (mode === 'slow' && n) await new Promise(res => { waiting = res; });
+    return r.fulfill({ headers, body, contentType: 'application/octet-stream' }).catch(() => {});
+  });
+  const s = await c.newPage(); let saved = 0; s.on('download', () => saved++); s.on('pageerror', e => errs.push(e.message));
+  await s.route('**/js/config.js', async r => { const res = await r.fetch(); r.fulfill({ response: res, body: (await res.text()).replace(/MASHOV_APP = \{.*\}/, `MASHOV_APP = { android: '', windows: { name: 'Aluma.exe', size: ${whole.length}, sha256: '${sum}', parts: ['https://parts.example/p0', 'https://parts.example/p1'] } }`) }); });
+  await s.goto(BASE + 'aluma/'); await s.click('#mashovbtn');
+  const note = t => s.waitForFunction(x => document.querySelector('.appicon.windows small').textContent.includes(x), t, { timeout: 8000 }).then(() => true, () => false);
+  for (const m of ['missing', 'damaged']) { mode = m; await s.click('.appicon.windows'); ok(await note('נכשלה') && !saved, `a ${m} part: an error, and nothing is saved`); }
+  mode = 'slow'; await s.click('.appicon.windows'); ok(await note('66%'), 'progress under the icon');
+  if (process.env.SHOT) await s.screenshot({ path: process.env.SHOT.replace('.png', '-4.png') });
+  await s.click('#mashovx'); await s.click('#mashovbtn'); ok(await note('66%'), 'close and reopen: the same download goes on');
+  await s.click('.appicon.windows'); ok(await note('בוטלה') && !saved, 'a second click cancels'); waiting?.();
+  mode = 'ok';
+  const [sp] = await Promise.all([s.waitForEvent('download', { timeout: 8000 }), s.click('.appicon.windows')]);
+  ok(sp.suggestedFilename() === 'Aluma.exe' && readFileSync(await sp.path()).equals(whole) && await note('הקובץ ירד'), 'two good parts → one whole Aluma.exe');
   const d = await c.newPage(); await d.goto(BASE + 'aluma-demo/'); await d.waitForSelector('[data-login]');
   ok(!(await d.locator('#mashovbtn').count()), 'not on the demo copy');
   ok(!errs.length, 'no page errors ' + errs.join(' | '));

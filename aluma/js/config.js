@@ -19,4 +19,6 @@ export const DEMO_LOGOUT_BUTTON = true;
 // works only in Aluma's app; the button explains that and leads to the download. No password is ever typed on the site.
 // The addresses to download the app from (https). Empty = its icon is gray and says "בקרוב".
 // The APK is in this repo, in /app/ (outside /aluma/, which is copied into the app itself). To update it, replace the file.
-export const MASHOV_APP = { android: 'https://coolschooliltamar-bit.github.io/coolschool/app/Aluma.apk', windows: '' };
+// The Windows app is over GitHub's 100 MB file limit, so it is kept in parts (split -b 60000000 -d -a 1 Aluma.exe Aluma.exe.part)
+// and joined by split-download.js. To update it, replace the parts AND size + sha256 here (keep it on one line, for the test).
+export const MASHOV_APP = { android: 'https://coolschooliltamar-bit.github.io/coolschool/app/Aluma.apk', windows: { name: 'Aluma.exe', size: 115531327, sha256: '47eb272f74e3ffe658011168c67b8b9e824102b58f3a7d6eb6397ad4c7ee0794', parts: ['https://coolschooliltamar-bit.github.io/coolschool/app/Aluma.exe.part0', 'https://coolschooliltamar-bit.github.io/coolschool/app/Aluma.exe.part1'] } };
