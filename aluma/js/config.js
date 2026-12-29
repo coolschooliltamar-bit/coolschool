@@ -18,4 +18,5 @@ export const DEMO_LOGOUT_BUTTON = true;
 // "התחברות עם משוב" on the login screen. Mashov does not accept requests from other websites, so the login itself
 // works only in Aluma's app; the button explains that and leads to the download. No password is ever typed on the site.
 // The addresses to download the app from (https). Empty = its icon is gray and says "בקרוב".
-export const MASHOV_APP = { android: '', windows: '' };
+// The APK is in this repo, in /app/ (outside /aluma/, which is copied into the app itself). To update it, replace the file.
+export const MASHOV_APP = { android: 'https://coolschooliltamar-bit.github.io/coolschool/app/Aluma.apk', windows: '' };
