@@ -21,6 +21,7 @@ import * as Rem from './reminders.js';
 import * as MashovLive from './mashov-live.js';
 import * as TimetableFile from './timetable-file.js';
 import * as Charts from './charts.js';
+import * as Upd from './updates.js';
 import * as Roles from './roles.js';
 import * as J from './justify.js';
 import * as WA from './whatsapp-live.js';
@@ -31,7 +32,8 @@ import * as Morning from './morning.js';
 import * as NewGrades from './new-grades.js';
 import * as Battery from './battery.js';
 import * as Bugs from './bugs.js';
-import { DEMO_LOGOUT_BUTTON } from './config.js';
+import { DEMO_LOGOUT_BUTTON, MASHOV_APP } from './config.js';
+import { downloadParts } from './split-download.js';
 Rem.addSource(() => [...WA.setupReminders(), ...WA.reminders(), ...WA.homeworkReminders(), ...(ctx && ctx.mashov ? NewGrades.reminders(ctx, G.LIVE.grades) : [])]);   // WhatsApp updates + new homework understood on the device (trusted senders) + new grades → the bell
 
 const $app = document.getElementById('app');
@@ -471,6 +473,7 @@ function renderLogin() {
       <p class="hint">קריאה בלבד מ-Google Classroom: כיתות, מטלות, ציונים והודעות. אלומה לא משנה ולא שולחת כלום.</p>
       <button class="gbtn" id="gsignin"><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg><span>התחברות עם Google · Classroom</span></button>
       <div id="gmsg"></div>
+      <button class="gbtn" id="mashovbtn" aria-haspopup="dialog">${icon('book', 20)}<span>התחברות עם משוב</span><small class="tag">באפליקציה</small></button>
       <p class="hint legal-links"><a href="privacy.html">מדיניות פרטיות</a> · <a href="terms.html">תנאי שימוש</a></p>
       <div class="or"><span>או</span></div>`}
       <h2>כניסה לחשבון לדוגמה</h2>
@@ -488,11 +491,13 @@ function renderLogin() {
   const gs = document.getElementById('gsignin');
   if (gs) gs.onclick = async e => {
     const b = e.currentTarget, msg = document.getElementById('gmsg');
-    b.disabled = true; msg.innerHTML = '<p class="hint">מתחברת ל-Google ומושכת את הנתונים מ-Classroom…</p>';
+    const inSafari = HOME_SCREEN ? '<p class="hint">אם חלון Google לא חוזר לאלומה, סגרו אותה ופתחו את האתר בדפדפן.</p>' : '';
+    b.disabled = true; msg.innerHTML = '<p class="hint">מתחברת ל-Google ומושכת את הנתונים מ-Classroom…</p>' + inSafari;
     try {
       await startLive(await G.signIn());
-    } catch (err) { b.disabled = false; msg.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+    } catch (err) { b.disabled = false; msg.innerHTML = `<p class="err">${esc(err.message)}</p>` + inSafari; }
   };
+  const mb = document.getElementById('mashovbtn'); if (mb) mb.onclick = openMashovInfo;
   document.getElementById('reset').onclick = () => { if (confirm('לאפס את כל נתוני הדמה בדפדפן הזה?')) { resetAll(); renderLogin(); } };
 }
 
@@ -637,6 +642,57 @@ function bindSchoolSearch(f) {
   };
 }
 
+// "התחברות עם משוב": an explanation and the way to the app – never a password field on the site (see config.js)
+const APP_ICON = {
+  android: '<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><path fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" d="m14.5 11.5 4 6.5M33.5 11.5l-4 6.5"/><path fill="#fff" d="M6 34a18 18 0 0 1 36 0z"/><circle cx="16.5" cy="26.5" r="2.2" fill="#1f9d57"/><circle cx="31.5" cy="26.5" r="2.2" fill="#1f9d57"/></svg>',
+  windows: '<svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true"><path fill="#fff" d="M7 7h16v16H7zM25 7h16v16H25zM7 25h16v16H7zM25 25h16v16H25z"/></svg>',
+  iphone: '<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><rect x="13" y="5" width="22" height="38" rx="5.5" fill="none" stroke="#fff" stroke-width="3"/><path fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" d="M21.5 10.5h5M24 19v11M18.5 24.5h11"/></svg>',
+};
+// opened from the iPhone's home screen (installed), not in a browser tab
+const HOME_SCREEN = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+function openMashovInfo() {
+  let dlg = document.getElementById('mashovdlg');
+  if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'mashovdlg'; dlg.className = 'weekdlg mashovdlg'; dlg.setAttribute('aria-labelledby', 'mashovt'); document.body.append(dlg); dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); }); }
+  if (dlg.querySelector('[aria-busy]')) { dlg.showModal(); return; }   // a download is still running: keep its progress
+  const apps = [['android', 'אנדרואיד'], ['windows', 'Windows']].map(([k, t]) => {
+    const v = MASHOV_APP[k] || '', https = u => /^https:\/\//.test(u);
+    return { k, t, url: typeof v === 'string' && https(v) ? v : null, split: v.parts?.length && v.parts.every(https) ? v : null };
+  });
+  const face = (a, note) => `<span class="appicon-i">${APP_ICON[a.k]}</span><b>${a.t}</b><small>${note}</small>`;
+  dlg.innerHTML = `<div class="wk-h"><h2 id="mashovt">התחברות עם משוב</h2><button class="iconbtn ghost" id="mashovx" aria-label="סגירה">✕</button></div>
+    <p>ההתחברות למשוב עובדת <b>באפליקציה של אלומה</b> (אנדרואיד ו-Windows), כי משוב לא מאפשר לאתרים אחרים להתחבר אליו.</p>
+    <ul class="mashov-points">
+      <li>${icon('lock', 18)}<span>הסיסמה עוברת ישר מהמכשיר שלכם למשוב, ולא דרך השרת של אלומה.</span></li>
+      <li>${icon('check', 18)}<span>אם בוחרים להישאר מחוברים, הפרטים נשמרים מוצפנים במכשיר בלבד.</span></li>
+      <li>${icon('alert', 18)}<span>באתר הזה אף פעם לא נבקש את הסיסמה של משוב. אל תקלידו אותה כאן.</span></li>
+    </ul>
+    <div class="appdl">${apps.map(a => (a.url ? `<a class="appicon ${a.k}" href="${esc(a.url)}" download rel="noopener" aria-label="הורדת האפליקציה ל${a.k === 'windows' ? '-' : ''}${a.t}">${face(a, 'לחיצה מורידה')}</a>` : a.split ? `<button type="button" class="appicon ${a.k}" data-split="${a.k}" aria-label="הורדת האפליקציה ל${a.k === 'windows' ? '-' : ''}${a.t}">${face(a, 'לחיצה מורידה')}</button>` : `<div class="appicon soon ${a.k}">${face(a, 'בקרוב')}</div>`)).join('')}${HOME_SCREEN ? '' : `<button type="button" class="appicon iphone" id="iphonebtn" aria-expanded="false" aria-controls="iphonehow">${face({ k: 'iphone', t: 'אייפון' }, 'בלי משוב')}</button>`}</div>
+    <div id="iphonehow" class="iphonehow" hidden><b>אלומה על מסך הבית באייפון</b>
+      <ol><li>פותחים את האתר הזה באייפון, ב-Safari.</li><li>לוחצים על כפתור השיתוף (ריבוע עם חץ למעלה). אם הוא לא מופיע, הוא בתפריט <span dir="ltr">•••</span>.</li><li>גוללים ובוחרים "הוספה למסך הבית", ואז "הוספה".</li></ol>
+      <p>האתר נפתח כמו אפליקציה. ההתחברות למשוב לא עובדת באייפון.</p></div>
+    <p class="sr-only" role="status" id="appdlmsg"></p>
+    ${apps.some(a => a.url || a.split) ? '' : '<p class="mashov-ask">האפליקציה עדיין בפיילוט. כדי לקבל אותה, פנו לצוות אלומה בבית הספר.</p>'}
+    <p class="hint">זה חיבור לא רשמי, שלא פותח על ידי משוב.</p>`;
+  dlg.querySelector('#mashovx').onclick = () => dlg.close();
+  const ib = dlg.querySelector('#iphonebtn'), how = dlg.querySelector('#iphonehow');
+  if (ib) ib.onclick = () => { how.hidden = !how.hidden; ib.setAttribute('aria-expanded', String(!how.hidden)); if (!how.hidden) how.scrollIntoView({ block: 'nearest' }); };
+  // a file in parts: progress under the icon; a second click cancels. Closing the window does not stop the download.
+  dlg.querySelectorAll('[data-split]').forEach(b => {
+    const note = b.querySelector('small'), live = dlg.querySelector('#appdlmsg'); let run = null;
+    const say = t => { note.textContent = t; live.textContent = t; };
+    b.onclick = async () => {
+      if (run) return run.abort();
+      const me = run = new AbortController(); say('מתחילים להוריד…'); b.setAttribute('aria-busy', 'true');
+      try {
+        await downloadParts(MASHOV_APP[b.dataset.split], f => { note.textContent = f < 1 ? `${Math.floor(f * 100)}% · לחיצה מבטלת` : 'בודקים את הקובץ…'; }, me.signal);
+        say('הקובץ ירד');
+      } catch { say(me.signal.aborted ? 'ההורדה בוטלה' : 'ההורדה נכשלה. נסו שוב'); }
+      run = null; b.removeAttribute('aria-busy');
+    };
+  });
+  dlg.showModal();
+}
+
 // ---------------- shell: top bar + sidebar ----------------
 const PROMPT_TOOLS = {
   parent: [['list', 'סיכום שבועי', 'מה המצב השבוע?'], ['task', 'מטלות פתוחות', 'יש הגשות פתוחות?'], ['calendar', 'מה יש מחר', 'מה יש מחר?'], ['mail', 'הודעה למחנכת', 'תכתוב למחנכת ש']],
@@ -764,7 +820,7 @@ function sideUser() {
       <span class="avatar">${esc(ctx.user.name[0])}</span><span class="who-t"><b>${esc(ctx.user.name)}</b><small>${esc(ROLE_NAMES[ctx.role])}</small></span><span class="acct-chev up" aria-hidden="true">⌃</span></button>
   </div></div>`;
 }
-function logout() { closeShahaf(); stopNet(); stopFresh(); syncing = false; MashovLive.accounts().then(a => { if (!a.length) Lock.off(); }).catch(() => Lock.off());   /* the lock is for the whole device: it stays while other accounts are kept here */ Morning.clear(); NewGrades.clear(ctx); WA.signOut(); AI.setOffline(false); audit(ctx.userId, 'logout', {}); if (ctx.mashov) MashovLive.logout(); else if (ctx.live) G.signOut(); setSession(null); ctx = null; document.body.classList.remove('side-open'); renderLogin(); }
+function logout() { closeShahaf(); stopNet(); stopFresh(); syncing = false; MashovLive.accounts().then(a => { if (!a.length) Lock.off(); }).catch(() => Lock.off());   /* the lock is for the whole device: it stays while other accounts are kept here */ Morning.clear(); NewGrades.clear(ctx); WA.signOut(); AI.setOffline(false); audit(ctx.userId, 'logout', {}); Upd.stop(); if (ctx.mashov) MashovLive.logout(); else if (ctx.live) G.signOut(); setSession(null); ctx = null; document.body.classList.remove('side-open'); renderLogin(); }
 // ---------- quick account switch on a shared phone / PC (idea 3) ----------
 // Every account kept on this device ("להישאר מחובר") can be switched to without logging in again. Before another
 // account opens, the phone's own lock is asked (fingerprint / screen-lock code) if the phone has one – so a sister
@@ -911,7 +967,7 @@ function topBar() {
     ${kids.length ? `<label class="sr-only" for="kid">על מי מדברים?</label><div class="kid-pick">${icon('users', 16)}<select id="kid">${kids.map(id => `<option value="${id}" ${id === activeStudentId ? 'selected' : ''}>${esc(nameOf(id))}</option>`).join('')}</select></div>` : ''}
     <span class="spacer"></span>
     ${schedWrap()}
-    ${['student', 'parent'].includes(ctx.role) ? (() => { const n = Rem.active(ctx).length, urgent = Rem.active(ctx).some(r => r.level === 'urgent');
+    ${['student', 'parent'].includes(ctx.role) ? (() => { const n = Rem.active(ctx).length + (ctx.live ? Upd.unseen() : 0), urgent = Rem.active(ctx).some(r => r.level === 'urgent');
       return `<div class="bellwrap"><button class="iconbtn ghost bell" id="bell" aria-haspopup="true" aria-expanded="false" aria-label="תזכורות${n ? `: ${n}` : ''}" title="תזכורות">${icon('bell')}${n ? `<span class="bell-n ${urgent ? 'urgent' : ''}">${n}</span>` : ''}</button><div class="remind" id="remind" hidden></div></div>`; })() : ''}
     ${DEMO_LOGOUT_BUTTON ? `<button class="demo-logout" id="demologout" title="התנתקות">${icon('logout', 17)}<span>התנתקות</span></button>` : ''}
     <button class="iconbtn ghost" id="theme" title="מצב כהה/בהיר" aria-label="מצב כהה או בהיר">${icon(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon')}</button>
@@ -1008,11 +1064,21 @@ function bindPick(root, after) {
 setInterval(() => { const b = document.getElementById('schedbtn'); if (!b || !schedOn()) return; const t = schedToday();
   b.querySelector('.sched-now').textContent = hm(new Date()); b.querySelector('.sched-label').innerHTML = schedLabel(t); }, 30e3);
 
+// what is new in Classroom and the calendar (js/updates.js) – above the reminders, real accounts only
+const REM_X = '<button class="iconbtn ghost remind-x" id="remclose" aria-label="סגירת התזכורות" title="סגירה">✕</button>';
+function updatesHTML(news) {
+  if (!ctx.live || ctx.mashov) return '';   // Classroom / calendar updates are for Google accounts only (a Mashov account has its own refresh)
+  const st = Upd.status();
+  return `<div class="remind-h"><div class="remind-top"><b>מה התחדש</b>${REM_X}</div>
+      <span class="hint">${st.ended ? 'העדכון האוטומטי נעצר: צריך להתחבר שוב עם Google.' : `${st.failed ? 'הבדיקה האחרונה לא הצליחה, אנסה שוב. ' : ''}נבדק ${st.at ? ago(st.at) : 'עוד רגע'} · <button class="btn link upd-now" id="updnow"${st.checking ? ' disabled' : ''}>${st.checking ? 'בודקת…' : 'בדיקה עכשיו'}</button>`}</span></div>
+    ${news.length ? `<ul class="remind-l upd-l">${news.map(n => `<li class="rem upd ${n.seen ? '' : 'new'}">${icon(n.icon, 16)}<span>${n.link ? `<a href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.text)}</a>` : esc(n.text)}</span></li>`).join('')}</ul>` : '<p class="hint remind-empty">אין חדש כרגע. ציון, מטלה או הודעה חדשה יופיעו כאן לבד.</p>'}`;
+}
 // the reminders panel under the bell
 function remindHTML() {
   const list = Rem.active(ctx);
   const nOn = Rem.notifyOn(ctx);
-  return `<div class="remind-h"><div class="remind-top"><b>תזכורות</b><button class="iconbtn ghost remind-x" id="remclose" aria-label="סגירת התזכורות" title="סגירה">✕</button></div><span class="hint">אלומה בודקת בשבילך מבחנים, הגשות ושינויים</span></div>
+  const news = Upd.items();
+  return `${updatesHTML(news)}<div class="remind-h"><div class="remind-top"><b>תזכורות</b>${ctx.live && !ctx.mashov ? '' : REM_X}</div><span class="hint">אלומה בודקת בשבילך מבחנים, הגשות ושינויים</span></div>
     ${list.length ? `<ul class="remind-l">${list.map(r => `<li class="rem ${r.level}">${icon(r.icon, 16)}<span>${esc(r.text)}${r.place ? pickHTML(r.place.id, r.place.day) : ''}</span><button class="iconbtn ghost" data-dismiss="${esc(r.key)}" aria-label="הסתרת התזכורת">✕</button></li>`).join('')}</ul>` : '<p class="hint remind-empty">אין כרגע תזכורות. כשיתקרב מבחן או הגשה – זה יופיע כאן.</p>'}
     <div class="remind-f">${typeof Notification === 'undefined' ? '' : nOn ? '<button class="btn link" id="notifyoff">כיבוי התראות בדפדפן</button>' : '<button class="btn" id="notifyon">' + icon('bell', 14) + ' התראות בדפדפן</button>'}<button class="btn link" id="remall">הצגת תזכורות שהוסתרו</button></div>`;
 }
@@ -1026,7 +1092,10 @@ function bindRemind() {
     const off = box.querySelector('#notifyoff'); if (off) off.onclick = () => { Rem.disableNotify(ctx); fill(); };
     box.querySelector('#remall').onclick = () => { Rem.restoreAll(ctx); refreshBell(); fill(); };
     box.querySelector('#remclose').onclick = () => { closeRemind(); bell.focus(); };
+    const now = box.querySelector('#updnow'); if (now) now.onclick = () => Upd.check().catch(() => {});   // the panel shows the result
+    if (ctx.live) { Upd.markSeen(); refreshBell(); }
   };
+  box.refill = fill;
   bell.onclick = e => { e.stopPropagation(); const open = box.hidden; closeSched(); box.hidden = !open; bell.setAttribute('aria-expanded', String(open)); if (open) { fill(); Cloud.metric('reminders_opened'); } };
   box.onclick = e => e.stopPropagation();
 }
@@ -1067,15 +1136,25 @@ document.addEventListener('pointerdown', e => { if (!e.target.closest('.bellwrap
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closePop(); });
 function refreshBell() {
   const bell = document.getElementById('bell'); if (!bell) return;
-  const list = Rem.active(ctx), n = list.length;
+  const list = Rem.active(ctx), n = list.length + Upd.unseen();
   bell.querySelector('.bell-n')?.remove();
   if (n) bell.insertAdjacentHTML('beforeend', `<span class="bell-n ${list.some(r => r.level === 'urgent') ? 'urgent' : ''}">${n}</span>`);
   bell.setAttribute('aria-label', `תזכורות${n ? `: ${n}` : ''}`);
 }
 let remindTimer = null;
+function updatesChanged() {
+  if (!ctx || !ctx.live) return;
+  refreshBell();
+  const box = document.getElementById('remind'); if (box && !box.hidden && box.refill) box.refill();
+}
 function startReminders() {
   if (!ctx || !['student', 'parent'].includes(ctx.role)) return;
   Rem.notifyNew(ctx);
+  if (ctx.live && !ctx.mashov) Upd.start({ userId: ctx.userId,   // Google accounts only – Mashov refreshes itself (mashov-live.js)
+    onChange: updatesChanged, onNew: list => {
+    live.textContent = list.length === 1 ? list[0].text : `${list.length} עדכונים חדשים`;
+    if (Rem.notifyOn(ctx) && !Rem.inQuiet(ctx)) Upd.popup(list);
+  } });
   clearInterval(remindTimer); remindTimer = setInterval(() => { if (ctx) { Rem.notifyNew(ctx); refreshBell(); } }, 30 * 60e3);
 }
 function bindTop() {
@@ -2195,7 +2274,7 @@ function renderSettings() {
   const da = v.querySelector('#gdiscall');
   if (da) da.onclick = () => {
     if (!confirm('לנתק את אלומה מכל שירותי Google? הגישה תבוטל אצל Google, הנתונים יימחקו מהדף ותחזרו למסך הכניסה.')) return;
-    audit(ctx.userId, 'service_disconnected', { kind: 'all' }); G.disconnectAll(); ctx = null; document.body.classList.remove('side-open'); renderLogin();
+    audit(ctx.userId, 'service_disconnected', { kind: 'all' }); Upd.stop(); G.disconnectAll(); ctx = null; document.body.classList.remove('side-open'); renderLogin();
   };
   const af = v.querySelector('#aiform');
   if (af) af.onsubmit = async e => {
@@ -2293,7 +2372,7 @@ function renderSettings() {
     else { go('chat'); offerShahaf({ force: true }); }   // the question is in the chat screen – go there to show it
   };
   const gr = v.querySelector('#grefresh');
-  if (gr) gr.onclick = async () => { gr.disabled = true; gr.textContent = 'מרעננת…'; try { await G.refresh(); renderSettings(); } catch (e) { gr.disabled = false; gr.insertAdjacentHTML('afterend', `<span class="err">${esc(e.message)}</span>`); } };
+  if (gr) gr.onclick = async () => { gr.disabled = true; gr.textContent = 'מרעננת…'; try { await Upd.check({ teachers: true }); renderSettings(); } catch (e) { gr.disabled = false; gr.insertAdjacentHTML('afterend', `<span class="err">${esc(e.message)}</span>`); } };
   v.querySelectorAll('[data-delmem]').forEach(b => b.onclick = () => { db().memories[ctx.userId] = mem.filter(m => m.id !== b.dataset.delmem); save(); audit(ctx.userId, 'memory_deleted', {}); if (ctx.live) Cloud.push(ctx.userId); renderSettings(); });
   v.querySelectorAll('input[name=gender]').forEach(r => r.onchange = () => { if (!Tone.setGender(ctx, r.value)) return; v.querySelectorAll('input[name=gender]').forEach(x => x.closest('.voice').classList.toggle('on', x === r)); const m = v.querySelector('#gendermsg'); if (m) m.innerHTML = `<p class="sent">נשמר ✓ מעכשיו אלומה פונה אלייך כ${r.value === 'f' ? 'בת' : 'בן'}.</p>`; });
   v.querySelectorAll('input[name=voice]').forEach(r => r.onchange = () => { Tone.set(ctx, r.value); v.querySelectorAll('.voice:not(.gender)').forEach(l => l.classList.toggle('on', l.contains(r))); const m = v.querySelector('#voicemsg'); if (m) m.innerHTML = `<p class="sent">נשמר ✓ מעכשיו: ${Tone.VOICES[r.value].name}</p>`; });

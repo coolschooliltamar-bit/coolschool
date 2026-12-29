@@ -220,7 +220,7 @@ table.t td { padding: 9px 6px; border-bottom: 1px solid var(--line-2); vertical-
 .formrow label { min-width: 180px; color: var(--ink2); font-size: 14px; }
 .formrow input[type=text], .formrow input[type=time], .formrow input[type=number], .formrow input[type=date], .formrow select { border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 8px 10px; }
 .mail { border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 10px; }
-.mail.unread { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); box-shadow: inset 3px 0 0 var(--accent); }
+.mail.unread { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); box-shadow: inset -3px 0 0 var(--accent); }
 .mail .h { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 13.5px; color: var(--ink2); }
 .mail .b { white-space: pre-line; margin: 8px 0; line-height: 1.6; }
 .stopped { text-align: center; padding: 80px 16px; }
@@ -633,6 +633,12 @@ body.in-app .proto-banner { display: none; }
 :root[data-theme="dark"] .wrong.slot, :root[data-theme="dark"] .mitem.wrong, :root[data-theme="dark"] .oitem.wrong, :root[data-theme="dark"] .winput.wrong { background: #351718; color: #FF9C96; }
 
 /* reminders (js/reminders.js) */
+/* what is new (js/updates.js), above the reminders */
+.remind-l.upd-l { margin-bottom: 14px; }
+.upd.new { box-shadow: inset -3px 0 0 var(--accent); }
+.upd > span { min-width: 0; overflow-wrap: anywhere; }
+.upd a { color: inherit; }
+.upd-now { padding: 0; font-size: inherit; }
 .bellwrap { position: relative; }
 .bell { position: relative; }
 .bell-n { position: absolute; top: 2px; inset-inline-end: 2px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; line-height: 17px; text-align: center; }
@@ -1307,3 +1313,24 @@ body.locked { overflow: hidden; }
 .ttup label:not(.btn) { display: grid; gap: 2px; font-size: .88rem; }
 .ttup .btn, .btns .btn { position: relative; }
 .btn > .file-in { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 0; }   /* the file picker inside a button */
+/* "התחברות עם משוב" on the login screen: explains and leads to the app */
+.mashovdlg { width: min(460px, calc(100vw - 24px)); line-height: 1.6; }
+.mashovdlg p { margin: 8px 0; }
+.mashov-points { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 10px; }
+.mashov-points li { display: flex; gap: 10px; align-items: flex-start; }
+.mashov-points svg { flex: none; margin-top: 3px; }
+.mashovdlg .mashov-ask { background: var(--hover); border-radius: 10px; padding: 10px 12px; }
+.appdl { display: flex; justify-content: center; gap: 6px; margin: 18px 0 14px; }
+.appicon { display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--ink); text-decoration: none; border-radius: 18px; padding: 6px; }
+.appicon-i { width: 80px; height: 80px; border-radius: 20px; display: grid; place-items: center; margin-bottom: 6px; box-shadow: var(--shadow-lg); transition: transform .15s; }
+.appicon.android .appicon-i { background: #1f9d57; }
+.appicon.windows .appicon-i { background: #0f6cbd; }
+.appicon.iphone .appicon-i { background: #3a3f4b; }
+.iphonehow { background: var(--hover); border-radius: 12px; padding: 12px 14px; }
+.iphonehow ol { margin: 6px 0; padding-inline-start: 20px; display: grid; gap: 4px; }
+.appicon:hover .appicon-i { transform: translateY(-2px); }
+.appicon.soon .appicon-i { filter: grayscale(1); opacity: .45; box-shadow: none; transform: none; }
+.appicon small { color: var(--mute); }
+button.appicon { background: none; border: 0; font: inherit; cursor: pointer; }
+.appdl .appicon { flex: 0 1 130px; min-width: 0; box-sizing: border-box; text-align: center; }   /* the progress text must not move the icons */
+@media (prefers-reduced-motion: reduce) { .appicon-i { transition: none; } }
