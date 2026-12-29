@@ -9,7 +9,7 @@ const URL = 'https://script.google.com/macros/s/AKfycbx_test-123/exec';
   const open = async (withUrl) => {
     const p = await b.newPage({ viewport: { width: 1200, height: 900 } }); const errs = []; p.on('pageerror', e => errs.push(e.message));
     await p.route('https://aluma.aluma-school.workers.dev/**', r => r.abort());
-    if (withUrl) await p.addInitScript(u => { window.ALUMA_BUG_URL = u; }, URL);
+    await p.addInitScript(u => { window.ALUMA_BUG_URL = u; }, withUrl ? URL : 'none');   // never the real address in a test
     await p.goto(BASE); await p.evaluate(() => localStorage.clear());
     await p.goto(BASE + '?demo=student'); await p.waitForSelector('#q');
     return { p, errs };
