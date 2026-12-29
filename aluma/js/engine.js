@@ -253,6 +253,10 @@ function route(ctx, t, raw, activeStudentId, convo) {
     studentIds = [other.id];
   }
   { const k = kidsAnswer(ctx, t); if (k) return k; }
+  // round 40 (offline / no Gemini only – with Gemini these go to it, eval "ai"): an event the data has no date for
+  // ("מתי אסיפת הורים", "מתי הטיול") answered the timetable → the messages about it, if any
+  { const ev = (t.match(/(^| )[לבה]?ה?(אסיפ[הת]|טיול|הצגה|טקס|מסיבה|יום הורים)( |$)/) || [])[2];
+    if (ev && /^(מתי|איפה|מה|יש|באיזה|באיזו|עד מתי)( |$)/.test(t) && !/(תשלח|תכתב|תכתוב|תנסח|תודיע|למורה|למחנ|להורים|מבחן|בוחן|ציון|מטל|להגיש|חיסור|היעדר)/.test(t)) return announcementsAnswer(ctx, studentIds[0], `על ה${ev.replace(/ת$/, 'ה')}`); }
   if (ctx.role === 'parent' && /(כל הילדים|ילדים|שניהם|שתיהן)/.test(t)) studentIds = ctx.allowedStudentIds;
 
   if (/(xp|באיזו רמה|הרמה שלי|הרמה של|כמה נקודות|הקלפים שלי|כמה קלפים|ההישגים|הישגים|פרסים)/i.test(t)) return perStudent(ctx, studentIds, sid => progressAnswer(ctx, sid));
@@ -676,6 +680,13 @@ function assignmentsAnswer(ctx, sid, subject, t) {
   const week = !month && (/(השבוע|הקרוב|מחר|היום)/.test(t) || !/(כל)/.test(t));
   const all = T.getAssignments(ctx, { studentId: sid, subject });
   const named = byTitle(all.data, t);
+  // round 40: "הגשתי את כל המטלות? / יואב הגיש את כל העבודות" → yes, or "not yet" + what is still open (it listed what was handed in)
+  if (!named.length && /(^| )(הגשתי|הגיש|הגישה|הגישו) את כל ה(מטלות|עבודות|שיעורים|תרגילים)/.test(t)) {
+    const open = all.data.filter(a => a.status !== 'submitted'), who = ctx.role === 'parent' ? nameOf(sid) : '';
+    const late = open.filter(a => a.due && new Date(a.due) < NOW);
+    if (!open.length) return reply(`כן${who ? `, ${who} ${g(STUDENTS.find(s2 => s2.id === sid), 'הגיש', 'הגישה')}` : ', הגשת'} את כל המטלות${subject ? ` ב${subjectName(subject)}` : ''}.${emoji(ctx, ' ✅')}`);
+    return reply(`עוד לא – ${who ? `ל${who} ` : ''}${open.length === 1 ? 'מטלה אחת עוד פתוחה' : `${open.length} מטלות עוד פתוחות`}${late.length ? `, ${late.length === 1 ? 'אחת מהן' : `${late.length} מהן`} אחרי מועד ההגשה` : ''}:`, { cards: open.slice(0, 6).map(a => ({ type: 'assignment', ...a })) });
+  }
   // round 35: "מתי ההגשה הבאה / מה ההגשה הקרובה" → the one open assignment due soonest, with its date
   if (!named.length && /(^| )(ה)?(הגשה|מטלה|עבודה) (ה)?(הבאה|הקרובה)( |$)/.test(t)) {
     const open = all.data.filter(a => a.status !== 'submitted' && a.due && new Date(a.due) >= dayOffset(0)).sort((a, b) => new Date(a.due) - new Date(b.due));

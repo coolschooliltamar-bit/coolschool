@@ -110,4 +110,10 @@ ok(followUp(G, 'מה הציון שלי באנגלית') === null, 'a full questi
   ok(/^היום לא נשלחו/.test(A('מה כתבו היום')), '"מה כתבו היום" → today only');
   ok(/^אתמול נשלחה/.test(A('יש הודעות מאתמול')), '"מאתמול" → yesterday only');
   ok(/מרינה אברהם/.test(A('מי שלח את ההודעה האחרונה')), 'the newest message names its sender'); }
+// round 40: "הגשתי את כל המטלות?" → yes / not yet; an event with no date (offline) → the messages about it, not the timetable
+{ const { answer, routeQuestion } = await import('../js/engine.js'); const { buildContext } = await import('../js/auth.js');
+  const A = (u, sid, q) => { const ctx = buildContext(u); const r = routeQuestion(ctx, q); return answer(ctx, q, { activeStudentId: sid, intent: r.intent || undefined, routed: r.t }).text; };
+  ok(/^(כן|עוד לא)/.test(A('u-noa', 'u-noa', 'הגשתי את כל המטלות')), '"הגשתי את כל המטלות" → yes / not yet');
+  ok(/ליואב/.test(A('u-avi', 'u-dana', 'יואב הגיש את כל העבודות')), 'parent: names the child');
+  ok(!/שיעורים/.test(A('u-avi', 'u-dana', 'מתי ההורים צריכים לבוא לאסיפה')), 'a parents\' meeting is not the timetable'); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
