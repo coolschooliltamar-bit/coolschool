@@ -80,7 +80,7 @@ ok(followUp(G, 'מה הציון שלי באנגלית') === null, 'a full questi
 { const { answer, routeQuestion } = await import('../js/engine.js'); const { buildContext } = await import('../js/auth.js');
   const A = (u, q) => { const ctx = buildContext(u); const r = routeQuestion(ctx, q); return answer(ctx, q, { activeStudentId: u === 'u-noa' ? 'u-noa' : undefined, intent: r.intent || undefined, routed: r.t }).text; };
   ok(/^מחר/.test(A('u-noa', 'מה יש לי מכר')), 'typo "מכר" → מחר'); ok(/הממוצע/.test(A('u-noa', 'מה הממוצה שלי')), 'typo "ממוצה" → ממוצע');
-  const d = A('u-rina', 'מה המערכת שלי היום'); ok(/היסטוריה · ט׳2/.test(d) && !/מתמטיקה/.test(d), 'teacher: own lessons only (history), with the class');
+  const d = A('u-rina', 'מה המערכת שלי ביום שני');   // a day she teaches (not "today" – the test runs on any day) ok(/היסטוריה · ט׳2/.test(d) && !/מתמטיקה/.test(d), 'teacher: own lessons only (history), with the class');
   ok(/עם ט׳2/.test(A('u-rina', 'מתי יש לי שיעור עם ט2')), 'teacher: the next lesson with a class');
   ok(/נעדר/.test(A('u-rina', 'מי חיסר היום')), 'teacher: attendance is still attendance'); }
 // round 35: time words

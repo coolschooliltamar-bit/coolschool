@@ -802,10 +802,39 @@ function bindAccountRows(root, after) {
     await MashovLive.dropAccount(b.dataset.acctdrop); after();
   });
 }
+// Android app (29.12, the user's screenshot – gray strips above and below the page): the page does not draw behind
+// the phone's status / navigation bars, so Android showed its default gray there. The strips take the color the page
+// shows at its top edge (light / dark mode, the login page, the chat). Native: BarsPlugin.java. Not in a browser.
+let barsColor = '';
+function pageEdgeColor() {
+  let el = document.elementFromPoint(Math.round(innerWidth / 2), 1);
+  for (; el && el !== document.documentElement; el = el.parentElement) {
+    const c = getComputedStyle(el).backgroundColor, m = c && c.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+    if (m && (m[4] === undefined || +m[4] >= 0.9)) return [+m[1], +m[2], +m[3]];
+  }
+  const m = getComputedStyle(document.body).backgroundColor.match(/(\d+),\s*(\d+),\s*(\d+)/);
+  return m ? [+m[1], +m[2], +m[3]] : null;
+}
+function syncBars() {
+  const P = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AlumaBars;
+  if (!P || document.hidden) return;
+  try {
+    const rgb = pageEdgeColor(); if (!rgb) return;
+    const hex = '#' + rgb.map(v => v.toString(16).padStart(2, '0')).join('');
+    if (hex === barsColor) return;
+    barsColor = hex;
+    P.set({ color: hex, light: (rgb[0] * 299 + rgb[1] * 587 + rgb[2] * 114) / 1000 > 150 }).catch(() => { barsColor = ''; });
+  } catch { /* the bars stay as they are */ }
+}
+if (window.Capacitor) {   // the app only (a browser has no Capacitor); syncBars itself checks for the native part
+  setInterval(syncBars, 1000);                                      // cheap: a native call only when the color changes
+  document.addEventListener('visibilitychange', () => { barsColor = ''; setTimeout(syncBars, 150); });
+  setTimeout(syncBars, 300);
+}
 function toggleTheme() {
   const th = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   document.documentElement.dataset.theme = th; try { localStorage.setItem('aluma-theme', JSON.stringify(th)); } catch { /* ignore */ }
-  render();
+  render(); setTimeout(syncBars, 50);
 }
 // close the account menu (looked up each time: the page may have been redrawn or the user logged out)
 function closeAcct() {
