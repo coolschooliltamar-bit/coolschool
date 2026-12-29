@@ -31,6 +31,7 @@ import * as Morning from './morning.js';
 import * as NewGrades from './new-grades.js';
 import * as Battery from './battery.js';
 import * as Bugs from './bugs.js';
+import * as Pilot from './pilot.js';
 import { DEMO_LOGOUT_BUTTON } from './config.js';
 Rem.addSource(() => [...WA.setupReminders(), ...WA.reminders(), ...WA.homeworkReminders(), ...(ctx && ctx.mashov ? NewGrades.reminders(ctx, G.LIVE.grades) : [])]);   // WhatsApp updates + new homework understood on the device (trusted senders) + new grades → the bell
 
@@ -87,6 +88,8 @@ const NO_GOOGLE = window.ALUMA_NO_GOOGLE === true;
 // the fingerprint lock (phone app, if turned on): nothing of the account is shown before it opens
 // 28.12: in the apps the chat history is kept encrypted (store.js) – it is opened BEFORE anything reads it
 async function boot() {
+  if (Pilot.active()) AI.onUsage(Pilot.tokens);
+  Pilot.start(() => !!(ctx && ctx.mashov));   // pilot builds only (js/pilot.js)
   try { await unlockStore(MashovLive.chatSealer); } catch { /* plain, as before */ }
   if (Lock.on()) { Lock.gate(mark(56)).then(boot2); return; }
   boot2();
@@ -212,7 +215,7 @@ async function startLive(prof) {
   ctx = liveContext(prof); activeStudentId = ctx.userId; activeConvId = null; view = 'chat';
   await Cloud.pull(ctx.userId);
   audit(ctx.userId, 'login', {}); render(); startReminders(); Cloud.metric('visit'); applyRole();
-  if (ctx.mashov) { lastFresh = Date.now(); keepFresh(); if (!MashovLive.offline && !syncing) { sendQueued(); checkGrades(); } await Morning.useAccount(ctx.userId); pushMorning(); offerShahaf(); }
+  if (ctx.mashov) { Pilot.entered(); lastFresh = Date.now(); keepFresh(); if (!MashovLive.offline && !syncing) { sendQueued(); checkGrades(); } await Morning.useAccount(ctx.userId); pushMorning(); offerShahaf(); }
 }
 // ---------- Shahaf: after the Mashov login, one question – connect the school's Shahaf timetable with the same details? ----------
 // The school code, username, password and class come from Mashov (integrations/mashov/src/shahaf-link.js); only what
@@ -537,6 +540,7 @@ function mashovLoginHTML() {
         <label class="mopt" id="mkeep" hidden><input type="checkbox" name="keep"><span><b>להישאר מחובר במכשיר הזה</b><small>נשמר מוצפן במכשיר. לא לסמן במכשיר משותף. "התנתקות" מוחקת.</small></span></label>
       </div>
       <button class="btn primary wide" id="mgo">התחברות</button>
+      ${Pilot.active() ? '<p class="hint" id="mpilot">בפיילוט נשלחים לצוות של אלומה מספרי שימוש: כמה נכנסים, כמה שואלים וכמה Gemini עבד. בלי שם ובלי תוכן השאלות. אפשר לכבות בהגדרות.</p>' : ''}
     </form>
     <div id="mmsg" role="status"></div>
     ${MashovLive.officialAvailable() ? `<div class="or"><span>או</span></div>
@@ -574,7 +578,7 @@ function bindMashovLogin() {
     msg.innerHTML = '<p class="hint">נפתח האתר של משוב. לחצו שם על <b>"שכחתי סיסמה"</b>, ואחרי האיפוס התחברו שם – החלון ייסגר לבד ותיכנסו לאלומה.</p>';
     try {
       const prof = await MashovLive.officialLogin({ keep, hint: 'לחצו כאן על "שכחתי סיסמה" ופעלו לפי ההוראות של משוב. אחרי האיפוס התחברו, והמסך ייסגר לבד.' });
-      if (prof) await startLive(prof); else msg.innerHTML = '<p class="hint">חלון משוב נסגר. אם קיבלתם סיסמה חדשה, התחברו איתה כאן.</p>';
+      if (prof) { Pilot.count('login_ok'); await startLive(prof); } else msg.innerHTML = '<p class="hint">חלון משוב נסגר. אם קיבלתם סיסמה חדשה, התחברו איתה כאן.</p>';
     } catch (e) { msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
   };
   const off = document.getElementById('mofficial');
@@ -585,8 +589,8 @@ function bindMashovLogin() {
     try {
       const prof = await MashovLive.officialLogin({ keep });
       if (!prof) { off.disabled = false; msg.innerHTML = '<p class="hint">החלון של משוב נסגר לפני שההתחברות הסתיימה.</p>'; return; }
-      await startLive(prof);
-    } catch (e) { off.disabled = false; msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+      Pilot.count('login_ok'); await startLive(prof);
+    } catch (e) { Pilot.count('login_fail'); off.disabled = false; msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
   };
   f.onsubmit = async e => {
     e.preventDefault();
@@ -598,8 +602,8 @@ function bindMashovLogin() {
     AI.setMashovAI(!!d.ai); delete d.ai;
     const keep = !!d.keep; delete d.keep;
     btn.disabled = true; btn.textContent = 'מתחברת למשוב…'; msg.innerHTML = '';
-    try { const prof = await MashovLive.login(d, { remember: keep }); f.reset(); await startLive(prof); }
-    catch (err) { btn.disabled = false; btn.textContent = 'התחברות עם משוב'; msg.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+    try { const prof = await MashovLive.login(d, { remember: keep }); Pilot.count('login_ok'); f.reset(); await startLive(prof); }
+    catch (err) { Pilot.count('login_fail'); btn.disabled = false; btn.textContent = 'התחברות עם משוב'; msg.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
   };
 }
 
@@ -1165,7 +1169,7 @@ function renderChat() {
     ${tr.length ? '' : `<section class="empty">
       <h1 class="hello">${mark(40)}<span>${esc(hello)}</span></h1>
       ${sub ? `<p>${sub}</p>` : ''}
-      ${noKids ? '' : `<div class="suggest">${sugs.map(([q, d, i]) => `<button class="sug" data-q="${esc(q)}" title="${esc(d)}">${icon(i)}<span><b>${esc(q)}</b><small>${esc(d)}</small></span></button>`).join('')}</div>`}
+      ${noKids || !Pilot.showButtons() ? '' : `<div class="suggest">${sugs.map(([q, d, i]) => `<button class="sug" data-q="${esc(q)}" title="${esc(d)}">${icon(i)}<span><b>${esc(q)}</b><small>${esc(d)}</small></span></button>`).join('')}</div>`}
       ${rems.length ? `<div class="rem-strip" role="status"><b>${icon('bell', 15)} לפני שתשאלו</b><div class="rem-row">${rems.map(x => `<div class="rem ${x.level}"><small>${REM_KIND[x.kind] || 'תזכורת'}</small><span>${esc(x.kind === 'late' ? x.text.replace('באיחור: ', '') : x.text)}</span></div>`).join('')}</div></div>` : ''}
     </section>`}
     <div id="shahafslot"></div>
@@ -1175,7 +1179,7 @@ function renderChat() {
   const chat = document.getElementById('chat');
   if (shahafAsk && shahafAsk.id === ctx.userId) shahafCard(shahafAsk.o, shahafAsk.opts);   // the Shahaf question stays until answered (in the page, never over it)
   tr.forEach((m, i) => chat.appendChild(m.who === 'me' ? userMsg(m.text) : aiMsg(m.res, i === tr.length - 1)));
-  v.querySelectorAll('.sug').forEach(b => b.onclick = () => ask(b.dataset.q));
+  v.querySelectorAll('.sug').forEach((b, i) => b.onclick = () => ask(b.dataset.q, { from: 'b' + (i + 1) }));
   const q = document.getElementById('q');
   const grow = () => { q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 180) + 'px'; };
   q.oninput = grow;
@@ -1216,9 +1220,9 @@ function aiMsg(res, withChips) {
     ${res.cards.length ? `<div class="cards">${res.cards.map(cardHTML).join('')}</div>` : ''}
     ${res.note ? `<div class="ai-note">${esc(res.note)}</div>` : ''}
     ${withChips && (res.chips.length || res.fast) ? `<div class="chips">${res.fast && res.q ? `<button class="chip full" data-full="1">${icon('sparkle', 14)} לא מה ששאלתי – תשובה מלאה</button>` : ''}${res.chips.map(c => `<button class="chip">${esc(c)}</button>`).join('')}</div>` : ''}</div>`;
-  d.querySelectorAll('.chip:not([data-full])').forEach(b => b.onclick = () => ask(b.textContent));
+  d.querySelectorAll('.chip:not([data-full])').forEach(b => b.onclick = () => ask(b.textContent, { from: 'chip' }));
   // the fast engine misunderstood → ask the language model, and remember this phrasing for next time
-  d.querySelectorAll('[data-full]').forEach(b => b.onclick = () => { rememberMiss(ctx, res.q); ask(res.q, { full: true }); });
+  d.querySelectorAll('[data-full]').forEach(b => b.onclick = () => { rememberMiss(ctx, res.q); Pilot.count('notit'); ask(res.q, { full: true, from: 'chip' }); });
   d.querySelectorAll('[data-action]').forEach(el => bindAction(el));
   d.querySelectorAll('[data-jcard]').forEach(el => bindJustify(el));
   d.querySelectorAll('[data-mreq]').forEach(el => bindMreq(el));
@@ -1238,9 +1242,11 @@ function addActions(el, res, question) {
     <button data-k="down" class="flip" aria-pressed="false" aria-label="תשובה לא טובה" title="תשובה לא טובה">${icon('up', 15)}</button>${question ? `<button data-k="again" aria-label="לשאול שוב" title="לשאול שוב">${icon('refresh', 15)}</button>` : ''}`;
   el.querySelector('.ai-body').appendChild(row);
   row.querySelector('[data-k=copy]').onclick = e => { try { navigator.clipboard.writeText(res.text.replace(/\*\*/g, '')); } catch { /* ignore */ } e.currentTarget.innerHTML = icon('check', 15); live.textContent = 'הועתק'; };
+  const rated = new Set();
   row.querySelectorAll('[data-k=up],[data-k=down]').forEach(b => b.onclick = () => {
     row.querySelectorAll('[aria-pressed]').forEach(x => x.setAttribute('aria-pressed', 'false')); b.setAttribute('aria-pressed', 'true');
     db().feedback.push({ at: new Date().toISOString(), rating: b.dataset.k }); save();
+    if (!rated.has(b.dataset.k)) { rated.add(b.dataset.k); Pilot.count(b.dataset.k); }   // once per answer
     if (b.dataset.k === 'down' && res.fast && res.q) rememberMiss(ctx, res.q);   // a wrong fast answer teaches the router
     if (b.dataset.k === 'up' && res.fallback && res.q) { const it = res.fallbackIntent || keywordIntent(ctx, canonical(res.q)); if (it) rememberHit(ctx, res.q, it); }   // a good local answer: answer fast next time
   });
@@ -1333,7 +1339,7 @@ function showAttachment() {
   const x = box.querySelector('.att-x'); if (x) x.onclick = () => { attachment = null; showAttachment(); };
 }
 
-async function ask(text, { full = false } = {}) {
+async function ask(text, { full = false, from = '' } = {}) {
   if (MashovLive.offline && !syncing) tryReconnect();   // no internet a moment ago: try again now (in the background, 10 s at most)
   if (busy) return; busy = true;
   const empty = document.querySelector('.empty');
@@ -1354,7 +1360,7 @@ async function ask(text, { full = false } = {}) {
   const st = document.createElement('div'); st.className = 'msg ai thinking';
   st.innerHTML = `<div class="ai-av">${mark(28)}</div><div class="ai-body"><div class="ai-name">אלומה</div><div class="steps">${steps.map((x, i) => `<div class="step" data-i="${i}"><span class="dot"></span>${x}</div>`).join('')}</div></div>`;
   chat.appendChild(st); scrollDown();
-  let res;
+  let res, usedAI = false;
   // Hybrid routing (ה): safety, and short template-like questions the local engine knows, are answered
   // locally in a fraction of a second; everything else goes to Gemini. This also halves the load on Gemini.
   const quick = answer.safety && answer.safety(ctx, text);
@@ -1393,7 +1399,7 @@ async function ask(text, { full = false } = {}) {
   } else if (shq) {
     res = await shahafAnswer();
   } else if (english && !AI.enabled() && !enHe) {
-    res = { text: EN.NOT_UNDERSTOOD, cards: [], chips: ['my grades', 'homework due tomorrow', 'my schedule tomorrow'] };
+    res = { unknown: true, text: EN.NOT_UNDERSTOOD, cards: [], chips: ['my grades', 'homework due tomorrow', 'my schedule tomorrow'] };
   } else if (waq) {   // waFrom: from where the text is WhatsApp content – it is never sent to Gemini (also not as chat history)
     res = { ...(WA.available(ctx) && WA.isHomeworkQuestion(text) ? { text: WA.homeworkAnswer(ctx), cards: [], chips: [] } : await WA.answer(ctx, text)), waFrom: 0 };
   } else if (just) {
@@ -1428,6 +1434,7 @@ async function ask(text, { full = false } = {}) {
         }
         box.querySelectorAll('.run').forEach(x => x.classList.replace('run', 'done'));
         box.insertAdjacentHTML('beforeend', `<div class="step run"><span class="dot"></span>${STEP[n] || n}</div>`); scrollDown(); } });
+      usedAI = true;
       if (!file && !full) learnFromModel(ctx, text, res.toolsUsed);   // Gemini needed just one data tool → next time the fast engine answers
       lastFast = null;                                            // Gemini answered: a follow-up is Gemini's (it has the conversation)
     } catch (e) {
@@ -1459,6 +1466,7 @@ async function ask(text, { full = false } = {}) {
   // a day's timetable in the answer ("מה יש לי מחר/מחרתיים?") → what was written about that day in the WhatsApp groups, below it
   if (!waq && WA.available(ctx)) { const dc = (res.cards || []).find(c => (c.type === 'events' || c.type === 'schedule') && c.date); const n = dc ? WA.dayNote(dc.date) : ''; if (n && !res.text.includes(n)) res = { ...res, text: `${res.text}\n\n${n}`, waFrom: res.waFrom ?? res.text.length }; }
   if (!create && tool !== 'planner') Cloud.metric(fastIntent || res.fallback ? 'question_fast' : 'question_ai');
+  if (ctx.mashov) Pilot.question({ from, topic: fastIntent || '', gemini: usedAI, warm: !!res.warm, unknown: !!res.unknown });   // numbers only, never the text
   const el = aiMsg({ ...res, text: '', cards: [] }, false); chat.appendChild(el);
   const out = el.querySelector('.ai-text'); out.classList.add('typing');
   for (let i = 0; i <= res.text.length; i += 3) { out.innerHTML = md(res.text.slice(0, i)); await sleep(7); }
@@ -2125,6 +2133,7 @@ function renderSettings() {
     rows.priv.unshift(sRow('kids', '👨‍👩‍👧', 'הילדים שלי', '', String(links.filter(l => l.status === 'active').length)));
   }
   rows.priv.push(sToggle('sharelearn', '🤝', 'עזרה בשיפור אלומה', 'משתפת רק מילים בודדות – בלי משפטים, שמות או מידע אישי', (db().settings[ctx.userId] || {}).shareLearning !== false));
+  if (Pilot.active()) rows.priv.push(sToggle('pilotnums', '📊', 'נתוני שימוש לפיילוט', 'כמה פעמים נכנסים, שואלים ולוחצים, לפי קוד אקראי של המכשיר. בלי שם ובלי תוכן השאלות', Pilot.isOn()));
   // bug reports (24.12, the user's choice) – for everyone; a row in the owner's Google Sheet at once (js/bugs.js)
   pages.bug = { title: 'דיווח על באג', html: Bugs.ready() ? `<p class="hint">משהו לא עבד כמו שצריך? ספרו מה קרה – הדיווח מגיע ישר לצוות של אלומה.</p>
     <form id="bugform" class="bugform"><label for="bugscreen">איפה זה קרה?</label><select id="bugscreen">${['צ׳אט', 'מערכת שעות', 'ציונים', 'שיעורי בית', 'וואטסאפ', 'שחף', 'הגדרות', 'כניסה / התחברות', 'התראות', 'אחר'].map(x => `<option>${x}</option>`).join('')}</select>
@@ -2151,8 +2160,8 @@ function renderSettings() {
     btn.disabled = true; btn.textContent = 'שולחת…';
     let version = ''; try { version = ((await (await fetch('version.json', { cache: 'no-store' })).json()) || {}).v || ''; } catch { /* no version */ }
     try {
-      const id = await Bugs.send(Bugs.build({ text, withChat: v.querySelector('#bugchat').checked, messages: (currentConv(false) || { messages: [] }).messages, ctx, screen: v.querySelector('#bugscreen').value, version }));
-      audit(ctx.userId, 'bug_report', {});
+      const id = await Bugs.send(Bugs.build({ text, withChat: v.querySelector('#bugchat').checked, messages: (currentConv(false) || { messages: [] }).messages, ctx, screen: v.querySelector('#bugscreen').value, version: Pilot.active() ? `${version} · ${Pilot.variant()}` : version }));
+      audit(ctx.userId, 'bug_report', {}); Pilot.count('bugs');
       bugf.reset(); msg.innerHTML = `<p class="sent">תודה! הדיווח נשלח ✓ (מספר ${esc(id)})</p>`;
     } catch { msg.innerHTML = '<p class="err">הדיווח לא נשלח – כנראה שאין חיבור לאינטרנט. אפשר לנסות שוב.</p>'; }
     btn.disabled = false; btn.textContent = 'שליחת הדיווח';
@@ -2193,6 +2202,7 @@ function renderSettings() {
     try { const m = await AI.test(t => { msg.innerHTML = `<p class="hint">${esc(t)}</p>`; }); msg.innerHTML = `<p class="sent">מחובר ✓ המודל: ${esc(m)}</p>`; setTimeout(render, 900); }
     catch (err) { AI.setKey(''); msg.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
   };
+  const pn = v.querySelector('#pilotnums'); if (pn) pn.onchange = () => { Pilot.setOn(pn.checked); if (pn.checked) Pilot.entered(); };
   const sl = v.querySelector('#sharelearn'); if (sl) sl.onchange = () => { db().settings[ctx.userId] = { ...(db().settings[ctx.userId] || {}), shareLearning: sl.checked }; save(); };
   const dt = v.querySelector('#devtools'); if (dt) dt.onchange = () => { try { dt.checked ? localStorage.setItem('aluma-tools', 'on') : localStorage.removeItem('aluma-tools'); } catch { /* ignore */ } location.reload(); };
   const doff = v.querySelector('#devoff'); if (doff) doff.onclick = () => { setDev(false); render(); };

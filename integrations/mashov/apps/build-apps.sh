@@ -3,6 +3,7 @@
 # A build that fails its check is NOT left as Aluma.apk / Aluma-Windows_<version>.zip.
 #
 # Usage:  integrations/mashov/apps/build-apps.sh <version, e.g. 2026.1217.1700> [android|windows|both]
+#         ALUMA_VARIANT=A|B before it = the pilot's versions (aluma/js/pilot.js); run once for each
 # Folders (set once; they hold the installed build tools, not the code – the code is always copied from this repository):
 #   ALUMA_ANDROID_DIR  a Capacitor project: package.json, capacitor.config.json, android/, node_modules/
 #   ALUMA_WIN_DIR      an Electron build folder: package.json (= windows/build.package.json), build/icon.*, node_modules/, app/node_modules/
@@ -14,6 +15,9 @@ V="${1:-}"; WHAT="${2:-both}"
 die() { echo "✗ $*" >&2; exit 1; }
 [[ "$V" =~ ^[0-9]{4}\.[0-9]{4}\.[0-9]{4}$ ]] || die "version like 2026.1217.1700"
 OUT="${ALUMA_OUT:?set ALUMA_OUT}"; mkdir -p "$OUT"
+# the pilot's two versions: ALUMA_VARIANT=A (opening buttons) or B (without them) → Aluma-A.apk, Aluma-Windows-A_<version>.zip …
+VAR="${ALUMA_VARIANT:-}"; [[ "$VAR" =~ ^[AB]?$ ]] || die "ALUMA_VARIANT is A, B or empty"
+export ALUMA_VARIANT="$VAR"; S="${VAR:+-$VAR}"
 export ANDROID_HOME="${ANDROID_HOME:-/opt/android-sdk}"
 
 # the code that goes in: committed, and stamped (aluma/version.json lists every file with its hash)
@@ -38,9 +42,9 @@ android() {
   node "$HERE/android/patch-native.mjs" "$A/android/app" >/dev/null || die "could not add the native entries (manifest / gradle)"
   python3 "$HERE/android/make-icons.py" "$A/android/app/src/main/res" >/dev/null || die "could not make the app icon (python3 + Pillow)"   # Aluma's icon + splash, never Capacitor's default
   ( cd "$A/android" && ./gradlew assembleDebug -q > "$A/gradle.log" 2>&1 ) || { tail -20 "$A/gradle.log"; die "gradle failed (log: $A/gradle.log)"; }
-  rm -f "$OUT/Aluma.apk"; cp "$A/android/app/build/outputs/apk/debug/app-debug.apk" "$OUT/Aluma.apk.check"
-  if node "$HERE/android/check-apk.cjs" "$OUT/Aluma.apk.check"; then mv "$OUT/Aluma.apk.check" "$OUT/Aluma.apk"; echo "✓ $OUT/Aluma.apk"
-  else mv "$OUT/Aluma.apk.check" "$OUT/Aluma.apk.BROKEN"; die "the APK failed its check – kept as Aluma.apk.BROKEN, do not send"; fi
+  rm -f "$OUT/Aluma$S.apk"; cp "$A/android/app/build/outputs/apk/debug/app-debug.apk" "$OUT/Aluma$S.apk.check"
+  if node "$HERE/android/check-apk.cjs" "$OUT/Aluma$S.apk.check"; then mv "$OUT/Aluma$S.apk.check" "$OUT/Aluma$S.apk"; echo "✓ $OUT/Aluma$S.apk"
+  else mv "$OUT/Aluma$S.apk.check" "$OUT/Aluma$S.apk.BROKEN"; die "the APK failed its check – kept as Aluma$S.apk.BROKEN, do not send"; fi
 }
 
 windows() {
@@ -55,14 +59,14 @@ windows() {
   mkdir -p "$W/app/integrations/shahaf" && cp -r "$REPO/integrations/shahaf/src" "$W/app/integrations/shahaf/"   # server.js imports it (src/shahaf-link.js)
   echo '{ "type": "module", "private": true }' > "$W/app/integrations/shahaf/package.json"
   cp "$HERE/windows/"{main.cjs,preload.cjs,official-preload.cjs} "$W/app/"
-  node -e 'const f=process.argv[1],p=require(f);p.version=process.argv[2];require("fs").writeFileSync(f,JSON.stringify(p,null,2)+"\n")' "$W/app/package.json" "$V"
+  node -e 'const f=process.argv[1],p=require(f);p.version=process.argv[2];p.alumaVariant=process.argv[3]||"";require("fs").writeFileSync(f,JSON.stringify(p,null,2)+"\n")' "$W/app/package.json" "$V" "$VAR"
   ( cd "$W" && rm -rf dist && npx electron-builder --win --x64 > "$W/build.log" 2>&1 ) || { tail -20 "$W/build.log"; die "electron-builder failed (log: $W/build.log)"; }
   rm -rf "$W/dist/Aluma" && cp -r "$W/dist/win-unpacked" "$W/dist/Aluma"
   cp "$HERE/windows/readme-win.txt" "$W/dist/Aluma/קרא-אותי.txt"
   node "$HERE/windows/check-win.cjs" "$W/dist/Aluma" "$V" || die "the Windows build failed its check – not zipped, do not send"
-  rm -f "$OUT"/Aluma-Windows_*.zip
-  ( cd "$W/dist" && zip -qr "$OUT/Aluma-Windows_$V.zip" Aluma )
-  echo "✓ $OUT/Aluma-Windows_$V.zip"
+  rm -f "$OUT"/Aluma-Windows${S}_*.zip
+  ( cd "$W/dist" && zip -qr "$OUT/Aluma-Windows${S}_$V.zip" Aluma )
+  echo "✓ $OUT/Aluma-Windows${S}_$V.zip"
 }
 
 case "$WHAT" in
