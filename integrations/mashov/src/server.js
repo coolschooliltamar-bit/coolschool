@@ -67,7 +67,8 @@ export function createApp(state, { mock = false, geminiProxy = GEMINI_PROXY } = 
   app.use('/gemini', express.raw({ type: '*/*', limit: '2mb' }), async (req, res) => {
     const path = req.path;
     const ok = (req.method === 'GET' && path === '/v1beta/models') || (req.method === 'POST' && /^\/v1beta\/models\/gemini-[\w.-]+:generateContent$/.test(path))
-      || (req.method === 'POST' && /^\/(roles\/me|admin\/(login|roles|set))$/.test(path));   // developer/admin roles (Aluma's admin panel)
+      || (req.method === 'POST' && /^\/(roles\/me|admin\/(login|roles|set))$/.test(path))   // developer/admin roles (Aluma's admin panel)
+      || (req.method === 'POST' && /^\/(tt\/(get|put|delete)|admin\/tt\/(list|teacher|delete))$/.test(path));   // class timetables + the admin's control of them
     if (!ok) return res.status(404).json({ error: { message: 'not allowed' } });
     const admin = req.get('X-Aluma-Admin');
     try {

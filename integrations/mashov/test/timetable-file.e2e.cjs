@@ -11,13 +11,13 @@ const { chromium } = require('playwright');
   await p.click('#mgo'); await p.waitForSelector('#q');
   await p.click('#mebtn'); await p.click('[data-acct="settings"]'); await p.click('[data-spage="mashov"]');
   await p.waitForSelector('#ttfile', { state: 'attached' });
-  ok(/מערכת שעות מקובץ Excel/.test(await p.innerText('#view')), 'settings → משוב: the timetable-from-a-file section');
+  ok(/המערכת שלי מקובץ Excel/.test(await p.innerText('#view')), 'settings → משוב: the timetable-from-a-file section');
   const days = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי'];
   const csv = `שיעור,${days.join(',')}\n1 08:00-08:45,${days.map(() => 'גאוגרפיה').join(',')}\n2 08:50-09:35,${days.map(() => '"ביולוגיה\nמורה מהקובץ"').join(',')}\n`;
   await p.setInputFiles('#ttfile', { name: 'מערכת.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
   await p.waitForFunction(() => /נמצאו \d+ שיעורים/.test((document.querySelector('#ttmsg') || {}).textContent || ''), null, { timeout: 8000 }).catch(() => {});
   ok(/נמצאו 10 שיעורים/.test(await p.innerText('#view')), 'the file is read: 10 lessons');
-  ok(/פעילה/.test(await p.innerText('#view')), 'the section shows it is on');
+  ok(/שמורה/.test(await p.innerText('#view')), 'the section shows it is kept');
   await p.reload();                                   // the app opens on the chat again (the Mashov session is kept)
   await p.waitForSelector('#q');
   await p.fill('#q', 'מה יש לי מחר?'); await p.keyboard.press('Enter'); await p.waitForTimeout(2500);
@@ -27,7 +27,7 @@ const { chromium } = require('playwright');
   // delete → Mashov again
   await p.click('#mebtn'); await p.click('[data-acct="settings"]'); await p.click('[data-spage="mashov"]');
   await p.click('#ttdel');
-  ok(!/פעילה/.test(await p.innerText('#view')), 'deleted: back to Mashov\'s timetable');
+  ok(!/שמורה/.test(await p.innerText('#view')), 'deleted: back to Mashov\'s timetable');
   ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.join(' | ') : ''));
   await b.close(); process.exit(fails ? 1 : 0);
 })();

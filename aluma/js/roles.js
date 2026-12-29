@@ -81,3 +81,12 @@ export async function trainerWaiting() {
 }
 // a device with WhatsApp access: report messages from the TEST groups only (the server keeps them 48 hours, for the admin)
 export const reportTest = (ctx, items) => call('/wa/test/report', { id: myId(ctx), items });
+
+// ---------- class timetables (22.12): a teacher / developer / admin uploads a class's weekly timetable; the class reads it ----------
+export const ttGet = (semel, cls) => call('/tt/get', { semel, cls });
+export const ttPut = (ctx, body) => call('/tt/put', { id: myId(ctx), ...body });
+export const ttDelete = (ctx, semel, cls, teacher) => call('/tt/delete', { id: myId(ctx), semel, cls, teacher });
+// the admin's control: every teacher who uploaded (block / unblock) and every class timetable (delete)
+export const ttList = () => withToken('/admin/tt/list');
+export const ttTeacher = (idh, status) => withToken('/admin/tt/teacher', { idh, status });
+export const ttAdminDelete = (semel, cls) => withToken('/admin/tt/delete', { semel, cls });
