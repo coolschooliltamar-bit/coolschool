@@ -65,6 +65,12 @@ export function restoreAll(ctx) { store(ctx.userId).dismissed = {}; save(); }
 
 // browser notifications while the app is open: only reminders that were not shown before
 export const notifyOn = ctx => !!((db().settings[ctx.userId] || {}).notify) && typeof Notification !== 'undefined' && Notification.permission === 'granted';
+// quiet hours (Settings): nothing pops up; it all still waits under the bell
+export function inQuiet(ctx, at = new Date()) {
+  const s = db().settings[ctx.userId] || {}, from = s.quietFrom || db().policies.quietFrom, to = s.quietTo || db().policies.quietTo;
+  const t = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`;
+  return from <= to ? t >= from && t < to : t >= from || t < to;
+}
 export async function enableNotify(ctx) {
   if (typeof Notification === 'undefined') throw new Error('הדפדפן הזה לא תומך בהתראות.');
   const p = await Notification.requestPermission();

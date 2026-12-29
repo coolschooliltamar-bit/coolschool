@@ -220,7 +220,7 @@ table.t td { padding: 9px 6px; border-bottom: 1px solid var(--line-2); vertical-
 .formrow label { min-width: 180px; color: var(--ink2); font-size: 14px; }
 .formrow input[type=text], .formrow input[type=time], .formrow input[type=number], .formrow input[type=date], .formrow select { border: 1px solid var(--line); background: var(--bg); border-radius: 10px; padding: 8px 10px; }
 .mail { border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 10px; }
-.mail.unread { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); box-shadow: inset 3px 0 0 var(--accent); }
+.mail.unread { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); box-shadow: inset -3px 0 0 var(--accent); }
 .mail .h { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 13.5px; color: var(--ink2); }
 .mail .b { white-space: pre-line; margin: 8px 0; line-height: 1.6; }
 .stopped { text-align: center; padding: 80px 16px; }
@@ -633,6 +633,12 @@ body.in-app .proto-banner { display: none; }
 :root[data-theme="dark"] .wrong.slot, :root[data-theme="dark"] .mitem.wrong, :root[data-theme="dark"] .oitem.wrong, :root[data-theme="dark"] .winput.wrong { background: #351718; color: #FF9C96; }
 
 /* reminders (js/reminders.js) */
+/* what is new (js/updates.js), above the reminders */
+.remind-l.upd-l { margin-bottom: 14px; }
+.upd.new { box-shadow: inset -3px 0 0 var(--accent); }
+.upd > span { min-width: 0; overflow-wrap: anywhere; }
+.upd a { color: inherit; }
+.upd-now { padding: 0; font-size: inherit; }
 .bellwrap { position: relative; }
 .bell { position: relative; }
 .bell-n { position: absolute; top: 2px; inset-inline-end: 2px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; line-height: 17px; text-align: center; }
