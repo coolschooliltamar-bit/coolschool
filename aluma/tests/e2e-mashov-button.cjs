@@ -1,0 +1,26 @@
+// Browser test: "התחברות עם משוב" on the login screen explains and leads to the app; no password field on the site.
+// Start a server first: cd <repo> && python3 -m http.server 8765
+const { chromium } = require('playwright');
+let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
+const BASE = 'http://localhost:8765/';
+(async () => {
+  const b = await chromium.launch(); const c = await b.newContext({ viewport: { width: 390, height: 844 } });
+  await c.route(/^https:/, r => r.abort());
+  const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.goto(BASE + 'aluma/'); await p.click('#mashovbtn'); await p.waitForSelector('#mashovdlg[open]');
+  if (process.env.SHOT) { await p.screenshot({ path: process.env.SHOT }); }
+  ok(!(await p.locator('input[type=password]').count()), 'no password field anywhere');
+  ok(!(await p.locator('#mashovdlg a').count()) && (await p.locator('.mashov-ask').count()) === 1, 'no download address yet → who to ask, and no dead link');
+  ok(await p.evaluate(() => { const r = document.getElementById('mashovdlg').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }), 'the window fits a phone');
+  await p.keyboard.press('Escape'); ok(!(await p.locator('#mashovdlg[open]').count()), 'Escape closes it');
+  if (process.env.SHOT) await p.locator('.login-pick').screenshot({ path: process.env.SHOT.replace('.png', '-2.png') });
+  // with addresses in config.js; anything that is not https is ignored
+  const q = await c.newPage();
+  await q.route('**/js/config.js', async r => { const res = await r.fetch(); r.fulfill({ response: res, body: (await res.text()).replace(/MASHOV_APP = \{.*\}/, "MASHOV_APP = { android: 'https://example.com/a', windows: 'javascript:alert(1)' }") }); });
+  await q.goto(BASE + 'aluma/'); await q.click('#mashovbtn');
+  ok((await q.locator('#mashovdlg a').count()) === 1 && (await q.locator('#mashovdlg a').getAttribute('href')) === 'https://example.com/a', 'with an address: a download button (https only)');
+  const d = await c.newPage(); await d.goto(BASE + 'aluma-demo/'); await d.waitForSelector('[data-login]');
+  ok(!(await d.locator('#mashovbtn').count()), 'not on the demo copy');
+  ok(!errs.length, 'no page errors ' + errs.join(' | '));
+  await b.close(); console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
+})();

@@ -1107,3 +1107,10 @@ input.sw:focus-visible { box-shadow: var(--ring); outline: none; }
 .sgroup.voices .voice q small { display: block; font-size: 11.5px; color: var(--accent); font-weight: 700; margin-bottom: 2px; }
 .sgroup.voices .voice.on q { display: block; }
 .sgroup.voices .voice > span small.tag { display: inline-block; }
+/* "התחברות עם משוב" on the login screen: explains and leads to the app */
+.mashovdlg { width: min(460px, calc(100vw - 24px)); line-height: 1.6; }
+.mashovdlg p { margin: 8px 0; }
+.mashov-points { list-style: none; margin: 12px 0; padding: 0; display: grid; gap: 10px; }
+.mashov-points li { display: flex; gap: 10px; align-items: flex-start; }
+.mashov-points svg { flex: none; margin-top: 3px; }
+.mashovdlg .mashov-ask { background: var(--hover); border-radius: 10px; padding: 10px 12px; }
