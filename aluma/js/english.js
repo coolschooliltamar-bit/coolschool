@@ -33,6 +33,13 @@ function toHebrew0(text) {
   if (/\b(hi|hello|hey)\b/.test(t) && t.split(' ').length <= 3) return 'שלום';
   if (/\b(thanks|thank you|thx|ok|okay|cool|great|nice)\b/.test(t) && t.split(' ').length <= 3) return 'תודה';
   if (/^xp$/.test(t)) return 'כמה xp יש לי';
+  // round 41 (student English): exact meanings the general rules below got wrong
+  if (/\bhow (am i|is my (sons?|daughters?|kids?|child|boy|girl)) doing\b/.test(t) && subj) return `מה המצב שלי ב${subj}`;                         // was → Gemini
+  if (/\b(next|now|current)\b/.test(t) && /\b(class|lesson|period)\b/.test(t)) return `מה השיעור הבא${inSubj}`;   // was "tomorrow"
+  if (/\b(any|new)\b/.test(t) && /\bnew\b/.test(t) && /\b(grades?|scores?|marks?)\b/.test(t)) return `יש לי ציונים חדשים${inSubj}`;
+  if (/\b(last|latest|recent)\b/.test(t) && /\b(test|exam|quiz)\b/.test(t) && /\b(get|got|grade|score|mark)\b/.test(t)) return `מה קיבלתי במבחן האחרון${inSubj}`;
+  if (/\b(overdue|late)\b/.test(t) && /\b(anything|something|homework|assignments?|work)\b/.test(t)) return 'יש לי מטלות באיחור';
+  if (/\b(do i have|is there|have i got)\b/.test(t) && /\bschool\b/.test(t) && when) return `יש לי לימודים${at}`;
   if (/\baverage|gpa\b/.test(t)) return `מה הממוצע שלי${inSubj}`;
   if (/\b(exam|exams|test|tests|quiz|quizzes)\b/.test(t) && /\b(when|next|upcoming|any|have|is there|are there)\b/.test(t) && !/\b(grade|score|mark|get|got)\b/.test(t)) return `מתי המבחן הבא${inSubj}${at}`;
   if (/\b(grade|grades|score|scores|mark|marks|got|get)\b/.test(t)) return `מה הציונים שלי${inSubj}${at}`;
