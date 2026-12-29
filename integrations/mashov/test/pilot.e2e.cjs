@@ -16,6 +16,7 @@ const { chromium } = require('playwright');
   await p.route('https://script.google.com/**', r => { sent.push(JSON.parse(r.request().postData())); r.fulfill({ status: 200, body: '{}' }); });
   await p.goto(`http://127.0.0.1:${process.env.MASHOV_BRIDGE_PORT || 8790}/aluma-mashov/`); await p.waitForSelector('#mlogin');
   ok(/בלי שם ובלי תוכן השאלות/.test(await p.innerText('#mpilot')), 'the login screen says which numbers are sent');
+  ok(await p.locator('[data-login], #reset').count() === 0 && !/דוגמה|דמה|אב-טיפוס/.test(await p.innerText('main.login')), 'no example accounts on the login screen');
   await p.screenshot({ path: `${OUT}/pilot-login.png`, fullPage: true });
   await p.fill('#mschool', '123456'); await p.fill('[name=username]', '000000018'); await p.fill('#mpass', 'x'); await p.click('#mgo'); await p.waitForSelector('#q', { timeout: 15000 });
   await p.waitForTimeout(1500);

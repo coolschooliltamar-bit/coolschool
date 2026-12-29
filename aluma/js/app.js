@@ -479,12 +479,12 @@ function renderLogin() {
       <button class="gbtn" id="mashovbtn" aria-haspopup="dialog">${icon('book', 20)}<span>התחברות עם משוב</span><small class="tag">באפליקציה</small></button>
       <p class="hint legal-links"><a href="privacy.html">מדיניות פרטיות</a> · <a href="terms.html">תנאי שימוש</a></p>
       <div class="or"><span>או</span></div>`}
-      <h2>כניסה לחשבון לדוגמה</h2>
+      ${Pilot.active() ? '' : `<h2>כניסה לחשבון לדוגמה</h2>
       <p class="hint">אב-טיפוס עם נתוני דמה. ההתחברות האמיתית תהיה דרך חשבון בית הספר.</p>
       <div class="who-list">
         ${demo.map(([id, r, d]) => `<button class="who" data-login="${id}"><span class="avatar">${esc(nameOf(id)[0])}</span><span class="who-t"><b>${esc(nameOf(id))}</b><small>${esc(r)} · ${esc(d)}</small></span><span class="chev" aria-hidden="true">‹</span></button>`).join('')}
       </div>
-      <button class="btn link" id="reset">איפוס נתוני הדמה</button>
+      <button class="btn link" id="reset">איפוס נתוני הדמה</button>`}
     </section>
   </main>`;
   $app.querySelectorAll('[data-login]').forEach(b => b.onclick = () => {
@@ -501,7 +501,8 @@ function renderLogin() {
     } catch (err) { b.disabled = false; msg.innerHTML = `<p class="err">${esc(err.message)}</p>` + inSafari; }
   };
   const mb = document.getElementById('mashovbtn'); if (mb) mb.onclick = openMashovInfo;
-  document.getElementById('reset').onclick = () => { if (confirm('לאפס את כל נתוני הדמה בדפדפן הזה?')) { resetAll(); renderLogin(); } };
+  const rs = document.getElementById('reset');   // the pilot builds have no example accounts (29.12, the user's choice)
+  if (rs) rs.onclick = () => { if (confirm('לאפס את כל נתוני הדמה בדפדפן הזה?')) { resetAll(); renderLogin(); } };
 }
 
 // aluma-mashov: login with the user's own Mashov account (to the local server only)
@@ -550,7 +551,7 @@ function mashovLoginHTML() {
     <div id="mmsg" role="status"></div>
     ${MashovLive.officialAvailable() ? `<div class="or"><span>או</span></div>
     <button type="button" class="mofficial" id="mofficial">${icon('phone', 20)}<span><b>כניסה עם SMS או הזדהות אחידה</b><small>נפתח האתר הרשמי של משוב, ושם בוחרים איך להיכנס. אלומה לא רואה את הסיסמה${globalThis.Capacitor ? '. בטלפון, קוד ה-SMS יוזן לבד אחרי שתאשרו' : ' או את הקוד'}.</small></span></button>` : ''}
-    <div class="or"><span>או</span></div>`;
+    ${Pilot.active() ? '' : '<div class="or"><span>או</span></div>'}`;
 }
 function bindMashovLogin() {
   const f = document.getElementById('mlogin'); if (!f) return;
