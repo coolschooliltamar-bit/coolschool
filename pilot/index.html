@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>הורדת אלומה</title>
+<link rel="icon" href="../aluma/img/favicon.ico">
+<style>
+  :root { color-scheme: light dark; --bg:#f6f7fb; --card:#fff; --ink:#16182b; --soft:#565a75; --line:#dfe2ee; --go:#a8761a; --go-ink:#fff; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#10121d; --card:#191c2b; --ink:#eef0fa; --soft:#a9aec8; --line:#2d3146; --go:#d9a441; --go-ink:#16182b; } }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:17px/1.6 "Heebo","Segoe UI",Arial,sans-serif; }
+  main { max-width:460px; margin:0 auto; padding:32px 16px 40px; }
+  header { text-align:center; margin-bottom:24px; }
+  header img { width:112px; height:112px; border-radius:24px; }
+  h1 { margin:12px 0 0; font-size:30px; line-height:1.25; }
+  header p { margin:4px 0 0; color:var(--soft); }
+  section { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:20px; margin-top:16px; }
+  h2 { margin:0 0 12px; font-size:20px; }
+  .go { display:block; width:100%; min-height:52px; padding:12px; border:0; border-radius:12px; background:var(--go); color:var(--go-ink); font-family:inherit; font-size:18px; font-weight:700; line-height:1.5; text-align:center; text-decoration:none; cursor:pointer; }
+  .go:focus-visible { outline:3px solid var(--ink); outline-offset:2px; }
+  .go:disabled { opacity:.75; cursor:default; }
+  ol { margin:16px 0 0; padding-inline-start:22px; color:var(--soft); }
+  .msg { margin:12px 0 0; }
+  .note { color:var(--soft); font-size:15px; margin:20px 4px 0; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="../aluma/img/aluma-logo.webp" alt="" width="112" height="112">
+    <h1>הורדת אלומה</h1>
+    <p>פיילוט ישיבת תמ"ר</p>
+  </header>
+  <div id="apps">
+  <section id="android">
+    <h2>טלפון אנדרואיד</h2>
+    <a class="go" href="Aluma.apk" download="Aluma.apk">הורדה לאנדרואיד</a>
+    <ol>
+      <li>פותחים את הקובץ שירד.</li>
+      <li>אם הטלפון חוסם, מאשרים התקנה ממקור לא מוכר. אחרי ההתקנה מכבים את האישור.</li>
+      <li>פותחים את אלומה ומתחברים עם חשבון משוב.</li>
+    </ol>
+  </section>
+  <section id="windows">
+    <h2>מחשב Windows</h2>
+    <button class="go" id="win" type="button">הורדה ל-Windows</button>
+    <p class="msg" id="msg" role="status" hidden></p>
+    <ol>
+      <li>פותחים את הקובץ שירד.</li>
+      <li>אם מופיעה אזהרה, לוחצים "מידע נוסף" ואז "הפעל בכל זאת".</li>
+      <li>מתחברים עם חשבון משוב.</li>
+    </ol>
+  </section>
+  </div>
+  <p class="note">אין עדיין אפליקציה לאייפון. אפשר להשתמש באלומה במחשב Windows.</p>
+  <p class="note">בפיילוט נשלחים לצוות מספרי שימוש, בלי שם ובלי תוכן השאלות. אפשר לכבות בהגדרות.</p>
+</main>
+<script type="module">
+  // the pilot's app (not the regular one in ../app/). The Windows file is kept in two parts, joined and checked here.
+  import { downloadParts } from '../aluma/js/split-download.js';
+  const FILE = { name: 'Aluma.exe', size: 115595198, sha256: 'e9a9d412f8a6bf2445b6dae2874244020c20e3094175ffc47d61a868c55f5285', parts: ['Aluma.exe.part0', 'Aluma.exe.part1'] };
+  if (/Windows/.test(navigator.userAgent)) document.getElementById('apps').prepend(document.getElementById('windows'));   // the person's own device first
+  const b = document.getElementById('win'), m = document.getElementById('msg'), say = t => { m.hidden = false; m.textContent = t; };
+  b.onclick = async () => {
+    b.disabled = true; say('ההורדה מתחילה…');
+    try { await downloadParts(FILE, p => { b.textContent = 'מוריד… ' + Math.floor(p * 100) + '%'; }); say('הקובץ Aluma.exe נשמר בתיקיית ההורדות.'); }
+    catch { say('ההורדה נכשלה. בדקו את החיבור לאינטרנט ונסו שוב.'); }
+    b.disabled = false; b.textContent = 'הורדה ל-Windows';
+  };
+</script>
+</body>
+</html>
