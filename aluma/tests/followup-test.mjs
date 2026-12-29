@@ -116,4 +116,10 @@ ok(followUp(G, 'מה הציון שלי באנגלית') === null, 'a full questi
   ok(/^(כן|עוד לא)/.test(A('u-noa', 'u-noa', 'הגשתי את כל המטלות')), '"הגשתי את כל המטלות" → yes / not yet');
   ok(/ליואב/.test(A('u-avi', 'u-dana', 'יואב הגיש את כל העבודות')), 'parent: names the child');
   ok(!/שיעורים/.test(A('u-avi', 'u-dana', 'מתי ההורים צריכים לבוא לאסיפה')), 'a parents\' meeting is not the timetable'); }
+// round 42: a teacher's "מתי השיעור הבא שלי עם ט2", "איפה השיעור הבא שלי", "יש לי שיעור ביום שני בבוקר" → their own timetable
+{ const { answer, routeQuestion } = await import('../js/engine.js'); const { buildContext } = await import('../js/auth.js');
+  const A = q => { const ctx = buildContext('u-rina'); const r = routeQuestion(ctx, q); return answer(ctx, q, { intent: r.intent || undefined, routed: r.t }).text; };
+  ok(/השיעור הבא שלך עם ט׳2/.test(A('מתי השיעור הבא שלי עם ט2')), 'teacher: next lesson with a class');
+  ok(/השיעור הבא שלך/.test(A('איפה השיעור הבא שלי')), 'teacher: where is my next lesson');
+  ok(/ביום שני/.test(A('יש לי שיעור ביום שני בבוקר')), 'teacher: a lesson on a day'); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
