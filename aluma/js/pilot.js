@@ -1,6 +1,9 @@
 // Pilot numbers (29.12, the user's choice: "to know by itself how many times the opening buttons were pressed, how many
 // times people entered and how many questions they asked"). Only in the pilot builds: the build sets
-// window.ALUMA_VARIANT to 'A' (the opening screen with the question buttons) or 'B' (the same screen without them).
+// window.ALUMA_VARIANT to 'R': ONE app for everyone, and the device draws by itself, once, 'A' (the opening screen with the
+// question buttons) or 'B' (the same screen without them). It keeps what it drew – a student who saw both would spoil the
+// comparison – also after a logout, an update or turning the numbers off; only removing the app draws again.
+// 'A' / 'B' in the build = always that one (tests).
 // Any other build, the site and the demo: no counting, nothing stored, nothing sent.
 //
 // What is sent: one line per device per day – NUMBERS only (entries, questions, buttons, thumbs, topics, Gemini tokens), the variant,
@@ -18,13 +21,19 @@ import { platform, ready } from './bugs.js';
 export const TOKEN = 'aluma-usage-1';              // not a secret; different from the bug token, so an old script ignores it
 export const KEEP_DAYS = 7;
 export const ENTRY_GAP = 5 * 60e3;                 // away for 5 minutes or more = a new entry
-const KEY = 'aluma-pilot', OFF = 'aluma-pilot-off';
+const KEY = 'aluma-pilot', OFF = 'aluma-pilot-off', DRAWN = 'aluma-pilot-v';
 export const COUNTS = ['entries', 'questions', 'b1', 'b2', 'b3', 'b4', 'typed', 'chips', 'gemini', 'unknown', 'notit', 'up', 'down', 'login_ok', 'login_fail', 'errors', 'bugs', 'warm', 'calls', 'tok_in', 'tok_out'];
 // the fast engine's topic → the word in the sheet. A topic that is not here (safety above all) is not written down.
 const TOPIC = { grades: 'ציונים', average: 'ציונים', schedule: 'מערכת', cancelled: 'מערכת', week: 'השבוע', weekly: 'השבוע', assignments: 'שיעורי בית', exams: 'מבחנים', quiz: 'מבחנים', attendance: 'נוכחות', announcements: 'הודעות', teachers: 'מורים', subject: 'מקצוע' };
 
 const ls = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* full */ } }, del: k => { try { localStorage.removeItem(k); } catch { /* ignore */ } } };
-export const variant = () => (['A', 'B'].includes(globalThis.ALUMA_VARIANT) ? globalThis.ALUMA_VARIANT : '');
+let drew = '';                                                     // also when nothing can be stored: the same one until the app closes
+function draw() {
+  const v = ls.get(DRAWN); if (v === 'A' || v === 'B') return v;
+  if (!drew) drew = crypto.getRandomValues(new Uint8Array(1))[0] & 1 ? 'A' : 'B';
+  ls.set(DRAWN, drew); return drew;
+}
+export const variant = () => { const v = globalThis.ALUMA_VARIANT; return v === 'R' ? draw() : v === 'A' || v === 'B' ? v : ''; };
 export const active = () => !!variant();                          // a pilot build
 export const isOn = () => active() && ls.get(OFF) !== '1';
 export const showButtons = () => variant() !== 'B';               // the only difference between the two variants

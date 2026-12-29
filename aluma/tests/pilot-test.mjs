@@ -10,6 +10,14 @@ P.count('entries'); P.entered(); P.question(); P.tokens({ promptTokenCount: 5 })
 let hits = 0; await P.send({ url: URL_, fetchImpl: async () => { hits++; } });
 ok(!P.active() && P.showButtons() && !Object.keys(store).length && !hits, 'not a pilot build: nothing counted, stored or sent; the buttons stay');
 globalThis.ALUMA_VARIANT = 'B'; ok(!P.showButtons(), 'version B: no opening buttons'); globalThis.ALUMA_VARIANT = 'A'; ok(P.showButtons(), 'version A: with them');
+// one app for everyone: the device draws once and keeps it
+globalThis.ALUMA_VARIANT = 'R'; const v1 = P.variant();
+ok(/^[AB]$/.test(v1) && store['aluma-pilot-v'] === v1 && P.active() && P.showButtons() === (v1 === 'A'), 'the pilot app draws a version and keeps it (' + v1 + ')');
+P.setOn(false); P.setOn(true); ok(Array.from({ length: 50 }, () => P.variant()).every(x => x === v1), 'the same version every time, also after turning the numbers off and on');
+store['aluma-pilot-v'] = v1 === 'A' ? 'B' : 'A'; ok(P.variant() !== v1, 'what the device kept decides, not a new draw');
+let a = 0; for (let i = 0; i < 400; i++) { delete store['aluma-pilot-v']; const Q = await import('../js/pilot.js?n=' + i); if (Q.variant() === 'A') a++; }
+ok(a > 140 && a < 260, `400 new devices: about half and half (${a} with buttons)`);
+Object.keys(store).forEach(k => delete store[k]); globalThis.ALUMA_VARIANT = 'A';
 const t0 = Date.now();
 P.entered(t0); P.entered(t0 + 60e3); P.left(t0 + 120e3); P.entered(t0 + 180e3); P.entered(t0 + 180e3 + 5 * 60e3);
 P.question({ from: 'b2', topic: 'grades', warm: true }); P.question({ from: '', gemini: true }); P.question({ from: 'chip', topic: 'safety' }); P.question({ topic: 'constructor', unknown: true }); P.count('notit'); P.count('nope');

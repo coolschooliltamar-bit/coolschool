@@ -5,8 +5,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../../../../', import.meta.url));
 let s = readFileSync(root + 'aluma/index.html', 'utf8');
-// the pilot's two versions (aluma/js/pilot.js): ALUMA_VARIANT=A or B; empty = a normal build
-const V = process.env.ALUMA_VARIANT || ''; if (V && !['A', 'B'].includes(V)) throw new Error('ALUMA_VARIANT is A, B or empty');
+// the pilot (aluma/js/pilot.js): ALUMA_VARIANT=R (the device draws A or B), or A / B for a fixed one; empty = a normal build
+const V = process.env.ALUMA_VARIANT || ''; if (V && !['A', 'B', 'R'].includes(V)) throw new Error('ALUMA_VARIANT is R, A, B or empty');
 const pilot = V ? ` window.ALUMA_VARIANT = '${V}';` : '';
 const must = (re, what) => { if (!re.test(s)) throw new Error(`aluma/index.html changed – not found: ${what}`); };
 must(/<meta charset="UTF-8">/, 'meta charset'); must(/<title>[^<]*<\/title>/, 'title');

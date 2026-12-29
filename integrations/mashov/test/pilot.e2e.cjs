@@ -1,8 +1,9 @@
 // The pilot's two versions and the numbers (29.12), against the pretend Mashov. Nothing leaves this machine.
 // Usage: ALUMA_VARIANT=A MASHOV_MOCK=1 node src/server.js &  node test/pilot.e2e.cjs A [screenshot folder]   (again with B)
+//        ALUMA_VARIANT=R … pilot.e2e.cjs R = the pilot's real app: the device draws A or B, and keeps it
 const { chromium } = require('playwright');
 (async () => {
-  const V = process.argv[2] || 'A', OUT = process.argv[3] || '/tmp';
+  let V = process.argv[2] || 'A'; const DRAW = V === 'R', OUT = process.argv[3] || '/tmp';
   let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
   const b = await chromium.launch(), p = await (await b.newContext({ viewport: { width: 412, height: 900 } })).newPage();
   const errs = [], sent = []; p.on('pageerror', e => errs.push(e.message));
@@ -18,6 +19,7 @@ const { chromium } = require('playwright');
   ok(/בלי שם ובלי תוכן השאלות/.test(await p.innerText('#mpilot')), 'the login screen says which numbers are sent');
   ok(await p.locator('[data-login], #reset').count() === 0 && !/דוגמה|דמה|אב-טיפוס/.test(await p.innerText('main.login')), 'no example accounts on the login screen');
   await p.screenshot({ path: `${OUT}/pilot-login.png`, fullPage: true });
+  if (DRAW) { V = await p.evaluate(() => localStorage.getItem('aluma-pilot-v')); ok(/^[AB]$/.test(V), 'the device drew a version: ' + V); await p.reload(); await p.waitForSelector('#mlogin'); ok(await p.evaluate(() => localStorage.getItem('aluma-pilot-v')) === V, 'opened again: the same version'); }
   await p.fill('#mschool', '123456'); await p.fill('[name=username]', '000000018'); await p.fill('#mpass', 'x'); await p.click('#mgo'); await p.waitForSelector('#q', { timeout: 15000 });
   await p.waitForTimeout(1500);
   ok(await p.locator('.sug').count() === (V === 'A' ? 4 : 0), `version ${V}: ${V === 'A' ? 'four opening buttons' : 'no opening buttons'}`);

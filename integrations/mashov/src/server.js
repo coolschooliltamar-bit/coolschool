@@ -20,7 +20,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 export const ALUMA_DIR = resolve(process.env.ALUMA_DIR || join(HERE, '..', '..', '..', 'aluma'));
 
 // the pilot's two versions (js/pilot.js): 'A' / 'B' from the build; anything else = not a pilot build
-const pilotVariant = (v = process.env.ALUMA_VARIANT) => (v === 'A' || v === 'B' ? ` window.ALUMA_VARIANT = '${v}';` : '');
+const pilotVariant = (v = process.env.ALUMA_VARIANT) => (/^[ABR]$/.test(v || '') ? ` window.ALUMA_VARIANT = '${v}';` : '');
 
 // aluma/index.html with the files read from /aluma/ and the Mashov switches on (no Google, no AI)
 export function alumaMashovPage(dir = ALUMA_DIR) {

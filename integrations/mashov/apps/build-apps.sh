@@ -3,7 +3,7 @@
 # A build that fails its check is NOT left as Aluma.apk / Aluma-Windows_<version>.zip.
 #
 # Usage:  integrations/mashov/apps/build-apps.sh <version, e.g. 2026.1217.1700> [android|windows|both]
-#         ALUMA_VARIANT=A|B before it = the pilot's versions (aluma/js/pilot.js); run once for each
+#         ALUMA_VARIANT=R before it = the pilot's app (aluma/js/pilot.js: each device draws the opening screen with or without buttons)
 # Folders (set once; they hold the installed build tools, not the code – the code is always copied from this repository):
 #   ALUMA_ANDROID_DIR  a Capacitor project: package.json, capacitor.config.json, android/, node_modules/
 #   ALUMA_WIN_DIR      an Electron build folder: package.json (= windows/build.package.json), build/icon.*, node_modules/, app/node_modules/
@@ -15,9 +15,9 @@ V="${1:-}"; WHAT="${2:-both}"
 die() { echo "✗ $*" >&2; exit 1; }
 [[ "$V" =~ ^[0-9]{4}\.[0-9]{4}\.[0-9]{4}$ ]] || die "version like 2026.1217.1700"
 OUT="${ALUMA_OUT:?set ALUMA_OUT}"; mkdir -p "$OUT"
-# the pilot's two versions: ALUMA_VARIANT=A (opening buttons) or B (without them) → Aluma-A.apk, Aluma-Windows-A_<version>.zip …
-VAR="${ALUMA_VARIANT:-}"; [[ "$VAR" =~ ^[AB]?$ ]] || die "ALUMA_VARIANT is A, B or empty"
-export ALUMA_VARIANT="$VAR"; S="${VAR:+-$VAR}"
+# the pilot: ALUMA_VARIANT=R → Aluma-pilot.apk, Aluma-Windows-pilot_<version>.zip (A / B = always with / without the buttons → Aluma-A.apk …)
+VAR="${ALUMA_VARIANT:-}"; [[ "$VAR" =~ ^[ABR]?$ ]] || die "ALUMA_VARIANT is R, A, B or empty"
+export ALUMA_VARIANT="$VAR"; S="${VAR:+-$VAR}"; [ "$VAR" != R ] || S="-pilot"
 export ANDROID_HOME="${ANDROID_HOME:-/opt/android-sdk}"
 
 # the code that goes in: committed, and stamped (aluma/version.json lists every file with its hash)
