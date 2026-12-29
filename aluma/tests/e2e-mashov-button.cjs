@@ -7,6 +7,12 @@ const BASE = 'http://localhost:8765/';
   const b = await chromium.launch(); const c = await b.newContext({ viewport: { width: 390, height: 844 } });
   await c.route(/^https:/, r => r.abort());
   const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
+  // the real config: every address on our own site must be a file that is in the repo
+  const { readFileSync, existsSync } = require('node:fs'), { join } = require('node:path');
+  const urls = readFileSync(join(__dirname, '../js/config.js'), 'utf8').match(/MASHOV_APP = \{.*\}/)[0].match(/https:[^']+/g) || [];
+  ok(urls.every(u => !u.includes('github.io/coolschool/') || existsSync(join(__dirname, '../..', u.split('/coolschool/')[1]))), `the app files of config.js exist (${urls.length})`);
+  // no files at all
+  await p.route('**/js/config.js', async r => { const res = await r.fetch(); r.fulfill({ response: res, body: (await res.text()).replace(/MASHOV_APP = \{.*\}/, "MASHOV_APP = { android: '', windows: '' }") }); });
   await p.goto(BASE + 'aluma/'); await p.click('#mashovbtn'); await p.waitForSelector('#mashovdlg[open]');
   if (process.env.SHOT) { await p.screenshot({ path: process.env.SHOT }); }
   ok(!(await p.locator('input[type=password]').count()), 'no password field anywhere');
