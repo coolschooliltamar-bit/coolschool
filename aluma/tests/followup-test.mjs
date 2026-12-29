@@ -122,4 +122,9 @@ ok(followUp(G, 'מה הציון שלי באנגלית') === null, 'a full questi
   ok(/השיעור הבא שלך עם ט׳2/.test(A('מתי השיעור הבא שלי עם ט2')), 'teacher: next lesson with a class');
   ok(/השיעור הבא שלך/.test(A('איפה השיעור הבא שלי')), 'teacher: where is my next lesson');
   ok(/ביום שני/.test(A('יש לי שיעור ביום שני בבוקר')), 'teacher: a lesson on a day'); }
+// round 43: "כמה זמן עד המבחן ב…" → the upcoming exam (it gave a past grade); offline "מתי החופש" → not in the data (it gave the timetable)
+{ const { answer, routeQuestion } = await import('../js/engine.js'); const { buildContext } = await import('../js/auth.js');
+  const A = q => { const ctx = buildContext('u-noa'); const r = routeQuestion(ctx, q); return answer(ctx, q, { activeStudentId: 'u-noa', intent: r.intent || undefined, routed: r.t }).text; };
+  ok(!/קיבלת/.test(A('כמה זמן עד המבחן במתמטיקה')), '"כמה זמן עד המבחן" → not a past grade');
+  ok(/החופשות/.test(A('מתי החופש')), '"מתי החופש" → not in the data'); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
