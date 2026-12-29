@@ -10,7 +10,7 @@ const BASE = 'http://localhost:8765/';
   await p.goto(BASE + 'aluma/'); await p.click('#mashovbtn'); await p.waitForSelector('#mashovdlg[open]');
   if (process.env.SHOT) { await p.screenshot({ path: process.env.SHOT }); }
   ok(!(await p.locator('input[type=password]').count()), 'no password field anywhere');
-  ok(!(await p.locator('#mashovdlg a').count()) && (await p.locator('.mashov-ask').count()) === 1, 'no download address yet → who to ask, and no dead link');
+  ok(!(await p.locator('#mashovdlg a').count()) && (await p.locator('.mashov-ask').count()) === 1 && (await p.locator('.appicon.soon').count()) === 2, 'no files yet → two gray "בקרוב" icons, who to ask, and no dead link');
   ok(await p.evaluate(() => { const r = document.getElementById('mashovdlg').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }), 'the window fits a phone');
   await p.keyboard.press('Escape'); ok(!(await p.locator('#mashovdlg[open]').count()), 'Escape closes it');
   if (process.env.SHOT) await p.locator('.login-pick').screenshot({ path: process.env.SHOT.replace('.png', '-2.png') });

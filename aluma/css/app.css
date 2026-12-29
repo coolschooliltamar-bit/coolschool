@@ -1120,5 +1120,6 @@ input.sw:focus-visible { box-shadow: var(--ring); outline: none; }
 .appicon.android .appicon-i { background: #1f9d57; }
 .appicon.windows .appicon-i { background: #0f6cbd; }
 .appicon:hover .appicon-i { transform: translateY(-2px); }
+.appicon.soon .appicon-i { filter: grayscale(1); opacity: .45; box-shadow: none; transform: none; }
 .appicon small { color: var(--mute); }
 @media (prefers-reduced-motion: reduce) { .appicon-i { transition: none; } }

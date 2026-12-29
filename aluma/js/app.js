@@ -185,7 +185,8 @@ const APP_ICON = {
 function openMashovInfo() {
   let dlg = document.getElementById('mashovdlg');
   if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'mashovdlg'; dlg.className = 'weekdlg mashovdlg'; dlg.setAttribute('aria-labelledby', 'mashovt'); document.body.append(dlg); dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); }); }
-  const links = [['android', 'אנדרואיד'], ['windows', 'Windows']].filter(([k]) => /^https:\/\//.test(MASHOV_APP[k] || ''));
+  const apps = [['android', 'אנדרואיד'], ['windows', 'Windows']].map(([k, t]) => ({ k, t, url: /^https:\/\//.test(MASHOV_APP[k] || '') ? MASHOV_APP[k] : null }));
+  const face = (a, note) => `<span class="appicon-i">${APP_ICON[a.k]}</span><b>${a.t}</b><small>${note}</small>`;
   dlg.innerHTML = `<div class="wk-h"><h2 id="mashovt">התחברות עם משוב</h2><button class="iconbtn ghost" id="mashovx" aria-label="סגירה">✕</button></div>
     <p>ההתחברות למשוב עובדת <b>באפליקציה של אלומה</b> (אנדרואיד ו-Windows), כי משוב לא מאפשר לאתרים אחרים להתחבר אליו.</p>
     <ul class="mashov-points">
@@ -193,7 +194,8 @@ function openMashovInfo() {
       <li>${icon('check', 18)}<span>אם בוחרים להישאר מחוברים, הפרטים נשמרים מוצפנים במכשיר בלבד.</span></li>
       <li>${icon('alert', 18)}<span>באתר הזה אף פעם לא נבקש את הסיסמה של משוב. אל תקלידו אותה כאן.</span></li>
     </ul>
-    ${links.length ? `<div class="appdl">${links.map(([k, t]) => `<a class="appicon ${k}" href="${esc(MASHOV_APP[k])}" download rel="noopener" aria-label="הורדת האפליקציה ל${k === 'windows' ? '-' : ''}${t}"><span class="appicon-i">${APP_ICON[k]}</span><b>${t}</b><small>לחיצה מורידה</small></a>`).join('')}</div>` : '<p class="mashov-ask">האפליקציה עדיין בפיילוט. כדי לקבל אותה, פנו לצוות אלומה בבית הספר.</p>'}
+    <div class="appdl">${apps.map(a => (a.url ? `<a class="appicon ${a.k}" href="${esc(a.url)}" download rel="noopener" aria-label="הורדת האפליקציה ל${a.k === 'windows' ? '-' : ''}${a.t}">${face(a, 'לחיצה מורידה')}</a>` : `<div class="appicon soon ${a.k}">${face(a, 'בקרוב')}</div>`)).join('')}</div>
+    ${apps.some(a => a.url) ? '' : '<p class="mashov-ask">האפליקציה עדיין בפיילוט. כדי לקבל אותה, פנו לצוות אלומה בבית הספר.</p>'}
     <p class="hint">זה חיבור לא רשמי, שלא פותח על ידי משוב.</p>`;
   dlg.querySelector('#mashovx').onclick = () => dlg.close();
   dlg.showModal();
