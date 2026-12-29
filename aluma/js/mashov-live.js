@@ -86,6 +86,28 @@ async function unseal(name) {
     return JSON.parse(new TextDecoder().decode(await subtle().decrypt({ name: 'AES-GCM', iv: unb64(box.iv) }, key, unb64(box.ct))));
   } catch { return null; }
 }
+// ---------- the chat history's key (28.12, store.js unlock) ----------
+// Its own key, NOT the saved copy's one: that key goes with the last account's logout, the chat history stays (as before).
+// Made only when there is no encrypted history yet – if the vault does not answer while an encrypted history exists, a new
+// key would make it unreadable, so then: null (store.js keeps it untouched and writes nothing).
+const CHAT_KEY = 'aluma-chat-key';
+export async function chatSealer(hasSealed) {
+  const v = vault(); if (!v || !subtle()) return null;
+  let raw = null; try { raw = await v.load(CHAT_KEY); } catch { raw = null; }
+  if (!raw) {
+    if (hasSealed) return null;
+    raw = b64(crypto.getRandomValues(new Uint8Array(32)));
+    let ok = false; try { ok = await v.save(raw, CHAT_KEY); } catch { ok = false; }
+    if (!ok) return null;                                            // e.g. an older Windows app that does not keep this item: plain, as before
+    let back = null; try { back = await v.load(CHAT_KEY); } catch { back = null; }
+    if (back !== raw) return null;                                   // the vault did not really keep it: do not encrypt with a key we would lose
+  }
+  const key = await subtle().importKey('raw', unb64(raw), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  return {
+    seal: async text => { const iv = crypto.getRandomValues(new Uint8Array(12)); const ct = await subtle().encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(text)); return JSON.stringify({ v: 1, iv: b64(iv), ct: b64(new Uint8Array(ct)) }); },
+    open: async box => { try { const o = JSON.parse(box); return new TextDecoder().decode(await subtle().decrypt({ name: 'AES-GCM', iv: unb64(o.iv) }, key, unb64(o.ct))); } catch { return null; } },
+  };
+}
 async function readSnap() {
   const v = vault(); if (!v || !subtle()) return null;
   try {

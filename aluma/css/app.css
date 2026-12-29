@@ -1293,3 +1293,9 @@ body.locked { overflow: hidden; }
 .shahaf-ask input, .shahaf-ask select { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line, #ddd); background: var(--card, #fff); color: var(--ink, #111); }
 .shahaf-ask .btns { display: flex; flex-wrap: wrap; gap: 6px; }
 .shahaf-ask .err { margin: 0; }
+/* bug report (settings → "דיווח על באג", js/bugs.js) */
+.bugform { display: grid; gap: 8px; margin: 8px 0; }
+.bugform select, .bugform textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 10px; border-radius: 10px; border: 1px solid var(--line, #ccc); background: var(--card, #fff); color: inherit; }
+.bugform textarea { resize: vertical; min-height: 110px; }
+.bugform .chk { display: flex; gap: 8px; align-items: flex-start; }
+.bugform .chk small { display: block; color: var(--ink2, #666); font-size: .82rem; }

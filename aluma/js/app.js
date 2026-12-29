@@ -1,9 +1,9 @@
 // Aluma prototype – UI. Roles: student, parent, teacher, school admin (specs 06–09).
 import { STUDENTS, TEACHERS, PARENTS, ADMINS, CLASSES, SCHOOL, NOW, subjectName } from './data.js';
-import { db, save, audit, getSession, setSession, resetAll } from './store.js';
+import { db, save, audit, getSession, setSession, resetAll, unlock as unlockStore } from './store.js';
 import { buildContext, findUser, ROLE_NAMES, activeLinks, g } from './auth.js';
 import * as T from './tools.js';
-import { answer, welcome, routeQuestion, rememberMiss, rememberHit, learnFromModel, keywordIntent, canonical, setSharedVocab, setLearnSink, sharedSize, setTools as engineTools, TOOLS_SOON, TOOL_CHIP } from './engine.js';
+import { answer, welcome, routeQuestion, followUp, rememberMiss, rememberHit, learnFromModel, keywordIntent, canonical, setSharedVocab, setLearnSink, sharedSize, setTools as engineTools, TOOLS_SOON, TOOL_CHIP } from './engine.js';
 import * as L from './learn.js';
 import { icon, mark } from './icons.js';
 import * as G from './google.js';
@@ -30,6 +30,7 @@ import * as Lock from './lock.js';
 import * as Morning from './morning.js';
 import * as NewGrades from './new-grades.js';
 import * as Battery from './battery.js';
+import * as Bugs from './bugs.js';
 import { DEMO_LOGOUT_BUTTON } from './config.js';
 Rem.addSource(() => [...WA.setupReminders(), ...WA.reminders(), ...WA.homeworkReminders(), ...(ctx && ctx.mashov ? NewGrades.reminders(ctx, G.LIVE.grades) : [])]);   // WhatsApp updates + new homework understood on the device (trusted senders) + new grades → the bell
 
@@ -84,7 +85,9 @@ function followKeyboard() {
 // /aluma-demo/ is the same site with demo accounts only: no Google sign-in at all
 const NO_GOOGLE = window.ALUMA_NO_GOOGLE === true;
 // the fingerprint lock (phone app, if turned on): nothing of the account is shown before it opens
-function boot() {
+// 28.12: in the apps the chat history is kept encrypted (store.js) – it is opened BEFORE anything reads it
+async function boot() {
+  try { await unlockStore(MashovLive.chatSealer); } catch { /* plain, as before */ }
   if (Lock.on()) { Lock.gate(mark(56)).then(boot2); return; }
   boot2();
 }
@@ -242,6 +245,34 @@ async function offerShahaf({ force = false } = {}) {
   if (!force && o.site === '') return;                       // Mashov says the school has no Shahaf site
   shahafCard(o);                                             // the site way first (no login); the username / password way is one button away
 }
+// 23.12 (the user's screenshot): "איך אני מחבר אותך לשחף?" / "את מחוברת לשחף?" went to Gemini, which knows nothing about
+// Shahaf ("אין לי גישה אליה או לשום תלמיד אחר"). Now the app answers from the real state and opens the connect card.
+const SH_Q = /(מחובר|מחוברת|מחבר|מחברת|אחבר|נחבר|לחבר|תחבר|מתחבר|להתחבר|התחבר|חיבור|לנתק|ניתוק|מנותק|עובד|עובדת|מה זה שחף|connect)/;
+function isShahafQuestion(text) { const t = String(text || ''); return /שחף|shahaf/i.test(t) && SH_Q.test(t) && t.length <= 80; }
+async function shahafAnswer() {
+  const r = text => ({ text, cards: [], chips: [] });
+  if (!ctx.mashov) return r('שחף (מערכת השעות של בית הספר) מתחבר דרך הכניסה עם **משוב**: אחרי שמתחברים למשוב באפליקציה של אלומה, אני מתחברת לשחף לבד.');
+  const L = G.LIVE.shahaf;
+  if (L) return r(`כן, אני מחוברת לשחף${L.class ? ` (כיתה ${L.class.name})` : ''} ✓ מערכת השעות, השינויים, המבחנים והאירועים מגיעים משם. לנתק: הגדרות ← משוב ← "ניתוק משחף".`);
+  const notes = WA.shahafNotesOn() ? ' אני גם קוראת את ההתראות של אפליקציית שחף ✓' : '';
+  if (notes && !L) return r(`אני לא מחוברת למערכת המלאה של שחף, אבל קוראת את ההתראות של אפליקציית שחף ✓ – כל שינוי שהאפליקציה מקפיצה (ביטול, מילוי מקום, החלפת חדר) מופיע בפעמון ובמערכת השעות. המערכת הקבועה מגיעה ממשוב.`);
+  if (MashovLive.offline) return r('כרגע אין חיבור לאינטרנט, אז אי אפשר להתחבר לשחף. כשהחיבור יחזור – הגדרות ← משוב ← "חיבור לשחף".');
+  const o = await MashovLive.shahafOffer();
+  if (o.connected) return r('כן, אני מחוברת לשחף ✓ אם המערכת עוד לא התעדכנה – הגדרות ← משוב ← "רענון ממשוב".');
+  if (!o.can) return r('כרגע לא הצלחתי לבדוק את החיבור לשחף. אפשר לנסות שוב בעוד רגע, או בהגדרות ← משוב ← "חיבור לשחף".');
+  setTimeout(() => offerShahaf({ force: true }), 0);              // the card shows above the conversation
+  return r('עוד לא מחוברת לשחף. פתחתי למעלה, מעל השיחה, כרטיס **"חיבור לשחף"**: ברוב בתי הספר מספיקה הכתובת של אתר שחף של בית הספר – בלי סיסמה ובלי כניסה עם משרד החינוך. יש לך שם משתמש וסיסמה לשחף? יש שם כפתור גם לזה.');
+}
+// 27.12 (the user's choice): read the Shahaf APP's notifications (phone only) – no password, no login, no site address.
+// Turning it on: the notes switch on the phone; without notification access, Android's page for it opens. → a message (html)
+async function shahafNotes(on) {
+  const r = await WA.setShahafNotes(on);
+  if (on && !r.enabled) { setTimeout(() => WA.openNotificationAccess(), 1200); return '<p class="hint">צריך לאשר לאלומה <b>גישה להתראות</b> – נפתחות עכשיו ההגדרות של הטלפון. מדליקים את אלומה וחוזרים.</p>'; }
+  try { await WA.refresh(ctx); refreshBell(); } catch { /* ignore */ }
+  return on ? '<p class="sent">✓ מעכשיו אלומה קוראת את ההתראות של אפליקציית שחף. כשהאפליקציה של שחף תקפיץ שינוי, הוא יופיע בפעמון ובמערכת השעות.</p>' : '<p class="sent">כבוי – מה שנשמר מההתראות של שחף נמחק.</p>';
+}
+const SH_LOGIN = o => [...new Set([...(o.missing || []), 'username', 'password'])];   // the login way: always the Shahaf username + password
+let lastFast = null;                                              // the last fast answer's question + topic (follow-ups, above)
 let shahafAsk = null;                                          // { o, opts } while the question waits for an answer
 function closeShahaf() { shahafAsk = null; const c = document.getElementById('shahafcard'); if (c) c.remove(); }
 // the question, in the chat screen above the conversation (a card over the page would hide the composer's buttons)
@@ -258,15 +289,20 @@ function shahafCard(o, { mode = 'site', missing = o.siteUrl ? [] : ['site'], cla
   const ask = classes ? `לא מצאתי בשחף את הכיתה ${o.classGuess ? `<b>${esc(o.classGuess)}</b> ` : ''}מהמשוב. מה הכיתה שלך?`
     : mode === 'site' && !missing.length ? `להתחבר גם לשחף?${cls}<small>בית הספר מפרסם את מערכת השעות באתר שחף, אז לא צריך סיסמה ולא כניסה עם משרד החינוך. מערכת השעות תגיע משחף, עם השינויים של כל יום, המבחנים והאירועים.</small>`
     : mode === 'site' ? `להתחבר גם לשחף?${cls}<small>לא צריך סיסמה ולא כניסה עם משרד החינוך – רק הכתובת של אתר שחף של בית הספר (למשל מהקישור שבית הספר שולח).</small>`
-    : missing.length ? 'להתחבר לשחף עם שם משתמש וסיסמה? חסרים לי רק הפרטים האלה:' : `להתחבר לשחף עם אותם פרטים של משוב?${cls}`;
-  const other = classes ? '' : mode === 'site' ? '<button class="btn ghost" type="button" data-sh="login">יש לי שם משתמש וסיסמה לשחף</button>'
+    : missing.includes('password') ? 'להתחבר לשחף עם שם משתמש וסיסמה – הקלידו את הפרטים של שחף:' : missing.length ? 'להתחבר לשחף עם שם משתמש וסיסמה? חסרים לי רק הפרטים האלה:' : `להתחבר לשחף עם אותם פרטים של משוב?${cls}`;
+  const app = !classes && WA.shahafNotesAvailable() && !WA.shahafNotesOn() ? '<button class="btn ghost" type="button" data-sh="notes">יש לי את אפליקציית שחף – לקרוא את ההתראות שלה</button>' : '';
+  const other = classes ? '' : mode === 'site' ? app + '<button class="btn ghost" type="button" data-sh="login">יש לי שם משתמש וסיסמה לשחף</button>'
     : '<button class="btn ghost" type="button" data-sh="site">נכנסים לשחף עם משרד החינוך</button>';
   card.innerHTML = `<form class="shform"><span>${ask}</span>${fields}${pickCls}${msg ? `<p class="err">${esc(msg)}</p>` : ''}
     <div class="btns"><button class="btn primary" type="submit">${classes ? 'שמירה' : 'להתחבר לשחף'}</button>${other}<button class="btn ghost" type="button" data-sh="later">לא עכשיו</button><button class="btn ghost" type="button" data-sh="never">לא להציע שוב</button></div></form>`;
   const f = card.querySelector('form'), id = ctx.userId;
   card.querySelector('[data-sh=later]').onclick = () => closeShahaf();
+  const toNotes = card.querySelector('[data-sh=notes]');
+  if (toNotes) toNotes.onclick = async () => { const html = await shahafNotes(true); closeShahaf(); toast(html.replace(/<[^>]+>/g, '')); };
   card.querySelector('[data-sh=never]').onclick = () => { MashovLive.setShahafChoice(id, { skip: true }); closeShahaf(); };
-  const toLogin = card.querySelector('[data-sh=login]'); if (toLogin) toLogin.onclick = () => shahafCard(o, { mode: 'login', missing: o.missing || [] });
+  // 23.12 (the user's recording): "יש לי שם משתמש וסיסמה לשחף" showed only "עם אותם פרטים של משוב?" – no place to type
+  // the Shahaf details. Now it always asks for the Shahaf username + password (the username starts as Mashov's).
+  const toLogin = card.querySelector('[data-sh=login]'); if (toLogin) toLogin.onclick = () => shahafCard(o, { mode: 'login', missing: SH_LOGIN(o) });
   const toSite = card.querySelector('[data-sh=site]'); if (toSite) toSite.onclick = () => shahafCard(o, { mode: 'site', missing: o.siteUrl ? [] : ['site'] });
   f.onsubmit = async e => {
     e.preventDefault();
@@ -278,7 +314,7 @@ function shahafCard(o, { mode = 'site', missing = o.siteUrl ? [] : ['site'], cla
       closeShahaf(); shahafDone(r);
     } catch (err) {
       // the site is closed or unreachable: the username / password way, with the reason
-      if (err.useLogin) return shahafCard(o, { mode: 'login', missing: o.missing || [], msg: err.message });
+      if (err.useLogin) return shahafCard(o, { mode: 'login', missing: SH_LOGIN(o), msg: err.message });
       // Shahaf did not take Mashov's password (or what was typed): ask for the Shahaf password (and username) only
       const more = err.missing || (err.wrongPassword ? [...new Set([...missing, 'username', 'password'])] : missing);
       shahafCard(o, { mode, missing: more, classes, msg: err.wrongPassword ? `שחף לא קיבל את הפרטים. כנראה שהפרטים בשחף שונים – הקלידו את הפרטים של שחף.${/\(([A-Z_]+)\)/.test(err.message || '') ? ` (קוד: ${RegExp.$1})` : ''}` : err.message });
@@ -767,10 +803,39 @@ function bindAccountRows(root, after) {
     await MashovLive.dropAccount(b.dataset.acctdrop); after();
   });
 }
+// Android app (29.12, the user's screenshot – gray strips above and below the page): the page does not draw behind
+// the phone's status / navigation bars, so Android showed its default gray there. The strips take the color the page
+// shows at its top edge (light / dark mode, the login page, the chat). Native: BarsPlugin.java. Not in a browser.
+let barsColor = '';
+function pageEdgeColor() {
+  let el = document.elementFromPoint(Math.round(innerWidth / 2), 1);
+  for (; el && el !== document.documentElement; el = el.parentElement) {
+    const c = getComputedStyle(el).backgroundColor, m = c && c.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+    if (m && (m[4] === undefined || +m[4] >= 0.9)) return [+m[1], +m[2], +m[3]];
+  }
+  const m = getComputedStyle(document.body).backgroundColor.match(/(\d+),\s*(\d+),\s*(\d+)/);
+  return m ? [+m[1], +m[2], +m[3]] : null;
+}
+function syncBars() {
+  const P = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AlumaBars;
+  if (!P || document.hidden) return;
+  try {
+    const rgb = pageEdgeColor(); if (!rgb) return;
+    const hex = '#' + rgb.map(v => v.toString(16).padStart(2, '0')).join('');
+    if (hex === barsColor) return;
+    barsColor = hex;
+    P.set({ color: hex, light: (rgb[0] * 299 + rgb[1] * 587 + rgb[2] * 114) / 1000 > 150 }).catch(() => { barsColor = ''; });
+  } catch { /* the bars stay as they are */ }
+}
+if (window.Capacitor) {   // the app only (a browser has no Capacitor); syncBars itself checks for the native part
+  setInterval(syncBars, 1000);                                      // cheap: a native call only when the color changes
+  document.addEventListener('visibilitychange', () => { barsColor = ''; setTimeout(syncBars, 150); });
+  setTimeout(syncBars, 300);
+}
 function toggleTheme() {
   const th = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   document.documentElement.dataset.theme = th; try { localStorage.setItem('aluma-theme', JSON.stringify(th)); } catch { /* ignore */ }
-  render();
+  render(); setTimeout(syncBars, 50);
 }
 // close the account menu (looked up each time: the page may have been redrawn or the user logged out)
 function closeAcct() {
@@ -888,7 +953,7 @@ function schedHTML() {
         return `<li class="${cur ? 'cur' : ''} ${past ? 'past' : ''} ${cancelled ? 'cancel' : ''} ${r.change && !cancelled ? 'chg' : ''}" ${r.change && r.change.from ? `title="${esc(r.change.from)}"` : ''}><span class="sched-t">${cancelled ? `<span class="sched-x ${r.change.maybe ? 'maybe' : ''}" aria-label="${r.change.maybe ? 'כנראה בוטל' : 'בוטל'}">✕</span>` : ''}${r.start}${r.end ? '–' + r.end : ''}</span><span class="sched-s"><span class="sched-n">${esc(r.title)}</span>${r.change ? `<small>${esc(r.change.note || (cancelled ? 'בוטל' : 'שינוי'))}</small>` : ''}</span>${r.room ? `<span class="sched-r">חדר ${esc(r.room)}</span>` : ''}</li>`; }).join('')}</ul>`;
   return `<div class="sched-h"><b>יום ${DAY_HE[d.getDay()]} · ${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}</b><button class="iconbtn ghost remind-x" id="schedclose" aria-label="סגירה" title="סגירה">✕</button></div>
     ${rows}
-    ${WA.available(ctx) ? WA.unplaced(d).map(u => `<div class="sched-wa">${icon('alert', 14)} <span>בוואטסאפ נכתב "${esc(u.text)}" – <b>לא כתוב על איזה שיעור</b>, אז עוד לא סימנתי. <small>(${esc(u.group)}${u.from ? ' – ' + esc(u.from) : ''})</small>${pickHTML(u.id, u.day)}</span></div>`).join('') : ''}
+    ${WA.available(ctx) ? WA.unplaced(d).map(u => `<div class="sched-wa">${icon('alert', 14)} <span>${u.src === 'shahaf' ? 'בהתראה של שחף' : 'בוואטסאפ'} נכתב "${esc(u.text)}" – <b>לא כתוב על איזה שיעור</b>, אז עוד לא סימנתי. <small>(${esc(u.group)}${u.from ? ' – ' + esc(u.from) : ''})</small>${pickHTML(u.id, u.day)}</span></div>`).join('') : ''}
     ${t.live ? '' : `<button class="btn link sched-week" id="schedweek">לצפייה במערכת השעות השבועית ‹</button>`}`;
 }
 function weekHTML() {
@@ -1308,9 +1373,14 @@ async function ask(text, { full = false } = {}) {
   // "תדברי רשמי", "תעני לי יותר קצר" – a short request about HOW Aluma talks (not a question with it)
   const voiceReq = !quick && !file && !tool && text.length <= 60 && !/(מה |מתי|כמה|איזה|איפה|למה|\?)/.test(text) ? Tone.parseVoiceRequest(text) : null;
   const waq = !voiceReq && !wantChart && !quick && !file && !tool && WA.isQuestion(text);   // WhatsApp: the exact answer (access, groups, messages) – never "I have no access" from Gemini
-  const just = !voiceReq && !waq && !wantChart && !quick && !file && !tool && J.isJustifyRequest(ctx, text);
+  const shq = !voiceReq && !waq && !wantChart && !quick && !file && !tool && isShahafQuestion(text);   // 23.12: Shahaf's connection – the real state, never Gemini's guess
+  const just = !voiceReq && !waq && !shq && !wantChart && !quick && !file && !tool && J.isJustifyRequest(ctx, text);
   const mreq = !voiceReq && !wantChart && !quick && !file && !tool && !just ? (J.isCatalog(ctx, text) ? 'catalog' : J.requestKind(ctx, text)) : null;   // other requests in Mashov
-  const routed = egg || voiceReq || quick || file || full || waq || just || mreq || (english && AI.enabled()) ? null : routeQuestion(ctx, enHe || text);
+  // follow-ups (training 28.12): "ובאנגלית?" after a grade / "ומה הממוצע שם?" → the full question of the same topic (the
+  // last fast answer in THIS conversation); the message on screen stays as typed
+  const fu = !quick && !file && !tool && !english && !voiceReq && !waq && !shq && lastFast && lastFast.conv === activeConvId ? followUp(lastFast, text) : null;
+  const qtext = fu || text;
+  const routed = egg || voiceReq || quick || file || full || waq || shq || just || mreq || (english && AI.enabled()) ? null : routeQuestion(ctx, enHe || qtext);
   const fastIntent = quick ? 'safety' : routed ? routed.intent : null;
   if (wantChart) {
     st.querySelector('.steps').innerHTML = ['מבינה את הבקשה', 'אוספת את הנתונים', 'מציירת גרף'].map(x => `<div class="step run"><span class="dot"></span>${x}</div>`).join('');
@@ -1320,6 +1390,8 @@ async function ask(text, { full = false } = {}) {
     res = { text: 'כרמונז? **אגדה.** 😎', cards: [], chips: [] }; confetti();
   } else if (voiceReq) {
     Tone.set(ctx, voiceReq); res = { text: Tone.switchedText(voiceReq), cards: [], chips: [] };
+  } else if (shq) {
+    res = await shahafAnswer();
   } else if (english && !AI.enabled() && !enHe) {
     res = { text: EN.NOT_UNDERSTOOD, cards: [], chips: ['my grades', 'homework due tomorrow', 'my schedule tomorrow'] };
   } else if (waq) {   // waFrom: from where the text is WhatsApp content – it is never sent to Gemini (also not as chat history)
@@ -1357,6 +1429,7 @@ async function ask(text, { full = false } = {}) {
         box.querySelectorAll('.run').forEach(x => x.classList.replace('run', 'done'));
         box.insertAdjacentHTML('beforeend', `<div class="step run"><span class="dot"></span>${STEP[n] || n}</div>`); scrollDown(); } });
       if (!file && !full) learnFromModel(ctx, text, res.toolsUsed);   // Gemini needed just one data tool → next time the fast engine answers
+      lastFast = null;                                            // Gemini answered: a follow-up is Gemini's (it has the conversation)
     } catch (e) {
       // Gemini busy or too slow → never leave the user waiting: answer locally right away (ו)
       res = answer(ctx, text, { activeStudentId });
@@ -1364,7 +1437,8 @@ async function ask(text, { full = false } = {}) {
         note: e.deadline ? 'Gemini עמוס כרגע אצל Google, אז ענתה המנוע המהיר של אלומה. אפשר לשאול שוב בעוד רגע לתשובה מלאה.' : `Gemini לא זמין (${e.message}) – ענה המנוע המהיר של אלומה.` };
     }
   } else {
-    res = answer(ctx, enHe || text, { activeStudentId, intent: fastIntent && fastIntent !== 'safety' ? fastIntent : undefined, routed: routed && routed.t });
+    res = answer(ctx, enHe || qtext, { activeStudentId, intent: fastIntent && fastIntent !== 'safety' ? fastIntent : undefined, routed: routed && routed.t });
+    lastFast = fastIntent && fastIntent !== 'safety' ? { text: qtext, intent: fastIntent, conv: activeConvId } : null;
     if (enHe) res = { ...res, note: [res.note, EN.NO_AI_NOTE].filter(Boolean).join(' ') };
     if (MashovLive.offline && AI.wanted() && !fastIntent) res = { ...res, note: [res.note, 'אין אינטרנט, אז Gemini לא זמין – ענה המנוע המהיר ממה שנשמר במכשיר.'].filter(Boolean).join(' ') };
     if (fastIntent && fastIntent !== 'safety' && AI.enabled()) res = { ...res, fast: true, q: text };
@@ -1948,7 +2022,8 @@ function renderSettings() {
     ${L.errors.length ? `<h3>מה לא נקרא ממשוב</h3><ul class="err">${L.errors.map(e => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}
     ${L.shahaf ? `<div class="sgroup"><div class="srow"><span class="st"><b>שחף</b><small>מערכת שעות, שינויים, מבחנים ואירועים${L.shahaf.class ? ` · כיתה ${esc(L.shahaf.class.name)}` : ''}</small></span><span class="tag ok">מחובר</span></div></div>` : ''}
     ${timetableFileHTML()}
-    <div class="btns"><button class="btn" id="mrefresh">רענון ממשוב</button><button class="btn ghost" id="shconnect">${L.shahaf ? 'ניתוק משחף' : 'חיבור לשחף'}</button></div>` };
+    <div class="btns"><button class="btn" id="mrefresh">רענון ממשוב</button><button class="btn ghost" id="shconnect">${L.shahaf ? 'ניתוק משחף' : 'חיבור לשחף'}</button></div>
+    ${WA.shahafNotesAvailable() ? `<h3>אפליקציית שחף</h3><div class="sgroup">${sToggle('shnotes', '📲', 'לקרוא את ההתראות של אפליקציית שחף', 'השינויים שהאפליקציה של שחף מקפיצה (ביטול, מילוי מקום, החלפת חדר) – בלי סיסמה ובלי כניסה. נקראים רק בטלפון הזה ולא נשלחים לשום מקום.', WA.shahafNotesOn())}</div><div id="shnmsg" aria-live="polite"></div>` : ''}` };
     rows.conn.push(sRow('mashov', '🏫', 'משוב', '<span class="sdot ok"></span>מחובר · קריאה בלבד', '', L.errors.length ? '<span class="sbadge">⚠ לבדוק</span>' : ''));
   }
   if (WA.available(ctx) || WA.mode()) {
@@ -2050,6 +2125,15 @@ function renderSettings() {
     rows.priv.unshift(sRow('kids', '👨‍👩‍👧', 'הילדים שלי', '', String(links.filter(l => l.status === 'active').length)));
   }
   rows.priv.push(sToggle('sharelearn', '🤝', 'עזרה בשיפור אלומה', 'משתפת רק מילים בודדות – בלי משפטים, שמות או מידע אישי', (db().settings[ctx.userId] || {}).shareLearning !== false));
+  // bug reports (24.12, the user's choice) – for everyone; a row in the owner's Google Sheet at once (js/bugs.js)
+  pages.bug = { title: 'דיווח על באג', html: Bugs.ready() ? `<p class="hint">משהו לא עבד כמו שצריך? ספרו מה קרה – הדיווח מגיע ישר לצוות של אלומה.</p>
+    <form id="bugform" class="bugform"><label for="bugscreen">איפה זה קרה?</label><select id="bugscreen">${['צ׳אט', 'מערכת שעות', 'ציונים', 'שיעורי בית', 'וואטסאפ', 'שחף', 'הגדרות', 'כניסה / התחברות', 'התראות', 'אחר'].map(x => `<option>${x}</option>`).join('')}</select>
+    <label for="bugtext">מה קרה?</label><textarea id="bugtext" rows="5" maxlength="${Bugs.MAX_TEXT}" required placeholder="למשל: שאלתי מה יש לי מחר וקיבלתי תשובה ריקה"></textarea>
+    <label class="chk"><input type="checkbox" id="bugchat"><span>לצרף את ${Bugs.MAX_CHAT} ההודעות האחרונות בשיחה <small>(עוזר להבין באגים בתשובות; עלול לכלול ציונים או פרטים מהמשוב. תוכן מוואטסאפ לא נשלח אף פעם, ומספרי ת״ז, מיילים וטלפונים מוסתרים)</small></span></label>
+    <div class="btns"><button class="btn primary" type="submit">שליחת הדיווח</button></div></form><div id="bugmsg" aria-live="polite"></div>
+    <p class="hint">נשלחים: מה שכתבת, גרסת האפליקציה, סוג המכשיר וסוג החשבון. לא נשלחים שם, סיסמה או מספר זהות.</p>`
+    : '<p class="hint">הדיווח על באגים עוד לא הוגדר באפליקציה הזאת. בינתיים אפשר לספר לצוות של אלומה ישירות.</p>' };
+  rows.more.push(sRow('bug', '🐞', 'דיווח על באג', 'משהו לא עבד? ספרו לנו'));
   rows.priv.push(`<button class="srow sdel" type="button" id="clearhist"><span class="sic" aria-hidden="true">🗑️</span><span class="st"><b>מחיקת כל השיחות</b></span></button>`);
   if (setPage && !pages[setPage]) setPage = null;
   const html = setPage ? `<section class="spage" id="${setPage === 'wa' ? 'waset' : 'sp-' + setPage}"><div class="sp-h"><button class="iconbtn ghost" type="button" id="spback" aria-label="חזרה להגדרות">›</button><h2>${pages[setPage].title}</h2></div>${pages[setPage].html}</section>`
@@ -2059,6 +2143,20 @@ function renderSettings() {
   v.innerHTML = html;
   v.querySelectorAll('[data-spage]').forEach(b => b.onclick = () => { setPage = b.dataset.spage; renderSettings(); window.scrollTo(0, 0); const m = document.querySelector('.main'); if (m) m.scrollTop = 0; });
   const back = v.querySelector('#spback'); if (back) back.onclick = () => { setPage = null; renderSettings(); };
+  const bugf = v.querySelector('#bugform');
+  if (bugf) bugf.onsubmit = async e => {
+    e.preventDefault();
+    const btn = bugf.querySelector('[type=submit]'), msg = v.querySelector('#bugmsg'), text = v.querySelector('#bugtext').value.trim();
+    if (!text) return;
+    btn.disabled = true; btn.textContent = 'שולחת…';
+    let version = ''; try { version = ((await (await fetch('version.json', { cache: 'no-store' })).json()) || {}).v || ''; } catch { /* no version */ }
+    try {
+      const id = await Bugs.send(Bugs.build({ text, withChat: v.querySelector('#bugchat').checked, messages: (currentConv(false) || { messages: [] }).messages, ctx, screen: v.querySelector('#bugscreen').value, version }));
+      audit(ctx.userId, 'bug_report', {});
+      bugf.reset(); msg.innerHTML = `<p class="sent">תודה! הדיווח נשלח ✓ (מספר ${esc(id)})</p>`;
+    } catch { msg.innerHTML = '<p class="err">הדיווח לא נשלח – כנראה שאין חיבור לאינטרנט. אפשר לנסות שוב.</p>'; }
+    btn.disabled = false; btn.textContent = 'שליחת הדיווח';
+  };
   const picker = v.querySelector('#gpicker');
   if (picker) {
     const boxes = [...picker.querySelectorAll('[data-pick]')], all = picker.querySelector('#gall'), go = picker.querySelector('#gconnect');
@@ -2148,6 +2246,8 @@ function renderSettings() {
   };
   const ttd = v.querySelector('#ttdel');
   if (ttd) ttd.onclick = () => { TimetableFile.remove(G.LIVE.profile.sub); MashovLive.reapply(); renderSettings(); };
+  const shn = v.querySelector('#shnotes');
+  if (shn) shn.onchange = async () => { const m = v.querySelector('#shnmsg'); const r = await shahafNotes(shn.checked); if (m) m.innerHTML = r; };
   const shc = v.querySelector('#shconnect');
   if (shc) shc.onclick = async () => {
     if (G.LIVE.shahaf) { await MashovLive.shahafDisconnect().catch(() => {}); MashovLive.setShahafChoice(ctx.userId, { skip: true }); await refreshMashov(); renderSettings(); }

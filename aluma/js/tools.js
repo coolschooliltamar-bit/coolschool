@@ -195,6 +195,23 @@ export function tagFor(body) {
 
 // ----- teacher tools -----
 const teacherSubjectsIn = (ctx, classId) => ctx.homeroom === classId ? null : ctx.subjects; // null = all subjects
+// a teacher's OWN lessons on a day (training 28.12: "מה יש לי מחר" from a teacher was not understood) – only lessons
+// whose teacher is this user, in the teacher's own classes; no student data
+export function teacherSchedule(ctx, { dayOffsetN = 0 } = {}) {
+  if (ctx.role !== 'teacher' || ctx.live) throw new Forbidden();
+  const date = dayOffset(dayOffsetN), wd = date.getDay();
+  if (wd > 4) return { data: [], date, weekend: true };
+  const data = [];
+  for (const classId of ctx.classIds || []) {
+    const cls = CLASSES.find(c => c.id === classId), plan = SCHEDULE[classId]; if (!plan) continue;
+    const changes = SCHEDULE_CHANGES.filter(c => c.classId === classId && new Date(c.date).toDateString() === date.toDateString());
+    for (const l of plan[wd]) if (l.teacherId === ctx.userId) data.push({ ...l, classId, className: cls ? cls.name : classId, change: changes.find(c => c.subject === l.subject) || null });
+  }
+  data.sort((a, b) => a.start.localeCompare(b.start));
+  audit(ctx.userId, 'teacher_schedule', {});
+  return { data, date };
+}
+
 export function classSummary(ctx, { classId, subject }) {
   requireScope(ctx, 'classSummary');
   if (!ctx.classIds.includes(classId)) throw new Forbidden('זו לא כיתה שלך.');
@@ -214,6 +231,25 @@ export function classSummary(ctx, { classId, subject }) {
     exam: lastExam ? { title: lastExam.title, avg: Math.round(scores.reduce((a, b) => a + b, 0) / scores.length), min: Math.min(...scores), max: Math.max(...scores), n: scores.length } : null,
     source: 'משוב + Google Classroom',
   };
+}
+
+// The teacher's own subject in their own class (same checks as classSummary): every student's score on the last exam,
+// and the class's upcoming exams. Training 28.12: "מי קיבל מתחת ל-70" / "מה הציון של נועה" / "מתי המבחן הבא" had no
+// answer (or a wrong one – the class average). Demo data only (Mashov accounts are students).
+export function classExamScores(ctx, { classId, subject }) {
+  requireScope(ctx, 'classSummary');
+  if (!ctx.classIds.includes(classId)) throw new Forbidden('זו לא כיתה שלך.');
+  const allowedSubs = teacherSubjectsIn(ctx, classId), sub = subject || ctx.subjects[0];
+  if (allowedSubs && !allowedSubs.includes(sub)) throw new Forbidden(`אין לך הרשאה לנתוני ${subjectName(sub)} בכיתה הזו.`);
+  const studs = STUDENTS.filter(s => s.classId === classId);
+  const last = GRADES.filter(g => g.subject === sub && studs.some(s => s.id === g.studentId)).sort((a, b) => new Date(b.date) - new Date(a.date))[0];
+  const rows = last ? GRADES.filter(g => g.subject === sub && g.title === last.title && studs.some(s => s.id === g.studentId) && g.score > 0)
+    .map(g => ({ name: studs.find(s => s.id === g.studentId).name, studentId: g.studentId, score: g.score })).sort((a, b) => a.score - b.score) : [];
+  const upcoming = EXAMS.filter(x => x.classId === classId && (!allowedSubs || allowedSubs.includes(x.subject)) && new Date(x.date) >= dayOffset(0)).sort((a, b) => new Date(a.date) - new Date(b.date));
+  audit(ctx.userId, 'class_exam_scores', { classId, subject: sub });
+  const avgs = {};   // each student's simple average in this subject (all their grades in it)
+  for (const st of studs) { const gs = GRADES.filter(g => g.studentId === st.id && g.subject === sub && g.score > 0); if (gs.length) avgs[st.id] = { avg: Math.round(gs.reduce((a, b) => a + b.score / (b.max || 100) * 100, 0) / gs.length), n: gs.length }; }
+  return { className: CLASSES.find(c => c.id === classId).name, subject: sub, title: last ? last.title : null, date: last ? last.date : null, rows, avgs, students: studs.map(s => s.name), upcoming };
 }
 
 export function classAttendance(ctx, { classId, days = 0, threshold = 3, status = 'absent', date = null }) {

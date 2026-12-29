@@ -102,6 +102,7 @@ public class WaNotificationService extends NotificationListenerService {
     private void handle(StatusBarNotification sbn) {
         try {
             String pkg = sbn.getPackageName();
+            if (ShahafNotes.isShahaf(pkg)) { ShahafNotes.handle(this, sbn); return; }   // 27.12: the Shahaf app's notifications (only while the switch is on)
             if (!"com.whatsapp".equals(pkg) && !"com.whatsapp.w4b".equals(pkg)) return;
             Notification n = sbn.getNotification(); if (n == null) return;
             markAny(this, sbn.getPostTime());

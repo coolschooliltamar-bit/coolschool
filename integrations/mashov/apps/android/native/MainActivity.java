@@ -1,6 +1,7 @@
 package il.aluma.app;
 
 import android.app.AlertDialog;
+import android.content.res.Configuration;
 import android.os.Bundle;
 import android.view.View;
 import android.webkit.WebView;
@@ -17,7 +18,11 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(WaPlugin.class);            // WhatsApp updates from notifications (approved groups, read only)
         registerPlugin(BioPlugin.class);           // the fingerprint lock (the phone's own fingerprint / screen-lock code)
         registerPlugin(MorningPlugin.class);       // the morning summary (settings + the digest of the next days)
+        registerPlugin(BarsPlugin.class);          // the strips above / below the page take the page's color (they were gray)
         super.onCreate(savedInstanceState);
+        // until the page says its color: the app's background for the phone's light / dark mode (aluma/css/app.css --bg)
+        boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        BarsPlugin.apply(getWindow(), night ? 0xFF13151D : 0xFFFFFFFF, !night);
         // the back button: the page closes what is open or goes back one screen; on the first screen we ask before leaving
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
