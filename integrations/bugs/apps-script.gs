@@ -14,6 +14,7 @@
 var TOKEN = 'aluma-bugs-1';        // the same as bugs.js – not a secret, it only keeps random posts out
 var USAGE_TOKEN = 'aluma-usage-1'; // the same as pilot.js
 var USAGE_TAB = 'נתוני שימוש', SUMMARY_TAB = 'סיכום', MAX_ROWS = 20000;
+var REAL_USE = 3;   // really used Aluma = asked at least 3 questions in the whole pilot (the user's choice, 29.12)
 var COLS = [['entries', 'כניסות'], ['questions', 'שאלות'], ['b1', 'כפתור 1: מחר'], ['b2', 'כפתור 2: ציונים'], ['b3', 'כפתור 3: שיעורי בית'],
   ['b4', 'כפתור 4: הודעות'], ['typed', 'שאלות שנכתבו'], ['chips', 'הצעות מתחת לתשובה'], ['gemini', 'שאלות ש-Gemini ענה'], ['warm', 'אלומה ענתה, Gemini ניסח'],
   ['unknown', 'לא הבינה'], ['notit', 'לא מה ששאלתי'], ['up', 'תשובה טובה'], ['down', 'תשובה לא טובה'], ['login_ok', 'התחברויות'], ['login_fail', 'התחברויות שנכשלו'],
@@ -78,16 +79,18 @@ function summaryRows_(rows, priceIn, priceOut) {
   var iN = {}; COLS.forEach(function (c, i) { iN[c[0]] = FIXED.length + i; });
   var pick = [rows.filter(function (r) { return r[3] === 'A'; }), rows.filter(function (r) { return r[3] === 'B'; }), rows];
   var S = pick.map(function (rs) {
-    var by = {}, s = { all: 0, who: 0, days: 0, back: 0, topics: {}, tokAll: [] };
+    var by = {}, s = { all: 0, who: 0, days: 0, back: 0, topics: {}, tokAll: [], real: 0, realTok: 0, realQ: 0, few: 0 };
     COLS.forEach(function (c) { s[c[0]] = 0; });
     rs.forEach(function (r) {
-      var d = by[r[2]] = by[r[2]] || { days: 0, tok: 0 };
+      var d = by[r[2]] = by[r[2]] || { days: 0, tok: 0, q: 0 };
       COLS.forEach(function (c) { s[c[0]] += Number(r[iN[c[0]]]) || 0; });
       if (Number(r[iN.entries]) > 0) d.days++;
+      d.q += Number(r[iN.questions]) || 0;
       d.tok += (Number(r[iN.tok_in]) || 0) + (Number(r[iN.tok_out]) || 0);
       String(r[FIXED.length + COLS.length] || '').split(', ').forEach(function (x) { var m = x.match(/^(.+): (\d+)$/); if (m) s.topics[m[1]] = (s.topics[m[1]] || 0) + Number(m[2]); });
     });
-    Object.keys(by).forEach(function (id) { var d = by[id]; s.all++; if (d.days) { s.who++; s.days += d.days; s.tokAll.push(d.tok); if (d.days > 1) s.back++; } });
+    Object.keys(by).forEach(function (id) { var d = by[id]; s.all++; if (d.days) { s.who++; s.days += d.days; s.tokAll.push(d.tok); if (d.days > 1) s.back++;
+      if (d.q >= REAL_USE) { s.real++; s.realTok += d.tok; s.realQ += d.q; } else s.few++; } });
     s.buttons = s.b1 + s.b2 + s.b3 + s.b4; s.tok = s.tok_in + s.tok_out; s.local = Math.max(0, s.questions - s.gemini);
     s.cost = priceIn !== '' && priceOut !== '' ? (s.tok_in * priceIn + s.tok_out * priceOut) / 1e6 : null;
     return s;
@@ -99,7 +102,9 @@ function summaryRows_(rows, priceIn, priceOut) {
     row('מכשירים שפתחו את אלומה', function (s) { return s.all; }), row('מכשירים שהתחברו', function (s) { return s.who; }),
     row('חזרו ביום נוסף', function (s) { return pct(s.back, s.who); }), row('ימי שימוש בממוצע', function (s) { return div(s.days, s.who); }),
     row('כניסות', function (s) { return s.entries; }), row('כניסות בממוצע לתלמיד', function (s) { return div(s.entries, s.who); }),
-    row('שאלות', function (s) { return s.questions; }), row('שאלות בממוצע לתלמיד', function (s) { return div(s.questions, s.who); }),
+    row('שאלות', function (s) { return s.questions; }), row('שאלות בממוצע לתלמיד (כל מי שהתחבר)', function (s) { return div(s.questions, s.who); }),
+    row('תלמידים ששאלו 3 שאלות או יותר', function (s) { return s.real; }), row('תלמידים ששאלו פחות מ-3 שאלות', function (s) { return s.few; }),
+    row('שאלות בממוצע לתלמיד (מי ששאל 3 או יותר)', function (s) { return div(s.realQ, s.real); }),
     row('התחברויות שנכשלו', function (s) { return s.login_fail; }),
     head('כפתורי הפתיחה'),
     row('לחיצות על הכפתורים', function (s) { return s.buttons; }), row('מה יש לי מחר?', function (s) { return s.b1; }), row('ציונים אחרונים', function (s) { return s.b2; }),
@@ -112,8 +117,8 @@ function summaryRows_(rows, priceIn, priceOut) {
     row('שאלות ש-Gemini ענה', function (s) { return s.gemini; }), row('שאלות שאלומה ענתה לבד', function (s) { return s.local; }),
     row('שיעור השאלות שאלומה ענתה לבד', function (s) { return pct(s.local, s.questions); }), row('מתוכן: Gemini רק ניסח את התשובה', function (s) { return s.warm; }),
     row('פניות ל-Gemini', function (s) { return s.calls; }), row('טוקנים נכנסים', function (s) { return s.tok_in; }), row('טוקנים יוצאים', function (s) { return s.tok_out; }),
-    row('טוקנים בממוצע לתלמיד', function (s) { return s.who ? Math.round(s.tok / s.who) : ''; }), row('הכי הרבה טוקנים לתלמיד אחד', function (s) { return s.tokAll.length ? Math.max.apply(null, s.tokAll) : ''; }),
-    row('עלות משוערת (דולר)', function (s) { return s.cost == null ? '' : Math.round(s.cost * 1e4) / 1e4; }), row('עלות משוערת לתלמיד (דולר)', function (s) { return s.cost == null || !s.who ? '' : Math.round(s.cost / s.who * 1e4) / 1e4; }),
+    row('טוקנים בממוצע לתלמיד (מי ששאל 3 או יותר)', function (s) { return s.real ? Math.round(s.realTok / s.real) : ''; }), row('הכי הרבה טוקנים לתלמיד אחד', function (s) { return s.tokAll.length ? Math.max.apply(null, s.tokAll) : ''; }),
+    row('עלות משוערת (דולר)', function (s) { return s.cost == null ? '' : Math.round(s.cost * 1e4) / 1e4; }), row('עלות משוערת לתלמיד, כל מי שהתחבר (דולר)', function (s) { return s.cost == null || !s.who ? '' : Math.round(s.cost / s.who * 1e4) / 1e4; }),
     head('נושאי השאלות (בתשובות של אלומה)')].concat(TOPICS.map(function (t) { return row(t, function (s) { return s.topics[t] || 0; }); }));
 }
 function updateSummary() {

@@ -43,14 +43,18 @@ ok(sheets[1].c.length === 2 && sheets[1].c[1][7] === 5, 'a later send updates th
 ok(post({ token: 'aluma-bugs-1', id: 'x', text: '=1+1' }) && sheets[0].c.length === 1 && sheets[0].c[0][6] === "'=1+1", 'bug reports still go to the first tab');
 const other = (id, variant, x) => ({ token: P.TOKEN, id, version: 'v', platform: 'p', days: x.map(([day, n]) => ({ day, variant, n, topics: {} })) });
 post(other('dbbbbbbbbbb', 'B', [['2027-01-03', { entries: 1, questions: 4, gemini: 1, calls: 1, tok_in: 9000, tok_out: 1000 }], ['2027-01-04', { entries: 1 }]])); post(other('dccccccccc1', 'B', [['2027-01-03', { login_fail: 2 }]]));
+post(other('deeeeeeeee1', 'B', [['2027-01-03', { entries: 1, questions: 1, tok_in: 500 }], ['2027-01-04', { entries: 1, questions: 1, tok_in: 300 }]]));   // 2 questions on two days: fewer than 3
+post(other('dfffffffff1', 'A', [['2027-01-03', { entries: 1, questions: 2, tok_in: 50 }], ['2027-01-04', { entries: 1, questions: 1 }]]));   // 3 over two days: counted
 const rows = sheets[1].c.length;
 ok(!post({ ...other('=evil', 'B', []) }) && post(other('dddddddddd1', 'C', [['2027-01-03', {}]])) && post(other('dddddddddd1', 'A', [['=1+1', {}]])) && sheets[1].c.length === rows && !post('{') && !post({ token: 'no' }), 'junk is refused');
 G.onOpen(); const S = sheets[2], get = x => S.c.find(r => r[0] === x);
-ok(S.name === 'סיכום' && menu === 1 && get('מכשירים שהתחברו').slice(1).join() === '1,1,2' && get('מכשירים שפתחו את אלומה').slice(1).join() === '1,2,3', 'the summary: A, B, together');
+ok(S.name === 'סיכום' && menu === 1 && get('מכשירים שהתחברו').slice(1).join() === '2,2,4' && get('מכשירים שפתחו את אלומה').slice(1).join() === '2,3,5', 'the summary: A, B, together');
 ok(get('חזרו ביום נוסף')[2] === '100%' && get('לחיצות על הכפתורים')[1] === 2 && get('לחיצות על "לא מה ששאלתי"')[1] === 1, 'coming back, buttons, "לא מה ששאלתי"');
-ok(get('שאלות ש-Gemini ענה').slice(1).join() === '1,1,2' && get('שאלות שאלומה ענתה לבד').slice(1).join() === '4,3,7', 'Gemini against Aluma alone');
-ok(get('טוקנים בממוצע לתלמיד')[3] === Math.round((1350 + 10000) / 2) && get('הכי הרבה טוקנים לתלמיד אחד')[3] === 10000, 'tokens: average per student and the highest');
+ok(get('שאלות ש-Gemini ענה').slice(1).join() === '1,1,2' && get('שאלות שאלומה ענתה לבד').slice(1).join() === '7,5,12', 'Gemini against Aluma alone');
+ok(get('תלמידים ששאלו 3 שאלות או יותר').slice(1).join() === '2,1,3' && get('תלמידים ששאלו פחות מ-3 שאלות').slice(1).join() === '0,1,1', 'fewer than 3 questions in the whole pilot, not in one day');
+ok(get('שאלות בממוצע לתלמיד (כל מי שהתחבר)')[3] === 3.5 && get('שאלות בממוצע לתלמיד (מי ששאל 3 או יותר)')[3] === 4, 'average questions: everyone who logged in / 3 or more');
+ok(get('טוקנים בממוצע לתלמיד (מי ששאל 3 או יותר)')[3] === Math.round((1350 + 10000 + 50) / 3) && get('הכי הרבה טוקנים לתלמיד אחד')[3] === 10000, 'tokens: average per student and the highest');
 ok(get('עלות משוערת (דולר)')[3] === '', 'no price written → no cost shown'); S.c[0][6] = 1; S.c[1][6] = 2; G.updateSummary();
-ok(get('עלות משוערת (דולר)')[2] === 0.011 && S.c[0][6] === 1, 'with prices: the cost; the prices are kept');
+ok(get('עלות משוערת (דולר)')[2] === 0.0118 && S.c[0][6] === 1, 'with prices: the cost; the prices are kept');
 P.setOn(false); P.question(); ok(!P.isOn() && !store['aluma-pilot'], 'turned off: what was kept is deleted and nothing is counted'); P.setOn(true); ok(P.isOn(), 'and on again');
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
