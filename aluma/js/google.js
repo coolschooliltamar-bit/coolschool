@@ -171,16 +171,17 @@ export function signOut({ revoke = false } = {}) {
   const sid = savedSid();
   if (sid) { authPost('/auth/logout', { session: sid, revoke }).catch(() => {}); setSid(null); }
   clearTimeout(renewTimer); tokenExp = 0;
-  token = null; granted = new Set(); paused = new Set();
+  token = null; granted = new Set(); paused = new Set(); loadNo++; loading = null;   // a load still on its way is dropped
   Object.assign(LIVE, { profile: null, courses: [], assignments: [], grades: [], announcements: [], teachers: [], events: null, fetchedAt: null });
 }
 export const isLive = () => !!token;
 export const accessToken = () => token;   // sent to Aluma's own server only, which checks it with Google
 
 async function get(url, again = true) {
-  const r = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  const used = token;
+  const r = await fetch(url, { headers: { Authorization: `Bearer ${used}` } });
   if (r.status === 401 && again && savedSid() && await renew().catch(() => false)) return get(url, false);
-  if (r.status === 401) { token = null; throw new Error('ההתחברות ל-Google פגה. התחברו מחדש.'); }
+  if (r.status === 401) { if (token === used) token = null; throw new Error('ההתחברות ל-Google פגה. התחברו מחדש.'); }
   if (r.status === 403) throw new Error('אין הרשאה ל-Classroom בחשבון הזה (ייתכן שבית הספר צריך לאשר את האפליקציה).');
   if (!r.ok) throw new Error(`Classroom החזיר שגיאה (${r.status}).`);
   return r.json();
@@ -196,44 +197,61 @@ async function getAll(url, key) {
 }
 const dueOf = w => w.dueDate ? new Date(Date.UTC(w.dueDate.year, w.dueDate.month - 1, w.dueDate.day, w.dueTime ? w.dueTime.hours || 0 : 21, w.dueTime ? w.dueTime.minutes || 59 : 59)) : null;
 
-// Fetch and normalise into the same shapes as the demo data (spec 03 records_*)
-export async function refresh() {
+// Fetch and normalise into the same shapes as the demo data (spec 03 records_*).
+// Everything is loaded first and put in LIVE at once, so an answer never sees half of it. A part that failed keeps
+// what was there before (and is listed in LIVE.errors) – one bad request must not empty a class.
+let loading = null, loadNo = 0;
+export function refresh(opts) {
+  if (loading) return loading;
+  const p = load(opts).finally(() => { if (loading === p) loading = null; });
+  return (loading = p);
+}
+// when a grade was given: the submission's own updateTime also changes when the student hands in again
+const gradedAt = s => (s.submissionHistory || []).map(h => h.gradeHistory).filter(h => h && h.gradeChangeType === 'ASSIGNED_GRADE_POINTS_EARNED_CHANGE').map(h => h.gradeTimestamp).sort().pop() || s.updateTime || null;
+async function load({ teachers = true } = {}) {
+  const no = loadNo, now = new Date().toISOString();
   const me = await get('https://www.googleapis.com/oauth2/v3/userinfo');
-  LIVE.profile = { sub: me.sub, name: me.name || me.email, email: me.email };
-  LIVE.errors = [];
-  const note = (where, e) => LIVE.errors.push(`${where}: ${e.message}`);
+  const errors = [], FAILED = null;
+  const note = where => e => { errors.push(`${where}: ${e.message}`); return FAILED; };
   // courses where the account is a student AND where it is a teacher (a personal Gmail often owns its own classes)
-  const [asStudent, asTeacher] = await Promise.all([
-    getAll(`${API}/courses?studentId=me&courseStates=ACTIVE`, 'courses').catch(e => (note('כיתות כתלמיד', e), [])),
-    getAll(`${API}/courses?teacherId=me&courseStates=ACTIVE`, 'courses').catch(e => (note('כיתות כמורה', e), [])),
-  ]);
+  const coursesAs = async (role, param, where) => {
+    const list = await getAll(`${API}/courses?${param}=me&courseStates=ACTIVE`, 'courses').catch(note(where));
+    return list ? list.map(c => ({ id: c.id, name: c.name, section: c.section || '', link: c.alternateLink, role })) : LIVE.courses.filter(c => c.role === role);
+  };
   const seen = new Set();
-  LIVE.courses = [...asStudent.map(c => ({ c, role: 'student' })), ...asTeacher.map(c => ({ c, role: 'teacher' }))]
-    .filter(({ c }) => !seen.has(c.id) && seen.add(c.id))
-    .map(({ c, role }) => ({ id: c.id, name: c.name, section: c.section || '', link: c.alternateLink, role }));
-  const now = new Date().toISOString();
+  const courses = (await Promise.all([coursesAs('student', 'studentId', 'כיתות כתלמיד'), coursesAs('teacher', 'teacherId', 'כיתות כמורה')])).flat()
+    .filter(c => !seen.has(c.id) && seen.add(c.id)).map(c => ({ ...c }));
   const asg = [], grades = [], ann = [];
-  await Promise.all(LIVE.courses.map(async c => {
+  await Promise.all(courses.map(async c => {
     const [work, subs, anns] = await Promise.all([
-      getAll(`${API}/courses/${c.id}/courseWork?orderBy=dueDate%20desc`, 'courseWork').catch(e => (note(`מטלות ב"${c.name}"`, e), [])),
-      c.role === 'student' ? getAll(`${API}/courses/${c.id}/courseWork/-/studentSubmissions?userId=me`, 'studentSubmissions').catch(e => (note(`הגשות ב"${c.name}"`, e), [])) : [],
-      get(`${API}/courses/${c.id}/announcements?pageSize=10`).then(d => d.announcements || []).catch(e => (note(`הודעות ב"${c.name}"`, e), [])),
+      getAll(`${API}/courses/${c.id}/courseWork?orderBy=dueDate%20desc`, 'courseWork').catch(note(`מטלות ב"${c.name}"`)),
+      c.role === 'student' ? getAll(`${API}/courses/${c.id}/courseWork/-/studentSubmissions?userId=me`, 'studentSubmissions').catch(note(`הגשות ב"${c.name}"`)) : [],
+      get(`${API}/courses/${c.id}/announcements?pageSize=10`).then(d => d.announcements || []).catch(note(`הודעות ב"${c.name}"`)),
     ]);
-    const subBy = Object.fromEntries(subs.map(s => [s.courseWorkId, s]));
-    for (const w of work) {
-      const s = subBy[w.id] || {};
-      const due = dueOf(w);
-      const done = ['TURNED_IN', 'RETURNED'].includes(s.state);
-      asg.push({ id: `gc-${w.id}`, subject: c.name, title: w.title, due: due ? due.toISOString() : null, link: w.alternateLink, courseRole: c.role,
-        status: c.role === 'teacher' ? 'open' : done ? 'submitted' : (due && due < new Date() ? 'missing' : 'open'), late: !!s.late, source: 'Google Classroom', fetchedAt: now });
-      if (s.assignedGrade != null) grades.push({ id: `gg-${w.id}`, subject: c.name, type: 'assignment', title: w.title, score: s.assignedGrade,
-        max: w.maxPoints || 100, date: s.updateTime || w.updateTime || now, source: 'Google Classroom', fetchedAt: now });
+    const old = LIVE.courses.find(x => x.id === c.id) || {}, mine = x => x.courseId === c.id;
+    const keepWork = old.workLoaded && !(work && subs);      // half of it would show handed-in work as missing
+    c.workLoaded = !!(work && subs) || !!old.workLoaded; c.annLoaded = !!anns || !!old.annLoaded;
+    if (keepWork) { asg.push(...LIVE.assignments.filter(mine)); grades.push(...LIVE.grades.filter(mine)); }
+    else {
+      const subBy = Object.fromEntries((subs || []).map(s => [s.courseWorkId, s]));
+      for (const w of work || []) {
+        const s = subBy[w.id] || {};
+        const due = dueOf(w);
+        const done = ['TURNED_IN', 'RETURNED'].includes(s.state);
+        asg.push({ id: `gc-${w.id}`, courseId: c.id, subject: c.name, title: w.title, due: due ? due.toISOString() : null, created: w.scheduledTime || w.creationTime || null, link: w.alternateLink, courseRole: c.role,
+          status: c.role === 'teacher' ? 'open' : done ? 'submitted' : (due && due < new Date() ? 'missing' : 'open'), late: !!s.late, source: 'Google Classroom', fetchedAt: now });
+        if (s.assignedGrade != null) grades.push({ id: `gg-${w.id}`, courseId: c.id, subject: c.name, type: 'assignment', title: w.title, score: s.assignedGrade,
+          max: w.maxPoints || 100, date: s.updateTime || w.updateTime || now, gradedAt: gradedAt(s), link: w.alternateLink, source: 'Google Classroom', fetchedAt: now });
+      }
     }
-    for (const a of anns) ann.push({ id: `ga-${a.id}`, subject: c.name, teacherName: c.name, date: a.updateTime || a.creationTime, body: a.text || '', external: true });
+    if (!anns) ann.push(...LIVE.announcements.filter(mine));
+    else for (const a of anns) ann.push({ id: `ga-${a.id}`, courseId: c.id, subject: c.name, teacherName: c.name, date: a.updateTime || a.creationTime, created: a.scheduledTime || a.creationTime || null, link: a.alternateLink, body: a.text || '', external: true });
   }));
-  LIVE.assignments = asg; LIVE.grades = grades; LIVE.announcements = ann; LIVE.fetchedAt = now;
-  if (hasService('calendar')) LIVE.events = await calendarEvents(new Date(), 14).catch(e => (note('יומן', e), []));
-  if (hasService('gmail')) await loadTeachers().catch(e => note('מורים', e));
+  const events = hasService('calendar') ? await calendarEvents(new Date(), 14).catch(note('יומן')) || LIVE.events || [] : undefined;
+  if (no !== loadNo) throw new Error('ההתחברות הסתיימה.');        // signed out (or another account) in the meantime
+  Object.assign(LIVE, { profile: { sub: me.sub, name: me.name || me.email, email: me.email }, courses, assignments: asg, grades, announcements: ann, errors, fetchedAt: now });
+  if (events && hasService('calendar')) LIVE.events = events;
+  if (teachers && hasService('gmail')) await loadTeachers().catch(note('מורים'));
 }
 
 // ---------- Calendar (and Meet links inside events) ----------
@@ -241,7 +259,7 @@ export async function calendarEvents(fromDate, days = 1) {
   const from = new Date(fromDate); from.setHours(0, 0, 0, 0);
   const to = new Date(from.getTime() + days * 864e5);
   const d = await get(`https://www.googleapis.com/calendar/v3/calendars/primary/events?singleEvents=true&orderBy=startTime&maxResults=50&timeMin=${from.toISOString()}&timeMax=${to.toISOString()}`);
-  return (d.items || []).map(e => ({ title: e.summary || '(ללא כותרת)', start: e.start.dateTime || e.start.date, end: e.end && (e.end.dateTime || e.end.date),
+  return (d.items || []).map(e => ({ id: e.id, series: e.recurringEventId || null, created: e.created || null, own: !!(e.creator && e.creator.self), title: e.summary || '(ללא כותרת)', start: e.start.dateTime || e.start.date, end: e.end && (e.end.dateTime || e.end.date),
     allDay: !e.start.dateTime, meet: e.hangoutLink || null, link: e.htmlLink, location: e.location || '' }));
 }
 

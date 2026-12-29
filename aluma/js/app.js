@@ -18,6 +18,7 @@ import * as Tone from './tone.js';
 import * as Intro from './intro.js';
 import * as QT from './qtypes.js';
 import * as Rem from './reminders.js';
+import * as Upd from './updates.js';
 import * as Roles from './roles.js';
 import * as J from './justify.js';
 import * as EN from './english.js';
@@ -291,7 +292,7 @@ function sideUser() {
       <span class="avatar">${esc(ctx.user.name[0])}</span><span class="who-t"><b>${esc(ctx.user.name)}</b><small>${esc(ROLE_NAMES[ctx.role])}</small></span><span class="acct-chev up" aria-hidden="true">⌃</span></button>
   </div></div>`;
 }
-function logout() { audit(ctx.userId, 'logout', {}); if (ctx.live) G.signOut(); setSession(null); ctx = null; document.body.classList.remove('side-open'); renderLogin(); }
+function logout() { audit(ctx.userId, 'logout', {}); Upd.stop(); if (ctx.live) G.signOut(); setSession(null); ctx = null; document.body.classList.remove('side-open'); renderLogin(); }
 function toggleTheme() {
   const th = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   document.documentElement.dataset.theme = th; try { localStorage.setItem('aluma-theme', JSON.stringify(th)); } catch { /* ignore */ }
@@ -370,7 +371,7 @@ function topBar() {
     ${kids.length ? `<label class="sr-only" for="kid">על מי מדברים?</label><div class="kid-pick">${icon('users', 16)}<select id="kid">${kids.map(id => `<option value="${id}" ${id === activeStudentId ? 'selected' : ''}>${esc(nameOf(id))}</option>`).join('')}</select></div>` : ''}
     <span class="spacer"></span>
     ${schedWrap()}
-    ${['student', 'parent'].includes(ctx.role) ? (() => { const n = Rem.active(ctx).length, urgent = Rem.active(ctx).some(r => r.level === 'urgent');
+    ${['student', 'parent'].includes(ctx.role) ? (() => { const n = Rem.active(ctx).length + (ctx.live ? Upd.unseen() : 0), urgent = Rem.active(ctx).some(r => r.level === 'urgent');
       return `<div class="bellwrap"><button class="iconbtn ghost bell" id="bell" aria-haspopup="true" aria-expanded="false" aria-label="תזכורות${n ? `: ${n}` : ''}" title="תזכורות">${icon('bell')}${n ? `<span class="bell-n ${urgent ? 'urgent' : ''}">${n}</span>` : ''}</button><div class="remind" id="remind" hidden></div></div>`; })() : ''}
     ${DEMO_LOGOUT_BUTTON ? `<button class="demo-logout" id="demologout" title="התנתקות">${icon('logout', 17)}<span>התנתקות</span></button>` : ''}
     <button class="iconbtn ghost" id="theme" title="מצב כהה/בהיר" aria-label="מצב כהה או בהיר">${icon(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon')}</button>
@@ -448,11 +449,21 @@ function bindSched() {
 setInterval(() => { const b = document.getElementById('schedbtn'); if (!b || !schedOn()) return; const t = schedToday();
   b.querySelector('.sched-now').textContent = hm(new Date()); b.querySelector('.sched-label').innerHTML = schedLabel(t); }, 30e3);
 
+// what is new in Classroom and the calendar (js/updates.js) – above the reminders, real accounts only
+const REM_X = '<button class="iconbtn ghost remind-x" id="remclose" aria-label="סגירת התזכורות" title="סגירה">✕</button>';
+function updatesHTML(news) {
+  if (!ctx.live) return '';
+  const st = Upd.status();
+  return `<div class="remind-h"><div class="remind-top"><b>מה התחדש</b>${REM_X}</div>
+      <span class="hint">${st.ended ? 'העדכון האוטומטי נעצר: צריך להתחבר שוב עם Google.' : `${st.failed ? 'הבדיקה האחרונה לא הצליחה, אנסה שוב. ' : ''}נבדק ${st.at ? ago(st.at) : 'עוד רגע'} · <button class="btn link upd-now" id="updnow"${st.checking ? ' disabled' : ''}>${st.checking ? 'בודקת…' : 'בדיקה עכשיו'}</button>`}</span></div>
+    ${news.length ? `<ul class="remind-l upd-l">${news.map(n => `<li class="rem upd ${n.seen ? '' : 'new'}">${icon(n.icon, 16)}<span>${n.link ? `<a href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.text)}</a>` : esc(n.text)}</span></li>`).join('')}</ul>` : '<p class="hint remind-empty">אין חדש כרגע. ציון, מטלה או הודעה חדשה יופיעו כאן לבד.</p>'}`;
+}
 // the reminders panel under the bell
 function remindHTML() {
   const list = Rem.active(ctx);
   const nOn = Rem.notifyOn(ctx);
-  return `<div class="remind-h"><div class="remind-top"><b>תזכורות</b><button class="iconbtn ghost remind-x" id="remclose" aria-label="סגירת התזכורות" title="סגירה">✕</button></div><span class="hint">אלומה בודקת בשבילך מבחנים, הגשות ושינויים</span></div>
+  const news = Upd.items();
+  return `${updatesHTML(news)}<div class="remind-h"><div class="remind-top"><b>תזכורות</b>${ctx.live ? '' : REM_X}</div><span class="hint">אלומה בודקת בשבילך מבחנים, הגשות ושינויים</span></div>
     ${list.length ? `<ul class="remind-l">${list.map(r => `<li class="rem ${r.level}">${icon(r.icon, 16)}<span>${esc(r.text)}</span><button class="iconbtn ghost" data-dismiss="${esc(r.key)}" aria-label="הסתרת התזכורת">✕</button></li>`).join('')}</ul>` : '<p class="hint remind-empty">אין כרגע תזכורות. כשיתקרב מבחן או הגשה – זה יופיע כאן.</p>'}
     <div class="remind-f">${typeof Notification === 'undefined' ? '' : nOn ? '<button class="btn link" id="notifyoff">כיבוי התראות בדפדפן</button>' : '<button class="btn" id="notifyon">' + icon('bell', 14) + ' התראות בדפדפן</button>'}<button class="btn link" id="remall">הצגת תזכורות שהוסתרו</button></div>`;
 }
@@ -465,7 +476,10 @@ function bindRemind() {
     const off = box.querySelector('#notifyoff'); if (off) off.onclick = () => { Rem.disableNotify(ctx); fill(); };
     box.querySelector('#remall').onclick = () => { Rem.restoreAll(ctx); refreshBell(); fill(); };
     box.querySelector('#remclose').onclick = () => { closeRemind(); bell.focus(); };
+    const now = box.querySelector('#updnow'); if (now) now.onclick = () => Upd.check().catch(() => {});   // the panel shows the result
+    if (ctx.live) { Upd.markSeen(); refreshBell(); }
   };
+  box.refill = fill;
   bell.onclick = e => { e.stopPropagation(); const open = box.hidden; closeSched(); box.hidden = !open; bell.setAttribute('aria-expanded', String(open)); if (open) { fill(); Cloud.metric('reminders_opened'); } };
   box.onclick = e => e.stopPropagation();
 }
@@ -483,15 +497,24 @@ document.addEventListener('pointerdown', e => { if (!e.target.closest('.bellwrap
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closePop(); });
 function refreshBell() {
   const bell = document.getElementById('bell'); if (!bell) return;
-  const list = Rem.active(ctx), n = list.length;
+  const list = Rem.active(ctx), n = list.length + Upd.unseen();
   bell.querySelector('.bell-n')?.remove();
   if (n) bell.insertAdjacentHTML('beforeend', `<span class="bell-n ${list.some(r => r.level === 'urgent') ? 'urgent' : ''}">${n}</span>`);
   bell.setAttribute('aria-label', `תזכורות${n ? `: ${n}` : ''}`);
 }
 let remindTimer = null;
+function updatesChanged() {
+  if (!ctx || !ctx.live) return;
+  refreshBell();
+  const box = document.getElementById('remind'); if (box && !box.hidden && box.refill) box.refill();
+}
 function startReminders() {
   if (!ctx || !['student', 'parent'].includes(ctx.role)) return;
   Rem.notifyNew(ctx);
+  if (ctx.live) Upd.start({ userId: ctx.userId, onChange: updatesChanged, onNew: list => {
+    live.textContent = list.length === 1 ? list[0].text : `${list.length} עדכונים חדשים`;
+    if (Rem.notifyOn(ctx) && !Rem.inQuiet(ctx)) Upd.popup(list);
+  } });
   clearInterval(remindTimer); remindTimer = setInterval(() => { if (ctx) { Rem.notifyNew(ctx); refreshBell(); } }, 30 * 60e3);
 }
 function bindTop() {
@@ -1212,7 +1235,7 @@ function renderSettings() {
   const da = v.querySelector('#gdiscall');
   if (da) da.onclick = () => {
     if (!confirm('לנתק את אלומה מכל שירותי Google? הגישה תבוטל אצל Google, הנתונים יימחקו מהדף ותחזרו למסך הכניסה.')) return;
-    audit(ctx.userId, 'service_disconnected', { kind: 'all' }); G.disconnectAll(); ctx = null; document.body.classList.remove('side-open'); renderLogin();
+    audit(ctx.userId, 'service_disconnected', { kind: 'all' }); Upd.stop(); G.disconnectAll(); ctx = null; document.body.classList.remove('side-open'); renderLogin();
   };
   const af = v.querySelector('#aiform');
   if (af) af.onsubmit = async e => {
@@ -1232,7 +1255,7 @@ function renderSettings() {
   const doff = v.querySelector('#devoff'); if (doff) doff.onclick = () => { setDev(false); render(); };
   const kd = v.querySelector('#gkeydel'); if (kd) kd.onclick = () => { AI.setKey(''); render(); };
   const gr = v.querySelector('#grefresh');
-  if (gr) gr.onclick = async () => { gr.disabled = true; gr.textContent = 'מרעננת…'; try { await G.refresh(); renderSettings(); } catch (e) { gr.disabled = false; gr.insertAdjacentHTML('afterend', `<span class="err">${esc(e.message)}</span>`); } };
+  if (gr) gr.onclick = async () => { gr.disabled = true; gr.textContent = 'מרעננת…'; try { await Upd.check({ teachers: true }); renderSettings(); } catch (e) { gr.disabled = false; gr.insertAdjacentHTML('afterend', `<span class="err">${esc(e.message)}</span>`); } };
   v.querySelectorAll('[data-delmem]').forEach(b => b.onclick = () => { db().memories[ctx.userId] = mem.filter(m => m.id !== b.dataset.delmem); save(); audit(ctx.userId, 'memory_deleted', {}); if (ctx.live) Cloud.push(ctx.userId); renderSettings(); });
   v.querySelectorAll('input[name=voice]').forEach(r => r.onchange = () => { Tone.set(ctx, r.value); v.querySelectorAll('.voice').forEach(l => l.classList.toggle('on', l.contains(r))); const m = v.querySelector('#voicemsg'); if (m) m.innerHTML = `<p class="sent">נשמר ✓ מעכשיו: ${Tone.VOICES[r.value].name}</p>`; });
   const ch = v.querySelector('#clearhist'); if (ch) ch.onclick = () => { if (confirm('למחוק את כל השיחות? אי אפשר לשחזר.')) { Object.keys(db().convs || {}).filter(k => k.startsWith(ctx.userId + '|')).forEach(k => delete db().convs[k]); activeConvId = null; if (ctx.live) Cloud.push(ctx.userId); save(); audit(ctx.userId, 'history_deleted', {}); alert('ההיסטוריה נמחקה.'); } };
