@@ -1,3 +1,5 @@
+/** @OnlyCurrentDoc */
+// ^ Google then asks for access to THIS sheet only (29.12 – before, the permission screen asked for all the owner's sheets).
 /**
  * Aluma – bug reports → this Google Sheet, in real time (24.12, the user's choice).
  * Paste into the sheet "אלומה – דיווחי באגים": Extensions → Apps Script, replace everything, Save,
