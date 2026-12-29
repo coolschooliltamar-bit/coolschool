@@ -17,4 +17,4 @@ export const WARM_PHRASING = true;
 export const DEMO_LOGOUT_BUTTON = true;
 // Bug reports (js/bugs.js, settings → "דיווח על באג"): the address of the Google Apps Script web app on the owner's
 // "אלומה – דיווחי באגים" sheet (integrations/bugs/README.md). Empty = the settings page says it is not set up yet.
-export const BUG_REPORT_URL = '';
+export const BUG_REPORT_URL = 'https://script.google.com/macros/s/AKfycbzL5IQs_8IL_uh0A07P_nnlir61WZ_hDOGHu1Evul6PpUboJa21IHkgY0v4DWiqIqd2/exec';

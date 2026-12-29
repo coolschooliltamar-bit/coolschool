@@ -9,7 +9,7 @@ import { BUG_REPORT_URL } from './config.js';
 
 export const TOKEN = 'aluma-bugs-1';               // not a secret: it only keeps random posts out of the sheet
 export const MAX_TEXT = 2000, MAX_CHAT = 5;
-const URL_ = () => globalThis.ALUMA_BUG_URL || BUG_REPORT_URL;   // ALUMA_BUG_URL: tests only (a page script cannot set it in the app)
+const URL_ = () => globalThis.ALUMA_BUG_URL === 'none' ? '' : (globalThis.ALUMA_BUG_URL || BUG_REPORT_URL);   // ALUMA_BUG_URL: tests only (a page script cannot set it in the app); 'none' = pretend it is not set up
 export const ready = (url = URL_()) => /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url || '');
 
 // ID numbers (8–9 digits), e-mails and phone numbers out of anything that is sent
