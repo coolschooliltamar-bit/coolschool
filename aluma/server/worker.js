@@ -275,7 +275,9 @@ export default {
           return json({ trades: rows.map(t => { const out = t.from_sub === who.sub; return { id: t.id, dir: out ? 'out' : 'in', other: names.get(out ? t.to_sub : t.from_sub) || 'חבר/ה', give: JSON.parse(t.give), want: JSON.parse(t.want), status: t.status, at: t.created_at }; }) });
         }
         if (req.method !== 'POST') return json({ error: { message: 'Not found' } }, 404);
-        const b = JSON.parse((await req.text()).slice(0, 2000) || '{}');
+        const raw = await req.text();
+  if (raw.length > (url.pathname === '/tt/put' ? 60000 : 2000)) return json({ error: { message: 'הבקשה גדולה מדי.' } }, 413);   // a class timetable is bigger than the other requests
+  const b = JSON.parse(raw || '{}');
         const courseId = String(b.courseId || '').slice(0, 40);
         if (!/^[\w-]+$/.test(courseId) || !(await inCourse(req, courseId))) return json({ error: { message: 'Not a member' } }, 403);
         if (!(await take(env, `trade:${who.sub}`, 40))) return json({ error: { message: 'הגעת למספר ההחלפות היומי. נסו שוב מחר.' } }, 429);
@@ -313,7 +315,7 @@ export default {
       }
 
       // ---------- roles (developer / admin) ----------
-      if (url.pathname.startsWith('/admin/') || url.pathname === '/roles/me' || url.pathname === '/wa/test/report') {   // incl. /admin/auto, /admin/password, /admin/wa/*
+      if (url.pathname.startsWith('/admin/') || url.pathname === '/roles/me' || url.pathname === '/wa/test/report' || url.pathname.startsWith('/tt/')) {   // incl. /admin/auto, /admin/password, /admin/wa/*, /admin/tt/*; /tt/* = class timetables
         if (req.method !== 'POST') return json({ error: { message: 'Not found' } }, 404);
         return await rolesRoute(url, req, env, json, who);
       }
@@ -591,6 +593,12 @@ async function rolesReady(env) {
     // test groups: an admin's own WhatsApp groups for checking that Aluma receives messages. Only messages from these
     // groups are sent to the server (to show them in the admin page) – cut to 300 characters, kept 48 hours.
     await env.DB.prepare(`CREATE TABLE IF NOT EXISTS wa_test (name TEXT PRIMARY KEY, added_at TEXT NOT NULL, added_by TEXT NOT NULL)`).run();
+    // class timetables uploaded by teachers / developers / admins (22.12, the user's school has no Shahaf): the default
+    // timetable of everyone in that class of that school. tt_teachers: who uploaded, for the admin's control (block)
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS tt_class (semel TEXT NOT NULL, cls TEXT NOT NULL, cls_name TEXT NOT NULL, name TEXT NOT NULL,
+      plan TEXT NOT NULL, by_idh TEXT NOT NULL, by_hint TEXT NOT NULL, by_kind TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (semel, cls))`).run();
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS tt_teachers (idh TEXT PRIMARY KEY, hint TEXT NOT NULL, name TEXT NOT NULL, semel TEXT NOT NULL,
+      status TEXT NOT NULL, uploads INTEGER NOT NULL, first_at TEXT NOT NULL, last_at TEXT NOT NULL)`).run();
     await env.DB.prepare(`CREATE TABLE IF NOT EXISTS wa_test_msgs (id INTEGER PRIMARY KEY AUTOINCREMENT, grp TEXT NOT NULL, sender TEXT NOT NULL,
       text TEXT NOT NULL, at TEXT NOT NULL, recv_at TEXT NOT NULL, who TEXT NOT NULL, UNIQUE (grp, at, text))`).run();
     rolesTable = true;
@@ -612,6 +620,24 @@ function hintOf(id) {
   return v;
 }
 const idHash = (env, id) => hmac(env, 'role|' + id);
+// a class's key: "ט׳2", "ט' 2", "ט-2", "כיתה ט2" → "ט2" (the same as the app's)
+function ttClassKey(name) {
+  const k = String(name || '').replace(/^\s*כיתה\s*/, '').replace(/[\s"'׳״`\-/.]/g, '').toLowerCase();
+  return /^[א-תa-z]{1,3}\d{0,2}$/.test(k) && k.length <= 6 ? k : null;
+}
+// a weekly plan as the app sends it, checked and cut: { lessons: [{ day 0–5, lesson 0–15, start, end, subject, info }], days }
+function ttPlan(p) {
+  if (!p || !Array.isArray(p.lessons) || !p.lessons.length || p.lessons.length > 200) return null;
+  const hhmm = v => (/^\d{2}:\d{2}$/.test(String(v || '')) ? String(v) : null), txt = (v, n) => String(v || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
+  const lessons = [];
+  for (const l of p.lessons) {
+    const day = Number(l.day), lesson = Number(l.lesson);
+    if (!Number.isInteger(day) || day < 0 || day > 5 || !Number.isInteger(lesson) || lesson < 0 || lesson > 15) return null;
+    const subject = txt(l.subject, 60); if (!subject) return null;
+    lessons.push({ day, lesson, start: hhmm(l.start), end: hhmm(l.end), subject, info: txt(l.info, 120) });
+  }
+  return { lessons, days: [...new Set(lessons.map(l => l.day))].sort() };
+}
 async function adminSig(env, text) {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode('admin|' + env.ADMIN_PASSWORD), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return hexOf(new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(text))));
@@ -634,7 +660,9 @@ function newCode() {
 async function rolesRoute(url, req, env, json, who) {
   if (!env.ADMIN_PASSWORD) return json({ error: { message: 'הניהול עוד לא הוגדר בשרת (חסר ADMIN_PASSWORD).' } }, 503);
   await rolesReady(env);
-  const b = JSON.parse((await req.text()).slice(0, 2000) || '{}');
+  const raw = await req.text();
+  if (raw.length > (url.pathname === '/tt/put' ? 60000 : 2000)) return json({ error: { message: 'הבקשה גדולה מדי.' } }, 413);   // a class timetable is bigger than the other requests
+  const b = JSON.parse(raw || '{}');
   const ip = req.headers.get('CF-Connecting-IP') || 'unknown';
   if (url.pathname === '/roles/me') {
     const id = who ? (who.email ? 'g:' + who.email : null) : (/^(d:u-[a-z]{2,20}|m:\d{9})$/.test(b.id || '') ? b.id : null);
@@ -664,6 +692,72 @@ async function rolesRoute(url, req, env, json, who) {
     }
     await env.DB.prepare('DELETE FROM wa_test_msgs WHERE recv_at < ?').bind(new Date(Date.now() - 48 * 3600e3).toISOString()).run();
     return json({ ok: true, saved });
+  }
+  // ---------- class timetables (22.12, the user) ----------
+  // A teacher (as Mashov names them – the app says so; the server cannot check it, the user chose to trust the app, and
+  // the admin page shows every uploader and can block one and delete a timetable), a developer or an admin uploads the
+  // weekly timetable of a class of their own school; it becomes the default of everyone in that class (a student can
+  // choose another one in the settings).
+  if (url.pathname.startsWith('/tt/')) {
+    const semel = /^\d{1,9}$/.test(String(b.semel || '')) ? String(Number(b.semel)) : null;
+    const clsName = String(b.cls || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 12);
+    const cls = ttClassKey(clsName);
+    if (!semel || !cls) return json({ error: { message: 'חסרים סמל מוסד או כיתה.' } }, 400);
+    if (url.pathname === '/tt/get') {
+      const row = await env.DB.prepare('SELECT cls_name, name, plan, by_kind, at FROM tt_class WHERE semel = ? AND cls = ?').bind(semel, cls).first();
+      return json(row ? { plan: JSON.parse(row.plan), name: row.name, cls: row.cls_name, by: row.by_kind, at: row.at } : { plan: null });
+    }
+    const id = who ? (who.email ? 'g:' + who.email : null) : (/^(d:u-[a-z]{2,20}|m:\d{9})$/.test(b.id || '') ? b.id : null);
+    if (!id) return json({ error: { message: 'לא מזוהה.' } }, 401);
+    const idh = await idHash(env, id);
+    const role = await env.DB.prepare('SELECT role FROM roles WHERE idh = ?').bind(idh).first();
+    const staff = role && (role.role === 'dev' || role.role === 'admin');
+    const teacher = await env.DB.prepare('SELECT status FROM tt_teachers WHERE idh = ?').bind(idh).first();
+    if (!staff && !b.teacher) return json({ error: { message: 'רק מורים, מפתחים ומנהלים יכולים להעלות מערכת לכיתה.' } }, 403);
+    if (!staff && teacher && teacher.status === 'blocked') return json({ error: { message: 'מנהל חסם את ההעלאות מהחשבון הזה.' } }, 403);
+    const now = new Date().toISOString();
+    if (url.pathname === '/tt/delete') {
+      const row = await env.DB.prepare('SELECT by_idh FROM tt_class WHERE semel = ? AND cls = ?').bind(semel, cls).first();
+      if (!row) return json({ ok: true });
+      if (!staff && row.by_idh !== idh) return json({ error: { message: 'אפשר למחוק רק מערכת שהעלית בעצמך.' } }, 403);
+      await env.DB.prepare('DELETE FROM tt_class WHERE semel = ? AND cls = ?').bind(semel, cls).run();
+      return json({ ok: true });
+    }
+    if (url.pathname === '/tt/put') {
+      const plan = ttPlan(b.plan);
+      if (!plan) return json({ error: { message: 'המערכת לא תקינה.' } }, 400);
+      const name = String(b.name || 'מערכת שעות').replace(/[\u0000-\u001f]/g, '').slice(0, 80);
+      const kind = role && role.role === 'admin' ? 'מנהל' : role && role.role === 'dev' ? 'מפתח' : 'מורה';
+      await env.DB.prepare(`INSERT INTO tt_class (semel, cls, cls_name, name, plan, by_idh, by_hint, by_kind, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (semel, cls) DO UPDATE SET cls_name = excluded.cls_name, name = excluded.name, plan = excluded.plan, by_idh = excluded.by_idh,
+        by_hint = excluded.by_hint, by_kind = excluded.by_kind, at = excluded.at`).bind(semel, cls, clsName, name, JSON.stringify(plan), idh, hintOf(id), kind, now).run();
+      if (!staff) {
+        const who2 = String(b.who || '').replace(/[\u0000-\u001f]/g, '').slice(0, 40) || hintOf(id);
+        await env.DB.prepare(`INSERT INTO tt_teachers (idh, hint, name, semel, status, uploads, first_at, last_at) VALUES (?, ?, ?, ?, 'ok', 1, ?, ?)
+          ON CONFLICT (idh) DO UPDATE SET name = excluded.name, semel = excluded.semel, uploads = tt_teachers.uploads + 1, last_at = excluded.last_at`)
+          .bind(idh, hintOf(id), who2, semel, now, now).run();
+      }
+      await audit(env, 'tt:' + hintOf(id), `tt_put ${semel} ${cls}`);
+      return json({ ok: true, lessons: plan.lessons.length });
+    }
+    return json({ error: { message: 'Not found' } }, 404);
+  }
+  // the admin's control of the class timetables: every teacher who uploaded (block / unblock) and every timetable (delete)
+  if (url.pathname === '/admin/tt/list' || url.pathname === '/admin/tt/teacher' || url.pathname === '/admin/tt/delete') {
+    const adm = await adminOf(req, env); if (!adm) return json({ error: { message: 'צריך להיכנס שוב לפאנל הניהול.' } }, 401);
+    if (url.pathname === '/admin/tt/teacher') {
+      const status = b.status === 'blocked' ? 'blocked' : 'ok';
+      await env.DB.prepare('UPDATE tt_teachers SET status = ? WHERE idh = ?').bind(status, String(b.idh || '')).run();
+      return json({ ok: true, status });
+    }
+    if (url.pathname === '/admin/tt/delete') {
+      await env.DB.prepare('DELETE FROM tt_class WHERE semel = ? AND cls = ?').bind(String(b.semel || ''), ttClassKey(String(b.cls || '')) || '').run();
+      return json({ ok: true });
+    }
+    const teachers = (await env.DB.prepare('SELECT idh, hint, name, semel, status, uploads, first_at, last_at FROM tt_teachers ORDER BY last_at DESC LIMIT 200').all()).results || [];
+    const classes = (await env.DB.prepare('SELECT semel, cls, cls_name, name, by_idh, by_hint, by_kind, at, plan FROM tt_class ORDER BY at DESC LIMIT 300').all()).results || [];
+    return json({ teachers, classes: classes.map(c => ({ semel: c.semel, cls: c.cls, clsName: c.cls_name, name: c.name, by: c.by_kind, byHint: c.by_hint, byIdh: c.by_idh, at: c.at,
+      lessons: (JSON.parse(c.plan).lessons || []).length })) });
   }
   // a Google account that was made an admin gets into the admin page without a code: the server itself read its
   // e-mail from the Google token. (Demo and Mashov accounts cannot be checked by the server, so they need their code.)

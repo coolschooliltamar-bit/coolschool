@@ -3,6 +3,7 @@
 // The password goes from this page to the local server only, and from there to Mashov – never to Aluma's servers.
 import { LIVE } from './google.js';
 import * as TimetableFile from './timetable-file.js';
+import * as Roles from './roles.js';
 
 export const ON = globalThis.ALUMA_MASHOV === true;
 
@@ -144,6 +145,19 @@ export async function reconnect(ms = RECONNECT_MS) {
   return limit(load(), LOAD_MS, 'משוב לא סיים לשלוח את המידע בזמן');
 }
 
+// the timetable a teacher / developer / admin uploaded for this class of this school (Aluma's server, /tt/get): kept on
+// the device (offline) and applied when it changed. No answer (no internet, a filter) → the kept copy stays.
+async function classTimetable(d) {
+  const p = d && d.profile; if (!p || !p.school || !p.cls) return;
+  try {
+    const r = await Roles.ttGet(p.school, p.cls);
+    const old = JSON.stringify(TimetableFile.classSaved(p.sub) || null);
+    const now = r && r.plan ? { plan: r.plan, name: r.name, cls: r.cls, by: r.by, at: r.at } : null;
+    if (JSON.stringify(now) === old) return;
+    TimetableFile.setClass(p.sub, now);
+    if (lastRaw === d) { apply(d); if (typeof globalThis.alumaRefreshView === 'function') globalThis.alumaRefreshView(); }
+  } catch { /* the kept copy stays */ }
+}
 // the last data as it came (before the timetable file is put in): uploading or deleting a file re-applies it at once
 let lastRaw = null;
 export function reapply() { if (lastRaw) apply(lastRaw); }
@@ -161,6 +175,7 @@ export let loadedAt = null;                  // when the data on screen came fro
 export async function load() {
   const d = await call('live');
   apply(d); offline = null; loadedAt = new Date().toISOString();
+  classTimetable(d);                                   // the class's timetable from Aluma's server, in the background
   await saveSnap(d);
   return d.profile;
 }

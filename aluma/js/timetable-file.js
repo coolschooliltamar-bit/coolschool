@@ -167,12 +167,36 @@ export function toEvents(plan, { now = new Date(), days = 14, mashovEvents = [] 
   return out.sort((a, b) => a.start.localeCompare(b.start));
 }
 
-// Mashov's live data with the file's timetable instead of Mashov's fixed one (Shahaf, when connected, is left as it is)
+// ---------- the class's timetable, uploaded by a teacher / developer / admin (22.12) – kept here too, for offline ----------
+const CKEY = sub => `aluma-timetable-class:${sub}`, SKEY = sub => `aluma-timetable-source:${sub}`;
+export function classSaved(sub) { try { return JSON.parse(localStorage.getItem(CKEY(sub)) || 'null'); } catch { return null; } }
+export function setClass(sub, v) { try { if (v && v.plan) localStorage.setItem(CKEY(sub), JSON.stringify(v)); else localStorage.removeItem(CKEY(sub)); } catch { /* ignore */ } }
+// the student's choice: 'auto' (the default) | 'class' | 'file' | 'mashov'
+export const SOURCES = { auto: 'אוטומטי (מומלץ)', class: 'המערכת שבית הספר העלה לכיתה', file: 'הקובץ שלי', mashov: 'המערכת הקבועה של משוב' };
+export function source(sub) { try { const v = localStorage.getItem(SKEY(sub)); return SOURCES[v] ? v : 'auto'; } catch { return 'auto'; } }
+export function setSource(sub, v) { try { if (v && v !== 'auto' && SOURCES[v]) localStorage.setItem(SKEY(sub), v); else localStorage.removeItem(SKEY(sub)); } catch { /* ignore */ } }
+
+// which timetable is used: automatically Shahaf (it has each day's changes) → the student's own file → the school's
+// class timetable → Mashov's fixed one (22.12, the user's order); a choice in the settings goes first when it exists
+export function chosen(d) {
+  const sub = d && d.profile && d.profile.sub; if (!sub) return { kind: 'mashov' };
+  const file = saved(sub), cls = classSaved(sub), pick = source(sub), shahaf = /^שחף/.test(d.calSource || '');
+  if (pick === 'class' && cls) return { kind: 'class', plan: cls.plan, cls };
+  if (pick === 'file' && file) return { kind: 'file', plan: file };
+  if (pick === 'mashov') return { kind: shahaf ? 'shahaf' : 'mashov' };
+  if (shahaf) return { kind: 'shahaf' };
+  if (file) return { kind: 'file', plan: file };
+  if (cls) return { kind: 'class', plan: cls.plan, cls };
+  return { kind: 'mashov' };
+}
+
+// Mashov's live data with the chosen timetable instead of Mashov's fixed one (Shahaf is left as it is)
 export function applyTo(d) {
-  const plan = d && d.profile ? saved(d.profile.sub) : null;
-  if (!plan || !plan.lessons || !plan.lessons.length || /^שחף/.test(d.calSource || '')) return d;
+  const c = chosen(d);
+  if (!c.plan || !c.plan.lessons || !c.plan.lessons.length) return d;
   const mashovLessons = (d.events || []).filter(e => !e.source && !e.kind && e.lesson != null);
-  const others = (d.events || []).filter(e => !mashovLessons.includes(e));
-  return { ...d, events: [...others, ...toEvents(plan, { mashovEvents: mashovLessons })].sort((a, b) => a.start.localeCompare(b.start)),
-    calSource: `מערכת שעות מקובץ (${plan.name})` };
+  const others = (d.events || []).filter(e => !mashovLessons.includes(e) && e.source !== 'שחף');
+  const label = c.kind === 'file' ? `מערכת שעות מקובץ (${c.plan.name})` : `המערכת שבית הספר העלה לכיתה ${c.cls.cls || ''}`.trim();
+  return { ...d, events: [...others, ...toEvents(c.plan, { mashovEvents: mashovLessons }).map(e => ({ ...e, source: c.kind === 'file' ? 'קובץ' : 'בית הספר' }))].sort((a, b) => a.start.localeCompare(b.start)),
+    calSource: label };
 }

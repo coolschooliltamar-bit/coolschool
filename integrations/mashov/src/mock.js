@@ -64,7 +64,7 @@ export const MOCK_SCHOOLS = [
 
 export class MockClient {
   constructor({ failNext = 0 } = {}) { this.session = null; this.failNext = failNext; this.data = rawFixtures(); }
-  async login() { this.session = { userId: 'mock-student', csrf: 'x', cookie: 'x', at: Date.now(), children: 0, name: 'נועה (נתונים מומצאים)', cls: { code: 'ט', num: '2' } }; return { userId: 'mock-student', children: 0, name: this.session.name }; }
+  async login() { this.session = { userId: 'mock-student', csrf: 'x', cookie: 'x', at: Date.now(), children: 0, name: 'נועה (נתונים מומצאים)', cls: { code: 'ט', num: '2' }, semel: '111111', userType: null, schoolUserType: null, teacher: (globalThis.process && process.env && process.env.MASHOV_MOCK_TEACHER === '1') || globalThis.ALUMA_MOCK_TEACHER === true, student: true }; return { userId: 'mock-student', children: 0, name: this.session.name }; }
   logout() { this.session = null; }
   // the invented school: by default WITHOUT Shahaf ('' – like many real schools), so the Mashov tests see Mashov's own
   // timetable; with MASHOV_MOCK_SHAHAF=1 (or window.ALUMA_MOCK_SHAHAF in the phone mode) it has a Shahaf site, and

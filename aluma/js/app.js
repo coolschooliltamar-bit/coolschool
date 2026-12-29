@@ -1061,6 +1061,8 @@ function backStep() {
   return 'exit';
 }
 window.alumaBack = () => { try { return backStep(); } catch { return 'exit'; } };
+// new data arrived in the background (e.g. the class timetable): the settings page shows it at once
+window.alumaRefreshView = () => { if (ctx && view === 'settings') renderSettings(); };
 document.addEventListener('pointerdown', e => { if (!e.target.closest('.bellwrap')) closeRemind(); if (!e.target.closest('.schedwrap')) closeSched(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closePop(); });
 function refreshBell() {
@@ -1996,16 +1998,31 @@ function renderAdmin() {
     go.disabled = false; go.textContent = 'כניסה'; pw.select();
   };
 }
-// "מערכת שעות מקובץ" (settings → משוב): a weekly timetable the student uploads (Excel / CSV) instead of Mashov's fixed one
-// – for a school without Shahaf (22.12, the user). Read and kept on this device only (timetable-file.js).
+// "מערכת שעות" (settings → משוב, 22.12, the user's school has no Shahaf): which weekly timetable Aluma uses – the one the
+// school uploaded for the class (a teacher / developer / admin, on Aluma's server), the student's own file (Excel / CSV,
+// on this device only) or Mashov's fixed one; and, for a teacher / developer / admin, uploading a class's timetable.
+const canUploadClass = () => !!ctx && (['dev', 'admin'].includes(ctx.serverRole) || !!(G.LIVE.profile && G.LIVE.profile.teacher));
+const dayNames = plan => plan.days.map(d => 'אבגדהו'[d] + '׳').join(', ');
 function timetableFileHTML() {
-  const plan = G.LIVE.profile ? TimetableFile.saved(G.LIVE.profile.sub) : null;
-  const days = plan ? plan.days.map(d => 'אבגדהו'[d] + '׳').join(', ') : '';
-  return `<h3 class="sgl">מערכת שעות מקובץ</h3><div class="sgroup"><div class="srow"><span class="st"><b>מערכת שעות מקובץ Excel</b>
-    <small>${plan ? `${esc(plan.name)} · ${plan.lessons.length} שיעורים בימים ${days}${/^שחף/.test(G.LIVE.calSource || '') ? ' · כרגע המערכת מגיעה משחף, שיש בה את השינויים של כל יום' : ' · מחליפה את המערכת הקבועה של משוב'}`
-      : 'בית ספר בלי שחף? מעלים את המערכת השבועית (Excel או CSV), והיא תחליף את המערכת הקבועה של משוב. הקובץ נשאר רק במכשיר הזה.'}</small></span>${plan ? '<span class="tag ok">פעילה</span>' : ''}</div></div>
-    <div class="btns"><label class="btn">${plan ? 'החלפת הקובץ' : 'העלאת קובץ'}<input type="file" id="ttfile" class="file-in" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>${plan ? '<button class="btn ghost" type="button" id="ttdel">מחיקת המערכת מהקובץ</button>' : ''}</div>
-    <p class="hint">איך הקובץ צריך להיראות: הימים בשורה העליונה (ראשון, שני… או א׳, ב׳…), מספרי השיעורים בעמודה הראשונה (אפשר גם עם השעה, למשל 1 08:00-08:45), ובכל תא המקצוע, ובשורה הבאה באותו תא המורה והחדר. אם אין שעות בקובץ, השעות נלקחות ממשוב.</p><div id="ttmsg"></div>`;
+  const p = G.LIVE.profile || {}, plan = p.sub ? TimetableFile.saved(p.sub) : null, cls = p.sub ? TimetableFile.classSaved(p.sub) : null;
+  const pick = p.sub ? TimetableFile.source(p.sub) : 'auto';
+  const opts = Object.entries(TimetableFile.SOURCES).filter(([k]) => k === 'auto' || k === 'mashov' || (k === 'class' && cls) || (k === 'file' && plan));
+  const classLine = !p.cls ? 'משוב לא אמר מה הכיתה שלך, אז אי אפשר למצוא מערכת שבית הספר העלה.'
+    : cls ? `בית הספר העלה מערכת לכיתה ${esc(cls.cls || p.cls)} (${esc(cls.by || 'מורה')} · ${fmtDate(cls.at, { day: 'numeric', month: 'short' })} · ${cls.plan.lessons.length} שיעורים).`
+    : `עוד לא הועלתה מערכת לכיתה ${esc(p.cls)}.`;
+  const up = canUploadClass() ? `<h3 class="sgl">העלאת מערכת לכיתה (מורים, מפתחים ומנהלים)</h3><div class="sgroup"><div class="srow"><span class="st"><b>מערכת לכל הכיתה</b>
+      <small>המערכת שתעלו תהיה ברירת המחדל של כל מי שבכיתה הזו${p.school ? ` בבית הספר שלכם (סמל ${esc(p.school)})` : ''}. מנהל רואה מי העלה, ויכול לחסום ולמחוק.</small></span></div></div>
+    <div class="ttup"><label>כיתה<input id="ttcls" type="text" value="${esc(p.cls || '')}" placeholder="למשל ט׳2" autocomplete="off"></label>
+      <label class="btn">העלאת קובץ לכיתה<input type="file" id="ttclassfile" class="file-in" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
+      <button class="btn ghost" type="button" id="ttclassdel">מחיקת המערכת של הכיתה</button></div><div id="ttupmsg"></div>
+    ${['dev', 'admin'].includes(ctx.serverRole) ? `<p class="hint">לבדיקה: סוג המשתמש במשוב – userType ${esc(p.userType ?? '?')}, schoolUserType ${esc(p.schoolUserType ?? '?')} · ${p.teacher ? 'זוהה כמורה' : 'לא זוהה כמורה'}.</p>` : ''}` : '';
+  return `<h3 class="sgl">מערכת שעות</h3><div class="sgroup"><div class="srow"><span class="st"><b>מערכת השעות עכשיו</b><small>${esc(G.LIVE.calSource || 'משוב')}</small></span></div></div>
+    <p class="hint">אם בית הספר מפרסם לתלמידים מערכת שעות, כנראה שהיא מדויקת יותר מהמערכת שבמשוב. ${classLine}</p>
+    <label class="ttsrc">מאיפה לקחת את המערכת<select id="ttsource">${opts.map(([k, v]) => `<option value="${k}" ${k === pick ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+    <div class="sgroup"><div class="srow"><span class="st"><b>המערכת שלי מקובץ Excel</b>
+    <small>${plan ? `${esc(plan.name)} · ${plan.lessons.length} שיעורים בימים ${dayNames(plan)}` : 'מעלים את המערכת השבועית (Excel או CSV). הקובץ נשאר רק במכשיר הזה.'}</small></span>${plan ? '<span class="tag ok">שמורה</span>' : ''}</div></div>
+    <div class="btns"><label class="btn">${plan ? 'החלפת הקובץ' : 'העלאת קובץ'}<input type="file" id="ttfile" class="file-in" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>${plan ? '<button class="btn ghost" type="button" id="ttdel">מחיקת הקובץ שלי</button>' : ''}</div>
+    <p class="hint">איך הקובץ צריך להיראות: הימים בשורה העליונה (ראשון, שני… או א׳, ב׳…), מספרי השיעורים בעמודה הראשונה (אפשר גם עם השעה, למשל 1 08:00-08:45), ובכל תא המקצוע, ובשורה הבאה באותו תא המורה והחדר. אם אין שעות בקובץ, השעות נלקחות ממשוב.</p><div id="ttmsg"></div>${up}`;
 }
 // Settings: a short list (one line each, the state at a glance); the details open as a page of their own.
 var setPage = null;   // the open settings page – null = the list
@@ -2246,6 +2263,28 @@ function renderSettings() {
   };
   const ttd = v.querySelector('#ttdel');
   if (ttd) ttd.onclick = () => { TimetableFile.remove(G.LIVE.profile.sub); MashovLive.reapply(); renderSettings(); };
+  const tts = v.querySelector('#ttsource');
+  if (tts) tts.onchange = () => { TimetableFile.setSource(G.LIVE.profile.sub, tts.value); MashovLive.reapply(); renderSettings(); };
+  const ttc = v.querySelector('#ttclassfile');
+  if (ttc) ttc.onchange = async () => {
+    const f = ttc.files[0]; ttc.value = ''; if (!f) return;
+    const msg = v.querySelector('#ttupmsg'), p = G.LIVE.profile || {}, cls = v.querySelector('#ttcls').value.trim();
+    if (!p.school) { msg.innerHTML = '<p class="err">לא ידוע מה סמל המוסד שלך במשוב, אז אי אפשר להעלות מערכת לכיתה.</p>'; return; }
+    if (!cls) { msg.innerHTML = '<p class="err">כתבו לאיזו כיתה המערכת.</p>'; return; }
+    msg.innerHTML = '<p class="hint">קוראת ומעלה…</p>';
+    try {
+      const plan = await TimetableFile.readTimetableFile(f);
+      await Roles.ttPut(ctx, { semel: p.school, cls, name: plan.name, plan: { lessons: plan.lessons, days: plan.days }, teacher: !!p.teacher, who: p.name || '' });
+      msg.innerHTML = `<p class="sent">✓ המערכת של כיתה ${esc(cls)} עלתה (${plan.lessons.length} שיעורים בימים ${dayNames(plan)}). מעכשיו היא ברירת המחדל של כל מי שבכיתה.</p>`;
+    } catch (e) { msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  };
+  const ttx = v.querySelector('#ttclassdel');
+  if (ttx) ttx.onclick = async () => {
+    const msg = v.querySelector('#ttupmsg'), p = G.LIVE.profile || {}, cls = v.querySelector('#ttcls').value.trim();
+    if (!cls || !p.school) return;
+    try { await Roles.ttDelete(ctx, p.school, cls, !!p.teacher); msg.innerHTML = `<p class="sent">✓ המערכת של כיתה ${esc(cls)} נמחקה.</p>`; }
+    catch (e) { msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  };
   const shn = v.querySelector('#shnotes');
   if (shn) shn.onchange = async () => { const m = v.querySelector('#shnmsg'); const r = await shahafNotes(shn.checked); if (m) m.innerHTML = r; };
   const shc = v.querySelector('#shconnect');
@@ -2268,6 +2307,26 @@ function renderSettings() {
 // ---------------- admin panel (developer / admin roles) ----------------
 const ROLE_LABEL = { dev: 'מפתח', admin: 'מנהל', user: 'רגיל' };
 const KIND_LABEL = { g: 'Google', d: 'דמו', m: 'משוב (ת״ז)' };
+// "בקרת מורים": every teacher who uploaded a class timetable (block / unblock) and every class timetable (delete)
+async function loadTeacherControl(v) {
+  const box = v.querySelector('#ttadmin'); if (!box) return;
+  let d;
+  try { d = await Roles.ttList(); } catch (e) { box.innerHTML = `<p class="err">${esc(e.status === 404 ? 'הבקרה עוד לא פעילה בשרת.' : e.message)}</p>`; return; }
+  if (!box.isConnected) return;
+  const day = t => fmtDate(t, { day: 'numeric', month: 'short' });
+  box.innerHTML = `<h3>מורים שהעלו</h3>${d.teachers.length ? `<table class="t"><thead><tr><th>מורה</th><th>סמל מוסד</th><th>העלאות</th><th>אחרונה</th><th>מצב</th><th></th></tr></thead><tbody>${d.teachers.map(t => `<tr>
+      <td dir="auto">${esc(t.name)} <small>${esc(t.hint)}</small></td><td>${esc(t.semel)}</td><td>${t.uploads}</td><td>${day(t.last_at)}</td>
+      <td>${t.status === 'blocked' ? '<span class="tag">חסום</span>' : '<span class="tag ok">פעיל</span>'}</td>
+      <td><button class="btn link" data-ttblock="${esc(t.idh)}" data-st="${t.status === 'blocked' ? 'ok' : 'blocked'}">${t.status === 'blocked' ? 'ביטול החסימה' : 'חסימה'}</button></td></tr>`).join('')}</tbody></table>` : '<p class="hint">עוד אף מורה לא העלה מערכת.</p>'}
+    <h3>מערכות לכיתות</h3>${d.classes.length ? `<table class="t"><thead><tr><th>סמל מוסד</th><th>כיתה</th><th>הועלתה ע״י</th><th>מתי</th><th>שיעורים</th><th></th></tr></thead><tbody>${d.classes.map(c => `<tr>
+      <td>${esc(c.semel)}</td><td>${esc(c.clsName)}</td><td dir="auto">${esc(c.by)} <small>${esc(c.byHint)}</small></td><td>${day(c.at)}</td><td>${c.lessons}</td>
+      <td><button class="btn link" data-ttdel="${esc(c.semel)}" data-cls="${esc(c.cls)}">מחיקה</button></td></tr>`).join('')}</tbody></table>` : '<p class="hint">עוד לא הועלו מערכות לכיתות.</p>'}`;
+  box.querySelectorAll('[data-ttblock]').forEach(b => b.onclick = async () => { b.disabled = true; try { await Roles.ttTeacher(b.dataset.ttblock, b.dataset.st); } catch (e) { toast(e.message, 'err'); } loadTeacherControl(v); });
+  box.querySelectorAll('[data-ttdel]').forEach(b => b.onclick = async () => {
+    if (!confirm(`למחוק את המערכת של כיתה ${b.dataset.cls}? כל מי שבכיתה יחזור למערכת של משוב.`)) return;
+    b.disabled = true; try { await Roles.ttAdminDelete(b.dataset.ttdel, b.dataset.cls); } catch (e) { toast(e.message, 'err'); } loadTeacherControl(v);
+  });
+}
 function adminPanelHTML() {
   const t = Roles.token();
   const demo = [...STUDENTS, ...PARENTS, ...TEACHERS, ...ADMINS];
@@ -2283,6 +2342,9 @@ function adminPanelHTML() {
     <div id="rolelist"><p class="hint">טוענת…</p></div>
     <p class="hint">בשרת נשמר רק גיבוב (hash) של המזהה ותווית מוסתרת – לא המייל ולא מספר תעודת הזהות. בחשבון Google השרת בודק את המייל בעצמו. בחשבונות דמו ומשוב התפקיד פותח רק את תצוגת המפתח; לפאנל הזה תמיד צריך סיסמה או קוד מנהל.</p>
     </section>
+    <section class="panel admin-panel" id="ttpanel"><h2>בקרת מורים – מערכות לכיתות</h2>
+    <p class="hint">מורים (כפי שמשוב מזהה אותם באפליקציה), מפתחים ומנהלים יכולים להעלות מערכת שעות לכיתה בבית הספר שלהם, והיא הופכת לברירת המחדל של כל מי שבכיתה. השרת לא יכול לוודא שמי שהאפליקציה מזהה כמורה באמת מורה, ולכן כאן רואים כל מי שהעלה, ואפשר לחסום מורה ולמחוק מערכת.</p>
+    <div id="ttadmin" aria-live="polite"><p class="hint">טוענת…</p></div></section>
     <section class="panel admin-panel" id="trpanel"><h2>לימודים מהמאמן</h2>
     <p class="hint">המאמן של אלומה (תוכנה במחשב) שואל אותה בלילה שאלות <b>מומצאות</b> בחשבונות דמו, ומלמד אותה מילים שהיא לא הבינה. כל לימוד נבדק שהוא לא מקלקל שאלות שכבר עבדו. <b>מה שמאשרים כאן עולה מיד לאלומה של כל המשתמשים</b> (תוך כמה דקות). מקרים מיוחדים מלמדים רק במחשב – כאן אפשר רק להתעלם מהם.</p>
     <h3>המאמן במחשב</h3><div id="trremote" aria-live="polite"><p class="hint">טוענת…</p></div>
@@ -2312,6 +2374,7 @@ function adminPanelHTML() {
     <div class="btns"><button class="btn" id="adminout">יציאה מדף הניהול</button></div></section>`;
 }
 function bindAdminPanel(v) {
+  loadTeacherControl(v);
   const kind = v.querySelector('#rkind'), demoSel = v.querySelector('#rdemo'), idIn = v.querySelector('#rid'), msg = v.querySelector('#rolemsg');
   kind.onchange = () => { const d = kind.value === 'd'; demoSel.hidden = !d; idIn.hidden = d; idIn.value = '';
     idIn.placeholder = kind.value === 'g' ? 'name@gmail.com' : '9 ספרות'; idIn.inputMode = kind.value === 'm' ? 'numeric' : 'email'; };

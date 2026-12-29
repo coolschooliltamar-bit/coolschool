@@ -60,6 +60,17 @@ export function classOf(...places) {
   return null;
 }
 
+// what kind of Mashov user logged in – for the class timetables (a teacher may upload one, 22.12). Mashov's numbers
+// (credential.userType / schoolUserType) are not documented, so they are KEPT and shown in the settings, and a teacher is
+// recognized only by what is certain: a field that says so. A student is one of the children of its own login answer.
+export function userKind(c = {}, a = {}, children = [], userId = null) {
+  const num = v => (typeof v === 'number' && Number.isInteger(v) ? v : null);
+  const said = [c.userType, a.userType, c.schoolUserType, c.userRole, a.userRole, c.role, a.role].map(v => String(v ?? '').toLowerCase());
+  const teacher = said.some(v => /teacher|מורה|staff|employee/.test(v)) || c.isTeacher === true || a.isTeacher === true;
+  const child = children.some(k => (k.childGuid || k.studentGuid) === userId);
+  return { userType: num(c.userType ?? a.userType), schoolUserType: num(c.schoolUserType), teacher, student: child || !teacher };
+}
+
 export class MashovClient {
   // fetchImpl: injectable for tests; timeoutMs: per request
   constructor({ fetchImpl = globalThis.fetch, timeoutMs = 15000 } = {}) {
@@ -83,7 +94,8 @@ export class MashovClient {
     const kid = children[0] || {}, a = body.accessToken || {}, c = body.credential || {};
     const name = kid.childName || [kid.privateName, kid.familyName].filter(Boolean).join(' ') || a.displayName || c.displayName
       || [a.privateName || c.privateName, a.familyName || c.familyName].filter(Boolean).join(' ') || null;   // best effort: field names are unofficial
-    this.session = { userId, csrf, cookie: cookieHeader(res, csrf), at: Date.now(), children: children.length, name, cls: classOf(kid, a, c, body) };
+    this.session = { userId, csrf, cookie: cookieHeader(res, csrf), at: Date.now(), children: children.length, name, cls: classOf(kid, a, c, body),
+      semel: String(c.semel ?? a.semel ?? schoolId ?? '').replace(/\D/g, '') || null, ...userKind(c, a, children, userId) };
     return { userId, children: children.length, name };
   }
 
