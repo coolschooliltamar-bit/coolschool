@@ -25,6 +25,7 @@ import * as EN from './english.js';
 import * as Voice from './voice.js';
 import { DEMO_LOGOUT_BUTTON, MASHOV_APP } from './config.js';
 import { downloadParts } from './split-download.js';
+import * as AppFiles from './app-files.js';
 
 const $app = document.getElementById('app');
 const live = document.getElementById('live');
@@ -175,7 +176,7 @@ function renderLogin() {
       await startLive(await G.signIn());
     } catch (err) { b.disabled = false; msg.innerHTML = `<p class="err">${esc(err.message)}</p>` + inSafari; }
   };
-  const mb = document.getElementById('mashovbtn'); if (mb) mb.onclick = openMashovInfo;
+  const mb = document.getElementById('mashovbtn'); if (mb) { mb.onclick = openMashovInfo; AppFiles.load(); }   // the newest app versions
   document.getElementById('reset').onclick = () => { if (confirm('לאפס את כל נתוני הדמה בדפדפן הזה?')) { resetAll(); renderLogin(); } };
 }
 
@@ -192,7 +193,7 @@ function openMashovInfo() {
   if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'mashovdlg'; dlg.className = 'weekdlg mashovdlg'; dlg.setAttribute('aria-labelledby', 'mashovt'); document.body.append(dlg); dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); }); }
   if (dlg.querySelector('[aria-busy]')) { dlg.showModal(); return; }   // a download is still running: keep its progress
   const apps = [['android', 'אנדרואיד'], ['windows', 'Windows']].map(([k, t]) => {
-    const v = MASHOV_APP[k] || '', https = u => /^https:\/\//.test(u);
+    const srv = AppFiles.latest(k), v = srv ? AppFiles.link(srv) : MASHOV_APP[k] || '', https = u => /^https:\/\//.test(u);
     return { k, t, url: typeof v === 'string' && https(v) ? v : null, split: v.parts?.length && v.parts.every(https) ? v : null };
   });
   const face = (a, note) => `<span class="appicon-i">${APP_ICON[a.k]}</span><b>${a.t}</b><small>${note}</small>`;
@@ -1188,6 +1189,61 @@ var setPage = null;   // the open settings page – null = the list
 const sRow = (page, ic, title, sub, val = '', badge = '') => `<button class="srow" type="button" data-spage="${page}"><span class="sic" aria-hidden="true">${ic}</span><span class="st"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>${badge}${val ? `<span class="sval">${val}</span>` : ''}<span class="schev" aria-hidden="true">‹</span></button>`;
 const sToggle = (id, ic, title, sub, on) => `<label class="srow"><span class="sic" aria-hidden="true">${ic}</span><span class="st"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span><input type="checkbox" class="sw" role="switch" id="${id}" ${on ? 'checked' : ''}></label>`;
 const sGroup = (label, rows) => rows.filter(Boolean).length ? `<h3 class="sgl">${label}</h3><div class="sgroup">${rows.filter(Boolean).join('')}</div>` : '';
+// ---------- settings → "עדכונים": the app versions on Aluma's server; an admin publishes new ones ----------
+const APP_NAMES = { android: 'אנדרואיד', windows: 'Windows' };
+const mb = n => `${Math.max(1, Math.round(n / 1e6))}MB`;
+function updatesPageHTML() {
+  const adm = canAdmin() && !!Roles.token();
+  const row = (v, top) => `<div class="srow appver"><span class="st"><b><bdi dir="ltr">${esc(v.version)}</bdi></b><small>${fmtDate(v.at)} · ${mb(v.size)}</small>${v.notes ? `<small class="appver-n">${esc(v.notes)}</small>` : ''}</span>
+    ${adm ? `<button class="btn link" type="button" data-verdel="${esc(v.id)}" data-vername="${esc(APP_NAMES[v.app])} ${esc(v.version)}">מחיקה</button>` : ''}<a class="btn ${top ? 'primary' : ''}" href="${esc(AppFiles.link(v))}" download>הורדה</a></div>`;
+  const app = k => {
+    const [now, ...old] = AppFiles.versions(k);
+    return `<h3>${APP_NAMES[k]}</h3>${now ? `<div class="sgroup">${row(now, true)}</div>${old.length ? `<details class="smore"><summary>גרסאות קודמות (${old.length})</summary><div class="sgroup">${old.map(v => row(v)).join('')}</div></details>` : ''}`
+      : MASHOV_APP[k] ? `<div class="sgroup"><div class="srow"><span class="st"><b>הגרסה שבאתר</b></span><button class="btn primary" type="button" data-sitever="${k}">הורדה</button></div></div>` : '<p class="hint">עוד אין גרסה להורדה.</p>'}`;
+  };
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  return `<div id="appvers">${app('android')}${app('windows')}</div>
+    <p class="hint">מתקינים את הגרסה החדשה מעל הקיימת, בלי למחוק את אלומה. באייפון האתר מתעדכן לבד.</p>
+    ${adm ? `<h3>פרסום גרסה חדשה</h3>
+    <form class="verform" id="verform"><label for="verfile">קובץ (APK או EXE)</label><input type="file" id="verfile" accept=".apk,.exe" required>
+      <label for="vernum">מספר גרסה</label><input type="text" id="vernum" dir="ltr" required value="${d.getFullYear()}.${p(d.getMonth() + 1)}${p(d.getDate())}.${p(d.getHours())}${p(d.getMinutes())}">
+      <label for="vernotes">מה חדש?</label><textarea id="vernotes" rows="3" maxlength="1000"></textarea>
+      <button class="btn primary" id="vergo">פרסום לכולם</button></form>
+    <p class="hint">הגרסה תופיע לכולם מיד. שלוש הגרסאות האחרונות נשמרות, ומחיקת גרסה מחזירה את הקודמת.</p>`
+    : canAdmin() ? '<div class="btns"><button class="btn" type="button" data-go="admin">כניסת מנהל, לפרסום גרסה חדשה</button></div>' : ''}
+    <div id="vermsg" role="status"></div>`;
+}
+let verBusy = false;
+function bindUpdatesPage(v) {
+  const msg = v.querySelector('#vermsg'), say = (t, err) => { msg.innerHTML = t ? `<p class="${err ? 'err' : 'hint'}">${esc(t)}</p>` : ''; };
+  const draw = () => { const box = document.getElementById('appvers'); if (!box) return; const t = document.createElement('div'); t.innerHTML = updatesPageHTML(); box.replaceWith(t.querySelector('#appvers')); bindList(); AppFiles.markSeen(); };
+  const bindList = () => {
+    v.querySelectorAll('[data-verdel]').forEach(b => b.onclick = async () => {
+      if (!confirm(`למחוק את ${b.dataset.vername}? אף אחד לא יוכל להוריד אותה יותר.`)) return;
+      b.disabled = true; try { await AppFiles.remove(b.dataset.verdel); draw(); say('הגרסה נמחקה.'); } catch (e) { b.disabled = false; say(e.message, true); }
+    });
+    v.querySelectorAll('[data-sitever]').forEach(b => b.onclick = async () => {
+      const f = MASHOV_APP[b.dataset.sitever];
+      if (typeof f === 'string') { const a = document.createElement('a'); a.href = f; a.download = ''; a.click(); return; }
+      b.disabled = true;
+      try { await downloadParts(f, x => { b.textContent = `${Math.floor(x * 100)}%`; }); say('הקובץ ירד.'); } catch { say('ההורדה נכשלה. נסו שוב.', true); }
+      b.disabled = false; b.textContent = 'הורדה';
+    });
+  };
+  bindList(); AppFiles.load().then(draw);
+  const goAdmin = v.querySelector('[data-go="admin"]'); if (goAdmin) goAdmin.onclick = () => go('admin');
+  const f = v.querySelector('#verform'); if (!f) return;
+  f.onsubmit = async e => {
+    e.preventDefault(); if (verBusy) return;
+    const file = f.querySelector('#verfile').files[0], app = file && AppFiles.appOf(file), version = f.querySelector('#vernum').value.trim();
+    if (!app) return say('בחרו קובץ APK או EXE.', true);
+    if (!confirm(`לפרסם לכולם את ${APP_NAMES[app]} ${version}?`)) return;
+    const b = f.querySelector('#vergo'); verBusy = b.disabled = true; say('מעלה… לא לסגור את הדף.');
+    try { await AppFiles.upload({ file, version, notes: f.querySelector('#vernotes').value }, x => { b.textContent = x < 1 ? `מעלה… ${Math.floor(x * 100)}%` : 'מפרסם…'; }); f.reset(); draw(); say(`${APP_NAMES[app]} ${version} פורסמה לכולם.`); }
+    catch (err) { say(err.message, true); }
+    verBusy = b.disabled = false; b.textContent = 'פרסום לכולם';
+  };
+}
 function renderSettings() {
   const v = document.getElementById('view');
   const mem = db().memories[ctx.userId] || [];
@@ -1261,6 +1317,8 @@ function renderSettings() {
   }
   rows.priv.push(sToggle('sharelearn', '🤝', 'עזרה בשיפור אלומה', 'משתפת רק מילים בודדות – בלי משפטים, שמות או מידע אישי', (db().settings[ctx.userId] || {}).shareLearning !== false));
   rows.priv.push(`<button class="srow sdel" type="button" id="clearhist"><span class="sic" aria-hidden="true">🗑️</span><span class="st"><b>מחיקת כל השיחות</b></span></button>`);
+  pages.updates = { title: 'עדכונים', html: updatesPageHTML() };
+  rows.more.unshift(sRow('updates', '⬇️', 'עדכונים', 'הגרסאות של אפליקציית אלומה להורדה', '', AppFiles.isNew() ? '<span class="sbadge">חדש</span>' : ''));
   if (setPage && !pages[setPage]) setPage = null;
   const html = setPage ? `<section class="spage"><div class="sp-h"><button class="iconbtn ghost" type="button" id="spback" aria-label="חזרה להגדרות">›</button><h2>${pages[setPage].title}</h2></div>${pages[setPage].html}</section>`
     : `<section class="slist"><h2 class="sl-h">הגדרות</h2>
@@ -1268,6 +1326,7 @@ function renderSettings() {
       ${sGroup('חיבורים', rows.conn)}${sGroup('אלומה', rows.me)}${sGroup('התראות', rows.notif)}${sGroup('פרטיות', rows.priv)}${sGroup('עוד', rows.more)}</section>`;
   v.innerHTML = html;
   v.querySelectorAll('[data-spage]').forEach(b => b.onclick = () => { setPage = b.dataset.spage; renderSettings(); window.scrollTo(0, 0); const m = document.querySelector('.main'); if (m) m.scrollTop = 0; });
+  if (setPage === 'updates') bindUpdatesPage(v);
   const back = v.querySelector('#spback'); if (back) back.onclick = () => { setPage = null; renderSettings(); };
   const picker = v.querySelector('#gpicker');
   if (picker) {
