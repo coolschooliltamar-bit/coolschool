@@ -320,7 +320,7 @@ function route(ctx, t, raw, activeStudentId, convo) {
   if (/(שלום|היי|הי|בוקר טוב|ערב טוב|מה את יודעת|עזרה|מה אפשר|מי את)/.test(t)) {
     return reply(`אני אלומה, עוזרת AI של בית הספר. אני יכולה לענות על ציונים, מטלות, מערכת שעות, נוכחות והודעות, ולנסח הודעה למורה.`, { chips: DEFAULT_CHIPS[ctx.role] });
   }
-  return reply('לא בטוחה שהבנתי. אני כאן בשביל הלימודים – ציונים, מטלות, מערכת שעות, נוכחות והודעות. אפשר לנסות אחת מאלה:', { chips: DEFAULT_CHIPS[ctx.role] });
+  return reply('לא בטוחה שהבנתי. אני כאן בשביל הלימודים – ציונים, מטלות, מערכת שעות, נוכחות והודעות. אפשר לנסות אחת מאלה:', { chips: DEFAULT_CHIPS[ctx.role], unknown: true });
 }
 
 function progressAnswer(ctx, sid) {

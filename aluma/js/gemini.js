@@ -60,6 +60,9 @@ function netReason(e) {
   const tech = m.replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
   return `${why}${tech ? ` (${tech})` : ''}.`;
 }
+// the tokens Google reports for each answer (usageMetadata) – numbers only, for the pilot's cost (js/pilot.js)
+let usageSink = null;
+export const onUsage = fn => { usageSink = fn; };
 async function call(path, body, timeoutMs = 15000) {   // a slow model is skipped quickly for the next one
   const url = `${useOwnKey() ? 'https://generativelanguage.googleapis.com' : PROXY}/v1beta/${path}`;
   const headers = { 'Content-Type': 'application/json', ...(useOwnKey() ? {} : APP_HEADERS) };
@@ -94,6 +97,7 @@ async function call(path, body, timeoutMs = 15000) {   // a slow model is skippe
       : r.status === 503 ? 'השרתים של Gemini עמוסים כרגע.' : `Gemini החזיר שגיאה (${r.status}).`);
     err.status = r.status; throw err;
   }
+  if (usageSink && j.usageMetadata) try { usageSink({ model: (path.match(/^models\/([\w.-]+):/) || [])[1] || '', ...j.usageMetadata }); } catch { /* never in the way of an answer */ }
   return j;
 }
 

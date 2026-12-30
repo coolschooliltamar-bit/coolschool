@@ -6,6 +6,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
 process.env.ALUMA_DIR = path.join(__dirname, 'aluma');
+process.env.ALUMA_VARIANT = require('./package.json').alumaVariant || '';   // the pilot: R (drawn on the device), A or B; written by build-apps.sh
 const PORT = 47890;            // fixed, so the app's saved settings (school, theme, chats) stay between launches
 
 if (!app.requestSingleInstanceLock()) app.quit();
