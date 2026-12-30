@@ -111,7 +111,7 @@ function findDay(t) {
   if (/מחר/.test(t)) return 1;
   if (/היום|עכשיו/.test(t)) return 0;
   if (/אתמול/.test(t)) return -1;
-  for (let i = 0; i < 7; i++) if (t.includes(`יום ${DAYS[i]}`) || t.includes(`ב${DAYS[i]}`) || new RegExp(`(^| )עד ${DAYS[i]}( |$)`).test(t)) {
+  for (let i = 0; i < 7; i++) if (t.includes(`יום ${DAYS[i]}`) || t.includes(`ב${DAYS[i]}`) || new RegExp(`(^| )(עד|ל)${DAYS[i]}( |$)`).test(t)) {   // round 44: also "לראשון"
     let d = 0; while (dayOffset(d).getDay() !== i) d++;
     if (d === 0 && new RegExp(`יום ${DAYS[i]} (ה)?הבא`).test(t)) d = 7;   // "ביום ראשון הבא" said on a Sunday = next week (training 28.12)
     return d;
@@ -611,6 +611,17 @@ function gradesAnswer(ctx, sid, subject, plural, t) {
     const inSub = subject ? ` ב${subjectName(subject)}` : '', got = ctx.role === 'parent' ? `${nameOf(sid)} ${g(STUDENTS.find(s => s.id === sid), 'קיבל', 'קיבלה')}` : 'קיבלת';
     return reply(hit.length ? `${got} **${n}** ${hit.length === 1 ? 'פעם אחת' : `${hit.length} פעמים`}${inSub}${hit.length <= 5 ? ': ' + hit.map(x => subject ? fmtDate(x.date) : `${subjectName(x.subject)} (${fmtDate(x.date)})`).join(', ') : ''}.` : `עוד לא ${got} ${n}${inSub}.`, { cards: hit.slice(0, 6).map(x => ({ ...x, gtype: x.type, type: 'grade' })) });
   }
+  // round 44: "כמה ציונים יש לי (במתמטיקה)" → counted (was: the last 5, no number); "… בכל מקצוע" / "באיזה מקצוע יש לי הכי הרבה ציונים" → per subject
+  if (/(^| )כמה ציונים (יש|קיבלתי|קיבל|קיבלה)( |$)/.test(t) && !periodDays(t) && !/(מתחת|מעל|פחות|יותר|נכשל)/.test(t)) {
+    const has = ctx.role === 'parent' ? `יש ל${nameOf(sid)}` : 'יש לך';
+    if (/בכל מקצוע/.test(t) && !subject) {
+      const by = {}; r.data.forEach(x => { by[x.subject] = (by[x.subject] || 0) + 1; });
+      const rows = Object.entries(by).sort((a, b) => b[1] - a[1]), top = rows.filter(x => x[1] === rows[0][1]);
+      return reply(`${has} ${r.data.length} ציונים. הכי הרבה ${top.length > 1 ? `– ${top.length} מקצועות בתיקו, ${rows[0][1]} בכל אחד: ${top.map(x => subjectName(x[0])).join(', ')}` : `ב${subjectName(rows[0][0])} (${rows[0][1]})`}.`, { cards: [{ type: 'list', title: 'ציונים בכל מקצוע', rows: rows.map(([k, n]) => [subjectName(k), String(n)]) }] });
+    }
+    const inSub = subject ? ` ב${subjectName(subject)}` : '';
+    return reply(`${has} ${r.data.length === 1 ? 'ציון אחד' : `${r.data.length} ציונים`}${inSub} במערכת.`, { cards: r.data.slice(0, 6).map(x => ({ ...x, gtype: x.type, type: 'grade' })) });
+  }
   const thr = t.match(/(פחות מ|מתחת ל|נמוך מ|מעל|יותר מ|גבוה מ)[- ]?(\d{1,3})/);
   if (thr) {
     const n = +thr[2], below = /(פחות|מתחת|נמוך)/.test(thr[1]);
@@ -749,6 +760,13 @@ function assignmentsAnswer(ctx, sid, subject, t) {
     const dn = `יום ${dayName(end)}`, inSub = subject ? ` ב${subjName(subject)}` : '';
     return reply(due.length ? `עד ${dn} ${ctx.role === 'parent' ? `יש ל${nameOf(sid)}` : 'יש לך'} ${due.length === 1 ? 'מטלה אחת' : `${due.length} מטלות`}${inSub} להגשה:` : `אין ${childPrefix(ctx, sid)}מטלות${inSub} להגשה עד ${dn}.${emoji(ctx, '✅')}`, { cards: due.map(a => ({ type: 'assignment', ...a })) });
   }
+  // round 44: "יש שיעורי בית לראשון" / "מה יש להגיש ליום שני" / "להגיש ביום חמישי" → only what is due ON that day (was: the whole week)
+  const onDay = byDay == null && /(^| )(ל|ב)(יום )?(ראשון|שני|שלישי|רביעי|חמישי|שישי)( |$)/.test(t) && !/(^| )(עד|מאז|מ)(יום )?(ראשון|שני|שלישי|רביעי|חמישי|שישי)( |$)/.test(t) ? findDay(t) : null;
+  if (onDay != null && onDay > 0) {
+    const d = dayOffset(onDay), inSub = subject ? ` ב${subjName(subject)}` : '', dn = `יום ${dayName(d)} (${fmtDate(d)})`;
+    const due = all.data.filter(a => a.status !== 'submitted' && a.due && new Date(a.due).toDateString() === d.toDateString());
+    return reply(due.length ? `ל${dn} ${ctx.role === 'parent' ? `יש ל${nameOf(sid)}` : 'יש לך'} ${due.length === 1 ? `מטלה אחת${inSub} להגשה: "${due[0].title}"` : `${due.length} מטלות${inSub} להגשה:`}` : `אין ${childPrefix(ctx, sid)}מטלות${inSub} להגשה ב${dn}.${emoji(ctx, '✅')}`, { cards: due.map(a => ({ type: 'assignment', ...a })) });
+  }
   const r = { ...all, data: all.data.filter(a => a.status !== 'submitted') };
   const late = r.data.filter(a => a.due && new Date(a.due) < NOW);
   const span = month ? 31 : 7;
@@ -805,6 +823,9 @@ function weekWindow(t) {
   if (/(שבוע הבא|בשבוע הבא)/.test(t)) return { from: day(7), to: day(14), days: 14, when: 'בשבוע הבא' };
   if (/(השבוע|בשבוע)/.test(t)) return { from: NOW, to: day(7), days: 7, when: 'השבוע' };
   if (/(^| )מחר( |$)/.test(t)) return { from: new Date(d0.getTime() + 864e5), to: new Date(d0.getTime() + 2 * 864e5), days: 2, when: 'מחר' };
+  // round 44: a named day ("יש מבחן ביום חמישי", "יש לי מבחן לראשון") → that day only (was: the whole month)
+  const nd = /(^| )(ב|ל)?(יום )?(ראשון|שני|שלישי|רביעי|חמישי|שישי)( |$)/.test(t) && !/(^| )(עד|מאז|מ)(יום )?(ראשון|שני|שלישי|רביעי|חמישי|שישי)( |$)/.test(t) ? findDay(t) : null;
+  if (nd != null && nd > 0) { const f = new Date(d0.getTime() + nd * 864e5); return { from: f, to: new Date(f.getTime() + 864e5), days: nd + 1, when: `ביום ${dayName(f)} (${fmtDate(f)})` }; }
   return { from: NOW, to: new Date(NOW.getTime() + 30 * 864e5), days: 30, when: 'בחודש הקרוב' };
 }
 function examsAnswer(ctx, sid, t, sub) {
@@ -1178,12 +1199,14 @@ const PHRASES = [
   [/^ מה (למדנו|למדו|לימדו|עשינו)( היום| אתמול)? ב(ה)?(שיעור )?([^ ]+) $/, (m, a, b, c, d, sub) => ` מה היה בשיעור ב${d && /^ב/.test(sub) ? sub.slice(1) : sub} `],   // what was taught → not in the data (scheduleSmart says so)
   // round 36: a failing grade (under 55) – "כמה נכשלתי", "יש לי ציון נכשל", "נכשלתי במשהו"
   [/^ (כמה (פעמים )?נכשלתי|יש לי (ציון |ציונים )?(נכשל|נכשלים)|נכשלתי (במשהו|במבחן)?|כמה (ציונים )?נכשלים יש לי|יש לי נכשלים) $/, ' כמה ציונים מתחת ל-55 יש לי '],
+  // round 44: "באיזה מקצוע יש לי הכי הרבה ציונים" (it gave the best average) → the count per subject
+  [/^ באיזה (מקצוע|שיעור) (יש לי|קיבלתי) (הכי הרבה ציונים|הכי הרבה מבחנים|ציונים הכי הרבה) $/, ' כמה ציונים יש לי בכל מקצוע '],
   // round 37: "באיזה מקצוע אני הכי מחסיר / יש לי הכי הרבה חיסורים / אני הכי מאחר" (it gave the best AVERAGE) → attendance per subject
   [/^ באיזה (מקצוע|שיעור) (יש ל([^ ]+) |([^ ]+) )?(הכי )?(הרבה )?(הכי )?(חיסורים|היעדרויות|מחסיר|מחסירה|מחסר|מחסרת|חיסרתי)( הכי)?( הרבה)? $/, (m, a, b, w1, w2) => { const w = w1 || w2; return ` כמה חיסורים יש ${!w || /^(י|אני|הכי)$/.test(w) ? 'לי' : 'ל' + w.replace(/^ל/, '')} בכל מקצוע `; }],
   [/^ באיזה (מקצוע|שיעור) (יש ל([^ ]+) |([^ ]+) )?(הכי )?(הרבה )?(הכי )?(איחורים|מאחר|מאחרת|איחרתי)( הכי)?( הרבה)? $/, (m, a, b, w1, w2) => { const w = w1 || w2; return ` כמה איחורים יש ${!w || /^(י|אני|הכי)$/.test(w) ? 'לי' : 'ל' + w.replace(/^ל/, '')} בכל מקצוע `; }],
   [/ בעוד יומיים /, ' מחרתיים '],
   [/ בעוד (\d|שלושה|ארבעה|חמישה|שישה) ימים /, (m, n) => { const k = { שלושה: 3, ארבעה: 4, חמישה: 5, שישה: 6 }[n] || Number(n); return k >= 1 && k <= 6 ? ` ביום ${DAYS[dayOffset(k).getDay()]} ` : m; }],
-  [/^ (כמה ימים|כמה זמן|בעוד כמה ימים|עוד כמה ימים|עוד כמה זמן)( נשארו| יש)?( לי)? (עד )?(ה)?(מבחן|בוחן|בחינה)( הבא| הקרוב)?( ב[^ ]+)? $/, (m, a, b, c, d, e, f, g, sub) => ` מתי המבחן${sub || ''} `],
+  [/^ (כמה ימים|כמה זמן|בעוד כמה ימים|עוד כמה ימים|עוד כמה זמן)( נשארו| נשאר| יש)?( לי)? (עד |ל)?(ה)?(מבחן|בוחן|בחינה)( הבא| הקרוב)?( ב[^ ]+)? $/, (m, a, b, c, d, e, f, g, sub) => ` מתי המבחן${sub || ''} `],
   [/^ (באיזה|איזה) יום (יש לי|בשבוע יש לי|יש לי בשבוע) (הכי (הרבה|מעט)|הכי (ארוך|קצר)|יותר) שיעורים $/, ' כמה שיעורים יש לי השבוע '],
   [/^ (איזה|מה) (יום|היום) (הכי )?(ארוך|קצר)( שלי)?( בשבוע| השבוע)? $/, ' כמה שיעורים יש לי השבוע '],
   // tests: "טסט" = מבחן ("בטסט", "הטסט", "טסטים")
@@ -1197,7 +1220,8 @@ const PHRASES = [
   [/(^| )הכי (תותח|תותחית|מלך|מלכה|אלוף|אלופה|שולט|שולטת) /g, '$1הכי חזק '],
   [/(^| )הכי (על הפנים|נופל|נופלת|דפוק|דפוקה) /g, '$1הכי חלש '], [/(^| )במה אני הכי /g, '$1באיזה מקצוע אני הכי '],
   // 28.12 – training here (questions written + labelled, then checked against every eval set): everyday wordings
-  [/(^| )שיעורים בבית /g, '$1שיעורי בית '],                                                                  // "יש לי שיעורים בבית למחר" (was: the timetable)
+  [/(^| )שיעורים בבית /g, '$1שיעורי בית '],
+  [/(^| )השיעורי בית( |$)/g, '$1שיעורי הבית$2'],                                                               // round 44: "מה עם השיעורי בית בתנך" (was: the next lesson)                                                                  // "יש לי שיעורים בבית למחר" (was: the timetable)
   [/(^| )(עבודה|מטלה|הגשה|עבודות|מטלות|הגשות) (ש)?(אני )?(מפספס|מפספסת|פספסתי|שכחתי) /g, '$1מטלה שלא הגשתי '],   // "יש עבודה שאני מפספס" (was: attendance)
   [/^ מה (יש לי )?ב(שעה|שיעור) (ה)?(ראשונה|ראשון|שנייה|שני|שלישית|שלישי|רביעית|רביעי|חמישית|חמישי|שישית|שישי|שביעית|שביעי|שמינית|שמיני) /, ' איזה שיעור יש לי בשעה ה$4 '],   // "מה בשעה השלישית"
   [/(^| )(שם של|השם של) (ה)?(מורה|מורה של|מחנכת|מחנך) /g, '$1מי ה$4 '],                                     // "שם של המורה לתנך"

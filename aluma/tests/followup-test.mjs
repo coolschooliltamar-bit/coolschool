@@ -127,4 +127,13 @@ ok(followUp(G, 'מה הציון שלי באנגלית') === null, 'a full questi
   const A = q => { const ctx = buildContext('u-noa'); const r = routeQuestion(ctx, q); return answer(ctx, q, { activeStudentId: 'u-noa', intent: r.intent || undefined, routed: r.t }).text; };
   ok(!/קיבלת/.test(A('כמה זמן עד המבחן במתמטיקה')), '"כמה זמן עד המבחן" → not a past grade');
   ok(/החופשות/.test(A('מתי החופש')), '"מתי החופש" → not in the data'); }
+// round 44: a named day for hand-ins / exams; "השיעורי בית"; grade counts
+{ const { answer, routeQuestion } = await import('../js/engine.js'); const { buildContext } = await import('../js/auth.js');
+  const A = q => { const ctx = buildContext('u-noa'); const r = routeQuestion(ctx, q); return answer(ctx, q, { activeStudentId: 'u-noa', intent: r.intent || undefined, routed: r.t }).text; };
+  ok(/יום ראשון/.test(A('יש שיעורי בית לראשון')) && !/השבוע/.test(A('יש שיעורי בית לראשון')), '"יש שיעורי בית לראשון" → that day');
+  ok(!/השיעור הבא/.test(A('מה עם השיעורי בית בתנך')), '"השיעורי בית בתנך" → hand-ins, not the next lesson');
+  ok(/יום שני/.test(A('יש מבחן ביום שני')) && !/בחודש הקרוב/.test(A('יש מבחן ביום שני')), '"יש מבחן ביום שני" → that day');
+  ok(!/קיבלת/.test(A('כמה זמן נשאר למבחן במתמטיקה')), '"כמה זמן נשאר למבחן" → not a past grade');
+  ok(/^יש לך \d+ ציונים במתמטיקה/.test(A('כמה ציונים יש לי במתמטיקה')), '"כמה ציונים יש לי במתמטיקה" → counted');
+  ok(!/ממוצע/.test(A('באיזה מקצוע יש לי הכי הרבה ציונים')), '"הכי הרבה ציונים" → counted, not the best average'); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
