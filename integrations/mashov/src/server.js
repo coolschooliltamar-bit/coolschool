@@ -150,6 +150,13 @@ export function createApp(state, { mock = false, geminiProxy = GEMINI_PROXY } = 
   app.get('/api/tools', (req, res) => res.json({ anthropic: anthropicTools, openai: openaiTools, gemini: geminiTools }[req.query.format || 'anthropic'] || anthropicTools));
   app.post('/api/tools/:name', wrap(req => runTool(need(), req.params.name, (req.body && req.body.input) || {})));
   app.post('/api/login', wrap(async () => { const a = need(); a.client.logout(); await a.ensure(); return a.status(); }));
+  // a request that arrived damaged (e.g. security software on the PC changed it) never reaches a route: Express would answer
+  // an HTML page. Say so in JSON, with the kind of damage only – never the body (it may hold a password) (30.12, "שגיאה 400")
+  app.use((err, req, res, next) => {
+    if (res.headersSent) return next(err);
+    const status = err.status >= 400 && err.status < 500 ? err.status : 500, kind = /^[a-z.]{3,40}$/.test(err.type || '') ? err.type : 'unknown';
+    res.status(status).json({ error: status === 500 ? 'שגיאה באלומה עצמה' : `הבקשה הגיעה פגומה (${kind})`, damaged: status === 400, kind });
+  });
   return app;
 }
 

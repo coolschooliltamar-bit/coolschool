@@ -11,8 +11,13 @@ export const ON = globalThis.ALUMA_MASHOV === true;
 export const DIRECT = globalThis.ALUMA_DIRECT === true;
 async function call(path, body) {
   if (DIRECT) return (await import('./mashov-direct.js')).call(path, body);
-  const r = await fetch(`/api/mashov/${path}`, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
-  const j = await r.json().catch(() => ({}));
+  const ask = async () => { const r = await fetch(`/api/mashov/${path}`, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}); return [r, await r.json().catch(() => ({}))]; };
+  // 400 with no reason / marked damaged = the request was broken on its way to the server inside this computer (30.12, the
+  // user's screenshot). It was never handled, so asking once more is safe – also for a login or a justification.
+  const damaged = ([x, y]) => x.status === 400 && (y.damaged || !y.error);
+  let got = await ask(); if (damaged(got)) { await new Promise(ok => setTimeout(ok, 400)); got = await ask(); }
+  const [r, j] = got;
+  if (damaged(got)) throw Object.assign(new Error(`הבקשה נפגמה בדרך, בתוך המחשב הזה, עוד לפני שהגיעה למשוב${j.kind ? ` (${j.kind})` : ''}. זו לא בעיה בסיסמה. סגרו את אלומה ופתחו שוב. אם זה חוזר, ייתכן שתוכנת סינון, VPN או אנטי-וירוס משנה את הבקשה.`), { status: 400 });
   if (!r.ok) throw Object.assign(new Error(j.error || `השרת המקומי החזיר שגיאה ${r.status}`), { status: r.status, missing: j.missing || null, wrongPassword: !!j.wrongPassword, useLogin: !!j.useLogin });
   return j;
 }
