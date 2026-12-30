@@ -1,5 +1,5 @@
 // Names from a screenshot (wa-screen.js) – the rules, without a browser. The reading itself: integrations/mashov/test/whatsapp-screen.e2e.cjs
-import { layout, fixHebrew, cleanTitle, hasSender, isGroupsFilter, knownName, pickGroups } from '../js/wa-screen.js';
+import { layout, isChatList, fixHebrew, cleanTitle, hasSender, isGroupsFilter, knownName, pickGroups } from '../js/wa-screen.js';
 import { isScreenRequest } from '../js/wa-groups.js';
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
 const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} ${JSON.stringify(a)}`);
@@ -17,5 +17,7 @@ const circles = (cx, skip = -1) => img(400, 700, (x, y) => [0, 1, 2, 3, 4, 5].so
 const L = layout(circles(360)), M = layout(circles(40, 2));
 ok(L.rtl && L.rows.length === 6 && !M.rtl && M.rows.length === 6 && Math.abs(M.rows[2] - 328) < 4, 'rows from the pictures, on both sides; a missing one is filled in');
 ok(layout(img(400, 700, () => false)) === null && layout(img(400, 700, (x, y) => (x * 7 + y * 13) % 5 < 2)) === null, 'not a chat list → null');
+const lines = (x, y) => [0, 1, 2, 3, 4, 5].some(i => x > 120 && x < 300 && (Math.abs(y - 168 - i * 74) < 6 || Math.abs(y - 192 - i * 74) < 6)), dot = (x, y) => [0, 1, 2, 3, 4, 5].some(i => (x - 360) ** 2 + (y - 180 - i * 74) ** 2 < 625);
+ok(isChatList(img(400, 700, (x, y) => dot(x, y) || lines(x, y))) && !isChatList(img(400, 700, dot)) && !isChatList(img(400, 700, lines)), 'looks like a list of chats: round pictures with two lines each');
 ok(['תוסיפי את כולם', 'תצרפי את כל הקבוצות'].every(isScreenRequest) && !['תסביר לי את התמונה', 'תוסיפי את האירוע ליומן', 'מה זה קבוצת המספרים?'].some(isScreenRequest), 'the request with a picture');
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

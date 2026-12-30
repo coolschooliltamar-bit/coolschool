@@ -1396,7 +1396,7 @@ html.floating .lockscreen { inset: auto 10px 10px; border: 1px solid var(--line)
 /* names read from a screenshot: can be corrected in place */
 .wa-pick .pick.wa-read { flex: 1 1 100%; flex-wrap: nowrap; border-radius: 14px; }
 .wa-pick .pick.wa-read input[type=text] { flex: 1; min-width: 0; width: auto; height: auto; border: 0; background: none; color: inherit; font: inherit; padding: 6px 4px; }
-.wa-shot { cursor: pointer; }
+.wa-shot { cursor: pointer; } .wa-shotbox { align-items: center; margin-bottom: 12px; }
 /* 30.12 (the user's screenshot: "התנתקות" was cut at the left edge on a phone): with the clock and the bell, the top bar
    was wider than a phone. On a narrow phone the light/dark button leaves the bar (it is also in the menu), the clock
    shows only its icon and the gaps get smaller. */

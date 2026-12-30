@@ -153,6 +153,14 @@ export async function pixels(file) {
   const c = document.createElement('canvas'); c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
   const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0, c.width, c.height); bmp.close(); return g.getImageData(0, 0, c.width, c.height);
 }
+// does the picture look like a list of chats? (no reading – a fraction of a second). Such a picture is never sent to Gemini,
+// whatever was written with it: round pictures at equal distances, and two lines of text next to most of them
+export function isChatList(img) {
+  const L = layout(img); if (!L || L.rows.length < 3) return false;
+  const two = L.rows.filter(y => { const b = rowBoxes(img, L, y); return b.name && b.last; }).length;
+  return two >= 3 && two >= L.rows.length * 0.6;
+}
+export async function looksLikeChats(file) { try { return isChatList(await pixels(file)); } catch { return false; } }
 // file: the screenshot. known: the groups this device knows. onStep(done, all) → { groups, maybe, people, filter } ; not a chat list → null
 export async function readScreen(file, { known = [], onStep = () => {} } = {}) {
   const img = await pixels(file), L = layout(img); if (!L) return null;
