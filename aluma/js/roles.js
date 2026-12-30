@@ -63,8 +63,6 @@ export const admin = withToken;   // other admin requests (app-files.js)
 export const list = () => withToken('/admin/roles');
 export const set = body => withToken('/admin/set', body);
 export const setPassword = password => withToken('/admin/password', { password });
-export const waList = () => withToken('/admin/wa/list');
-export const waSet = body => withToken('/admin/wa/set', body);
 // test groups: the admin's own groups for checking that Aluma receives WhatsApp messages
 export const waTestList = () => withToken('/admin/wa/test/list');
 export const waTestSet = body => withToken('/admin/wa/test/set', body);

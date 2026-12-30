@@ -15,7 +15,6 @@ export function resultText(r) {
   const q = list => list.map(g => `"${g}"`).join(', '), out = [];
   if (r.added.length) out.push(`✓ ${r.added.length === 1 ? 'נוספה הקבוצה' : 'נוספו הקבוצות'} ${q(r.added)}.`);
   if (r.already.length) out.push(`${q(r.already)} – כבר ברשימה.`);
-  if (r.blocked.length) out.push(`${q(r.blocked)} – מנהל הגביל את החשבון לקבוצות אחרות.`);
   if (r.full.length) out.push(`${q(r.full)} – לא נוספו: אפשר עד ${WG.MAX_GROUPS} קבוצות.`);
   return out.join(' ');
 }
@@ -53,15 +52,15 @@ export function mountAdd(root, ctx, { found = { rows: [], dead: 0 }, browse = fa
     : r.read && r.state === 'new' ? `<div class="wa-pick" data-row="${i}"><span class="pick inline wa-read"><input type="checkbox" value="${esc(r.name)}" aria-label="להוסיף את ${esc(r.name)}" ${r.on.has(r.name) ? 'checked' : ''}><input type="text" dir="auto" maxlength="${WG.MAX_NAME}" value="${esc(r.name)}" aria-label="שם הקבוצה – אפשר לתקן"></span></div>`
     : `<div class="wa-pick" data-row="${i}">${pickRow(r.name, r.on.has(r.name), r.state === 'new' && WA.mode() === 'notifications' ? WAITS : '')}</div>`;
   const draw = async () => {
-    const mine = WA.chosen(ctx), listed = rows.flatMap(r => [r.want, r.name, ...r.options]).map(WG.norm);
-    const more = browse ? WG.schoolFirst((await WA.joined(ctx)).filter(g => !mine.some(m => WG.norm(m) === WG.norm(g)) && !listed.includes(WG.norm(g)))).slice(0, 12) : [];
+    const listed = rows.flatMap(r => [r.want, r.name, ...r.options]).map(WG.norm);
+    const more = browse ? WG.schoolFirst((await WA.suggestable(ctx)).filter(g => !listed.includes(WG.norm(g)))).slice(0, 12) : [];
     root.innerHTML = `<div class="wadd">${title ? `<b class="wadd-t">${esc(title)}</b>` : ''}
       ${rows.some(r => r.read && r.state === 'new' && !r.maybe) ? '<p class="hint">בדקו את השמות, במיוחד את מספר הכיתה. אפשר לתקן כאן – השם צריך להיות כמו בוואטסאפ.</p>' : ''}
       ${rows.map((r, i) => (r.maybe ? '' : rowHTML(r, i))).join('')}
       ${rows.some(r => r.maybe) ? `<p class="hint">לא בטוחה שאלה קבוצות. סמנו רק את מה שכן:</p>${rows.map((r, i) => (r.maybe ? rowHTML(r, i) : '')).join('')}` : ''}
       ${dead ? `<p class="err">${dead === 1 ? 'לא הצלחתי לקרוא מהקישור את שם הקבוצה' : `לא הצלחתי לקרוא את השם מ־${dead} קישורים`} – אולי הקישור בוטל או שאין אינטרנט. אפשר לכתוב כאן את השם:</p>` : ''}
       ${more.length ? `<p class="hint">קבוצות שאני מכירה מהמכשיר הזה:</p><div class="wa-pick" data-more>${more.map(g => pickRow(g, false)).join('')}</div>` : ''}
-      ${WA.limit(ctx).length ? '' : `<form class="formrow wadd-f"><input type="text" dir="auto" aria-label="שם קבוצה או קישור" placeholder="עוד קבוצה: שם (בערך) או קישור" autocomplete="off"><button class="btn" type="submit">חיפוש</button></form>`}
+      <form class="formrow wadd-f"><input type="text" dir="auto" aria-label="שם קבוצה או קישור" placeholder="עוד קבוצה: שם (בערך) או קישור" autocomplete="off"><button class="btn" type="submit">חיפוש</button></form>
       <div class="btns"><button class="btn primary" type="button" data-wadd>הוספה</button>${onCancel ? '<button class="btn ghost" type="button" data-wcancel>ביטול</button>' : ''}</div>
       <div class="wadd-m" aria-live="polite">${note}</div></div>`;
     note = '';
@@ -96,7 +95,7 @@ export function mountOffer(root, ctx, onChange, { fresh = true } = {}) {
       <div class="btns"><button class="btn primary" type="button" data-myes>כן, זו הקבוצה</button><button class="btn ghost" type="button" data-mno>לא</button></div></div>`).join('')}
     ${o.fresh.length ? `<div class="wadd-q"><span>${o.fresh.length === 1 ? 'ראיתי בוואטסאפ קבוצה שנראית קשורה לבית הספר. להוסיף אותה?' : `ראיתי בוואטסאפ ${o.fresh.length} קבוצות שנראות קשורות לבית הספר. אילו להוסיף?`}</span>
       <div class="wa-pick">${o.fresh.map(g => pickRow(g, o.fresh.length === 1)).join('')}</div><small class="hint">אני רואה רק את השם. את ההודעות אקרא רק אחרי שתוסיפו.</small>
-      <div class="btns"><button class="btn primary" type="button" data-fyes>הוספה</button><button class="btn ghost" type="button" data-fno>לא, תודה</button></div></div>` : ''}</div>`;
+      <div class="btns"><button class="btn primary" type="button" data-fyes>הוספה</button><button class="btn ghost" type="button" data-fno>לא, תודה</button><button class="btn link" type="button" data-fdel>מחיקה מההצעות</button></div></div>` : ''}</div>`;
   root.querySelectorAll('[data-m]').forEach(el => { const m = o.match[+el.dataset.m];
     el.querySelector('[data-myes]').onclick = async () => { await WA.replaceGroup(ctx, m.want, m.found); onChange(`✓ מעכשיו אני קוראת את "${m.found}".`); };
     el.querySelector('[data-mno]').onclick = async () => { await WA.refuse(ctx, [[m.want, m.found]]); onChange(''); }; });
@@ -104,7 +103,23 @@ export function mountOffer(root, ctx, onChange, { fresh = true } = {}) {
   const boxes = [...yes.closest('.wadd-q').querySelectorAll('input')], sync = () => { yes.disabled = !boxes.some(b => b.checked); };
   boxes.forEach(b => b.onchange = sync); sync();
   yes.onclick = async () => { yes.disabled = true; const r = await WA.addGroups(ctx, boxes.filter(b => b.checked).map(b => b.value)); await WA.refuse(ctx, boxes.filter(b => !b.checked).map(b => b.value)); onChange(resultText(r)); };   // what was left unticked is not offered again
+  root.querySelector('[data-fdel]').onclick = () => deleteScreen(ctx, o.fresh, onChange, true);
   root.querySelector('[data-fno]').onclick = async () => { await WA.refuse(ctx, o.fresh); onChange(''); };
+}
+
+// ---------- the delete screen: which groups to take off the suggestions + "לא להציע לי שוב" ----------
+export function deleteScreen(ctx, list, onDone, all = false) {
+  let dlg = document.getElementById('wadel');
+  if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'wadel'; dlg.className = 'weekdlg wadel'; dlg.setAttribute('aria-labelledby', 'wadelt'); document.body.append(dlg); dlg.addEventListener('click', e => { if (e.target === dlg) dlg.close(); }); }
+  dlg.innerHTML = `<h3 id="wadelt">מחיקת קבוצות מההצעות</h3><p class="hint">הקבוצות נמחקות רק מהרשימה של אלומה. בוואטסאפ לא משתנה כלום.</p>
+    <div class="wa-pick">${list.map(g => pickRow(g, all)).join('')}</div>
+    <label class="chk"><input type="checkbox" id="wadelno" checked><span>לא להציע לי שוב <small>(בלי הסימון, הקבוצה תוצע שוב בפתיחה הבאה של אלומה)</small></span></label>
+    <div class="btns"><button class="btn primary" type="button" id="wadelgo">מחיקה</button><button class="btn ghost" type="button" id="wadelx">ביטול</button></div>`;
+  const go = dlg.querySelector('#wadelgo'), picks = () => [...dlg.querySelectorAll('.wa-pick input:checked')].map(i => i.value), sync = () => { const n = picks().length; go.disabled = !n; go.textContent = n > 1 ? `מחיקת ${count(n)}` : 'מחיקה'; };
+  dlg.querySelectorAll('.wa-pick input').forEach(i => i.onchange = sync); sync();
+  dlg.querySelector('#wadelx').onclick = () => dlg.close();
+  go.onclick = async () => { const n = picks(); go.disabled = true; await WA.hide(ctx, n, dlg.querySelector('#wadelno').checked); dlg.close(); onDone(n.length === 1 ? `"${n[0]}" נמחקה מההצעות.` : `${count(n.length)} נמחקו מההצעות.`); };
+  dlg.showModal();
 }
 
 // ---------- sharing the names: a class, or from the PC to the phone ----------

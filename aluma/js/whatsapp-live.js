@@ -1,5 +1,5 @@
 // WhatsApp updates in Aluma (the phone / Windows app): read only, only the groups this user picked. Since 17.12 every account
-// may pick its own groups without an admin (personal access); an admin may still LIMIT an account to some groups and add
+// may pick its own groups without an admin (personal access); no approval and no limit by an admin (removed 30.12); an admin only adds
 // test groups (Roles → ctx.whatsapp = { readOnly, groups, testGroups }). The app (main.cjs + integrations/mashov/src/whatsapp.js) reads the
 // groups; this file shows the updates as messages ("הודעות") and uses them for "שינויים במערכת".
 // Nothing from WhatsApp is sent to Gemini. The one exception, for checking: messages of the admin's TEST groups
@@ -61,7 +61,7 @@ async function readShahaf() {
   try { const w = W(), r = w && w.shahafNotes ? await w.shahafNotes() : null; LIVE.shahafNotes = ((r && r.items) || []).map(shahafItem); } catch { /* keep the last */ }
 }
 const srcOf = u => (u && u.src === 'shahaf' ? 'אפליקציית שחף' : `וואטסאפ – ${u.group}`);
-// the groups: the user picks them (kept on this device); an admin may have limited the choice to some groups
+// the groups: the user picks them (kept on this device)
 // invisible marks WhatsApp may put around a name (direction marks, isolates, zero-width) – "⁨9th grade Group A⁩" is the same group
 const nrm = s => String(s || '').normalize('NFC').replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').replace(/[״"׳']/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
 // Everything a user picks is kept PER ACCOUNT: another account on the same phone (a sister, a parent) starts with no
@@ -72,7 +72,6 @@ const OWNER = '\u2063owner:';              // the first item of the phone's copy
 let owner = null;                           // the account Aluma is showing now
 const own = ctx => { if (ctx && ctx.userId && owner !== ctx.userId) owner = ctx.userId; };
 const read = k => { try { const v = localStorage.getItem(k); return v == null ? null : JSON.parse(v); } catch { return null; } };
-export const limit = ctx => (ctx.whatsapp && ctx.whatsapp.groups) || [];
 // the admin's test groups: always read (on top of the user's choice), and their messages go to the admin page
 export const testGroups = ctx => (ctx && ctx.whatsapp && ctx.whatsapp.testGroups) || [];
 const isTest = (ctx, g) => testGroups(ctx).map(nrm).includes(nrm(g));
@@ -83,9 +82,7 @@ export function reading(ctx) {
 }
 export function chosen(ctx) {
   own(ctx);
-  const c = read(KEY(ctx)) || [];
-  const L = limit(ctx).map(nrm);
-  return L.length ? c.filter(g => L.includes(nrm(g))) : c;
+  return read(KEY(ctx)) || [];
 }
 export async function setChosen(ctx, groups) {
   const clean = [...new Set(groups.map(g => String(g).trim()).filter(Boolean))].slice(0, WG.MAX_GROUPS);
@@ -297,22 +294,19 @@ export async function setDismissAll(on) {
 // the groups to pick from: the computer lists the groups of this WhatsApp; the phone knows the groups it saw notifications of
 export async function joined(ctx) {
   let g = []; try { g = (await W().groups()) || []; } catch { g = []; }
-  const L = limit(ctx);
-  const all = [...new Set([...g, ...chosen(ctx), ...L])];
-  return L.length ? all.filter(x => L.map(nrm).includes(nrm(x))) : all;
+  return [...new Set([...g, ...chosen(ctx)])];
 }
 // ---------- adding groups (30.12): by a near name, an invite link, a class code, from the chat, or offered (wa-groups.js) ----------
 // adds to the groups already chosen (never replaces them) → what happened to each name
 export async function addGroups(ctx, names) {
-  const mine = chosen(ctx), L = limit(ctx).map(nrm), out = { added: [], already: [], blocked: [], full: [] };
+  const mine = chosen(ctx), out = { added: [], already: [], full: [] };
   for (const raw of names) {
     const g = phone() ? WG.phoneName(raw) : WG.cleanName(raw); if (!g || g.length > WG.MAX_NAME) continue;
     if ([...mine, ...out.added].some(m => nrm(m) === nrm(g))) out.already.push(g);
-    else if (L.length && !L.includes(nrm(g))) out.blocked.push(g);
     else if (mine.length + out.added.length >= WG.MAX_GROUPS) out.full.push(g);
     else out.added.push(g);
   }
-  if (out.added.length) { await setChosen(ctx, [...mine, ...out.added]); await suggest(ctx, true); }
+  if (out.added.length) { unhide(ctx, out.added); await setChosen(ctx, [...mine, ...out.added]); await suggest(ctx, true); }
   return out;
 }
 // the name of the group behind an invite link: its public invite page, asked straight from this device. Aluma does not join.
@@ -335,8 +329,8 @@ export async function suggest(ctx, now = false) {
   if (!now && Date.now() - askedAt < (phone() ? 50e3 : 30 * 60e3)) return LIVE.waOffer || null;   // the PC asks WhatsApp for the list: rarely
   askedAt = Date.now();
   let seen = []; try { seen = (await W().groups()) || []; } catch { seen = []; }
-  const L = limit(ctx).map(nrm), nope = read(NOPE(ctx)) || [], mine = chosen(ctx), known = seen.map(nrm);
-  const free = seen.filter(g => !mine.some(m => nrm(m) === nrm(g)) && !isTest(ctx, g) && (!L.length || L.includes(nrm(g))));
+  const nope = read(NOPE(ctx)) || [], mine = chosen(ctx), known = seen.map(nrm);
+  const free = seen.filter(g => !mine.some(m => nrm(m) === nrm(g)) && !isTest(ctx, g) && !isHidden(ctx, g));
   const match = seen.length ? mine.filter(m => !known.includes(nrm(m))).map(want => ({ want, found: WG.similar(want, free).find(f => !nope.includes(`${nrm(want)}>${nrm(f)}`)) })).filter(x => x.found) : [];
   const fresh = free.filter(g => WG.schoolish(g) && !nope.includes(nrm(g)) && !match.some(x => nrm(x.found) === nrm(g))).slice(0, 8);
   LIVE.waOffer = match.length || fresh.length ? { match, fresh, id: ctx.userId } : null;
@@ -347,6 +341,25 @@ export async function refuse(ctx, keys) {
   try { localStorage.setItem(NOPE(ctx), JSON.stringify([...new Set([...(read(NOPE(ctx)) || []), ...keys.map(k => (Array.isArray(k) ? `${nrm(k[0])}>${nrm(k[1])}` : nrm(k)))])].slice(-300))); } catch { /* ignore */ }
   return suggest(ctx, true);
 }
+// ---------- groups deleted from the suggestions (30.12, the user) ----------
+// Only names in a list on this device: nothing changes in WhatsApp, and a group that is being read is never deleted here.
+// "לא להציע לי שוב" → kept per account; without it, the group is offered again the next time Aluma opens.
+const HIDE = ctx => `aluma-wa-hide|${ctx.userId}`;
+const later = new Set();   // `${userId}|${name}` – until Aluma is closed
+export const hiddenFor = ctx => read(HIDE(ctx)) || [];   // the names as they were shown
+export const isHidden = (ctx, g) => later.has(`${ctx.userId}|${nrm(g)}`) || hiddenFor(ctx).some(h => nrm(h) === nrm(g));
+const keepHidden = (ctx, list) => { try { localStorage.setItem(HIDE(ctx), JSON.stringify(list.slice(-500))); } catch { /* ignore */ } };
+export async function hide(ctx, names, forever) {
+  if (forever) keepHidden(ctx, [...hiddenFor(ctx).filter(h => !names.some(n => nrm(n) === nrm(h))), ...names]);
+  else names.forEach(n => later.add(`${ctx.userId}|${nrm(n)}`));
+  return suggest(ctx, true);
+}
+export function unhide(ctx, names) {   // names: null = all of them
+  for (const k of [...later]) if (k.startsWith(`${ctx.userId}|`) && (!names || names.some(n => k === `${ctx.userId}|${nrm(n)}`))) later.delete(k);
+  if (hiddenFor(ctx).length) keepHidden(ctx, names ? hiddenFor(ctx).filter(h => !names.some(n => nrm(n) === nrm(h))) : []);
+}
+// the groups Aluma may suggest: known on this device, not read yet, not deleted
+export const suggestable = async ctx => { const mine = chosen(ctx).map(nrm); return (await joined(ctx)).filter(g => !mine.includes(nrm(g)) && !isHidden(ctx, g)); };
 // "yes, this is the group": the real name takes the place of the typed one, with its trusted senders
 export async function replaceGroup(ctx, want, found) {
   const t = trustOf(want); if (t.length && !trustOf(found).length) { await setTrust(found, t); await setTrust(want, []); }
@@ -411,12 +424,9 @@ export async function answer(ctx, text) {
   const chips = [];
   if (!d.app) return { text: 'לקרוא הודעות מוואטסאפ אני יכולה רק **באפליקציה של אלומה** – בטלפון אנדרואיד (מההתראות) או במחשב Windows. באתר בדפדפן אין לי גישה לוואטסאפ.', cards: [], chips };
   if (!d.allowed) {
-    const why = !d.idKnown ? 'לא זיהיתי את מספר תעודת הזהות שלך בהתחברות (למשל בכניסה עם SMS) – אז השרת לא יודע שקיבלת הרשאה. נסו להתנתק ולהתחבר שוב עם תעודת זהות וסיסמה.'
-      : !d.roleChecked ? 'לא הצלחתי לבדוק את ההרשאות מול השרת (אולי אין אינטרנט). נסו שוב עוד רגע.'
-      : 'מנהל עוד לא נתן לחשבון הזה הרשאה לוואטסאפ. בדף הניהול ← וואטסאפ מוסיפים את תעודת הזהות שלך.';
-    return { text: `**עוד אין לי גישה לוואטסאפ בחשבון הזה.** ${why}`, cards: [], chips };
+    return { text: 'עוד רגע – אלומה מסיימת להתחבר. אפשר לשאול אותי שוב בעוד כמה שניות.', cards: [], chips };
   }
-  if (d.state !== 'connected') return { text: d.app === 'notifications' ? 'יש לך הרשאה לוואטסאפ ✓, אבל **"גישה להתראות" לאלומה כבויה** בטלפון. בהגדרות ← וואטסאפ לוחצים "הפעלה" ומדליקים את אלומה.' : 'יש לך הרשאה לוואטסאפ ✓, אבל המחשב **עוד לא מחובר** לוואטסאפ. בהגדרות ← וואטסאפ מקבלים קוד חיבור.', cards: [], chips };
+  if (d.state !== 'connected') return { text: d.app === 'notifications' ? 'הכול מוכן כאן, אבל **"גישה להתראות" לאלומה כבויה** בטלפון. בהגדרות ← וואטסאפ לוחצים "הפעלה" ומדליקים את אלומה.' : 'הכול מוכן כאן, אבל המחשב **עוד לא מחובר** לוואטסאפ. בהגדרות ← וואטסאפ מקבלים קוד חיבור.', cards: [], chips };
   if (!d.groups.length) return { text: 'יש לי גישה להתראות של וואטסאפ ✓, אבל **עוד לא בחרת קבוצות** לקרוא. בהגדרות ← וואטסאפ מסמנים את הקבוצות.', cards: [], chips };
   if (isAlertQuestion(text)) {
     const st = await status(), names = d.groups.map(g => { const t = trustOf(g); return `- **${g}**: ${t.length ? `רק ${t.join(', ')}` : 'כל מי שכותב בקבוצה'}`; }).join('\n');
@@ -603,7 +613,7 @@ export async function restoreBackup(ctx, obj) {
     try { localStorage.setItem(HINTS, JSON.stringify(h)); } catch { /* ignore */ }
     try { const w = W(); if (w && w.saveHints) await w.saveHints(h); } catch { /* ignore */ }
   }
-  return setChosen(ctx, obj.groups.map(String));   // an admin's limit still applies (chosen())
+  return setChosen(ctx, obj.groups.map(String));
 }
 // saving the file: the phone asks where (its files / Drive – Android's own "save as"); the PC downloads it
 export async function saveBackupFile(ctx) {

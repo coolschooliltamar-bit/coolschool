@@ -5,6 +5,17 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createApp } from '../src/server.js';
 const listen = s => new Promise(ok => { const x = s.listen(0, '127.0.0.1', () => ok(x)); });
+test('the admin page works on a PC: its requests reach Aluma\'s server, others do not', async () => {
+  const seen = [], proxy = await listen(http.createServer((q, r) => { seen.push(q.url); q.resume(); q.on('end', () => r.end('{}')); }));
+  const app = await listen(http.createServer(createApp({ auth: null }, { mock: true, geminiProxy: `http://127.0.0.1:${proxy.address().port}` })));
+  const post = p => fetch(`http://localhost:${app.address().port}/gemini${p}`, { method: 'POST', body: '{}' }).then(r => r.status);
+  try {
+    const want = ['auto', 'command', 'decide', 'pending', 'remote', 'undo'].map(x => `/admin/trainer/${x}`).concat('/admin/password', '/admin/wa/test/list', '/admin/wa/test/set', '/router/trainer/waiting', '/wa/test/report');
+    for (const p of want) assert.equal(await post(p), 200, p);
+    assert.deepEqual(seen, want);
+    for (const p of ['/admin/trainer/pair', '/router/trainer', '/admin/app/start', '/db/me', '/admin/wa/set']) assert.equal(await post(p), 404, p);
+  } finally { app.close(); proxy.close(); }
+});
 test('files: the readers are there, a big photo passes, too big is refused', async () => {
   let got = 0;
   const proxy = await listen(http.createServer((q, r) => { got = 0; q.on('data', d => { got += d.length; }); q.on('end', () => { r.setHeader('content-type', 'application/json'); r.end('{"ok":true}'); }); }));

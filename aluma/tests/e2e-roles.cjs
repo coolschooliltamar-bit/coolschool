@@ -45,9 +45,8 @@ const OUT = process.argv[2];
   await d.waitForSelector('.admin-code'); ok(/ABCD-EFGH-JKMN/.test(await d.locator('.admin-code').innerText()), 'making an admin shows the code once');
   await d.waitForTimeout(400); ok(/אבי כהן/.test(await d.locator('#rolelist').innerText()), 'the list shows the demo user by name');
   await d.locator('#adminpanel').screenshot({ path: OUT + '/admin-panel.png' });
-  // WhatsApp: read only, given groups
-  await d.selectOption('#wkind', 'm'); await d.fill('#wid', '000000018'); await d.click('#waform button');
-  await d.waitForTimeout(500); ok(/המשתמש בוחר/.test(await d.locator('#wamsg').innerText()) && /המשתמש בוחר/.test(await d.locator('#walist').innerText()), 'WhatsApp: an ID number is allowed (read only); the user picks the groups');
+  // WhatsApp: nobody is approved here any more (30.12)
+  ok(!(await d.locator('#waform, #walist').count()) && !/הגבל|אישור מכאן/.test(await d.locator('#wapanel').innerText()), 'no approval / limit of who may connect WhatsApp');
   // test groups: add one, the message that arrived shows in the panel
   await d.fill('#wtname', 'בדיקה אלומה'); await d.click('#wtform button'); await d.waitForTimeout(500);
   ok(/בדיקה אלומה/.test(await d.locator('#wtgroups').innerText()) && /בדיקה 1 2 3/.test(await d.locator('#wtmsgs').innerText()), 'WhatsApp test group: added, and its message shows in the admin panel');

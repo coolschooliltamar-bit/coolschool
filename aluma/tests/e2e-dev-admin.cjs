@@ -25,7 +25,7 @@ const OUT = process.argv[2] || '/tmp';
   await p.fill('#apw', code); await p.click('#ago'); await p.waitForSelector('#rolelist table');
   ok(/נכנסת כמפתח/.test(await p.innerText('#adminpanel')) && !(await p.locator('#roleform').isVisible()), 'their code opens the page; no form for changing roles');
   ok(await p.locator('[data-rrole]:not([disabled])').count() === 0 && await p.locator('[data-rcode]').count() === 0, 'the roles are shown read-only');
-  await p.waitForFunction(() => ['#ttadmin', '#trremote', '#trauto', '#trbody', '#walist', '#wtmsgs'].every(s => { const t = document.querySelector(s)?.innerText || ''; return t && !/טוענת/.test(t); }), null, { timeout: 8000 }).catch(() => {});
+  await p.waitForFunction(() => ['#ttadmin', '#trremote', '#trauto', '#trbody', '#wtmsgs'].every(s => { const t = document.querySelector(s)?.innerText || ''; return t && !/טוענת/.test(t); }), null, { timeout: 8000 }).catch(() => {});
   ok(await p.locator('#view .err').count() === 0 && !/טוענת/.test(await p.innerText('#view')), 'teachers, trainer and WhatsApp parts load with no error');
   await p.screenshot({ path: OUT + '/dev-admin.png' });
   await p.evaluate(() => document.querySelector('[data-acct="settings"]').click()); await p.click('[data-spage="updates"]'); await p.waitForTimeout(500);

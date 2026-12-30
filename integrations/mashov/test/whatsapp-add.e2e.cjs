@@ -52,6 +52,21 @@ const dir = process.argv[2] || '/tmp', LINK = 'https://chat.whatsapp.com/AbCdEfG
   await p.click('[data-myes]'); await p.waitForFunction(() => window.__groups.includes('ועד הורים כיתה ט׳2')); ok(!(await groups()).includes('ועד ט2'), '"yes" puts the real name in place of the typed one');
   await p.waitForSelector('[data-fno]'); await p.click('[data-fno]'); await p.waitForFunction(() => !document.querySelector('.wa-offer')); await settings(); await chat(); await p.waitForTimeout(500); ok(!(await p.locator('.wa-offer').count()), '"no, thanks" is remembered');
 
+  // deleted from the suggestions (30.12): the delete screen, "לא להציע לי שוב"
+  await p.evaluate(() => { window.__seen = [...window.__seen, 'ספורט ט׳2', 'ביולוגיה ט׳2']; }); await settings(); await chat(); await p.waitForSelector('[data-fdel]'); await p.click('[data-fdel]'); await p.waitForSelector('#wadel[open]');
+  ok(await p.isChecked('#wadelno') && await p.locator('#wadel .wa-pick input:checked').count() === 2, 'the delete screen: the offered groups + "do not offer again"'); await p.screenshot({ path: `${dir}/wa-del.png` });
+  await p.locator('#wadel .wa-pick input[value="ביולוגיה ט׳2"]').uncheck(); await p.click('#wadelgo'); await p.waitForFunction(() => !document.querySelector('#wadel[open]') && !/ספורט ט/.test(document.querySelector('.wa-offer').innerText));
+  ok(/ביולוגיה/.test(await p.innerText('.wa-offer')), 'only the ticked group is deleted, the other is still offered');
+  await p.click('[data-fdel]'); await p.uncheck('#wadelno'); await p.click('#wadelgo'); await p.waitForFunction(() => !document.querySelector('.wa-offer'));
+  await settings(); ok(!/ספורט ט|ביולוגיה/.test(await p.innerText('#walists')), 'neither is in the settings\' list');
+  await p.locator('#walists input:checked').first().waitFor(); const was = (await groups()).length; await p.click('#wadelb'); await p.waitForSelector('#wadel[open]');
+  ok(await p.locator('#wadel .wa-pick input:checked').count() === 0 && await p.isDisabled('#wadelgo') && !(await p.locator('#wadel .wa-pick input').evaluateAll(l => l.map(i => i.value))).includes('הורי כיתה ט׳2'), 'from the settings: nothing is ticked in advance, a group that is read is not there'); await p.click('#wadelx');
+  ok((await groups()).length === was, 'the groups Aluma reads did not change');
+  await p.reload(); await p.waitForSelector('#mlogin, #q'); await login(); await p.waitForSelector('#q'); await p.evaluate(() => { window.__seen = [...window.__seen, 'ספורט ט׳2', 'ביולוגיה ט׳2']; }); await settings(); await p.waitForTimeout(500);
+  ok(/ביולוגיה/.test(await p.innerText('#walists')) && !/ספורט ט/.test(await p.innerText('#walists')), 'opened again: only the one without "do not offer again" is back');
+  await p.click('#waback'); await p.waitForFunction(() => /ספורט ט/.test(document.querySelector('#walists')?.innerText || '')); ok(true, 'the deleted groups can be brought back');
+  await p.evaluate(() => localStorage.setItem('aluma-wa-nope|g-mashov-mock-student', JSON.stringify(['ספורט ט2', 'ביולוגיה ט2', 'ספורט ט׳2', 'ביולוגיה ט׳2']))); await chat();
+
   // the chat
   await say('תוסיפי את הקבוצה מתמטיקה'); const last = p.locator('.msg.ai').last();
   ok(/התכוונת ל/.test(await last.innerText()) && !(await groups()).includes('מתמטיקה ט׳2'), 'the chat finds the group and asks'); await p.screenshot({ path: `${dir}/wa-add-chat.png` });
