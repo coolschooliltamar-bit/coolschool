@@ -1386,3 +1386,10 @@ html.floating :is(.proto-banner, #app) { display: none !important; }
 .assist[data-state=off] form { display: none; }
 html.floating .lockscreen { inset: auto 10px 10px; border: 1px solid var(--line); border-radius: 26px; }
 .as-steps { padding-inline-start: 22px; line-height: 1.8; }
+
+/* the timetable in the chat: lessons that are over / the one now – the same look as the top bar's timetable (.sched-l) */
+.card tr.past, .card .row.past { opacity: .5; }
+.card tr.cur > td { background: color-mix(in srgb, var(--gold) 16%, transparent); font-weight: 700; }
+.card tr.cur > td:last-child, .card .row.cur { box-shadow: inset 3px 0 0 var(--gold); }
+.card .row.cur { background: color-mix(in srgb, var(--gold) 16%, transparent); font-weight: 700; border-radius: 8px; padding-inline: 8px; }
+@media (max-width: 640px) { .card.sched tr.cur { background: color-mix(in srgb, var(--gold) 16%, transparent); box-shadow: inset 3px 0 0 var(--gold); border-radius: 8px; } .card.sched tr.cur > td { box-shadow: none; } }

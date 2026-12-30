@@ -14,6 +14,9 @@ let liveMode = false;
 // The Tools can be locked ("Coming soon"): then no practice / flashcards / planner / rewards cards or chips (app.js calls setTools)
 let toolsOpen = true;
 export function setTools(on) { toolsOpen = !!on; }
+// a calendar event's change (cancelled…) from the WhatsApp / Shahaf alerts – app.js gives whatsapp-live.js changeFor
+let changeOf = () => null;
+export function setChangeOf(fn) { changeOf = fn; }
 export const TOOLS_SOON = 'כלי הלמידה (מסלולים, כרטיסיות, תוכנית למידה ופרסים) עוד לא פתוחים – הם יגיעו בקרוב 🔥. בינתיים אפשר לשאול אותי על ציונים, מטלות, מבחנים ומערכת שעות.';
 export const TOOL_CHIP = /(מסלול|כרטיסי|תוכנית למידה|תכנית למידה|תרגו?ל|פרסים|הישגים|פרויקט|XP)/;   // every form: תרגול, לתרגל, נתרגל, תרגלי
 
@@ -371,7 +374,34 @@ function extremeGrade(ctx, sid, t, sub) {   // round 47: also in one subject ("�
 }
 const nowHM = () => `${String(NOW.getHours()).padStart(2, '0')}:${String(NOW.getMinutes()).padStart(2, '0')}`;
 const scheduleChangesCard = found => ({ type: 'list', title: 'שינויים במערכת', rows: found.map(([d, date, l]) => [`${d === 0 ? 'היום' : d === 1 ? 'מחר' : 'יום ' + dayName(date)} · ${l.start} · ${subjectName(l.subject)}`, l.change.note]) });
+// "the next lesson" / "now" in a Mashov account (its timetable = calendar events). 30.12: this went to Gemini, which did not
+// know the time and gave the day's first lesson. By the clock, on the device; cancelled lessons are skipped.
+export const LIVE_NEXT = /^ ?((מה|מהו|איזה|מתי|איפה|באיזה חדר|מתי מתחיל) )?(יש לי |יש )?(ה)?שיעור (ה)?(הבא|הקרוב|עכשיו|כרגע)( שלי| שלנו| היום| עכשיו)? ?$|^ ?(מה|איזה שיעור|איפה) (יש לי |יש |אני )?(עכשיו|כרגע) ?$|^ ?(עד מתי|מתי נגמר) השיעור עכשיו ?$/;
+function liveNext(ctx, t) {
+  const hm = d => { d = new Date(d); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  const now = NOW.getTime(), nowQ = /(עכשיו|כרגע)/.test(t);
+  const off = e => /– בוטל/.test(e.title || '') || (changeOf(e) || {}).kind === 'cancelled';
+  const dur = ms => { const n = Math.max(1, Math.ceil(ms / 6e4)); return n === 1 ? 'דקה אחת' : n < 60 ? `${n} דקות` : `${n < 120 ? 'שעה' : `${Math.floor(n / 60)} שעות`}${n % 60 ? ` ו-${n % 60 === 1 ? 'דקה' : `${n % 60} דקות`}` : ''}`; };
+  const room = e => (e.location ? `, ${e.location}` : '');
+  let cur = null, nx = null, day = null, today = [];
+  for (let d = 0; d < 8 && !nx; d++) {
+    const r = T.getSchedule(ctx, { studentId: ctx.userId, dayOffsetN: d });
+    const ls = (r.events || []).filter(e => e.lesson != null && !e.allDay && e.start && !off(e));
+    if (d === 0) { today = ls; cur = ls.find(e => new Date(e.start) <= now && e.end && new Date(e.end) > now) || null; if (cur) day = r; }
+    nx = ls.find(e => new Date(e.start) > now) || null; if (nx) { nx = { e: nx, d, r }; day = day && nowQ ? day : r; }
+  }
+  if (!cur && !nx) return null;                          // no lesson with a time in the data → as before
+  const card = { cards: [{ type: 'events', date: day.date, events: day.events }] };
+  const when = nx && (nx.d === 0 ? 'היום' : nx.d === 1 ? 'מחר' : `ביום ${dayName(nx.r.date)}`);
+  const next = nx ? `השיעור הבא: **${when} ב-${hm(nx.e.start)}** – ${nx.e.title}${room(nx.e)}${nx.d === 0 ? ` (עוד ${dur(new Date(nx.e.start) - now)})` : ''}.` : '';
+  if (nowQ && cur) return reply(`השיעור עכשיו: **${cur.title}**${room(cur)}, עד ${hm(cur.end)} (עוד ${dur(new Date(cur.end) - now)}).`, card);
+  const last = today[today.length - 1], over = last && new Date(last.end || last.start) <= now;
+  const pre = nowQ ? (!today.length ? 'היום אין לימודים. ' : over ? 'עכשיו אין שיעור – הלימודים היום נגמרו. ' : new Date(today[0].start) > now ? 'עכשיו עוד אין שיעור. ' : 'עכשיו הפסקה. ')
+    : nx && nx.d > 0 && over ? 'היום כבר אין עוד שיעורים. ' : '';
+  return reply((pre + (next || 'אין עוד שיעורים היום.')).trim(), card);
+}
 function scheduleSmart(ctx, sid, t, sub) {
+  if (ctx.live && !sub && LIVE_NEXT.test(t)) { const r = liveNext(ctx, t); if (r) return r; }
   const day = findDay(t);
   const whose = ctx.role === 'parent' ? `ל${nameOf(sid)} ` : '';
   const live = l => !(l.change && l.change.kind === 'cancelled');
@@ -1634,6 +1664,7 @@ export function keywordIntent(ctx, t) {
   if (/(^| )מי /.test(t) && /(מורה|מורים|מחנ[כך]|מלמד|נותן|נותנת)/.test(t) || /(המורים שלי|המורה שלי ל)/.test(t)) return 'teachers';
   if (!ctx.live && (findDay(t) != null || /(מערכת|שיעור|עכשיו|כרגע|(^| )(באיזה|איזה) חדר|(^| )(מסיים|מסיימת|מסיימים|מתחיל|מתחילה|מתחילים)( |$))/.test(t) || (/(^| )(מתי|באיזו שעה|באיזה שעה) /.test(t) && findSubject(t)))) return 'schedule';
   if (ctx.live && LIVE.events && /(יומן|מחר|היום)/.test(t)) return 'schedule';
+  if (ctx.live && LIVE.events && LIVE_NEXT.test(t) && LIVE.events.some(e => e.lesson != null && !e.allDay)) return 'schedule';   // 30.12: by the clock, not Gemini
   // round 39 (Mashov's timetable = calendar events): the week's count and "what was taught" reach scheduleSmart, which
   // handles Mashov's events (they were answered with today's calendar)
   if (ctx.live && LIVE.events && LIVE.source === 'משוב' && ((/(^| )(כמה|מספר) (ה)?שיעורים/.test(t) && /(^| )(השבוע|בשבוע)( |$)/.test(t)) || /(^| )מה היה ב(ה)?שיעור/.test(t))) return 'schedule';
