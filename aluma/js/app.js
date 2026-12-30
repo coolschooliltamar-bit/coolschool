@@ -2290,9 +2290,22 @@ const sToggle = (id, ic, title, sub, on) => `<label class="srow"><span class="si
 const sGroup = (label, rows) => rows.filter(Boolean).length ? `<h3 class="sgl">${label}</h3><div class="sgroup">${rows.filter(Boolean).join('')}</div>` : '';
 // ---------- settings → "עדכונים": the app versions on Aluma's server; an admin publishes new ones ----------
 const APP_NAMES = { android: 'אנדרואיד', windows: 'Windows' };
+// in an app: the installed version, and whether it is the newest one
+function verStatusHTML(wait = !verChecked) {
+  const s = AppFiles.status(); if (!s) return '';
+  const num = v => `<bdi dir="ltr">${esc(v)}</bdi>`, again = '<button class="btn" type="button" data-vercheck>בדיקה שוב</button>';
+  const [cls, title, text, btn] = wait ? ['', 'בודק אם יש גרסה חדשה…', '', '']
+    : s.state === 'new' ? ['new', 'יש גרסה חדשה', `הגרסה החדשה: ${num(s.latest.version)}`, `<a class="btn primary" href="${esc(AppFiles.link(s.latest))}" download>הורדת העדכון</a>`]
+    : s.state === 'ok' ? ['ok', '✓ הגרסה שלך הכי חדשה', '', again]
+    : s.state === 'old-app' ? ['new', 'כדאי להתקין את הגרסה האחרונה', `האפליקציה שלך ישנה ולא יודעת את מספר הגרסה שלה. הגרסה האחרונה: ${num(s.latest.version)}`, `<a class="btn primary" href="${esc(AppFiles.link(s.latest))}" download>הורדת העדכון</a>`]
+    : s.state === 'none' ? ['', 'עוד לא פורסמה גרסה בשרת', '', again]
+    : ['', 'לא הצלחנו לבדוק אם יש גרסה חדשה', 'בדקו את החיבור לאינטרנט ונסו שוב.', again];
+  return `<div class="verstat ${cls}" role="status"><span class="st"><b>${title}</b>${s.me.version ? `<small>מותקן אצלך: ${num(s.me.version)}</small>` : ''}${text ? `<small>${text}</small>` : ''}</span>${btn}</div>`;
+}
+let verChecked = false;
 const mb = n => `${Math.max(1, Math.round(n / 1e6))}MB`;
 function updatesPageHTML() {
-  const inApp = !!(globalThis.Capacitor || globalThis.ALUMA_MASHOV);      // publishing is on the site only (the apps send requests another way)
+  const inApp = AppFiles.inApp(), mine = AppFiles.installed();            // publishing is on the site only (the apps send requests another way)
   const adm = canAdmin() && !!Roles.token() && !inApp;
   const row = (v, top) => `<div class="srow appver"><span class="st"><b><bdi dir="ltr">${esc(v.version)}</bdi></b><small>${fmtDate(v.at)} · ${mb(v.size)}</small>${v.notes ? `<small class="appver-n">${esc(v.notes)}</small>` : ''}</span>
     ${adm ? `<button class="btn link" type="button" data-verdel="${esc(v.id)}" data-vername="${esc(APP_NAMES[v.app])} ${esc(v.version)}">מחיקה</button>` : ''}<a class="btn ${top ? 'primary' : ''}" href="${esc(AppFiles.link(v))}" download>הורדה</a></div>`;
@@ -2302,7 +2315,7 @@ function updatesPageHTML() {
       : MASHOV_APP[k] ? `<div class="sgroup"><div class="srow"><span class="st"><b>הגרסה שבאתר</b></span><button class="btn primary" type="button" data-sitever="${k}">הורדה</button></div></div>` : '<p class="hint">עוד אין גרסה להורדה.</p>'}`;
   };
   const d = new Date(), p = n => String(n).padStart(2, '0');
-  return `<div id="appvers">${app('android')}${app('windows')}</div>
+  return `<div id="appvers">${verStatusHTML()}${(mine && mine.app === 'windows' ? ['windows', 'android'] : ['android', 'windows']).map(app).join('')}</div>
     <p class="hint">מתקינים את הגרסה החדשה מעל הקיימת, בלי למחוק את אלומה. באייפון האתר מתעדכן לבד.</p>
     ${adm ? `<h3>פרסום גרסה חדשה</h3>
     <form class="verform" id="verform"><label for="verfile">קובץ (APK או EXE)</label><input type="file" id="verfile" accept=".apk,.exe" required>
@@ -2313,11 +2326,13 @@ function updatesPageHTML() {
     : canAdmin() && inApp ? '<p class="hint">גרסה חדשה מפרסמים מהאתר של אלומה, מהמחשב.</p>' : canAdmin() ? '<div class="btns"><button class="btn" type="button" data-go="admin">כניסת מנהל, לפרסום גרסה חדשה</button></div>' : ''}
     <div id="vermsg" role="status"></div>`;
 }
+const VER_BADGE = '<span class="sbadge">חדש</span>';
 let verBusy = false;
 function bindUpdatesPage(v) {
   const msg = v.querySelector('#vermsg'), say = (t, err) => { msg.innerHTML = t ? `<p class="${err ? 'err' : 'hint'}">${esc(t)}</p>` : ''; };
   const draw = () => { const box = document.getElementById('appvers'); if (!box) return; const t = document.createElement('div'); t.innerHTML = updatesPageHTML(); box.replaceWith(t.querySelector('#appvers')); bindList(); AppFiles.markSeen(); };
   const bindList = () => {
+    const again = v.querySelector('[data-vercheck]'); if (again) again.onclick = check;
     v.querySelectorAll('[data-verdel]').forEach(b => b.onclick = async () => {
       if (!confirm(`למחוק את ${b.dataset.vername}? אף אחד לא יוכל להוריד אותה יותר.`)) return;
       b.disabled = true; try { await AppFiles.remove(b.dataset.verdel); draw(); say('הגרסה נמחקה.'); } catch (e) { b.disabled = false; say(e.message, true); }
@@ -2332,7 +2347,8 @@ function bindUpdatesPage(v) {
       b.disabled = false; b.textContent = 'הורדה';
     });
   };
-  bindList(); AppFiles.load().then(draw);
+  const check = () => { verChecked = false; draw(); AppFiles.load().then(() => { verChecked = true; draw(); }); };
+  bindList(); check();
   const goAdmin = v.querySelector('[data-go="admin"]'); if (goAdmin) goAdmin.onclick = () => go('admin');
   const f = v.querySelector('#verform'); if (!f) return;
   f.onsubmit = async e => {
@@ -2480,7 +2496,8 @@ function renderSettings() {
   rows.more.push(sRow('bug', '🐞', 'דיווח על באג', 'משהו לא עבד? ספרו לנו'));
   rows.priv.push(`<button class="srow sdel" type="button" id="clearhist"><span class="sic" aria-hidden="true">🗑️</span><span class="st"><b>מחיקת כל השיחות</b></span></button>`);
   pages.updates = { title: 'עדכונים', html: updatesPageHTML() };
-  rows.more.unshift(sRow('updates', '⬇️', 'עדכונים', 'הגרסאות של אפליקציית אלומה להורדה', '', AppFiles.isNew() ? '<span class="sbadge">חדש</span>' : ''));
+  rows.more.unshift(sRow('updates', '⬇️', 'עדכונים', 'הגרסאות של אפליקציית אלומה להורדה', '', `<span id="verbadge">${AppFiles.isNew() ? VER_BADGE : ''}</span>`));
+  if (!setPage) AppFiles.load().then(() => { const b = document.getElementById('verbadge'); if (b) b.innerHTML = AppFiles.isNew() ? VER_BADGE : ''; });
   if (setPage && !pages[setPage]) setPage = null;
   const html = setPage ? `<section class="spage" id="${setPage === 'wa' ? 'waset' : 'sp-' + setPage}"><div class="sp-h"><button class="iconbtn ghost" type="button" id="spback" aria-label="חזרה להגדרות">›</button><h2>${pages[setPage].title}</h2></div>${pages[setPage].html}</section>`
     : `<section class="slist"><h2 class="sl-h">הגדרות</h2>

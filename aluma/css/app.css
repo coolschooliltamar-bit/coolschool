@@ -1314,6 +1314,10 @@ body.locked { overflow: hidden; }
 .ttup .btn, .btns .btn { position: relative; }
 .btn > .file-in { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 0; }   /* the file picker inside a button */
 /* settings → עדכונים */
+.verstat { display: flex; align-items: center; gap: 12px; padding: 14px; margin-bottom: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.verstat .st { flex: 1; min-width: 0; display: grid; gap: 3px; } .verstat small { color: var(--ink2); }
+.verstat .btn { flex: none; text-decoration: none; }
+.verstat.ok { border-color: var(--ok); } .verstat.new { border-color: var(--accent); border-width: 2px; }
 .appver .btn { flex: none; text-decoration: none; }
 .appver .appver-n { white-space: pre-line; color: var(--ink2); margin-top: 3px; }
 .verform { display: grid; gap: 6px; max-width: 460px; }

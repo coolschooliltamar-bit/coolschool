@@ -32,7 +32,7 @@ android() {
   local VC; VC=$(( $(grep -oE 'versionCode [0-9]+' "$G" | grep -oE '[0-9]+') + 1 ))
   echo "▸ Android $V (versionCode $VC)"
   rm -rf "$A/www" && mkdir -p "$A/www/integrations/mashov"
-  node "$HERE/android/make-index.mjs" "$A/www/index.html" >/dev/null          # the app's own start page (Mashov on)
+  ALUMA_VERSION="$V" node "$HERE/android/make-index.mjs" "$A/www/index.html" >/dev/null          # the app's own start page (Mashov on)
   cp -r "$REPO/aluma" "$A/www/aluma" && rm -rf "$A/www/aluma/"{tests,server,gemini-proxy,tools}
   cp -r "$REPO/integrations/mashov/src" "$A/www/integrations/mashov/src" && rm -f "$A/www/integrations/mashov/src/"{server.js,whatsapp.js}
   mkdir -p "$A/www/integrations/shahaf" && cp -r "$REPO/integrations/shahaf/src" "$A/www/integrations/shahaf/src" && rm -f "$A/www/integrations/shahaf/src/server.js"   # Shahaf from the Mashov login (src/shahaf-link.js)
@@ -43,7 +43,7 @@ android() {
   python3 "$HERE/android/make-icons.py" "$A/android/app/src/main/res" >/dev/null || die "could not make the app icon (python3 + Pillow)"   # Aluma's icon + splash, never Capacitor's default
   ( cd "$A/android" && ./gradlew assembleDebug -q > "$A/gradle.log" 2>&1 ) || { tail -20 "$A/gradle.log"; die "gradle failed (log: $A/gradle.log)"; }
   rm -f "$OUT/Aluma$S.apk"; cp "$A/android/app/build/outputs/apk/debug/app-debug.apk" "$OUT/Aluma$S.apk.check"
-  if node "$HERE/android/check-apk.cjs" "$OUT/Aluma$S.apk.check"; then mv "$OUT/Aluma$S.apk.check" "$OUT/Aluma$S.apk"; echo "✓ $OUT/Aluma$S.apk"
+  if node "$HERE/android/check-apk.cjs" "$OUT/Aluma$S.apk.check" "$V"; then mv "$OUT/Aluma$S.apk.check" "$OUT/Aluma$S.apk"; echo "✓ $OUT/Aluma$S.apk"
   else mv "$OUT/Aluma$S.apk.check" "$OUT/Aluma$S.apk.BROKEN"; die "the APK failed its check – kept as Aluma$S.apk.BROKEN, do not send"; fi
 }
 
