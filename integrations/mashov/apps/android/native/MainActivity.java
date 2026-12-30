@@ -19,6 +19,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(BioPlugin.class);           // the fingerprint lock (the phone's own fingerprint / screen-lock code)
         registerPlugin(MorningPlugin.class);       // the morning summary (settings + the digest of the next days)
         registerPlugin(BarsPlugin.class);          // the strips above / below the page take the page's color (they were gray)
+        registerPlugin(AssistPlugin.class);        // Aluma as the phone's assistant (the gesture that opens Gemini) + reading answers aloud
+        AssistPlugin.freshStart = savedInstanceState == null;
         super.onCreate(savedInstanceState);
         // until the page says its color: the app's background for the phone's light / dark mode (aluma/css/app.css --bg)
         boolean night = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;

@@ -17,10 +17,11 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   ok(!has('integrations/mashov/src/server.js') && !has('aluma/tests'), 'no server or test files');
   // the native parts: the plugins and the morning alarm are compiled in and declared in the manifest
   const bin = execFileSync('unzip', ['-p', apk, 'classes*.dex', 'AndroidManifest.xml'], { maxBuffer: 512 << 20 }).toString('latin1');
-  for (const n of ['AlumaBio', 'AlumaMorning', 'AlumaWhatsApp', 'MorningReceiver', 'MorningSpeakService']) ok(bin.includes(n), `native: ${n}`);
+  for (const n of ['AlumaBio', 'AlumaMorning', 'AlumaWhatsApp', 'MorningReceiver', 'MorningSpeakService', 'AlumaAssist']) ok(bin.includes(n), `native: ${n}`);
   ok(bin.includes('androidx/biometric/BiometricPrompt'), 'native: Android fingerprint prompt (androidx.biometric)');
   const man = execFileSync('unzip', ['-p', apk, 'AndroidManifest.xml']).toString('utf16le') + execFileSync('unzip', ['-p', apk, 'AndroidManifest.xml']).toString('latin1');
   ok(/MorningReceiver/.test(man) && /RECEIVE_BOOT_COMPLETED/.test(man), 'manifest: the morning alarm survives a restart (MorningReceiver, RECEIVE_BOOT_COMPLETED)');
+  ok(/android\.intent\.action\.ASSIST/.test(man), 'manifest: Aluma can be chosen as the phone\'s assistant (ACTION_ASSIST)');
   const port = 8790 + Math.floor(Math.random() * 100);
   const srv = spawn('python3', ['-m', 'http.server', String(port), '--bind', '127.0.0.1'], { cwd: root, stdio: 'ignore' });
   await new Promise(r => setTimeout(r, 800));

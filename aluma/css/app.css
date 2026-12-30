@@ -1334,3 +1334,17 @@ body.locked { overflow: hidden; }
 button.appicon { background: none; border: 0; font: inherit; cursor: pointer; }
 .appdl .appicon { flex: 0 1 130px; min-width: 0; box-sizing: border-box; text-align: center; }   /* the progress text must not move the icons */
 @media (prefers-reduced-motion: reduce) { .appicon-i { transition: none; } }
+
+/* the voice conversation (assistant.js – the phone's assistant gesture) */
+.assist { position: fixed; z-index: 70; inset-inline: 10px; bottom: 10px; max-width: 560px; margin-inline: auto; display: flex; align-items: center; gap: 12px; padding: 16px 14px; min-height: 104px; background: var(--card); border: 1px solid var(--line); border-radius: 26px; box-shadow: 0 -6px 40px rgba(79,107,255,.28); }
+.assist .as-t { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.assist .as-t b { font-size: 15px; }
+.assist .as-t span { color: var(--ink2); font-size: 17px; line-height: 1.35; max-height: 4.1em; overflow: auto; }
+.assist .as-t span:empty { display: none; }
+.assist .as-mic { width: 60px; height: 60px; flex: none; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--grad); color: #fff; }
+.assist .as-mic:disabled { opacity: .55; }
+.assist[data-state=listen] .as-mic { animation: aspulse 1.4s ease-in-out infinite; }
+@keyframes aspulse { 50% { box-shadow: 0 0 0 10px rgba(122,92,255,.22); } }
+@media (prefers-reduced-motion: reduce) { .assist[data-state=listen] .as-mic { animation: none; } }
+body.assisting #chat { padding-bottom: 130px; }
+.as-steps { padding-inline-start: 22px; line-height: 1.8; }
