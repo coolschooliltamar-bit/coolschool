@@ -1,9 +1,9 @@
 // Aluma prototype – UI. Roles: student, parent, teacher, school admin (specs 06–09).
 import { STUDENTS, TEACHERS, PARENTS, ADMINS, CLASSES, SCHOOL, NOW, subjectName } from './data.js';
-import { db, save, audit, getSession, setSession, resetAll } from './store.js';
+import { db, save, audit, getSession, setSession, resetAll, unlock as unlockStore } from './store.js';
 import { buildContext, findUser, ROLE_NAMES, activeLinks, g } from './auth.js';
 import * as T from './tools.js';
-import { answer, welcome, routeQuestion, rememberMiss, rememberHit, learnFromModel, keywordIntent, canonical, setSharedVocab, setLearnSink, sharedSize } from './engine.js';
+import { answer, welcome, routeQuestion, followUp, rememberMiss, rememberHit, learnFromModel, keywordIntent, canonical, setSharedVocab, setLearnSink, sharedSize, setTools as engineTools, TOOLS_SOON, TOOL_CHIP } from './engine.js';
 import * as L from './learn.js';
 import { icon, mark } from './icons.js';
 import * as G from './google.js';
@@ -18,13 +18,23 @@ import * as Tone from './tone.js';
 import * as Intro from './intro.js';
 import * as QT from './qtypes.js';
 import * as Rem from './reminders.js';
+import * as MashovLive from './mashov-live.js';
+import * as TimetableFile from './timetable-file.js';
+import * as Charts from './charts.js';
 import * as Upd from './updates.js';
 import * as Roles from './roles.js';
 import * as J from './justify.js';
+import * as WA from './whatsapp-live.js';
 import * as EN from './english.js';
 import * as Voice from './voice.js';
+import * as Lock from './lock.js';
+import * as Morning from './morning.js';
+import * as NewGrades from './new-grades.js';
+import * as Battery from './battery.js';
+import * as Bugs from './bugs.js';
 import { DEMO_LOGOUT_BUTTON, MASHOV_APP } from './config.js';
 import { downloadParts } from './split-download.js';
+Rem.addSource(() => [...WA.setupReminders(), ...WA.reminders(), ...WA.homeworkReminders(), ...(ctx && ctx.mashov ? NewGrades.reminders(ctx, G.LIVE.grades) : [])]);   // WhatsApp updates + new homework understood on the device (trusted senders) + new grades → the bell
 
 const $app = document.getElementById('app');
 const live = document.getElementById('live');
@@ -37,6 +47,8 @@ const nameOf = id => (findUser(id) || { name: '?' }).name;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 let showAllConvs = false;
+const navStack = [];   // the screens visited, for the phone's back button (declared up here: renderLogin uses it at start-up)
+let navBacking = false;
 let ctx = null, view = 'chat', activeStudentId = null, busy = false, activeConvId = null, toolSubject = null, lessonState = null;
 let pathTab = 'basic', toolDeck = null, attachment = null, openPathId = null, activeTool = null;   // activeTool: the tool chosen in Tools – the next question is for it   // attachment: { name, text } for the next question
 V.init({ ctx: () => ctx, sid: () => activeStudentId, go: v => go(v), render: () => render(), ask: q => ask(q), live: t => { live.textContent = t; },
@@ -74,14 +86,23 @@ function followKeyboard() {
 }
 // /aluma-demo/ is the same site with demo accounts only: no Google sign-in at all
 const NO_GOOGLE = window.ALUMA_NO_GOOGLE === true;
-function boot() {
+// the fingerprint lock (phone app, if turned on): nothing of the account is shown before it opens
+// 28.12: in the apps the chat history is kept encrypted (store.js) – it is opened BEFORE anything reads it
+async function boot() {
+  try { await unlockStore(MashovLive.chatSealer); } catch { /* plain, as before */ }
+  if (Lock.on()) { Lock.gate(mark(56)).then(boot2); return; }
+  boot2();
+}
+Lock.watch(mark(56));
+function boot2() {
   followKeyboard();
   devFromLink(); document.body.classList.toggle('dev', devOn());
   demoFromLink();
   const s = getSession();
+  if (!s && MashovLive.ON) return resumeMashov();
   if (!s && !NO_GOOGLE && G.hasSavedSession()) return resumeLive();
   if (!s) return renderLogin();
-  try { ctx = buildContext(s.userId); } catch { setSession(null); return renderLogin(); }
+  try { ctx = Tone.applyGender(buildContext(s.userId)); } catch { setSession(null); return renderLogin(); }
   if (ctx.role === 'parent') activeStudentId = ctx.allowedStudentIds.includes(s.activeStudentId) ? s.activeStudentId : ctx.allowedStudentIds[0] || null;
   else if (ctx.role === 'student') activeStudentId = ctx.userId;
   view = s.view === 'lesson' ? 'path' : (s.view || (ctx.role === 'school_admin' ? 'dash' : 'chat'));
@@ -97,10 +118,288 @@ async function resumeLive() {
   if (!prof) return renderLogin();
   await startLive(prof);
 }
+// aluma-mashov: the local server may still hold the Mashov session (after a reload) → straight back in
+async function resumeMashov() {
+  $app.innerHTML = `<div class="resume" role="status" aria-live="polite"><div class="resume-logo">${mark(56)}</div><p>טוען<span class="dots" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></p></div>`;
+  const st = await MashovLive.status();
+  if (st.loggedIn) {
+    try { return await startLive(await MashovLive.load()); }
+    catch (e) { return MashovLive.isAuthError(e) ? renderLogin() : goOffline(e); }
+  }
+  // the apps: a login saved in the device's encrypted storage, or a session kept after a login through Mashov's site
+  const saved = await MashovLive.recall();
+  if (!saved && !MashovLive.officialAvailable()) return renderLogin();
+  // open at once with the saved copy (if there is a recent one) and update from Mashov in the background
+  let snap = null; try { snap = await MashovLive.useSnap(); } catch { snap = null; }
+  if (snap && snap.profile) { syncing = true; await startLive(snap.profile); syncNow(); return; }
+  try {
+    const prof = await MashovLive.reconnect();
+    return prof ? await startLive(prof) : renderLogin();         // nothing kept on this device → the login screen
+  } catch (e) {
+    // only when Mashov itself said no is the saved login deleted; no internet keeps it (the app opens with its saved copy)
+    if (!MashovLive.isAuthError(e)) return goOffline(e);
+    if (saved) { await MashovLive.forget(); mashovNote = `ההתחברות השמורה לא הצליחה (${e.message}). התחברו שוב.`; } else mashovNote = e.message;
+    return renderLogin();
+  }
+}
+// ---------- no internet: the saved copy of the Mashov data (7 days at most), only the fast engine; connect again by itself ----------
+const whenHe = iso => { try { return new Date(iso).toLocaleString('he-IL', { weekday: 'long', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch { return ''; } };
+async function goOffline(err) {
+  let snap = null; try { snap = await MashovLive.useSnap(); } catch { snap = null; }
+  watchNet();
+  if (snap && snap.profile) { AI.setOffline(true); return startLive(snap.profile); }
+  $app.innerHTML = `<div class="resume offline-screen" role="status" aria-live="polite"><div class="resume-logo">${mark(56)}</div>
+    <h2>אין חיבור לאינטרנט</h2>
+    <p>${snap && snap.stale ? `המידע השמור ממשוב (${esc(whenHe(snap.savedAt))}) ישן מ־${MashovLive.SNAP_DAYS} ימים, אז הוא לא מוצג.` : 'אין במכשיר הזה מידע שמור ממשוב.'}</p>
+    <p>ההתחברות שמורה – כשהאינטרנט יחזור אלומה תתחבר לבד, בלי להקליד שוב.</p>
+    ${err && err.message ? `<p class="hint">${esc(err.message)}</p>` : ''}
+    <div class="btns"><button class="btn primary" id="offretry">לנסות שוב</button><button class="btn link" id="offlogin">כניסה עם חשבון אחר</button></div></div>`;
+  document.getElementById('offretry').onclick = () => { stopNet(); resumeMashov(); };
+  document.getElementById('offlogin').onclick = () => { stopNet(); renderLogin(); };
+}
+let netTimer = null, reconnecting = false, syncing = false;
+// opened with the saved copy: connect to Mashov now. OK → the new data on the same screen; no internet → the offline banner
+async function syncNow() {
+  try {
+    const prof = await MashovLive.reconnect();
+    if (!prof) throw new Error('אין התחברות שמורה');
+    syncing = false; AI.setOffline(false); freshData(prof); sendQueued();
+  } catch (e) {
+    syncing = false;
+    if (MashovLive.isAuthError(e)) { await MashovLive.logout(); ctx = null; mashovNote = 'משוב לא קיבל את ההתחברות השמורה – התחברו שוב.'; return renderLogin(); }
+    AI.setOffline(true); watchNet(); updateBar();
+  }
+}
+// new data from Mashov while the user is inside: same screen, never redrawn mid-answer
+function freshData(prof) {
+  lastFresh = Date.now();
+  if (!ctx || !ctx.mashov) return startLive(prof);
+  const v = view, conv = activeConvId, sp = setPage;
+  ctx = liveContext(prof); activeStudentId = ctx.userId; view = v; activeConvId = conv; setPage = sp;
+  pushMorning(); checkGrades();
+  if (busy) { updateBar(); applyRole(); return; }
+  const q = document.getElementById('q'), typed = q ? q.value : '', focused = q && document.activeElement === q;   // what the user started typing stays
+  render();
+  const q2 = document.getElementById('q'); if (q2 && typed) { q2.value = typed; q2.dispatchEvent(new Event('input')); } if (q2 && focused) q2.focus();
+  applyRole();
+}
+function updateBar() {   // the banner only, without redrawing the page
+  const old = document.querySelector('.offbar'), html = offBarHTML();
+  if (old) { if (html) old.outerHTML = html; else old.remove(); }
+  else if (html) { const top = document.querySelector('.main > .top, .main header, .main > :first-child'); if (top) top.insertAdjacentHTML('afterend', html); }
+}
+function watchNet() { if (netTimer) return; netTimer = setInterval(tryReconnect, 30e3); window.addEventListener('online', tryReconnect); }
+function stopNet() { clearInterval(netTimer); netTimer = null; window.removeEventListener('online', tryReconnect); }
+async function tryReconnect() {
+  if (reconnecting || busy || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+  reconnecting = true;
+  try {
+    const prof = await MashovLive.reconnect();
+    if (!prof) return;
+    stopNet(); AI.setOffline(false);
+    await freshData(prof);                         // inside (the saved copy): same screen; from the "no internet" screen: in
+    sendQueued();
+  } catch (e) {
+    if (!MashovLive.isAuthError(e)) return;        // still no internet – try again later
+    stopNet(); AI.setOffline(false);
+    await MashovLive.logout(); ctx = null; mashovNote = 'משוב לא קיבל את ההתחברות השמורה – התחברו שוב.'; renderLogin();
+  } finally { reconnecting = false; }
+}
+function offBarHTML() {
+  if (syncing && ctx && ctx.mashov) return `<div class="offbar sync" role="status">${icon('refresh', 16)}<span>מעדכנת ממשוב…</span></div>`;
+  const o = ctx && ctx.mashov && MashovLive.offline; if (!o) return '';
+  return `<div class="offbar" role="status">${icon('alert', 16)}<span><b>אין אינטרנט</b> – המידע ממשוב מעודכן ל${esc(whenHe(o.savedAt))}. עונה רק המנוע המהיר; Gemini ומידע חדש יחזרו כשיהיה חיבור.</span></div>`;
+}
 async function startLive(prof) {
   ctx = liveContext(prof); activeStudentId = ctx.userId; activeConvId = null; view = 'chat';
   await Cloud.pull(ctx.userId);
   audit(ctx.userId, 'login', {}); render(); startReminders(); Cloud.metric('visit'); applyRole();
+  if (ctx.mashov) { lastFresh = Date.now(); keepFresh(); if (!MashovLive.offline && !syncing) { sendQueued(); checkGrades(); } await Morning.useAccount(ctx.userId); pushMorning(); offerShahaf(); }
+}
+// ---------- Shahaf: after the Mashov login, one question – connect the school's Shahaf timetable with the same details? ----------
+// The school code, username, password and class come from Mashov (integrations/mashov/src/shahaf-link.js); only what
+// Mashov could not give is asked for. The choice is remembered on this device: next time it connects by itself.
+// Two ways (22.12, the user: most students enter Shahaf with the Ministry of Education's login, which Aluma cannot use):
+//   'site'  – no login at all: the school's Shahaf site (the address Mashov names, or one the student pastes)
+//   'login' – the Shahaf app's username and password (Mashov's ones first; only what is missing is asked)
+const SH_FIELDS = { site: ['הכתובת של אתר שחף של בית הספר', 'text', 'url', 'school.shahaf.site'], schoolId: ['סמל מוסד', 'text', 'numeric'], username: ['שם משתמש בשחף', 'text', ''], password: ['הסיסמה של שחף', 'password', ''] };
+// 22.12, the user: the timetable comes from Shahaf BY DEFAULT – after the Mashov login Aluma connects by itself (the
+// school's site, no login; or Mashov's details) and asks only when something is missing. "ניתוק משחף" in the settings
+// (or "לא להציע שוב") turns this off for the account; "חיבור לשחף" (force) asks again.
+async function offerShahaf({ force = false } = {}) {
+  if (!ctx || !ctx.mashov || MashovLive.offline) return;
+  const id = ctx.userId, o = await MashovLive.shahafOffer();
+  if (!ctx || ctx.userId !== id || !o.can || o.connected) return;
+  const choice = MashovLive.shahafChoice(id);
+  if (!force && choice && choice.skip) return;
+  if (!force && !(o.site === '' && !(choice && choice.on))) {   // by itself: the way chosen before, else the school's site, else Mashov's details
+    const again = choice && choice.on ? { ...(choice.cls ? { cls: choice.cls } : {}), ...(choice.mode ? { mode: choice.mode } : {}), ...(choice.site ? { site: choice.site } : {}) }
+      : o.siteUrl ? { mode: 'site' } : !(o.missing || []).length ? { mode: 'login' } : null;
+    if (again) {
+      try {
+        const r = await MashovLive.shahafConnect(again);
+        if (!ctx || ctx.userId !== id) return;
+        if (!r.needClass) return shahafDone(r, !!(choice && choice.on));   // the first time a short note, later quietly
+        return shahafCard(o, { mode: r.mode || 'site', missing: [], classes: r.classes });   // only the class is missing
+      } catch { /* asked below */ }
+    }
+  }
+  if (!force && o.site === '') return;                       // Mashov says the school has no Shahaf site
+  shahafCard(o);                                             // the site way first (no login); the username / password way is one button away
+}
+// 23.12 (the user's screenshot): "איך אני מחבר אותך לשחף?" / "את מחוברת לשחף?" went to Gemini, which knows nothing about
+// Shahaf ("אין לי גישה אליה או לשום תלמיד אחר"). Now the app answers from the real state and opens the connect card.
+const SH_Q = /(מחובר|מחוברת|מחבר|מחברת|אחבר|נחבר|לחבר|תחבר|מתחבר|להתחבר|התחבר|חיבור|לנתק|ניתוק|מנותק|עובד|עובדת|מה זה שחף|connect)/;
+function isShahafQuestion(text) { const t = String(text || ''); return /שחף|shahaf/i.test(t) && SH_Q.test(t) && t.length <= 80; }
+async function shahafAnswer() {
+  const r = text => ({ text, cards: [], chips: [] });
+  if (!ctx.mashov) return r('שחף (מערכת השעות של בית הספר) מתחבר דרך הכניסה עם **משוב**: אחרי שמתחברים למשוב באפליקציה של אלומה, אני מתחברת לשחף לבד.');
+  const L = G.LIVE.shahaf;
+  if (L) return r(`כן, אני מחוברת לשחף${L.class ? ` (כיתה ${L.class.name})` : ''} ✓ מערכת השעות, השינויים, המבחנים והאירועים מגיעים משם. לנתק: הגדרות ← משוב ← "ניתוק משחף".`);
+  const notes = WA.shahafNotesOn() ? ' אני גם קוראת את ההתראות של אפליקציית שחף ✓' : '';
+  if (notes && !L) return r(`אני לא מחוברת למערכת המלאה של שחף, אבל קוראת את ההתראות של אפליקציית שחף ✓ – כל שינוי שהאפליקציה מקפיצה (ביטול, מילוי מקום, החלפת חדר) מופיע בפעמון ובמערכת השעות. המערכת הקבועה מגיעה ממשוב.`);
+  if (MashovLive.offline) return r('כרגע אין חיבור לאינטרנט, אז אי אפשר להתחבר לשחף. כשהחיבור יחזור – הגדרות ← משוב ← "חיבור לשחף".');
+  const o = await MashovLive.shahafOffer();
+  if (o.connected) return r('כן, אני מחוברת לשחף ✓ אם המערכת עוד לא התעדכנה – הגדרות ← משוב ← "רענון ממשוב".');
+  if (!o.can) return r('כרגע לא הצלחתי לבדוק את החיבור לשחף. אפשר לנסות שוב בעוד רגע, או בהגדרות ← משוב ← "חיבור לשחף".');
+  setTimeout(() => offerShahaf({ force: true }), 0);              // the card shows above the conversation
+  return r('עוד לא מחוברת לשחף. פתחתי למעלה, מעל השיחה, כרטיס **"חיבור לשחף"**: ברוב בתי הספר מספיקה הכתובת של אתר שחף של בית הספר – בלי סיסמה ובלי כניסה עם משרד החינוך. יש לך שם משתמש וסיסמה לשחף? יש שם כפתור גם לזה.');
+}
+// 27.12 (the user's choice): read the Shahaf APP's notifications (phone only) – no password, no login, no site address.
+// Turning it on: the notes switch on the phone; without notification access, Android's page for it opens. → a message (html)
+async function shahafNotes(on) {
+  const r = await WA.setShahafNotes(on);
+  if (on && !r.enabled) { setTimeout(() => WA.openNotificationAccess(), 1200); return '<p class="hint">צריך לאשר לאלומה <b>גישה להתראות</b> – נפתחות עכשיו ההגדרות של הטלפון. מדליקים את אלומה וחוזרים.</p>'; }
+  try { await WA.refresh(ctx); refreshBell(); } catch { /* ignore */ }
+  return on ? '<p class="sent">✓ מעכשיו אלומה קוראת את ההתראות של אפליקציית שחף. כשהאפליקציה של שחף תקפיץ שינוי, הוא יופיע בפעמון ובמערכת השעות.</p>' : '<p class="sent">כבוי – מה שנשמר מההתראות של שחף נמחק.</p>';
+}
+const SH_LOGIN = o => [...new Set([...(o.missing || []), 'username', 'password'])];   // the login way: always the Shahaf username + password
+let lastFast = null;                                              // the last fast answer's question + topic (follow-ups, above)
+let shahafAsk = null;                                          // { o, opts } while the question waits for an answer
+function closeShahaf() { shahafAsk = null; const c = document.getElementById('shahafcard'); if (c) c.remove(); }
+// the question, in the chat screen above the conversation (a card over the page would hide the composer's buttons)
+function shahafCard(o, { mode = 'site', missing = o.siteUrl ? [] : ['site'], classes = null, msg = '' } = {}) {
+  shahafAsk = { o, opts: { mode, missing, classes, msg }, id: ctx.userId };
+  const slot = document.getElementById('shahafslot');
+  if (!slot) return;                                           // another screen: shown when the chat is open again
+  let card = document.getElementById('shahafcard');
+  if (!card) { card = document.createElement('div'); card.id = 'shahafcard'; card.className = 'shahaf-ask'; card.setAttribute('role', 'region'); card.setAttribute('aria-label', 'חיבור לשחף'); slot.append(card); }
+  const fields = missing.filter(k => SH_FIELDS[k]).map(k => { const [label, type, im, ph] = SH_FIELDS[k];
+    return `<label>${label}<input name="${k}" type="${type}" ${im ? `inputmode="${im}"` : ''} ${ph ? `placeholder="${ph}" dir="ltr"` : ''} ${k === 'username' && o.username ? `value="${esc(o.username)}"` : ''} required autocomplete="${type === 'password' ? 'current-password' : 'off'}"></label>`; }).join('');
+  const pickCls = classes ? `<label>הכיתה שלך בשחף<select name="cls" required><option value="">בחרו…</option>${classes.map(c => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')}</select></label>` : '';
+  const cls = o.classGuess ? ` (כיתה ${esc(o.classGuess)})` : '';
+  const ask = classes ? `לא מצאתי בשחף את הכיתה ${o.classGuess ? `<b>${esc(o.classGuess)}</b> ` : ''}מהמשוב. מה הכיתה שלך?`
+    : mode === 'site' && !missing.length ? `להתחבר גם לשחף?${cls}<small>בית הספר מפרסם את מערכת השעות באתר שחף, אז לא צריך סיסמה ולא כניסה עם משרד החינוך. מערכת השעות תגיע משחף, עם השינויים של כל יום, המבחנים והאירועים.</small>`
+    : mode === 'site' ? `להתחבר גם לשחף?${cls}<small>לא צריך סיסמה ולא כניסה עם משרד החינוך – רק הכתובת של אתר שחף של בית הספר (למשל מהקישור שבית הספר שולח).</small>`
+    : missing.includes('password') ? 'להתחבר לשחף עם שם משתמש וסיסמה – הקלידו את הפרטים של שחף:' : missing.length ? 'להתחבר לשחף עם שם משתמש וסיסמה? חסרים לי רק הפרטים האלה:' : `להתחבר לשחף עם אותם פרטים של משוב?${cls}`;
+  const app = !classes && WA.shahafNotesAvailable() && !WA.shahafNotesOn() ? '<button class="btn ghost" type="button" data-sh="notes">יש לי את אפליקציית שחף – לקרוא את ההתראות שלה</button>' : '';
+  const other = classes ? '' : mode === 'site' ? app + '<button class="btn ghost" type="button" data-sh="login">יש לי שם משתמש וסיסמה לשחף</button>'
+    : '<button class="btn ghost" type="button" data-sh="site">נכנסים לשחף עם משרד החינוך</button>';
+  card.innerHTML = `<form class="shform"><span>${ask}</span>${fields}${pickCls}${msg ? `<p class="err">${esc(msg)}</p>` : ''}
+    <div class="btns"><button class="btn primary" type="submit">${classes ? 'שמירה' : 'להתחבר לשחף'}</button>${other}<button class="btn ghost" type="button" data-sh="later">לא עכשיו</button><button class="btn ghost" type="button" data-sh="never">לא להציע שוב</button></div></form>`;
+  const f = card.querySelector('form'), id = ctx.userId;
+  card.querySelector('[data-sh=later]').onclick = () => closeShahaf();
+  const toNotes = card.querySelector('[data-sh=notes]');
+  if (toNotes) toNotes.onclick = async () => { const html = await shahafNotes(true); closeShahaf(); toast(html.replace(/<[^>]+>/g, '')); };
+  card.querySelector('[data-sh=never]').onclick = () => { MashovLive.setShahafChoice(id, { skip: true }); closeShahaf(); };
+  // 23.12 (the user's recording): "יש לי שם משתמש וסיסמה לשחף" showed only "עם אותם פרטים של משוב?" – no place to type
+  // the Shahaf details. Now it always asks for the Shahaf username + password (the username starts as Mashov's).
+  const toLogin = card.querySelector('[data-sh=login]'); if (toLogin) toLogin.onclick = () => shahafCard(o, { mode: 'login', missing: SH_LOGIN(o) });
+  const toSite = card.querySelector('[data-sh=site]'); if (toSite) toSite.onclick = () => shahafCard(o, { mode: 'site', missing: o.siteUrl ? [] : ['site'] });
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'מתחברת…';
+    const body = { mode, ...Object.fromEntries([...new FormData(f)].filter(([, v]) => v !== '')) };
+    try {
+      const r = classes ? await MashovLive.shahafClass(body.cls) : await MashovLive.shahafConnect(body);
+      if (r.needClass) return shahafCard(o, { mode, missing: [], classes: r.classes });
+      closeShahaf(); shahafDone(r);
+    } catch (err) {
+      // the site is closed or unreachable: the username / password way, with the reason
+      if (err.useLogin) return shahafCard(o, { mode: 'login', missing: SH_LOGIN(o), msg: err.message });
+      // Shahaf did not take Mashov's password (or what was typed): ask for the Shahaf password (and username) only
+      const more = err.missing || (err.wrongPassword ? [...new Set([...missing, 'username', 'password'])] : missing);
+      shahafCard(o, { mode, missing: more, classes, msg: err.wrongPassword ? `שחף לא קיבל את הפרטים. כנראה שהפרטים בשחף שונים – הקלידו את הפרטים של שחף.${/\(([A-Z_]+)\)/.test(err.message || '') ? ` (קוד: ${RegExp.$1})` : ''}` : err.message });
+    }
+  };
+}
+async function shahafDone(r, quiet = false) {
+  if (!ctx) return;
+  MashovLive.setShahafChoice(ctx.userId, { on: true, cls: r.class ? String(r.class.id) : null, ...(r.mode ? { mode: r.mode } : {}), ...(r.site ? { site: r.site } : {}) });   // no password – never
+  if (!quiet) toast(`מערכת השעות מגיעה עכשיו משחף${r.class ? ` (כיתה ${r.class.name})` : ''} ✓ – אפשר לנתק בהגדרות ← משוב`);
+  await refreshMashov();
+}
+// ---------- new grade (idea 4): after every real update from Mashov (never from the saved copy) ----------
+function checkGrades() {
+  if (!ctx || !ctx.mashov || MashovLive.offline) return;
+  if (NewGrades.gradesFailed(G.LIVE.errors)) return;   // Mashov did not send the grades this time: an empty list is not "no grades" (else the next update calls them all new)
+  const fresh = NewGrades.check(ctx, G.LIVE.grades);
+  if (!fresh.length || !NewGrades.on(ctx)) return;
+  const g = fresh[0];
+  toast(fresh.length === 1 ? `ציון חדש ב${g.subject}: ${NewGrades.scoreText(g)}` : `${fresh.length} ציונים חדשים במשוב – בפעמון למעלה`);
+  NewGrades.notify(fresh);
+  refreshBell();
+}
+// the morning summary: the next days for the phone, after every update from Mashov; the Windows app shows it itself
+function pushMorning() { if (ctx && ctx.mashov) Morning.push(ctx, { lessonsOn: WA.lessonsOn, savedAt: MashovLive.offline ? MashovLive.offline.savedAt : new Date().toISOString() }); }
+setInterval(() => { if (ctx && ctx.mashov) Morning.tick(ctx, { lessonsOn: WA.lessonsOn, wa: WA.todayUpdates }); }, 60e3);
+// ---------- new data from Mashov while the app is open: every 30 minutes, and on coming back to the app after 5+ minutes ----------
+const REFRESH_MS = 30 * 60e3, BACK_MS = 5 * 60e3;
+let refreshTimer = null, refreshing = false, lastFresh = 0;
+function keepFresh() { clearInterval(refreshTimer); refreshTimer = setInterval(() => refreshMashov(), REFRESH_MS); }
+function stopFresh() { clearInterval(refreshTimer); refreshTimer = null; }
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && ctx && ctx.mashov && Date.now() - lastFresh >= BACK_MS) refreshMashov();
+  if (document.visibilityState === 'visible' && ctx && view === 'settings' && setPage === 'battery') renderSettings();   // back from the phone's battery page
+});
+async function refreshMashov() {
+  if (!ctx || !ctx.mashov || refreshing || syncing || reconnecting) return;
+  if (MashovLive.offline) return tryReconnect();               // no internet: the usual "connect again"
+  if (busy) return;                                             // never mid-answer; the next turn will do it
+  refreshing = true; const c = ctx;
+  try {
+    let prof;
+    try { prof = await MashovLive.refresh(); }
+    catch (e) {
+      if (!MashovLive.isAuthError(e)) throw e;
+      prof = await MashovLive.reconnect();                      // Mashov ended the session: log in again with what this device kept
+      if (!prof) { lastFresh = Date.now(); return; }            // nothing kept: the data on screen stays
+    }
+    if (ctx !== c) return;
+    freshData(prof); sendQueued();
+  } catch (e) {
+    if (ctx !== c) return;
+    if (MashovLive.isAuthError(e)) { stopFresh(); await MashovLive.logout(); ctx = null; mashovNote = 'משוב לא קיבל את ההתחברות השמורה – התחברו שוב.'; return renderLogin(); }
+    MashovLive.markOffline(); AI.setOffline(true); watchNet(); updateBar();   // no internet: the data on screen stays, marked
+  } finally { refreshing = false; }
+}
+// ---------- justification requests approved with no internet: sent by themselves once Mashov answers ----------
+let flushing = false;
+async function sendQueued() {
+  if (flushing || !ctx || !ctx.mashov || MashovLive.offline) return;
+  flushing = true;
+  try {
+    const done = await MashovLive.flushJustify();
+    for (const { item, out, expired } of done) {
+      if (expired) { toast(`בקשת ההצדקה מ${whenHe(item.at)} לא נשלחה – עברו יותר מ־${MashovLive.QUEUE_DAYS} ימים. אפשר לבקש שוב.`, 'err'); continue; }
+      const res = new Map(((out && out.results) || []).map(r => [`${r.day}|${r.code ?? ''}|${r.lesson ?? ''}`, r]));
+      let ok = 0; for (const l of item.labels || []) { const r = res.get(l.g); if (r && r.ok) { ok++; J.markSent(l.k); } }
+      const n = (item.labels || []).length || 1;
+      toast(ok === n ? `${n === 1 ? 'בקשת ההצדקה ששמרתי בלי אינטרנט נשלחה' : `${n} בקשות ההצדקה ששמרתי בלי אינטרנט נשלחו`} ונקלטו במשוב ✓`
+        : ok ? `מהבקשות ששמרתי בלי אינטרנט נקלטו במשוב ${ok} מתוך ${n}. את השאר אפשר לשלוח במשוב עצמו.`
+        : 'בקשת ההצדקה ששמרתי בלי אינטרנט נשלחה, אבל משוב לא קלט אותה. אפשר לשלוח אותה במשוב עצמו.', ok === n ? 'ok' : 'err');
+      document.querySelectorAll(`[data-qid="${item.id}"]`).forEach(el => { el.innerHTML = `<p class="${ok === n ? 'ok' : 'err'}">${ok === n ? 'נשלחה ונקלטה במשוב ✓' : `נקלטו ${ok} מתוך ${n}`}</p>`; });
+    }
+  } catch { /* try again next time */ } finally { flushing = false; }
+}
+// a short message at the bottom of the screen (also read by screen readers)
+function toast(text, kind = 'ok') {
+  let box = document.getElementById('toasts');
+  if (!box) { box = document.createElement('div'); box.id = 'toasts'; box.className = 'toasts'; document.body.append(box); }
+  const t = document.createElement('div'); t.className = `toast ${kind}`; t.setAttribute('role', 'status');
+  t.innerHTML = `<span>${esc(text)}</span><button class="iconbtn ghost" type="button" aria-label="סגירה">✕</button>`;
+  t.querySelector('button').onclick = () => t.remove();
+  box.append(t); setTimeout(() => t.remove(), 12e3);
 }
 // roles from the server: a developer can use the Tools; an admin also gets "דף ניהול" in the account menu
 // (a Google admin goes straight in – the server checks the account; a demo / Mashov admin types their code there)
@@ -112,16 +411,37 @@ async function applyRole() {
   if (!roleTimer) keepRoleFresh();
   try { if (localStorage.getItem(ROLE_DEV) === '1') { localStorage.removeItem(ROLE_DEV); setDev(false); } } catch { /* ignore */ }
   const c = ctx; if (!c) return;
-  const role = await Roles.myRole(c); if (!role || ctx !== c) return;
-  const before = `${roleTools}|${canAdmin()}`;
-  ctx.serverRole = role; roleTools = role === 'dev' || role === 'admin'; ctx.whatsapp = Roles.access.whatsapp;   // { readOnly, groups } or null
+  const role = await Roles.myRole(c); if (ctx !== c) return;
+  if (!role) {                                       // the server can't be reached (no internet): the last access known on this device
+    if (!ctx.whatsapp) { ctx.whatsapp = Roles.access.whatsapp || { readOnly: true, groups: [], testGroups: [], personal: true }; WA.watch(ctx, () => { refreshBell(); if (view === 'homework') renderHomework(); }); }
+    return;
+  }
+  const before = `${canAdmin()}`;
+  ctx.serverRole = role; ctx.whatsapp = Roles.access.whatsapp || { readOnly: true, groups: [], testGroups: [], personal: true };   // { readOnly, groups } from an admin, else personal: every account may pick its own groups (read only, on its own device; nothing goes to AI)
+  WA.watch(ctx, () => { refreshBell(); if (view === 'homework') renderHomework(); });   // WhatsApp updates (Windows app, approved groups only)
   if (role === 'admin' && ctx.live && !Roles.token()) await Roles.auto();
+  trainerReminder(role === 'admin');
   if (role !== 'admin' && Roles.token() && !Roles.token().master && ctx.live) Roles.leave();
-  if (before !== `${roleTools}|${canAdmin()}` && ctx === c) { if (busy) { const sd = document.getElementById('side'); if (sd) { sd.innerHTML = sidebar(); bindSide(); } } else render(); }   // never redraw the chat mid-answer
+  if (before !== `${canAdmin()}` && ctx === c) { if (busy) { const sd = document.getElementById('side'); if (sd) { sd.innerHTML = sidebar(); bindSide(); } } else render(); }   // never redraw the chat mid-answer
+}
+
+// Aluma's trainer (a PC app) trains at night; its results wait for an admin's approval (דף ניהול → לימודים מהמאמן).
+// An admin's phone gets a 07:30 notification when something waits (Morning.trainerWatch – Android); inside Aluma, a toast
+// once per new batch. Only a number is asked from the server – no login, no content.
+const TRAINER_SEEN = 'aluma-trainer-seen';
+let trainerOnFor = null;
+async function trainerReminder(admin) {
+  if (trainerOnFor !== admin) { trainerOnFor = admin; Morning.trainerWatch(admin); }
+  if (!admin) return;
+  const w = await Roles.trainerWaiting(); const n = w ? (w.lessons || 0) + (w.specials || 0) : 0;
+  if (!n || !ctx) return;
+  try { if (localStorage.getItem(TRAINER_SEEN) === String(w.last)) return; localStorage.setItem(TRAINER_SEEN, String(w.last)); } catch { /* ignore */ }
+  toast(`🎓 המאמן של אלומה סיים לילה: ${w.lessons ? `${w.lessons} לימודים` : ''}${w.lessons && w.specials ? ' ו-' : ''}${w.specials ? `${w.specials} מקרים מיוחדים` : ''} מחכים לאישור – דף ניהול ← לימודים מהמאמן.`);
 }
 
 // ---------------- login (demo accounts) ----------------
 function renderLogin() {
+  navStack.length = 0;
   document.body.classList.remove('in-app');
   if (!NO_GOOGLE) G.preload();
   const demo = [
@@ -147,6 +467,7 @@ function renderLogin() {
       </ul>
     </section>
     <section class="login-pick">
+      ${MashovLive.ON ? mashovLoginHTML() : ''}
       ${NO_GOOGLE ? '' : `
       <h2>כניסה עם חשבון אמיתי</h2>
       <p class="hint">קריאה בלבד מ-Google Classroom: כיתות, מטלות, ציונים והודעות. אלומה לא משנה ולא שולחת כלום.</p>
@@ -166,6 +487,7 @@ function renderLogin() {
   $app.querySelectorAll('[data-login]').forEach(b => b.onclick = () => {
     setSession({ userId: b.dataset.login }); audit(b.dataset.login, 'login', {}); boot();
   });
+  bindMashovLogin();
   const gs = document.getElementById('gsignin');
   if (gs) gs.onclick = async e => {
     const b = e.currentTarget, msg = document.getElementById('gmsg');
@@ -177,6 +499,147 @@ function renderLogin() {
   };
   const mb = document.getElementById('mashovbtn'); if (mb) mb.onclick = openMashovInfo;
   document.getElementById('reset').onclick = () => { if (confirm('לאפס את כל נתוני הדמה בדפדפן הזה?')) { resetAll(); renderLogin(); } };
+}
+
+// aluma-mashov: login with the user's own Mashov account (to the local server only)
+let mashovNote = '';
+// Hebrew year letters for the school year (2027 → תשפ״ז)
+function hebYear(y) {
+  let n = (Number(y) + 3760) % 1000, out = '';
+  for (const [v, l] of [[400, 'ת'], [300, 'ש'], [200, 'ר'], [100, 'ק']]) while (n >= v) { out += l; n -= v; }
+  if (n === 15) out += 'טו'; else if (n === 16) out += 'טז';
+  else { const t = Math.floor(n / 10), o = n % 10; out += (t ? 'יכלמנסעפצ'[t - 1] : '') + (o ? 'אבגדהוזחט'[o - 1] : ''); }
+  return out.length > 1 ? `${out.slice(0, -1)}״${out.slice(-1)}` : `${out}׳`;
+}
+const yearOptions = (years, sel) => years.map(y => `<option value="${y}" ${String(y) === String(sel) ? 'selected' : ''}>${hebYear(y)} · ${y}</option>`).join('');
+function mashovLoginHTML() {
+  let saved = {}; try { saved = JSON.parse(localStorage.getItem('aluma-mashov-school') || '{}'); } catch { /* ignore */ }
+  const y = new Date().getMonth() >= 7 ? new Date().getFullYear() + 1 : new Date().getFullYear();   // from August: next school year
+  const sel = saved.year || y, years = [...new Set([y, y - 1, Number(sel)])].sort((p, q) => q - p);
+  const aiOn = (() => { try { return localStorage.getItem(AI.MASHOV_AI_KEY) !== 'off'; } catch { return true; } })();
+  return `<div id="mparked"></div>
+    <h2>${addingAccount ? 'הוספת חשבון משוב' : 'התחברות עם משוב'}</h2>
+    <p class="hint">הפרטים עוברים רק מהמכשיר הזה ישר למשוב, והסיסמה לא נשמרת.</p>
+    <form class="mashov-form" id="mlogin" autocomplete="on">
+      <div class="mrow mrow-school">
+        <div class="mfield mschool-wrap"><label for="mschool">בית ספר</label>
+          <input id="mschool" type="search" autocomplete="off" required placeholder="שם בית הספר או סמל מוסד" value="${esc(saved.name || saved.schoolId || '')}"
+            role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="mschools">
+          <input type="hidden" name="schoolId" value="${esc(saved.schoolId || '')}">
+          <ul id="mschools" class="mschools" role="listbox" hidden></ul>
+          <small id="mschoolnote" class="mnote">${saved.schoolId ? `סמל מוסד ${esc(saved.schoolId)}` : ''}</small></div>
+        <div class="mfield myear"><label for="myear">שנת לימודים</label><select id="myear" name="year">${yearOptions(years, sel)}</select></div>
+      </div>
+      <div class="mrow">
+        <div class="mfield"><label for="muser">תעודת זהות</label><input id="muser" name="username" autocomplete="username" inputmode="numeric" required></div>
+        <div class="mfield"><label for="mpass">סיסמה</label>
+          <div class="mpass"><input id="mpass" name="password" type="password" autocomplete="current-password" required>
+            <button type="button" class="mpass-eye" id="mpasseye" aria-label="הצגת הסיסמה" aria-pressed="false" title="הצגת הסיסמה">${icon('eye', 18)}</button></div>
+          <button type="button" class="btn link mforgot" id="mforgot">שכחתי סיסמה</button></div>
+      </div>
+      <div class="mopts">
+        <label class="mopt"><input type="checkbox" name="ai" ${aiOn ? 'checked' : ''}><span><b>Gemini כשהמנוע המהיר לא מבין</b><small>השאלה והנתונים הרלוונטיים נשלחים ל-Google. אפשר לכבות בהגדרות.</small></span></label>
+        <label class="mopt" id="mkeep" hidden><input type="checkbox" name="keep"><span><b>להישאר מחובר במכשיר הזה</b><small>נשמר מוצפן במכשיר. לא לסמן במכשיר משותף. "התנתקות" מוחקת.</small></span></label>
+      </div>
+      <button class="btn primary wide" id="mgo">התחברות</button>
+    </form>
+    <div id="mmsg" role="status"></div>
+    ${MashovLive.officialAvailable() ? `<div class="or"><span>או</span></div>
+    <button type="button" class="mofficial" id="mofficial">${icon('phone', 20)}<span><b>כניסה עם SMS או הזדהות אחידה</b><small>נפתח האתר הרשמי של משוב, ושם בוחרים איך להיכנס. אלומה לא רואה את הסיסמה${globalThis.Capacitor ? '. בטלפון, קוד ה-SMS יוזן לבד אחרי שתאשרו' : ' או את הקוד'}.</small></span></button>` : ''}
+    <div class="or"><span>או</span></div>`;
+}
+function bindMashovLogin() {
+  const f = document.getElementById('mlogin'); if (!f) return;
+  MashovLive.canRemember().then(ok => { const k = document.getElementById('mkeep'); if (k) { k.hidden = !ok; if (ok && addingAccount) k.querySelector('input').checked = true; } });
+  // accounts kept on this device (a shared phone): one tap back in, without typing again
+  const parked = async () => {
+    const box = document.getElementById('mparked'); if (!box) return;
+    const a = await accountsHTML({ withCurrent: false });
+    if (!document.getElementById('mparked')) return;
+    box.innerHTML = a.count ? `<h2>חשבונות שמורים במכשיר הזה</h2>${a.html}<div class="or"><span>או חשבון אחר</span></div>` : '';
+    bindAccountRows(box, parked);
+  };
+  parked();
+  if (addingAccount) { const k = f.querySelector('[name=keep]'); if (k) k.checked = true; addingAccount = false; }
+  if (mashovNote) { document.getElementById('mmsg').innerHTML = `<p class="err">${esc(mashovNote)}</p>`; mashovNote = ''; }
+  MashovLive.status().then(st => { if (!st.running) document.getElementById('mmsg').innerHTML = '<p class="err">השרת המקומי לא פועל. הפעילו את start-aluma-mashov ונסו שוב.</p>'; else if (st.mock) document.getElementById('mmsg').innerHTML = '<p class="hint">מצב נתונים מומצאים: כל פרטים יעבדו.</p>'; });
+  bindSchoolSearch(f);
+  const eye = document.getElementById('mpasseye'), pw = document.getElementById('mpass');
+  eye.onclick = () => { const show = pw.type === 'password'; pw.type = show ? 'text' : 'password'; eye.setAttribute('aria-pressed', String(show)); eye.setAttribute('aria-label', show ? 'הסתרת הסיסמה' : 'הצגת הסיסמה'); eye.classList.toggle('on', show); };
+  // forgot password: Mashov resets it on its own site. In the apps the official login screen opens (after the reset,
+  // logging in there brings the user straight into Aluma); in the browser version Mashov's site opens in a new tab.
+  document.getElementById('mforgot').onclick = async () => {
+    const msg = document.getElementById('mmsg');
+    if (!MashovLive.officialAvailable()) {
+      window.open(MashovLive.OFFICIAL_URL, '_blank', 'noopener');
+      msg.innerHTML = '<p class="hint">נפתח האתר של משוב. לחצו שם על <b>"שכחתי סיסמה"</b> ופעלו לפי ההוראות. אחרי שתקבלו סיסמה חדשה, חזרו לכאן והתחברו איתה.</p>';
+      return;
+    }
+    const keep = !!(f.querySelector('[name=keep]') || {}).checked;
+    msg.innerHTML = '<p class="hint">נפתח האתר של משוב. לחצו שם על <b>"שכחתי סיסמה"</b>, ואחרי האיפוס התחברו שם – החלון ייסגר לבד ותיכנסו לאלומה.</p>';
+    try {
+      const prof = await MashovLive.officialLogin({ keep, hint: 'לחצו כאן על "שכחתי סיסמה" ופעלו לפי ההוראות של משוב. אחרי האיפוס התחברו, והמסך ייסגר לבד.' });
+      if (prof) await startLive(prof); else msg.innerHTML = '<p class="hint">חלון משוב נסגר. אם קיבלתם סיסמה חדשה, התחברו איתה כאן.</p>';
+    } catch (e) { msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  };
+  const off = document.getElementById('mofficial');
+  if (off) off.onclick = async () => {
+    const msg = document.getElementById('mmsg'), keep = !!(f.querySelector('[name=keep]') || {}).checked;
+    AI.setMashovAI(!!f.querySelector('[name=ai]').checked);
+    off.disabled = true; msg.innerHTML = '<p class="hint">נפתח חלון של משוב – מתחברים שם, והוא ייסגר לבד.</p>';
+    try {
+      const prof = await MashovLive.officialLogin({ keep });
+      if (!prof) { off.disabled = false; msg.innerHTML = '<p class="hint">החלון של משוב נסגר לפני שההתחברות הסתיימה.</p>'; return; }
+      await startLive(prof);
+    } catch (e) { off.disabled = false; msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  };
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const d = Object.fromEntries(new FormData(f)), btn = document.getElementById('mgo'), msg = document.getElementById('mmsg');
+    const typed = document.getElementById('mschool').value.trim();
+    if (!d.schoolId && /^\d{4,}$/.test(typed)) d.schoolId = typed;          // a school code typed directly
+    if (!d.schoolId) { msg.innerHTML = '<p class="err">בחרו את בית הספר מהרשימה (או הקלידו סמל מוסד).</p>'; document.getElementById('mschool').focus(); return; }
+    try { localStorage.setItem('aluma-mashov-school', JSON.stringify({ schoolId: d.schoolId, year: d.year, name: /^\d+$/.test(typed) ? '' : typed })); } catch { /* ignore */ }
+    AI.setMashovAI(!!d.ai); delete d.ai;
+    const keep = !!d.keep; delete d.keep;
+    btn.disabled = true; btn.textContent = 'מתחברת למשוב…'; msg.innerHTML = '';
+    try { const prof = await MashovLive.login(d, { remember: keep }); f.reset(); await startLive(prof); }
+    catch (err) { btn.disabled = false; btn.textContent = 'התחברות עם משוב'; msg.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+  };
+}
+
+// search the school by name (Mashov's public list); choosing one fills the school code (סמל מוסד) and the year
+function bindSchoolSearch(f) {
+  const inp = document.getElementById('mschool'), list = document.getElementById('mschools'), hid = f.querySelector('[name=schoolId]'), note = document.getElementById('mschoolnote'), year = f.querySelector('[name=year]');
+  let all = [], shown = [], cur = -1;
+  const loose = s => String(s || '').replace(/[״"׳'`.,()\-–]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+  const close = () => { list.hidden = true; inp.setAttribute('aria-expanded', 'false'); cur = -1; };
+  const pick = s => {
+    inp.value = s.name; hid.value = s.id; note.textContent = `סמל מוסד ${s.id}`; close();
+    if (s.years.length) { const want = Number(year.value); const ys = [...s.years].sort((a, b) => b - a); year.innerHTML = yearOptions(ys, ys.includes(want) ? want : ys[0]); }
+    f.querySelector('[name=username]').focus();
+  };
+  const draw = () => {
+    const q = loose(inp.value);
+    if (q.length < 2) { close(); return; }
+    const words = q.split(' ');
+    shown = all.filter(s => /^\d+$/.test(q) ? String(s.id).startsWith(q) : words.every(w => loose(s.name).includes(w))).slice(0, 8);
+    list.innerHTML = shown.length ? shown.map((s, i) => `<li role="option" id="ms-${i}" data-i="${i}" ${i === cur ? 'aria-selected="true"' : ''}><b>${esc(s.name)}</b><small>סמל ${s.id}</small></li>`).join('')
+      : `<li class="none">${all.length ? 'לא נמצא בית ספר בשם הזה' : 'הרשימה לא נטענה – אפשר להקליד סמל מוסד'}</li>`;
+    list.hidden = false; inp.setAttribute('aria-expanded', 'true');
+    list.querySelectorAll('[data-i]').forEach(li => li.onmousedown = e => { e.preventDefault(); pick(shown[Number(li.dataset.i)]); });
+  };
+  MashovLive.schools().then(s => { all = s; if (document.activeElement === inp) draw(); })
+    .catch(() => { inp.placeholder = 'סמל מוסד (הרשימה לא נטענה)'; });
+  inp.oninput = () => { hid.value = ''; note.textContent = ''; cur = -1; draw(); };
+  inp.onfocus = draw;
+  inp.onblur = () => setTimeout(close, 100);
+  inp.onkeydown = e => {
+    if (list.hidden || !shown.length) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); cur = (cur + (e.key === 'ArrowDown' ? 1 : -1) + shown.length) % shown.length; draw(); inp.setAttribute('aria-activedescendant', `ms-${cur}`); }
+    else if (e.key === 'Enter' && cur >= 0) { e.preventDefault(); pick(shown[cur]); }
+    else if (e.key === 'Escape') close();
+  };
 }
 
 // "התחברות עם משוב": an explanation and the way to the app – never a password field on the site (see config.js)
@@ -270,9 +733,16 @@ function toolBadges() {
 // the Tools button is switched off for now ("coming soon"); the code stays. Developers turn it on in this browser:
 // localStorage.setItem('aluma-tools', 'on')
 const TOOLS_LOCAL = (() => { try { return localStorage.getItem('aluma-tools') === 'on'; } catch { return false; } })();
-let roleTools = false;                       // a developer / admin role from the server turns the Tools on
-const toolsOn = () => TOOLS_LOCAL || roleTools;
+// The Tools are locked for everyone – also admins and developers (the user's choice, 18.12). Only the developer
+// switch on this device (developer mode ?dev=1 → settings → "להפעיל את הכלים") turns them on.
+const toolsOn = () => TOOLS_LOCAL;
 const TOOL_VIEWS = ['tools', 'path', 'pmap', 'lesson', 'cards', 'planner', 'game', 'project', 'projects', 'tpaths'];
+// While the Tools are locked ("Coming soon") nothing may open or create them – not the menu, not the chat
+// (a request like "תיצרי לי מסלול", Gemini, a card or chip in an answer, an old card in a saved chat).
+function syncTools() { const on = toolsOn(); engineTools(on); AI.setTools(on); return on; }
+const toolsSoon = () => toast('הכלים יגיעו בקרוב 🔥', 'info');
+// an answer while locked: no card that opens a tool, no chip that asks for one
+const lockRes = r => toolsOn() || !r ? r : { ...r, cards: (r.cards || []).filter(c => c.type !== 'tool'), chips: (r.chips || []).filter(c => !TOOL_CHIP.test(c)) };
 const ADMIN_NAV = [['dash', 'chart', 'לוח בקרה'], ['links', 'users', 'משתמשים וקישורים'], ['policy', 'shield', 'מדיניות'], ['audit', 'log', 'יומן ביקורת']];
 
 // shared learning: load what all users taught the fast engine; send this user's lessons (unless they opted out)
@@ -289,23 +759,23 @@ function render() {
     $app.innerHTML = `${topBar()}<div class="stopped"><h1>אלומה מושבתת זמנית</h1><p>בית הספר הפסיק את השירות באופן זמני. המידע שלך זמין כרגיל במערכות בית הספר.</p></div>`;
     bindTop(); return;
   }
-  const views = ctx.role === 'school_admin' ? [...ADMIN_NAV.map(n => n[0]), 'profile', 'settings', 'admin'] : ['chat', 'settings', 'tools', 'profile', 'admin', ...({ student: ['path', 'pmap', 'lesson', 'cards', 'planner', 'game', 'project'], parent: ['game'], teacher: ['inbox', 'projects', 'tpaths', 'pmap'] }[ctx.role] || [])];
-  if (!toolsOn() && views.includes('tools')) views.splice(views.indexOf('tools'), 1);
+  const views = ctx.role === 'school_admin' ? [...ADMIN_NAV.map(n => n[0]), 'profile', 'settings', 'admin'] : ['chat', 'settings', 'tools', 'homework', 'profile', 'admin', ...({ student: ['path', 'pmap', 'lesson', 'cards', 'planner', 'game', 'project'], parent: ['game'], teacher: ['inbox', 'projects', 'tpaths', 'pmap'] }[ctx.role] || [])];
+  if (!syncTools()) for (const t of TOOL_VIEWS) if (views.includes(t)) views.splice(views.indexOf(t), 1);   // locked: no tool screen at all
   if (!views.includes(view)) view = views[0];
   $app.innerHTML = `<div class="layout"><aside class="side" id="side" aria-label="תפריט אלומה">${sidebar()}</aside>
-    <div class="scrim" id="scrim"></div><main class="main">${topBar()}<div id="view"></div></main></div>`;
+    <div class="scrim" id="scrim"></div><main class="main">${topBar()}${offBarHTML()}<div id="view"></div></main></div>`;
   bindTop(); bindSide();
-  ({ chat: renderChat, tools: renderTools, profile: renderProfile, settings: renderSettings, admin: renderAdmin, inbox: renderInbox, dash: renderDash, links: renderLinks, policy: renderPolicy, audit: renderAudit,
+  ({ chat: renderChat, tools: renderTools, homework: renderHomework, profile: renderProfile, settings: renderSettings, admin: renderAdmin, inbox: renderInbox, dash: renderDash, links: renderLinks, policy: renderPolicy, audit: renderAudit,
      path: renderPath, pmap: renderPathMap, lesson: renderLesson, cards: renderCards, planner: renderPlanner, game: V.renderGame, project: V.renderProject, projects: V.renderTeacherProjects, tpaths: V.renderTeacherPaths })[view]();
   if (ctx.live && ['path', 'cards', 'game', 'project', 'lesson'].includes(view)) Cloud.push(ctx.userId);
 }
 function persistSession() { if (!ctx.live) setSession({ userId: ctx.userId, activeStudentId, view, convId: activeConvId }); }  // live Google sessions are never stored
 function liveContext(profile) {
   const id = 'g-' + profile.sub;
-  return { userId: id, role: 'student', live: true, user: { id, name: profile.name, email: profile.email, gender: null }, allowedStudentIds: [id], classIds: [],
-    scopes: { grades: true, assignments: true, schedule: true, attendance: true, messages: true, send: true } };
+  return Tone.applyGender({ userId: id, role: 'student', live: true, mashov: MashovLive.ON && String(profile.sub).startsWith('mashov-'), mashovId: MashovLive.ON && String(profile.sub).startsWith('mashov-') ? MashovLive.lastId : null, user: { id, name: profile.name, email: profile.email, gender: null }, allowedStudentIds: [id], classIds: [],
+    scopes: { grades: true, assignments: true, schedule: true, attendance: true, messages: true, send: true } });
 }
-function go(v) { if (v === 'settings') setPage = null; view = v; document.body.classList.remove('side-open'); persistSession(); render(); window.scrollTo(0, 0); const m = document.querySelector('.main'); if (m) m.scrollTop = 0; }
+function go(v) { if (ctx && !toolsOn() && TOOL_VIEWS.includes(v)) { toolsSoon(); return; } if (!navBacking && ctx && v !== view) { navStack.push(view); if (navStack.length > 30) navStack.shift(); } if (v === 'settings') setPage = null; view = v; document.body.classList.remove('side-open'); persistSession(); render(); window.scrollTo(0, 0); const m = document.querySelector('.main'); if (m) m.scrollTop = 0; }
 
 function sidebar() {
   const item = (on, ic, label, extra = '', attrs = '') => `<button class="nav ${on ? 'on' : ''}" ${attrs}>${icon(ic)}<span class="lb">${label}</span>${extra}</button>`;
@@ -317,6 +787,8 @@ function sidebar() {
   const badges = Object.values(toolBadges()).reduce((a, n) => a + n, 0);
   h += toolsOn() ? item(TOOL_VIEWS.includes(view), 'grid', 'כלים', badges ? `<span class="badge">${badges}</span>` : '', 'data-go="tools"')
     : `<button class="nav soon" disabled aria-disabled="true" title="Coming soon">${icon('grid')}<span class="lb">כלים</span><span class="soon-tag" dir="ltr">${icon('flame', 14)} Coming soon</span></button>`;
+  if (ctx.role !== 'school_admin') { let n = 0; try { n = WA.mode() && ctx.whatsapp ? WA.pendingHomework(ctx).length : 0; } catch { /* ignore */ }
+    h += item(view === 'homework', 'book', 'שיעורי בית', n ? `<span class="badge">${n}</span>` : '', 'data-go="homework"'); }   // always open, not behind the Tools switch
   const SHOWN = 6;
   const shown = showAllConvs ? convs : convs.slice(0, SHOWN);
   if (!showAllConvs && activeConvId && !shown.some(c => c.id === activeConvId)) { const cur = convs.find(c => c.id === activeConvId); if (cur) shown.push(cur); }
@@ -333,6 +805,7 @@ function sideUser() {
       <div class="acct-who">${esc(ctx.user.email || (ctx.live ? '' : 'חשבון הדגמה'))}</div>
       <button class="acct-it" role="menuitem" data-acct="profile">${icon('users', 17)}<span>פרופיל</span></button>
       <button class="acct-it" role="menuitem" data-acct="settings">${icon('settings', 17)}<span>הגדרות</span></button>
+      ${ctx.mashov && canSwitchNow ? `<button class="acct-it" role="menuitem" id="acctswitch">${icon('users', 17)}<span>החלפת חשבון</span></button>` : ''}
       ${canAdmin() ? `<button class="acct-it" role="menuitem" data-acct="admin">${icon('shield', 17)}<span>דף ניהול</span></button>` : ''}
       <button class="acct-it" role="menuitem" id="acctlang" aria-haspopup="true" aria-expanded="false">${icon('globe', 17)}<span>שפה</span><small class="acct-val">עברית</small><span class="acct-chev" aria-hidden="true">‹</span></button>
       <div class="acct-sub" id="acctsub" hidden role="menu" aria-label="שפה">
@@ -347,11 +820,78 @@ function sideUser() {
       <span class="avatar">${esc(ctx.user.name[0])}</span><span class="who-t"><b>${esc(ctx.user.name)}</b><small>${esc(ROLE_NAMES[ctx.role])}</small></span><span class="acct-chev up" aria-hidden="true">⌃</span></button>
   </div></div>`;
 }
-function logout() { audit(ctx.userId, 'logout', {}); Upd.stop(); if (ctx.live) G.signOut(); setSession(null); ctx = null; document.body.classList.remove('side-open'); renderLogin(); }
+function logout() { closeShahaf(); stopNet(); stopFresh(); syncing = false; MashovLive.accounts().then(a => { if (!a.length) Lock.off(); }).catch(() => Lock.off());   /* the lock is for the whole device: it stays while other accounts are kept here */ Morning.clear(); NewGrades.clear(ctx); WA.signOut(); AI.setOffline(false); audit(ctx.userId, 'logout', {}); Upd.stop(); if (ctx.mashov) MashovLive.logout(); else if (ctx.live) G.signOut(); setSession(null); ctx = null; document.body.classList.remove('side-open'); renderLogin(); }
+// ---------- quick account switch on a shared phone / PC (idea 3) ----------
+// Every account kept on this device ("להישאר מחובר") can be switched to without logging in again. Before another
+// account opens, the phone's own lock is asked (fingerprint / screen-lock code) if the phone has one – so a sister
+// can't just open her brother's account. Only the account on screen gets the morning summary (Morning.useAccount / stop).
+let canSwitchNow = false;                 // the apps only (the device's encrypted storage); checked once at start
+MashovLive.canSwitch().then(ok => { canSwitchNow = !!ok; }).catch(() => {});
+let addingAccount = false;                // the login screen after "הוספת חשבון": "להישאר מחובר" is on by default
+async function askLock(reason) {
+  if (!Lock.supported()) return true;
+  const c = await Lock.check(); if (!c.available) return true;   // no screen lock on the phone: nothing to ask with
+  const r = await Lock.ask(reason);
+  return !!(r.ok || r.noLock);
+}
+// leave the account on screen (parked if it is kept) – then open slot (another kept account) or the login screen (null)
+async function switchAccount(slot) {
+  if (!(await askLock(slot ? 'מעבר לחשבון אחר' : 'הוספת חשבון'))) { toast('הזיהוי לא הושלם – נשארים בחשבון הזה.', 'err'); return; }
+  const was = ctx;
+  stopNet(); stopFresh(); syncing = false; await Morning.stop(); WA.signOut(); AI.setOffline(false);
+  if (was) { audit(was.userId, 'logout', {}); if (!(await MashovLive.park({ userId: was.userId, name: was.user.name }))) await MashovLive.leaveUnkept(); }
+  setSession(null); ctx = null; document.body.classList.remove('side-open');
+  if (slot) { if (!(await MashovLive.unpark(slot))) { mashovNote = 'החשבון הזה כבר לא שמור במכשיר – התחברו אליו שוב.'; return renderLogin(); } return resumeMashov(); }
+  addingAccount = true; renderLogin();
+}
+// the list of accounts kept on this device (settings → חשבונות במכשיר, and the login screen)
+async function accountsHTML({ withCurrent = true } = {}) {
+  const list = await MashovLive.accounts(), kept = ctx && ctx.mashov ? await MashovLive.isKept() : false;
+  const me = withCurrent && ctx ? `<div class="srow"><span class="avatar">${esc(ctx.user.name[0])}</span><span class="st"><b>${esc(ctx.user.name)}</b><small>${kept ? 'החשבון הפתוח עכשיו · שמור במכשיר' : 'החשבון הפתוח עכשיו · <b>לא</b> שמור במכשיר – אחרי מעבר צריך להתחבר אליו שוב'}</small></span><span class="tag ok">פתוח</span></div>` : '';
+  const rows = list.map(a => `<div class="srow"><span class="avatar">${esc((a.name || '?')[0])}</span><span class="st"><b>${esc(a.name || 'חשבון משוב')}</b><small>שמור במכשיר</small></span>
+    <button class="btn primary" type="button" data-acctgo="${esc(a.slot)}">מעבר</button><button class="btn link" type="button" data-acctdrop="${esc(a.slot)}" aria-label="הסרת ${esc(a.name || 'החשבון')} מהמכשיר">הסרה</button></div>`).join('');
+  return { html: me || rows ? `<div class="sgroup">${me}${rows}</div>` : '', count: list.length };
+}
+function bindAccountRows(root, after) {
+  root.querySelectorAll('[data-acctgo]').forEach(b => b.onclick = () => { b.disabled = true; switchAccount(b.dataset.acctgo).finally(() => { if (b.isConnected) b.disabled = false; }); });
+  root.querySelectorAll('[data-acctdrop]').forEach(b => b.onclick = async () => {
+    if (!confirm('להסיר את החשבון הזה מהמכשיר? ההתחברות השמורה והמידע השמור שלו יימחקו. אפשר להתחבר אליו שוב בכל זמן.')) return;
+    await MashovLive.dropAccount(b.dataset.acctdrop); after();
+  });
+}
+// Android app (29.12, the user's screenshot – gray strips above and below the page): the page does not draw behind
+// the phone's status / navigation bars, so Android showed its default gray there. The strips take the color the page
+// shows at its top edge (light / dark mode, the login page, the chat). Native: BarsPlugin.java. Not in a browser.
+let barsColor = '';
+function pageEdgeColor() {
+  let el = document.elementFromPoint(Math.round(innerWidth / 2), 1);
+  for (; el && el !== document.documentElement; el = el.parentElement) {
+    const c = getComputedStyle(el).backgroundColor, m = c && c.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
+    if (m && (m[4] === undefined || +m[4] >= 0.9)) return [+m[1], +m[2], +m[3]];
+  }
+  const m = getComputedStyle(document.body).backgroundColor.match(/(\d+),\s*(\d+),\s*(\d+)/);
+  return m ? [+m[1], +m[2], +m[3]] : null;
+}
+function syncBars() {
+  const P = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AlumaBars;
+  if (!P || document.hidden) return;
+  try {
+    const rgb = pageEdgeColor(); if (!rgb) return;
+    const hex = '#' + rgb.map(v => v.toString(16).padStart(2, '0')).join('');
+    if (hex === barsColor) return;
+    barsColor = hex;
+    P.set({ color: hex, light: (rgb[0] * 299 + rgb[1] * 587 + rgb[2] * 114) / 1000 > 150 }).catch(() => { barsColor = ''; });
+  } catch { /* the bars stay as they are */ }
+}
+if (window.Capacitor) {   // the app only (a browser has no Capacitor); syncBars itself checks for the native part
+  setInterval(syncBars, 1000);                                      // cheap: a native call only when the color changes
+  document.addEventListener('visibilitychange', () => { barsColor = ''; setTimeout(syncBars, 150); });
+  setTimeout(syncBars, 300);
+}
 function toggleTheme() {
   const th = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   document.documentElement.dataset.theme = th; try { localStorage.setItem('aluma-theme', JSON.stringify(th)); } catch { /* ignore */ }
-  render();
+  render(); setTimeout(syncBars, 50);
 }
 // close the account menu (looked up each time: the page may have been redrawn or the user logged out)
 function closeAcct() {
@@ -370,6 +910,7 @@ function bindAccount() {
   lang.onclick = () => { sub.hidden = !sub.hidden; lang.setAttribute('aria-expanded', String(!sub.hidden)); };
   document.getElementById('accttheme').onclick = () => { close(); toggleTheme(); };
   document.getElementById('acctout').onclick = () => { close(); logout(); };
+  const sw = document.getElementById('acctswitch'); if (sw) sw.onclick = () => { close(); setPage = 'accounts'; go('settings'); setPage = 'accounts'; renderSettings(); };
 }
 // profile: who I am in Aluma and what I am connected to
 // a student sees which parents are linked to their profile (and what those parents can see)
@@ -384,11 +925,11 @@ function profileParents() {
 function renderProfile() {
   const v = document.getElementById('view'), u = ctx.user;
   const cls = id => (CLASSES.find(c => c.id === id) || {}).name || '';
-  const rows = [['שם', u.name], ['תפקיד', ROLE_NAMES[ctx.role]], ['חשבון', ctx.live ? (u.email || 'חשבון Google') : 'חשבון הדגמה – נתוני דמה']];
+  const rows = [['שם', u.name], ['תפקיד', ROLE_NAMES[ctx.role]], ['חשבון', ctx.mashov ? 'חשבון משוב' : ctx.live ? (u.email || 'חשבון Google') : 'חשבון הדגמה – נתוני דמה']];
   if (ctx.role === 'student' && u.classId) rows.push(['כיתה', cls(u.classId)]);
   if (ctx.role === 'parent') rows.push(['ילדים מקושרים', ctx.allowedStudentIds.map(nameOf).join(', ') || 'עוד אין – מקשרים בקוד מבית הספר בהגדרות']);
   if (ctx.role === 'teacher') { rows.push(['מקצועות', (ctx.subjects || []).map(subjectName).join(', ')]); if (ctx.homeroom) rows.push(['מחנך/ת של', cls(ctx.homeroom)]); }
-  rows.push(['מחוברת ל', ctx.live ? `Google Classroom (${G.LIVE.courses.length} כיתות)` : 'משוב · Classroom (נתוני דמה)']);
+  rows.push(['מחוברת ל', ctx.mashov ? `משוב (${G.LIVE.courses.length} מקצועות)` : ctx.live ? `Google Classroom (${G.LIVE.courses.length} כיתות)` : 'משוב · Classroom (נתוני דמה)']);
   v.innerHTML = `<section class="panel profile"><div class="prof-h"><span class="avatar big">${esc(u.name[0])}</span><div><h2>${esc(u.name)}</h2><p class="hint">${esc(ROLE_NAMES[ctx.role])}</p></div></div>
     <table class="t"><tbody>${rows.map(([k, val]) => `<tr><th>${esc(k)}</th><td>${esc(val)}</td></tr>`).join('')}</tbody></table>
     ${ctx.role === 'student' ? profileParents() : ''}
@@ -439,7 +980,7 @@ const schedOn = () => ctx && (ctx.role === 'student' || (ctx.role === 'parent' &
 function schedToday() {
   try {
     const s = T.getSchedule(ctx, { studentId: activeStudentId, dayOffsetN: 0 });
-    if (s.calendar) return { date: s.date, live: true, rows: (s.events || []).map(e => ({ start: e.allDay ? '' : fmtTime(e.start), end: e.allDay || !e.end ? '' : fmtTime(e.end), title: e.title || e.summary || '' })) };
+    if (s.calendar) return { date: s.date, live: true, rows: (s.events || []).map(e => ({ start: e.allDay ? '' : fmtTime(e.start), end: e.allDay || !e.end ? '' : fmtTime(e.end), title: e.title || e.summary || '', change: WA.changeFor(e) })) };   // WhatsApp alerts mark the lesson
     if (s.weekend) return { date: s.date, weekend: true, rows: [] };
     return { date: s.date, rows: s.data.map(l => ({ start: l.start, end: l.end, title: subjectName(l.subject), room: l.room, change: l.change })) };
   } catch { return null; }
@@ -465,9 +1006,10 @@ function schedHTML() {
   const d = t.date;
   const rows = t.weekend ? '<p class="hint sched-empty">אין לימודים היום.</p>' : !t.rows.length ? `<p class="hint sched-empty">${t.live ? 'אין אירועים ביומן היום.' : 'אין שיעורים היום.'}</p>`
     : `<ul class="sched-l">${t.rows.map(r => { const cancelled = r.change && r.change.kind === 'cancelled'; const cur = !cancelled && r.start && r.start <= now && now < r.end, past = r.end && r.end <= now;
-        return `<li class="${cur ? 'cur' : ''} ${past ? 'past' : ''} ${cancelled ? 'cancel' : ''}"><span class="sched-t">${r.start}${r.end ? '–' + r.end : ''}</span><span class="sched-s">${esc(r.title)}${r.change ? `<small>${esc(r.change.note || (cancelled ? 'בוטל' : 'שינוי'))}</small>` : ''}</span>${r.room ? `<span class="sched-r">חדר ${esc(r.room)}</span>` : ''}</li>`; }).join('')}</ul>`;
+        return `<li class="${cur ? 'cur' : ''} ${past ? 'past' : ''} ${cancelled ? 'cancel' : ''} ${r.change && !cancelled ? 'chg' : ''}" ${r.change && r.change.from ? `title="${esc(r.change.from)}"` : ''}><span class="sched-t">${cancelled ? `<span class="sched-x ${r.change.maybe ? 'maybe' : ''}" aria-label="${r.change.maybe ? 'כנראה בוטל' : 'בוטל'}">✕</span>` : ''}${r.start}${r.end ? '–' + r.end : ''}</span><span class="sched-s"><span class="sched-n">${esc(r.title)}</span>${r.change ? `<small>${esc(r.change.note || (cancelled ? 'בוטל' : 'שינוי'))}</small>` : ''}</span>${r.room ? `<span class="sched-r">חדר ${esc(r.room)}</span>` : ''}</li>`; }).join('')}</ul>`;
   return `<div class="sched-h"><b>יום ${DAY_HE[d.getDay()]} · ${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}</b><button class="iconbtn ghost remind-x" id="schedclose" aria-label="סגירה" title="סגירה">✕</button></div>
     ${rows}
+    ${WA.available(ctx) ? WA.unplaced(d).map(u => `<div class="sched-wa">${icon('alert', 14)} <span>${u.src === 'shahaf' ? 'בהתראה של שחף' : 'בוואטסאפ'} נכתב "${esc(u.text)}" – <b>לא כתוב על איזה שיעור</b>, אז עוד לא סימנתי. <small>(${esc(u.group)}${u.from ? ' – ' + esc(u.from) : ''})</small>${pickHTML(u.id, u.day)}</span></div>`).join('') : ''}
     ${t.live ? '' : `<button class="btn link sched-week" id="schedweek">לצפייה במערכת השעות השבועית ‹</button>`}`;
 }
 function weekHTML() {
@@ -495,10 +1037,28 @@ function openWeek() {
 }
 function bindSched() {
   const btn = document.getElementById('schedbtn'), box = document.getElementById('schedbox'); if (!btn) return;
-  btn.onclick = e => { e.stopPropagation(); const open = box.hidden; closePop(); if (!open) return;
-    box.innerHTML = schedHTML(); box.hidden = false; btn.setAttribute('aria-expanded', 'true');
+  const fill = () => {
+    box.innerHTML = schedHTML();
     box.querySelector('#schedclose').onclick = () => { closePop(); btn.focus(); };
-    const w = box.querySelector('#schedweek'); if (w) w.onclick = openWeek; };
+    const w = box.querySelector('#schedweek'); if (w) w.onclick = openWeek;
+    bindPick(box, fill);
+  };
+  btn.onclick = e => { e.stopPropagation(); const open = box.hidden; closePop(); if (!open) return;
+    fill(); box.hidden = false; btn.setAttribute('aria-expanded', 'true'); };
+}
+// "על איזה שיעור?" – a WhatsApp update that names no lesson: one tap on the lesson marks it (and Aluma learns the sender)
+function pickHTML(id, day) {
+  const ls = WA.lessonsOn(day); if (!ls.length) return '';
+  return `<span class="wa-pick" role="group" aria-label="על איזה שיעור מדובר?"><b>על איזה שיעור?</b>${ls.map((l, i) => `<button class="chip" type="button" data-pick-id="${esc(String(id))}" data-pick-day="${esc(day)}" data-pick-i="${i}">${l.lesson != null ? `${esc(String(l.lesson))} · ` : ''}${esc(l.subject)}${l.start ? ` <small>${esc(l.start)}</small>` : ''}</button>`).join('')}<button class="chip ghost" type="button" data-pick-id="${esc(String(id))}" data-pick-day="${esc(day)}" data-pick-i="">לא קשור אליי</button></span>`;
+}
+function bindPick(root, after) {
+  root.querySelectorAll('[data-pick-id]').forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    const i = b.dataset.pickI === '' ? null : +b.dataset.pickI;
+    WA.place(b.dataset.pickId, b.dataset.pickDay, i);
+    live.textContent = i == null ? 'הוסתר' : 'סומן במערכת השעות';
+    refreshBell(); after();
+  });
 }
 // keep the clock and the current lesson fresh
 setInterval(() => { const b = document.getElementById('schedbtn'); if (!b || !schedOn()) return; const t = schedToday();
@@ -507,7 +1067,7 @@ setInterval(() => { const b = document.getElementById('schedbtn'); if (!b || !sc
 // what is new in Classroom and the calendar (js/updates.js) – above the reminders, real accounts only
 const REM_X = '<button class="iconbtn ghost remind-x" id="remclose" aria-label="סגירת התזכורות" title="סגירה">✕</button>';
 function updatesHTML(news) {
-  if (!ctx.live) return '';
+  if (!ctx.live || ctx.mashov) return '';   // Classroom / calendar updates are for Google accounts only (a Mashov account has its own refresh)
   const st = Upd.status();
   return `<div class="remind-h"><div class="remind-top"><b>מה התחדש</b>${REM_X}</div>
       <span class="hint">${st.ended ? 'העדכון האוטומטי נעצר: צריך להתחבר שוב עם Google.' : `${st.failed ? 'הבדיקה האחרונה לא הצליחה, אנסה שוב. ' : ''}נבדק ${st.at ? ago(st.at) : 'עוד רגע'} · <button class="btn link upd-now" id="updnow"${st.checking ? ' disabled' : ''}>${st.checking ? 'בודקת…' : 'בדיקה עכשיו'}</button>`}</span></div>
@@ -518,8 +1078,8 @@ function remindHTML() {
   const list = Rem.active(ctx);
   const nOn = Rem.notifyOn(ctx);
   const news = Upd.items();
-  return `${updatesHTML(news)}<div class="remind-h"><div class="remind-top"><b>תזכורות</b>${ctx.live ? '' : REM_X}</div><span class="hint">אלומה בודקת בשבילך מבחנים, הגשות ושינויים</span></div>
-    ${list.length ? `<ul class="remind-l">${list.map(r => `<li class="rem ${r.level}">${icon(r.icon, 16)}<span>${esc(r.text)}</span><button class="iconbtn ghost" data-dismiss="${esc(r.key)}" aria-label="הסתרת התזכורת">✕</button></li>`).join('')}</ul>` : '<p class="hint remind-empty">אין כרגע תזכורות. כשיתקרב מבחן או הגשה – זה יופיע כאן.</p>'}
+  return `${updatesHTML(news)}<div class="remind-h"><div class="remind-top"><b>תזכורות</b>${ctx.live && !ctx.mashov ? '' : REM_X}</div><span class="hint">אלומה בודקת בשבילך מבחנים, הגשות ושינויים</span></div>
+    ${list.length ? `<ul class="remind-l">${list.map(r => `<li class="rem ${r.level}">${icon(r.icon, 16)}<span>${esc(r.text)}${r.place ? pickHTML(r.place.id, r.place.day) : ''}</span><button class="iconbtn ghost" data-dismiss="${esc(r.key)}" aria-label="הסתרת התזכורת">✕</button></li>`).join('')}</ul>` : '<p class="hint remind-empty">אין כרגע תזכורות. כשיתקרב מבחן או הגשה – זה יופיע כאן.</p>'}
     <div class="remind-f">${typeof Notification === 'undefined' ? '' : nOn ? '<button class="btn link" id="notifyoff">כיבוי התראות בדפדפן</button>' : '<button class="btn" id="notifyon">' + icon('bell', 14) + ' התראות בדפדפן</button>'}<button class="btn link" id="remall">הצגת תזכורות שהוסתרו</button></div>`;
 }
 function bindRemind() {
@@ -527,6 +1087,7 @@ function bindRemind() {
   const fill = () => {
     box.innerHTML = remindHTML();
     box.querySelectorAll('[data-dismiss]').forEach(b => b.onclick = () => { Rem.dismiss(ctx, b.dataset.dismiss); refreshBell(); fill(); });
+    bindPick(box, fill);
     const on = box.querySelector('#notifyon'); if (on) on.onclick = async () => { try { await Rem.enableNotify(ctx); Rem.notifyNew(ctx); } catch (e) { live.textContent = e.message; alert(e.message); } fill(); };
     const off = box.querySelector('#notifyoff'); if (off) off.onclick = () => { Rem.disableNotify(ctx); fill(); };
     box.querySelector('#remall').onclick = () => { Rem.restoreAll(ctx); refreshBell(); fill(); };
@@ -548,6 +1109,29 @@ function closeSched() {
   if (box && !box.hidden) { box.hidden = true; if (btn) btn.setAttribute('aria-expanded', 'false'); }
 }
 function closePop() { closeRemind(); closeSched(); }
+// the phone's back button (Android): close what is open, else go back one screen. 'exit' = nothing left – the app asks whether to leave
+function backStep() {
+  const shown = el => el && !el.hidden && el.offsetParent !== null;
+  const dlg = document.querySelector('dialog[open]'); if (dlg) { dlg.close(); return 'ok'; }
+  for (const sel of ['.box-open [data-bo=close]', '.card-zoom [data-cz=close]', '#mhclose']) { const b = document.querySelector(sel); if (b) { b.click(); return 'ok'; } }
+  const rem = document.getElementById('remind'), sch = document.getElementById('schedbox');
+  if ((rem && !rem.hidden) || (sch && !sch.hidden)) { closePop(); return 'ok'; }
+  const am = document.getElementById('acctmenu'); if (am && !am.hidden) { closeAcct(); return 'ok'; }
+  if (document.body.classList.contains('side-open')) { document.body.classList.remove('side-open'); return 'ok'; }
+  if (!ctx) return 'exit';
+  for (const id of ['spback', 'peekback', 'pmback', 'quit']) { const b = document.getElementById(id); if (shown(b)) { b.click(); return 'ok'; } }
+  while (navStack.length) {
+    const v = navStack.pop();
+    if (v === view || (v === 'lesson' && !lessonState) || (v === 'pmap' && !openPathId)) continue;
+    navBacking = true; try { go(v); } finally { navBacking = false; }
+    return 'ok';
+  }
+  if (view !== 'chat') { navBacking = true; try { go('chat'); } finally { navBacking = false; } return 'ok'; }
+  return 'exit';
+}
+window.alumaBack = () => { try { return backStep(); } catch { return 'exit'; } };
+// new data arrived in the background (e.g. the class timetable): the settings page shows it at once
+window.alumaRefreshView = () => { if (ctx && view === 'settings') renderSettings(); };
 document.addEventListener('pointerdown', e => { if (!e.target.closest('.bellwrap')) closeRemind(); if (!e.target.closest('.schedwrap')) closeSched(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closePop(); });
 function refreshBell() {
@@ -566,7 +1150,8 @@ function updatesChanged() {
 function startReminders() {
   if (!ctx || !['student', 'parent'].includes(ctx.role)) return;
   Rem.notifyNew(ctx);
-  if (ctx.live) Upd.start({ userId: ctx.userId, onChange: updatesChanged, onNew: list => {
+  if (ctx.live && !ctx.mashov) Upd.start({ userId: ctx.userId,   // Google accounts only – Mashov refreshes itself (mashov-live.js)
+    onChange: updatesChanged, onNew: list => {
     live.textContent = list.length === 1 ? list[0].text : `${list.length} עדכונים חדשים`;
     if (Rem.notifyOn(ctx) && !Rem.inQuiet(ctx)) Upd.popup(list);
   } });
@@ -612,19 +1197,47 @@ function renderTools() {
   v.querySelectorAll('[data-toolai]').forEach(x => x.onclick = () => { Cloud.metric('tool_used'); activeTool = x.dataset.toolai; activeConvId = null; go('chat'); document.getElementById('q')?.focus(); });
   v.querySelectorAll('[data-toolask]').forEach(x => x.onclick = () => { activeConvId = null; go('chat'); const q = x.dataset.toolask; if (q.endsWith('ש')) { const i = document.getElementById('q'); i.value = q; i.focus(); } else ask(q); });
 }
+// ---------- homework from WhatsApp groups: under each group, what the trusted senders wrote about homework ----------
+function renderHomework() {
+  const v = document.getElementById('view'); if (!v) return;
+  const head = `<h2 class="ph">${icon('book', 20)} שיעורי בית</h2>
+    <p class="hint">אלומה עוברת על ההודעות בקבוצות הוואטסאפ שבחרת, ומציגה כאן רק הודעות של <b>שולחים אמינים</b> שנראות כמו שיעורי בית – לפי מילים כמו "שיעורי בית", "עמודים", "תרגילים", "להגיש", "למחר" ומספרי עמודים (154, 27). ההודעות נשמרות רק במכשיר הזה, 21 יום, ולא נשלחות לשום AI.</p>`;
+  const msg = t => { v.innerHTML = `<section class="panel">${head}<div class="hw-empty">${t}</div></section>`; v.querySelector('[data-go]')?.addEventListener('click', e => go(e.currentTarget.dataset.go)); };
+  if (!WA.mode()) return msg('שיעורי הבית מהוואטסאפ מופיעים באפליקציה של אלומה (בטלפון אנדרואיד או במחשב Windows), כי רק שם אלומה יכולה לקרוא את ההודעות.');
+  const list = WA.homework(ctx);
+  if (!list.length) return msg(`עוד לא בחרת קבוצות. בוחרים קבוצות (ושולחים אמינים בכל קבוצה) ב<button class="linkbtn" data-go="settings">הגדרות</button> ← וואטסאפ.`);
+  const chip = (k, t) => t ? `<span class="hw-chip"><b>${k}</b> ${esc(t)}</span>` : '';
+  const when = d => { try { return new Date(d).toLocaleString('he-IL', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch { return ''; } };
+  const card = u => `<article class="hw-item ${u.done ? 'done' : ''}"><div class="hw-meta"><b>${esc(String(u.from || '').replace(/^[~\s]+/, '') || 'לא ידוע')}</b><span>${esc(when(u.at))}</span></div>
+      <div class="hw-text">${esc(u.text)}</div>
+      <div class="hw-chips">${chip('מקצוע:', u.info.subject)}${chip('עמודים:', u.info.pages)}${chip('', u.info.exercises)}${chip('עד:', u.info.due)}</div>
+      <label class="hw-done"><input type="checkbox" data-hwdone="${esc(String(u.id))}" ${u.done ? 'checked' : ''}> עשיתי</label></article>`;
+  const trustNote = g => WA.trustOf(g).length ? `שולחים אמינים: ${esc(WA.trustOf(g).join(', '))}` : 'כל המשתתפים נחשבים אמינים (לא הוגדרו שולחים)';
+  v.innerHTML = `<section class="panel">${head}${waSetupHTML((G.LIVE.waSetup || []).filter(p => p.level !== 'info'))}
+    <label class="wa-chk hw-alerts"><input type="checkbox" id="hwalerts" ${WA.hwAlertsOn() ? 'checked' : ''}> לשלוח לי התראה כשנשלחים שיעורי בית${WA.mode() === 'notifications' ? ' (גם כשאלומה סגורה)' : ''}</label>
+    <div class="btns"><button class="btn" id="hwref">${icon('refresh', 15)} רענון</button></div>
+    ${list.map(g => `<div class="hw-group ${g.pending ? 'new' : ''}"><h3>${esc(g.group)}${g.test ? ' <small class="hw-test">קבוצת בדיקה</small>' : ''}${g.pending ? ` <span class="hw-count">${g.pending} ${g.pending === 1 ? 'חדש' : 'חדשים'}</span>` : ''}</h3>
+      <div class="hint">${trustNote(g.group)}</div>
+      ${g.items.length ? g.items.map(card).join('') : '<div class="hw-none">עוד לא נשלחו כאן שיעורי בית.</div>'}</div>`).join('')}</section>`;
+  const r = v.querySelector('#hwref');
+  if (r) r.onclick = async () => { r.disabled = true; try { await WA.refresh(ctx); } catch { /* ignore */ } renderHomework(); };
+  bindWaSetup(v);
+  v.querySelector('#hwalerts').onchange = async e => { await WA.setHwAlerts(e.target.checked); refreshBell(); };
+  v.querySelectorAll('[data-hwdone]').forEach(x => x.onchange = () => { WA.setDone(x.dataset.hwdone, x.checked); refreshBell(); renderHomework(); });
+}
 function renderChat() {
   const v = document.getElementById('view');
   const conv = currentConv(false);
   const tr = conv ? conv.messages : [];
   const noKids = ctx.role === 'parent' && !activeStudentId;
-  const sugs = ctx.live ? [['מה להגיש השבוע?', 'מטלות מ-Classroom', 'task'], ['יש לי מטלות באיחור?', 'לפי תאריכי ההגשה', 'clock'], ['ציונים אחרונים', 'ציונים שהמורים החזירו', 'chart'],
+  const sugs = ctx.mashov ? [['מה יש לי מחר?', 'מערכת שעות ממשוב', 'calendar'], ['ציונים אחרונים', 'ציונים ממשוב', 'chart'], ['מה שיעורי הבית?', 'שיעורי בית ממשוב', 'task'], ['מה ההודעות?', 'הודעות ממשוב', 'mail']] : ctx.live ? [['מה להגיש השבוע?', 'מטלות מ-Classroom', 'task'], ['יש לי מטלות באיחור?', 'לפי תאריכי ההגשה', 'clock'], ['ציונים אחרונים', 'ציונים שהמורים החזירו', 'chart'],
     G.hasService('calendar') ? ['מה יש לי ביומן מחר?', 'מתוך Google Calendar', 'calendar'] : ['מה ההודעות בכיתות?', 'הודעות מ-Classroom', 'mail']] : SUGGEST[ctx.role];
   const hello = `${new Date().getHours() < 12 ? 'בוקר טוב' : new Date().getHours() < 18 ? 'צהריים טובים' : 'ערב טוב'}, ${firstNameOf(ctx.user.name)}`;
   const composer = `<div class="composer"><form id="ask"><label for="q" class="sr-only">שאלה לאלומה</label>
       <div id="attach" class="attach"></div>
       <div id="toolchip" class="toolchip-row">${activeTool && toolById(activeTool) ? `<span class="toolchip">${icon(toolById(activeTool).icon, 15)} ${esc(toolById(activeTool).name)}<button type="button" class="att-x" id="toolx" aria-label="ביטול הכלי">✕</button></span>` : ''}</div>
       <textarea id="q" rows="1" placeholder="${esc(activeTool && toolById(activeTool) ? toolById(activeTool).ai : 'שאלו את אלומה…')}" ${noKids ? 'disabled' : ''}></textarea>
-      <div class="comp-row">${['student', 'teacher', 'parent'].includes(ctx.role) ? `<label class="clip" title="צירוף קובץ (PDF, Word, טקסט או תמונה – עד ${S.MAX_FILE_MB}MB)" aria-label="צירוף קובץ">${icon('clip', 17)}<input type="file" id="qfile" class="file-in" accept=".txt,.md,.csv,.pdf,.docx,.jpg,.jpeg,.png,.webp,.heic,text/plain,text/markdown,text/csv,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*"></label>` : ''}${ctx.live && G.hasService('drive') ? `<button type="button" class="clip" id="qdrive" title="צירוף קובץ מ-Google Drive" aria-label="צירוף קובץ מ-Google Drive">${icon('drive', 17)}</button>` : ''}<span class="comp-hint">${icon('database', 14)} ${ctx.live ? `מחוברת: Google Classroom (${G.LIVE.courses.length} כיתות)${G.hasService('calendar') ? ' · Calendar' : ''}${G.hasService('drive') ? ' · Drive' : ''}${G.hasService('gmail') ? ' · Gmail' : ''}` : 'מחוברת: משוב · Classroom (נתוני דמה)'}</span>${Voice.available() ? `${Voice.live() ? `<button type="button" class="vlang" id="vlang" title="שפת ההקלטה" aria-label="שפת ההקלטה">${Voice.lang() === 'en-US' ? 'EN' : 'עב'}</button>` : ''}<button type="button" class="clip mic" id="qmic" title="הקלטה" aria-label="הקלטה" aria-pressed="false">${icon('mic', 17)}</button>` : ''}<button class="send" aria-label="שליחה">${icon('send', 18)}</button></div></form>
+      <div class="comp-row">${['student', 'teacher', 'parent'].includes(ctx.role) ? `<label class="clip" title="צירוף קובץ (PDF, Word, טקסט או תמונה – עד ${S.MAX_FILE_MB}MB)" aria-label="צירוף קובץ">${icon('clip', 17)}<input type="file" id="qfile" class="file-in" accept=".txt,.md,.csv,.pdf,.docx,.jpg,.jpeg,.png,.webp,.heic,text/plain,text/markdown,text/csv,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*"></label>` : ''}${ctx.live && G.hasService('drive') ? `<button type="button" class="clip" id="qdrive" title="צירוף קובץ מ-Google Drive" aria-label="צירוף קובץ מ-Google Drive">${icon('drive', 17)}</button>` : ''}<span class="comp-hint">${icon('database', 14)} ${ctx.mashov ? `מחוברת: משוב (${G.LIVE.courses.length} מקצועות) · ${AI.enabled() ? 'עם Gemini' : 'בלי AI'}` : ctx.live ? `מחוברת: Google Classroom (${G.LIVE.courses.length} כיתות)${G.hasService('calendar') ? ' · Calendar' : ''}${G.hasService('drive') ? ' · Drive' : ''}${G.hasService('gmail') ? ' · Gmail' : ''}` : 'מחוברת: משוב · Classroom (נתוני דמה)'}</span>${Voice.available() ? `${Voice.live() ? `<button type="button" class="vlang" id="vlang" title="שפת ההקלטה" aria-label="שפת ההקלטה">${Voice.lang() === 'en-US' ? 'EN' : 'עב'}</button>` : ''}<button type="button" class="clip mic" id="qmic" title="הקלטה" aria-label="הקלטה" aria-pressed="false">${icon('mic', 17)}</button>` : ''}<button class="send" aria-label="שליחה">${icon('send', 18)}</button></div></form>
       <div class="disclaimer"><span class="d-long">אלומה עלולה לטעות. כל נתון מוצג עם המקור שלו, ושום הודעה לא נשלחת בלי אישור.</span><span class="d-short">אלומה עלולה לטעות – כל נתון מוצג עם המקור שלו.</span></div></div>`;
   const sub = noKids ? 'כדי להתחיל, קשרו את הילד/ה בעזרת קוד מבית הספר בהגדרות.' : ctx.role === 'parent' ? `מה תרצו לדעת על ${esc(firstNameOf(nameOf(activeStudentId)))}?` : '';
   const rems = ['student', 'parent'].includes(ctx.role) ? Rem.active(ctx).slice(0, 3) : [];
@@ -636,10 +1249,12 @@ function renderChat() {
       ${noKids ? '' : `<div class="suggest">${sugs.map(([q, d, i]) => `<button class="sug" data-q="${esc(q)}" title="${esc(d)}">${icon(i)}<span><b>${esc(q)}</b><small>${esc(d)}</small></span></button>`).join('')}</div>`}
       ${rems.length ? `<div class="rem-strip" role="status"><b>${icon('bell', 15)} לפני שתשאלו</b><div class="rem-row">${rems.map(x => `<div class="rem ${x.level}"><small>${REM_KIND[x.kind] || 'תזכורת'}</small><span>${esc(x.kind === 'late' ? x.text.replace('באיחור: ', '') : x.text)}</span></div>`).join('')}</div></div>` : ''}
     </section>`}
+    <div id="shahafslot"></div>
     <section class="chat" id="chat" aria-label="שיחה עם אלומה"></section>
     ${composer}
   </div>`;
   const chat = document.getElementById('chat');
+  if (shahafAsk && shahafAsk.id === ctx.userId) shahafCard(shahafAsk.o, shahafAsk.opts);   // the Shahaf question stays until answered (in the page, never over it)
   tr.forEach((m, i) => chat.appendChild(m.who === 'me' ? userMsg(m.text) : aiMsg(m.res, i === tr.length - 1)));
   v.querySelectorAll('.sug').forEach(b => b.onclick = () => ask(b.dataset.q));
   const q = document.getElementById('q');
@@ -689,6 +1304,7 @@ function aiMsg(res, withChips) {
   d.querySelectorAll('[data-jcard]').forEach(el => bindJustify(el));
   d.querySelectorAll('[data-mreq]').forEach(el => bindMreq(el));
   d.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => {
+    if (!toolsOn()) return toolsSoon();
     if (b.dataset.subject) toolSubject = b.dataset.subject;
     const p = b.dataset.pathid && L.getPath(b.dataset.pathid);
     if (p && b.dataset.tool === 'cards') toolDeck = p.id;
@@ -799,6 +1415,7 @@ function showAttachment() {
 }
 
 async function ask(text, { full = false } = {}) {
+  if (MashovLive.offline && !syncing) tryReconnect();   // no internet a moment ago: try again now (in the background, 10 s at most)
   if (busy) return; busy = true;
   const empty = document.querySelector('.empty');
   if (empty) { const c = empty.querySelector('.composer'); if (c) document.querySelector('.chat-wrap').append(c); empty.remove(); const tn = document.getElementById('topnew'); if (tn) tn.hidden = false; }
@@ -827,32 +1444,51 @@ async function ask(text, { full = false } = {}) {
   // a tool chosen in Tools: the message is for it (and only once)
   const tool = !quick && activeTool ? activeTool : null; if (activeTool) { activeTool = null; const tc = document.getElementById('toolchip'); if (tc) tc.innerHTML = ''; const qq = document.getElementById('q'); if (qq) qq.placeholder = 'שאלו את אלומה…'; }
   const toolKind = { path: 'מסלול', tpaths: 'מסלול', cards: 'כרטיסיות', tcards: 'כרטיסיות' }[tool];
-  const create = toolKind ? S.parseCreate(ctx, `תבני ${toolKind} ${text}`) : !quick && !tool && ['student', 'teacher'].includes(ctx.role) ? S.parseCreate(ctx, text) : null;
+  const wantChart = !quick && !tool && !file && ['student', 'parent'].includes(ctx.role) && !!(activeStudentId || ctx.role === 'student') && Charts.isChartRequest(text);
+  const createReq = wantChart ? null : toolKind ? S.parseCreate(ctx, `תבני ${toolKind} ${text}`) : !quick && !tool && ['student', 'teacher'].includes(ctx.role) ? S.parseCreate(ctx, text) : null;
+  const create = toolsOn() ? createReq : null;
+  const lockedCreate = !create && !!createReq;   // "תיצרי לי מסלול" while the Tools are locked → "coming soon", nothing is built
   // English: with Gemini → Gemini answers in English; without → simple questions become the Hebrew the fast engine knows
-  const english = !quick && !file && !tool && EN.isEnglish(text);
+  const english = !wantChart && !quick && !file && !tool && EN.isEnglish(text);
   const enHe = english && !AI.enabled() ? EN.toHebrew(text) : null;
   // "תדברי רשמי", "תעני לי יותר קצר" – a short request about HOW Aluma talks (not a question with it)
   const voiceReq = !quick && !file && !tool && text.length <= 60 && !/(מה |מתי|כמה|איזה|איפה|למה|\?)/.test(text) ? Tone.parseVoiceRequest(text) : null;
-  const just = !voiceReq && !quick && !file && !tool && J.isJustifyRequest(ctx, text);
-  const mreq = !quick && !file && !tool && !just ? (J.isCatalog(ctx, text) ? 'catalog' : J.requestKind(ctx, text)) : null;   // other requests in Mashov
-  const routed = egg || voiceReq || quick || file || full || just || mreq || (english && AI.enabled()) ? null : routeQuestion(ctx, enHe || text);
+  const waq = !voiceReq && !wantChart && !quick && !file && !tool && WA.isQuestion(text);   // WhatsApp: the exact answer (access, groups, messages) – never "I have no access" from Gemini
+  const shq = !voiceReq && !waq && !wantChart && !quick && !file && !tool && isShahafQuestion(text);   // 23.12: Shahaf's connection – the real state, never Gemini's guess
+  const just = !voiceReq && !waq && !shq && !wantChart && !quick && !file && !tool && J.isJustifyRequest(ctx, text);
+  const mreq = !voiceReq && !wantChart && !quick && !file && !tool && !just ? (J.isCatalog(ctx, text) ? 'catalog' : J.requestKind(ctx, text)) : null;   // other requests in Mashov
+  // follow-ups (training 28.12): "ובאנגלית?" after a grade / "ומה הממוצע שם?" → the full question of the same topic (the
+  // last fast answer in THIS conversation); the message on screen stays as typed
+  const fu = !quick && !file && !tool && !english && !voiceReq && !waq && !shq && lastFast && lastFast.conv === activeConvId ? followUp(lastFast, text) : null;
+  const qtext = fu || text;
+  const routed = egg || voiceReq || quick || file || full || waq || shq || just || mreq || (english && AI.enabled()) ? null : routeQuestion(ctx, enHe || qtext);
   const fastIntent = quick ? 'safety' : routed ? routed.intent : null;
-  if (egg) {
+  if (wantChart) {
+    st.querySelector('.steps').innerHTML = ['מבינה את הבקשה', 'אוספת את הנתונים', 'מציירת גרף'].map(x => `<div class="step run"><span class="dot"></span>${x}</div>`).join('');
+    await sleep(350);
+    res = Charts.chartAnswer(ctx, activeStudentId || ctx.userId, text, { childName: ctx.role === 'parent' ? firstNameOf(nameOf(activeStudentId)) : '' });
+  } else if (egg) {
     res = { text: 'כרמונז? **אגדה.** 😎', cards: [], chips: [] }; confetti();
   } else if (voiceReq) {
     Tone.set(ctx, voiceReq); res = { text: Tone.switchedText(voiceReq), cards: [], chips: [] };
+  } else if (shq) {
+    res = await shahafAnswer();
   } else if (english && !AI.enabled() && !enHe) {
     res = { text: EN.NOT_UNDERSTOOD, cards: [], chips: ['my grades', 'homework due tomorrow', 'my schedule tomorrow'] };
+  } else if (waq) {   // waFrom: from where the text is WhatsApp content – it is never sent to Gemini (also not as chat history)
+    res = { ...(WA.available(ctx) && WA.isHomeworkQuestion(text) ? { text: WA.homeworkAnswer(ctx), cards: [], chips: [] } : await WA.answer(ctx, text)), waFrom: 0 };
   } else if (just) {
     res = J.justifyAnswer(ctx, text, ctx.role === 'parent' ? activeStudentId : ctx.userId);
   } else if (mreq) {
     res = mreq === 'catalog' ? J.catalogAnswer(ctx) : J.requestAnswer(ctx, mreq, text, ctx.role === 'parent' ? activeStudentId : ctx.userId);
+  } else if (lockedCreate) {
+    res = { text: TOOLS_SOON, cards: [], chips: [] };
   } else if (create) {
     // "create a path / flashcards ..." -> built directly from the level, the request and the file
     st.querySelector('.steps').innerHTML = ['מבינה את הבקשה', ctx.role === 'teacher' ? 'בודקת את הרמה של הכיתה' : 'בודקת את הרמה שלך ושל הכיתה', file ? `קוראת את ${esc(file.name)}` : 'בוחרת נושאים לחיזוק', AI.enabled() ? 'בונה את התוכן עם Gemini' : 'בונה את התוכן מהמאגר']
       .map(x => `<div class="step run"><span class="dot"></span>${x}</div>`).join('');
     res = await createInChat(create, text, file);
-  } else if (tool === 'planner') {
+  } else if (tool === 'planner' && toolsOn()) {
     res = planInChat(text);
   } else if (file && !AI.enabled()) {
     res = { text: `קיבלתי את הקובץ "${file.name}". אני יכולה לבנות ממנו תרגול – למשל:`, cards: [], chips: ['תיצרי ממנו כרטיסיות', 'תיצרי ממנו מסלול תרגול'] };
@@ -874,6 +1510,7 @@ async function ask(text, { full = false } = {}) {
         box.querySelectorAll('.run').forEach(x => x.classList.replace('run', 'done'));
         box.insertAdjacentHTML('beforeend', `<div class="step run"><span class="dot"></span>${STEP[n] || n}</div>`); scrollDown(); } });
       if (!file && !full) learnFromModel(ctx, text, res.toolsUsed);   // Gemini needed just one data tool → next time the fast engine answers
+      lastFast = null;                                            // Gemini answered: a follow-up is Gemini's (it has the conversation)
     } catch (e) {
       // Gemini busy or too slow → never leave the user waiting: answer locally right away (ו)
       res = answer(ctx, text, { activeStudentId });
@@ -881,8 +1518,10 @@ async function ask(text, { full = false } = {}) {
         note: e.deadline ? 'Gemini עמוס כרגע אצל Google, אז ענתה המנוע המהיר של אלומה. אפשר לשאול שוב בעוד רגע לתשובה מלאה.' : `Gemini לא זמין (${e.message}) – ענה המנוע המהיר של אלומה.` };
     }
   } else {
-    res = answer(ctx, enHe || text, { activeStudentId, intent: fastIntent && fastIntent !== 'safety' ? fastIntent : undefined, routed: routed && routed.t });
+    res = answer(ctx, enHe || qtext, { activeStudentId, intent: fastIntent && fastIntent !== 'safety' ? fastIntent : undefined, routed: routed && routed.t });
+    lastFast = fastIntent && fastIntent !== 'safety' ? { text: qtext, intent: fastIntent, conv: activeConvId } : null;
     if (enHe) res = { ...res, note: [res.note, EN.NO_AI_NOTE].filter(Boolean).join(' ') };
+    if (MashovLive.offline && AI.wanted() && !fastIntent) res = { ...res, note: [res.note, 'אין אינטרנט, אז Gemini לא זמין – ענה המנוע המהיר ממה שנשמר במכשיר.'].filter(Boolean).join(' ') };
     if (fastIntent && fastIntent !== 'safety' && AI.enabled()) res = { ...res, fast: true, q: text };
     // warm phrasing (js/warm.js): the fast engine already has the answer; Gemini rewords it while the steps run,
     // and the answer is shown only once – warm if Gemini made it in time, the plain one if Gemini is busy or slow
@@ -895,6 +1534,11 @@ async function ask(text, { full = false } = {}) {
     }
   }
   st.remove();
+  res = lockRes(res);
+  // "מה שיעורי הבית?" – the homework written in the WhatsApp groups is added here, on the device, after any Gemini step (never sent to it)
+  if (!waq && !wantChart && !quick && !file && !tool && WA.available(ctx) && WA.isHomeworkQuestion(text)) { const w = WA.homeworkAnswer(ctx); if (w) res = { ...res, text: `${res.text}\n\n${w}`, waFrom: res.text.length }; }
+  // a day's timetable in the answer ("מה יש לי מחר/מחרתיים?") → what was written about that day in the WhatsApp groups, below it
+  if (!waq && WA.available(ctx)) { const dc = (res.cards || []).find(c => (c.type === 'events' || c.type === 'schedule') && c.date); const n = dc ? WA.dayNote(dc.date) : ''; if (n && !res.text.includes(n)) res = { ...res, text: `${res.text}\n\n${n}`, waFrom: res.waFrom ?? res.text.length }; }
   if (!create && tool !== 'planner') Cloud.metric(fastIntent || res.fallback ? 'question_fast' : 'question_ai');
   const el = aiMsg({ ...res, text: '', cards: [] }, false); chat.appendChild(el);
   const out = el.querySelector('.ai-text'); out.classList.add('typing');
@@ -917,28 +1561,30 @@ function cardHTML(c) {
 }
 function cardInner(c) {
   switch (c.type) {
+    case 'chart': return Charts.chartHTML(c);
     case 'justify': return justifyHTML(c);
     case 'mreq': return mreqHTML(c);
-    case 'grade': return `<div class="card grade"><div class="score ${c.score < 60 ? 'low' : ''}">${c.score}</div><div><div class="t">${esc(subjectName(c.subject))} · ${esc(c.title)}</div>
-      <div class="m">${{ exam: 'מבחן', quiz: 'בוחן', assignment: 'עבודה' }[c.gtype] || ''} · ${fmtDate(c.date)} · מתוך ${c.max}</div>${srcLine(c.source, c.fetchedAt)}</div></div>`;
+    case 'grade': return `<div class="card grade"><div class="score ${c.missing ? 'miss' : c.score < 60 ? 'low' : ''}" ${c.missing ? 'title="חסר ציון"' : ''}>${c.missing ? '—' : c.score}</div><div><div class="t">${esc(subjectName(c.subject))} · ${esc(c.title)}</div>
+      <div class="m">${{ exam: 'מבחן', quiz: 'בוחן', assignment: 'עבודה' }[c.gtype] || ''} · ${fmtDate(c.date)} · ${c.missing ? '<b>חסר ציון</b>' : `מתוך ${c.max}`}</div>${srcLine(c.source, c.fetchedAt)}</div></div>`;
     case 'assignment': {
       const late = !!c.due && new Date(c.due) < NOW, soon = !!c.due && !late && new Date(c.due) - NOW < 864e5;
       const st = c.status === 'submitted' ? '<span class="tag ok">הוגש</span>' : late ? '<span class="tag bad">לא הוגש · באיחור</span>' : '<span class="tag">פתוח</span>';
       return `<div class="card asg"><div class="t">${esc(c.title)}</div><div class="row"><span>${esc(subjectName(c.subject))}</span>
         <span ${soon ? 'style="color:var(--coral);font-weight:700"' : ''}>${c.due ? `הגשה: ${fmtDate(c.due)} ${fmtTime(c.due)}` : 'ללא תאריך הגשה'}</span>${st}</div>
-        <div class="row"><a href="${esc(c.link)}" target="_blank" rel="noopener">פתיחה ב-Classroom ↗</a></div>${srcLine(c.source, c.fetchedAt)}</div>`;
+        ${c.link ? `<div class="row"><a href="${esc(c.link)}" target="_blank" rel="noopener">פתיחה ב-Classroom ↗</a></div>` : ''}${srcLine(c.source, c.fetchedAt)}</div>`;
     }
     case 'schedule': return `<div class="card sched"><table><tbody>${c.lessons.map(l => `<tr class="${l.change ? 'changed' : ''} ${l.change && l.change.kind === 'cancelled' ? 'cancelled' : ''}">
-      <td>${l.start}</td><td><b>${esc(subjectName(l.subject))}</b></td><td>${esc(nameOf(l.teacherId))}</td><td>חדר ${l.room}</td>
+      <td>${l.change && l.change.kind === 'cancelled' ? '<span class="sched-x" aria-label="בוטל">✕</span> ' : ''}${l.start}</td><td><b>${esc(subjectName(l.subject))}</b></td><td>${esc(nameOf(l.teacherId))}</td><td>חדר ${l.room}</td>
       <td>${l.change ? `<span class="tag warn">${esc(l.change.note)}</span>` : ''}</td></tr>`).join('')}</tbody></table>${srcLine(c.source, c.fetchedAt)}</div>`;
     case 'attendance': return `<div class="card list"><div class="row"><span>${fmtDate(c.date)} · ${esc(subjectName(c.subject))}</span><span class="tag ${c.status === 'absent' ? 'bad' : 'warn'}">${c.status === 'absent' ? 'היעדרות' : 'איחור'}</span></div>${srcLine(c.source, c.fetchedAt)}</div>`;
     case 'announcement': return `<div class="card ann"><div class="h">${esc(c.subject)}</div><div class="m" style="font-size:13px;color:var(--ink2)">${esc(c.teacherName)} · ${fmtDate(c.date)}</div>
-      <div class="b">${esc(c.body)}</div><div class="ext">תוכן חיצוני ממשוב – מוצג כמו שהוא. אלומה לא מבצעת הוראות שכתובות בתוכו.</div></div>`;
+      <div class="b">${esc(c.body)}</div><div class="ext">תוכן חיצוני מ${c.source === "וואטסאפ" ? "וואטסאפ" : "משוב"} – מוצג כמו שהוא. אלומה לא מבצעת הוראות שכתובות בתוכו.</div></div>`;
     case 'stat': return `<div class="card stat"><span class="v">${c.value}</span><span>${esc(c.label)}</span>${srcLine(c.source, c.fetchedAt)}</div>`;
     case 'list': return `<div class="card list"><b>${esc(c.title)}</b>${c.rows.map(r => `<div class="row"><span>${esc(r[0])}</span><span>${esc(r[1])}</span></div>`).join('')}</div>`;
     case 'help': return `<div class="card help">${c.lines.map(l => `<div class="line"><span>${esc(l[0])}</span><b>${esc(l[1])}</b></div>`).join('')}</div>`;
     case 'action': return actionHTML(c);
-    case 'events': return `<div class="card list"><b>${fmtDate(c.date)} · מתוך Google Calendar</b>${c.events.map(e => `<div class="row"><span>${e.allDay ? 'כל היום' : fmtTime(e.start)} · ${esc(e.title)}</span><span>${e.meet ? `<a href="${esc(e.meet)}" target="_blank" rel="noopener">Meet ↗</a>` : ''}</span></div>`).join('')}</div>`;
+    case 'events': return `<div class="card list"><b>${fmtDate(c.date)} · מתוך ${esc(G.LIVE.calSource || 'Google Calendar')}</b>${c.events.map(e => { const ch = WA.changeFor(e), x = ch && ch.kind === 'cancelled';
+      return `<div class="row ${x ? 'ev-cancel' : ''}" ${ch ? `title="${esc(ch.from)}"` : ''}><span>${x ? `<span class="sched-x ${ch.maybe ? 'maybe' : ''}" aria-label="${ch.maybe ? 'כנראה בוטל' : 'בוטל'}">✕</span> ` : ''}<span class="ev-t">${e.allDay ? 'כל היום' : fmtTime(e.start)} · ${esc(e.title)}</span>${ch ? ` <span class="tag ${x ? 'bad' : 'warn'}">${esc(ch.note)}</span>` : ''}</span><span>${e.meet ? `<a href="${esc(e.meet)}" target="_blank" rel="noopener">Meet ↗</a>` : ''}</span></div>`; }).join('')}</div>`;
     case 'files': return `<div class="card list">${c.files.map(f => `<div class="row"><span><span class="tag">${esc(f.kind)}</span> ${esc(f.name)}</span><a href="${esc(f.link)}" target="_blank" rel="noopener">פתיחה ↗</a></div>`).join('')}<div class="src">מתוך Google Drive</div></div>`;
     case 'tool': return `<div class="card toolcard"><div class="ti">${c.icon}</div><div><div class="t">${esc(c.title)}</div><div class="m">${esc(c.desc)}</div></div><button class="btn primary" data-tool="${c.tool}" data-subject="${c.subject || ''}" data-pathid="${esc(c.pathId || '')}">${esc(c.cta)}</button></div>`;
   }
@@ -994,14 +1640,16 @@ function justifyHTML(c) {
   return `<div class="card justify" data-jcard="${esc(JSON.stringify(c))}">
     <div class="jhead">${icon('shield', 16)} <b>בקשת הצדקה</b>${c.teacher ? ` · אל: <b>${esc(c.teacher.name)}</b> (${esc(g(c.teacher, 'המחנך', 'המחנכת'))})` : ''}</div>
     <div class="jevents" role="group" aria-label="האירועים להצדקה">${c.events.map((e, i) => `<label class="jev"><input type="checkbox" data-i="${i}" ${e.picked ? 'checked' : ''}>
-      <span>${esc(J.dayLabel(e.date))} · ${esc(subjectName(e.subject))}</span><span class="tag ${e.status === 'absent' ? 'bad' : 'warn'}">${e.status === 'absent' ? 'היעדרות' : 'איחור'}</span></label>`).join('')}</div>
-    <div class="jform"><label>סיבה<select class="jreason"><option value="">בחרו סיבה…</option>${J.REASONS.map(r => `<option ${r === sel ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label>
+      <span>${esc(J.dayLabel(e.date))}${c.mode === 'send' && e.lesson ? ` · שיעור ${esc(e.lesson)}` : ''} · ${esc(subjectName(e.subject))}</span><span class="tag ${e.status === 'absent' ? 'bad' : 'warn'}">${e.status === 'absent' ? 'היעדרות' : 'איחור'}</span></label>`).join('')}</div>
+    ${c.mode === 'send' ? `<div class="jform"><label>סוג אישור (הרשימה של משוב)<select class="jreason"><option value="">בחרו…</option>${(c.reasons || []).map(x => `<option ${x.name === sel ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+      <label>הסיבה – המורה יראה אותה<input class="jnote" type="text" maxlength="200" value="${esc(c.note || '')}" placeholder="למשל: הייתי חולה"></label></div>`
+    : `<div class="jform"><label>סיבה<select class="jreason"><option value="">בחרו סיבה…</option>${J.REASONS.map(r => `<option ${r === sel ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label>
       <label>אישור<select class="japp">${J.APPROVALS.map(a => `<option ${a === (c.approval || '') ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select></label>
-      <label>פירוט (לא חובה)<input class="jnote" type="text" maxlength="200" placeholder="למשל: הייתי אצל רופא משפחה"></label></div>
+      <label>פירוט (לא חובה)<input class="jnote" type="text" maxlength="200" placeholder="למשל: הייתי אצל רופא משפחה"></label></div>`}
     <div class="btns jall"><button class="btn link" type="button" data-jall>סימון הכל</button></div>
-    <div class="btns"><button class="btn primary" data-jgo>ניסוח הבקשה</button></div>
+    <div class="btns"><button class="btn primary" data-jgo>${c.mode === 'send' ? 'המשך לאישור' : 'ניסוח הבקשה'}</button></div>
     <div class="jmsg" aria-live="polite"></div>
-    <div class="src">מתוך ${esc(c.source || 'משוב')} · ${c.mode === 'draft' ? 'שום דבר לא נשלח בלי אישור שלך' : 'אלומה לא משנה כלום במשוב – את הבקשה שולחים במשוב עצמו'}</div>
+    <div class="src">מתוך ${esc(c.source || 'משוב')} · ${c.mode === 'copy' ? 'אלומה לא משנה כלום במשוב – את הבקשה שולחים במשוב עצמו' : c.mode === 'send' ? 'שום דבר לא נשלח למשוב בלי אישור שלך' : 'שום דבר לא נשלח בלי אישור שלך'}</div>
   </div>`;
 }
 function bindJustify(el) {
@@ -1011,6 +1659,12 @@ function bindJustify(el) {
     const picks = [...el.querySelectorAll('.jev input:checked')].map(i => c.events[+i.dataset.i]);
     const reason = el.querySelector('.jreason').value, note = el.querySelector('.jnote').value, approval = (el.querySelector('.japp') || {}).value || '';
     if (!picks.length) { msg.innerHTML = '<p class="err">סמנו לפחות אירוע אחד.</p>'; return; }
+    if (c.mode === 'send') {   // Mashov: a kind of approval from its list + the reason in words
+      if (!(c.reasons || []).length) { msg.innerHTML = '<p class="err">לא הצלחתי לקרוא ממשוב את רשימת סוגי האישור. רעננו את הנתונים (בהגדרות) ונסו שוב.</p>'; return; }
+      if (!reason) { msg.innerHTML = '<p class="err">בחרו סוג אישור.</p>'; el.querySelector('.jreason').focus(); return; }
+      if (!note.trim()) { msg.innerHTML = '<p class="err">כתבו בקצרה את הסיבה – המורה יראה אותה.</p>'; el.querySelector('.jnote').focus(); return; }
+      return sendJustify(el, c, picks, reason, note.trim());
+    }
     if (!reason) { msg.innerHTML = '<p class="err">בחרו סיבה.</p>'; el.querySelector('.jreason').focus(); return; }
     if (reason === 'אחר' && !note.trim()) { msg.innerHTML = '<p class="err">כתבו בקצרה מה הסיבה.</p>'; el.querySelector('.jnote').focus(); return; }
     const body = J.requestText(ctx, c, picks, reason, note, approval);
@@ -1040,6 +1694,62 @@ function bindJustify(el) {
     const all = el.querySelector('[data-jcall]'); if (all) all.onclick = () => copy(reqs.map(q => `${q.label}\n${q.text}`).join('\n\n'), all);
   };
   const allBtn = el.querySelector('[data-jall]'); if (allBtn) allBtn.onclick = () => { const bx = [...el.querySelectorAll('.jev input')]; const on = bx.some(b => !b.checked); bx.forEach(b => (b.checked = on)); allBtn.textContent = on ? 'ביטול הסימון' : 'סימון הכל'; };
+}
+// a Mashov account: the requests are shown, and after "אישור ושליחה למשוב" Aluma sends them to Mashov, checks that they
+// arrived and offers "ביטול" for each. If Mashov does not take them, the same requests are ready to copy instead.
+function sendJustify(el, c, picks, type, remark) {
+  const reasonId = ((c.reasons || []).find(x => x.name === type) || {}).id ?? null;
+  const gk = e => `${e.date}|${e.code ?? ''}|${e.lesson ?? ''}`;
+  const label = e => `${J.dayLabel(e.date)}${e.lesson ? ` · שיעור ${e.lesson}` : ''} · ${subjectName(e.subject)} · ${e.status === 'absent' ? 'היעדרות' : 'איחור'}`;
+  el.innerHTML = `<div class="jhead">${icon('shield', 16)} <b>${picks.length === 1 ? 'בקשת הצדקה' : `${picks.length} בקשות הצדקה`} למשוב</b></div>
+    <p class="hint">סוג אישור: <b>${esc(type)}</b> · הסיבה שהמורה יראה: <span dir="auto">${esc(remark)}</span></p>
+    <div class="jreqs">${picks.map(e => `<div class="jreq" data-k="${esc(e.key)}" data-g="${esc(gk(e))}"><div class="jreq-h"><b>${esc(label(e))}</b><span class="jreq-st"></span></div>
+      <div class="btns jreq-b"></div></div>`).join('')}</div>
+    <div class="btns"><button class="btn primary" data-jsend>${icon('send', 15)} אישור ושליחה למשוב</button><button class="btn link" data-jback>חזרה</button></div>
+    <div class="jmsg" aria-live="polite"></div>
+    <p class="hint">אלומה שולחת למשוב רק אחרי הלחיצה שלך – בקשה לכל אירוע, בדיוק כמו באתר של משוב – ובודקת שמשוב שמר כל בקשה. אפשר לבטל כל בקשה.</p>`;
+  const msg = el.querySelector('.jmsg');
+  el.querySelector('[data-jback]').onclick = () => { const fresh = document.createElement('div'); fresh.innerHTML = justifyHTML(c); const card = fresh.firstElementChild; el.replaceWith(card); bindJustify(card); };
+  el.querySelector('[data-jsend]').onclick = async e => {
+    const b = e.currentTarget; b.disabled = true; b.textContent = 'שולחת למשוב…'; el.querySelector('[data-jback]').remove();
+    const body = { items: picks.map(p => ({ day: p.date, code: p.code, lesson: p.lesson })), reasonId, remark };
+    // no internet: kept on the device and sent by itself when Mashov answers again
+    const later = async err => {
+      const item = await MashovLive.queueJustify(body, picks.map(p => ({ k: p.key, g: gk(p), label: label(p) })));
+      b.remove();
+      if (!item) { msg.innerHTML = `<p class="err">לא נשלח: ${esc(err ? err.message : 'אין חיבור לאינטרנט')}</p>`; return; }
+      el.querySelectorAll('.jreq-st').forEach(st => (st.textContent = 'ממתינה לאינטרנט'));
+      msg.innerHTML = `<div data-qid="${esc(item.id)}"><p class="hint">אין אינטרנט עכשיו. ${picks.length === 1 ? 'הבקשה נשמרה' : 'הבקשות נשמרו'} במכשיר (מוצפן) ו${picks.length === 1 ? 'תישלח' : 'יישלחו'} למשוב לבד כשהחיבור יחזור – תופיע הודעה כשזה קורה.</p>
+        <div class="btns"><button class="btn link" type="button" data-qdrop>ביטול השליחה</button></div></div>`;
+      msg.querySelector('[data-qdrop]').onclick = async () => { await MashovLive.dropJustify(item.id); msg.innerHTML = '<p class="hint">השליחה בוטלה – שום דבר לא נשלח למשוב.</p>'; el.querySelectorAll('.jreq-st').forEach(st => (st.textContent = 'לא נשלח')); live.textContent = 'השליחה בוטלה'; };
+      live.textContent = 'הבקשה נשמרה ותישלח כשיחזור האינטרנט';
+    };
+    if (MashovLive.offline) return later(null);
+    let out;
+    try { out = await MashovLive.justify(body); }
+    catch (err) { if (!MashovLive.isAuthError(err) && !err.status) return later(err); /* no answer at all (not Mashov saying no): later */ b.remove(); msg.innerHTML = `<p class="err">לא נשלח: ${esc(err.message)}</p>`; return; }
+    b.remove();
+    const res = new Map((out.results || []).map(r => [`${r.day}|${r.code ?? ''}|${r.lesson ?? ''}`, r]));
+    let okN = 0;
+    el.querySelectorAll('.jreq').forEach(row => {
+      const r = res.get(row.dataset.g), st = row.querySelector('.jreq-st'), bb = row.querySelector('.jreq-b');
+      if (r && r.ok) { okN++; J.markSent(row.dataset.k); row.classList.add('done'); st.textContent = 'נקלט במשוב ✓'; }
+      else { st.textContent = r && r.id !== null && r.id !== undefined ? 'לא אושר – בדקו במשוב' : 'לא נשלח'; st.classList.add('bad'); if (r && r.error) bb.insertAdjacentHTML('beforebegin', `<p class="hint">${esc(r.error)}</p>`); }
+      if (r && r.id !== null && r.id !== undefined) {   // Mashov saved something: it can be cancelled from here
+        bb.innerHTML = `<button class="btn link" type="button">ביטול הבקשה</button>`;
+        bb.firstChild.onclick = async ev => {
+          const x = ev.currentTarget; x.disabled = true;
+          try { await MashovLive.unjustify(r.id); J.unmark(row.dataset.k); row.classList.remove('done'); st.classList.remove('bad'); st.textContent = 'בוטל'; bb.innerHTML = ''; live.textContent = 'הבקשה בוטלה'; }
+          catch (err2) { x.disabled = false; x.textContent = `הביטול נכשל (${err2.message}) – אפשר למחוק במשוב`; }
+        };
+      }
+    });
+    const n = picks.length;
+    msg.innerHTML = okN === n ? `<p class="ok">${n === 1 ? 'הבקשה נקלטה במשוב.' : `כל ${n} הבקשות נקלטו במשוב.`} המחנך/ת יראו אותן במשוב ויאשרו שם.</p>`
+      : okN ? `<p class="err">רק ${okN} מתוך ${n} בקשות נקלטו במשוב. את השאר אפשר לשלוח במשוב עצמו.</p>`
+      : `<p class="err">משוב לא קלט את הבקשות. אפשר לשלוח אותן במשוב עצמו: בקשות הצדקה ← בקשת הצדקה חדשה.</p>`;
+    live.textContent = okN === n ? 'הבקשות נקלטו במשוב' : 'חלק מהבקשות לא נקלטו במשוב';
+  };
 }
 function mreqHTML(c) {
   const K = J.KINDS[c.kind] || {};
@@ -1098,6 +1808,190 @@ function quietUntil(from, to) {
 }
 
 // ---------------- settings (students / parents / teachers) ----------------
+// WhatsApp in the settings (for accounts an admin allowed): the computer links with a code, the phone reads the
+// notifications; then the USER picks the groups (an admin may have limited the choice). Read only, nothing to AI.
+// the WhatsApp settings check: what to fix, each with a button that opens the right settings page
+function waSetupHTML(list) {
+  if (!list || !list.length) return '';
+  return `<div class="wa-setup">${list.map(p => `<div class="wa-prob ${p.level}"><span aria-hidden="true">${p.level === 'info' ? 'ℹ️' : '⚠️'}</span><div>${p.text}${p.fix ? `<div class="btns"><button class="btn ${p.level === 'info' ? '' : 'primary'}" type="button" data-wafix="${p.fix}">${p.fix === 'wa' ? 'לפתוח את הגדרות ההתראות של וואטסאפ' : 'לפתוח את הגדרות אלומה'}</button></div>` : ''}</div></div>`).join('')}</div>`;
+}
+function bindWaSetup(root) { root.querySelectorAll('[data-wafix]').forEach(b => b.onclick = () => b.dataset.wafix === 'wa' ? WA.openWaNotifications() : WA.openAppInfo()); }
+const WA_STEP2 = 'aluma-wa-step2';
+// the WhatsApp settings backup (idea 2): a file the user keeps; restoring asks before replacing the current choice
+function bindWaBackup(body, redraw) {
+  const msg = body.querySelector('#wabakmsg'), say = (t, cls = 'hint') => { if (msg) msg.innerHTML = `<p class="${cls}">${t}</p>`; };
+  const b = body.querySelector('#wabak'), r = body.querySelector('#wares'), f = body.querySelector('#waresf');
+  if (b) b.onclick = async () => {
+    b.disabled = true;
+    try { say((await WA.saveBackupFile(ctx)) ? 'הגיבוי נשמר ✓' : 'השמירה בוטלה.', 'sent'); } catch (e) { say(esc(e.message || 'הגיבוי לא נשמר.'), 'err'); }
+    b.disabled = false;
+  };
+  if (r && f) {
+    r.onclick = () => { f.value = ''; f.click(); };
+    f.onchange = async () => {
+      const file = f.files && f.files[0]; if (!file) return;
+      try {
+        if (file.size > 200e3) throw new Error('הקובץ גדול מדי – זה לא גיבוי של אלומה.');
+        const obj = JSON.parse(await file.text()), c = WA.checkBackup(ctx, obj);
+        const ask = `לשחזר מהגיבוי${c.savedAt ? ` מ־${new Date(c.savedAt).toLocaleDateString('he-IL')}` : ''}? ${c.groups === 1 ? 'קבוצה אחת' : `${c.groups} קבוצות`}${c.trusted ? ` ושולחים מהימנים ב־${c.trusted === 1 ? 'קבוצה אחת' : `${c.trusted} קבוצות`}` : ''}. הבחירה של היום תוחלף.${c.other ? '\n\nשימו לב: הגיבוי נשמר בחשבון אחר.' : ''}`;
+        if (!confirm(ask)) return;
+        await WA.restoreBackup(ctx, obj);
+        await redraw();
+        const m2 = document.getElementById('wabakmsg'); if (m2) m2.innerHTML = '<p class="sent">ההגדרות שוחזרו ✓</p>';
+      } catch (e) { say(esc(e instanceof SyntaxError ? 'הקובץ פגום – זה לא גיבוי של אלומה.' : e.message), 'err'); }
+    };
+  }
+}
+async function bindWhatsAppSettings(v) {
+  const body = v.querySelector('#wabody'); if (!body) return;
+  const phone = WA.mode() === 'notifications';
+  // no permission (yet): say exactly why, so "Aluma has no access" is never a mystery
+  if (!WA.available(ctx)) {
+    const d = await WA.diagnose(ctx), row = (good, t, h) => `<li class="wa-chk ${good ? 'ok' : 'no'}"><span aria-hidden="true">${good ? '✓' : '✕'}</span> <b>${t}</b>${h ? `<div class="hint">${h}</div>` : ''}</li>`;
+    body.innerHTML = `<p class="hint">אלומה יכולה לקרוא עדכונים מקבוצות וואטסאפ (קריאה בלבד) – רק אחרי שמנהל נותן הרשאה לחשבון.</p><ul class="wa-diag">
+      ${row(true, 'אפליקציה של אלומה', phone ? 'אנדרואיד – קריאה מההתראות' : 'Windows')}
+      ${row(d.idKnown, 'זיהוי החשבון', d.idKnown ? '' : 'לא זוהתה תעודת זהות בהתחברות (למשל בכניסה עם SMS). התנתקו והתחברו עם תעודת זהות וסיסמה.')}
+      ${row(d.roleChecked, 'בדיקת הרשאות מול השרת', d.roleChecked ? '' : 'לא הצלחתי להגיע לשרת – אולי אין אינטרנט.')}
+      ${row(false, 'הרשאה לוואטסאפ', 'מנהל מוסיף אותך בדף הניהול ← וואטסאפ (לפי תעודת הזהות). אחר כך סוגרים ופותחים את אלומה.')}</ul>
+      <div class="btns"><button class="btn" type="button" id="wacheck">בדיקה מחדש</button></div>`;
+    body.querySelector('#wacheck').onclick = async () => { body.innerHTML = '<p class="hint">בודקת…</p>'; await applyRole(); renderSettings(); };
+    return;
+  }
+  const testNote = () => WA.testGroups(ctx).length ? `<p class="hint">קבוצות בדיקה של המנהל (נקראות תמיד, וההודעות שלהן נשלחות לדף הניהול לבדיקה): ${tags(WA.testGroups(ctx))}</p>` : '';
+  const picked = () => WA.chosen(ctx), tags = list => list.length ? list.map(g => `<span class="tag">${esc(g)}</span>`).join(' ') : '<span class="hint">עוד לא נבחרו קבוצות</span>';
+  const limitNote = WA.limit(ctx).length ? `<p class="hint">מנהל הגביל את הבחירה לקבוצות: ${tags(WA.limit(ctx))}</p>` : '';
+  // the picker: tick the groups; on the phone also type a name (a group appears in the list after its first notification)
+  const picker = async () => {
+    const all = await WA.joined(ctx), mine = picked();
+    return `<h3>הקבוצות שאלומה קוראת</h3>${limitNote}
+      ${all.length ? `<div class="wa-pick">${all.map(g => `<label class="pick inline"><input type="checkbox" value="${esc(g)}" ${mine.some(m => WA.sameGroup(m, g)) ? 'checked' : ''}> <span>${esc(g)}</span></label>`).join('')}</div>`
+        : `<p class="hint">${phone ? 'עוד לא הגיעו התראות מקבוצות. אפשר לחכות להודעה הבאה בקבוצה, או להקליד את שם הקבוצה בדיוק כמו בוואטסאפ:' : 'לא נמצאו קבוצות בוואטסאפ הזה.'}</p>`}
+      ${phone && !WA.limit(ctx).length ? '<div class="formrow"><input id="waadd" type="text" placeholder="שם קבוצה (למשל: הורי ט׳2)" style="flex:1;min-width:160px"><button class="btn" id="waaddb" type="button">הוספה</button></div>' : ''}
+      <div class="btns"><button class="btn primary" id="wasave">שמירת הבחירה</button></div><div id="wapmsg" aria-live="polite"></div>`;
+  };
+  const bindPicker = () => {
+    const add = body.querySelector('#waaddb');
+    if (add) add.onclick = () => { const n = body.querySelector('#waadd').value.trim(); if (!n) return; let box = body.querySelector('.wa-pick'); if (!box) { box = document.createElement('div'); box.className = 'wa-pick'; add.closest('.formrow').before(box); } box.insertAdjacentHTML('beforeend', `<label class="pick inline"><input type="checkbox" value="${esc(n)}" checked> <span>${esc(n)}</span></label>`); body.querySelector('#waadd').value = ''; };
+    body.querySelector('#wasave').onclick = async () => {
+      const sel = [...body.querySelectorAll('.wa-pick input:checked')].map(i => i.value);
+      await WA.setChosen(ctx, sel);
+      body.querySelector('#wapmsg').innerHTML = `<p class="sent">${sel.length ? `נשמר ✓ אלומה קוראת עכשיו ${sel.length === 1 ? 'קבוצה אחת' : `${sel.length} קבוצות`}.` : 'נשמר – אלומה לא קוראת אף קבוצה.'}</p>`;
+      setTimeout(draw, 900);
+    };
+  };
+  const quiet = `<details class="wa-quiet"><summary>איך מקבלים את ההתראות בלי צליל ובלי קפיצה</summary>
+      <p class="hint">אלומה קוראת גם התראה <b>שקטה</b> – רק לא התראה כבויה או קבוצה מושתקת.</p>
+      <ol class="wa-steps">
+        <li>הגדרות הטלפון ← יישומים ← <b>WhatsApp</b> ← התראות: <b>"אפשר התראות" דלוק</b>, <b>"צליל ורטט" כבוי</b>.</li>
+        <li>בתוך וואטסאפ ← הגדרות ← התראות ← <b>התראות קבוצה</b>: צליל "ללא", רטט כבוי, "השתמש בהתראות בעדיפות גבוהה" כבוי.</li>
+        <li>בקבוצה עצמה (השם למעלה ← התראות): <b>לא</b> "השתקה". אפשר צליל "ללא".</li>
+        <li>הודעה שאתם שולחים בעצמכם לא יוצרת התראה – אלומה לא תראה אותה.</li>
+      </ol></details>`;
+  // trusted senders per group + alerts about changes (understood on this device – nothing goes to AI)
+  const trustHTML = () => {
+    const groups = WA.reading(ctx), chip = (n, g) => `<span class="tchip">${esc(n)}<button type="button" class="tchip-x" data-rmt="${esc(n)}" aria-label="הסרת ${esc(n)} מהאמינים" title="הסרה">✕</button></span>`;
+    return `<h3>שולחים אמינים</h3>${groups.length ? `<ul class="sgroup wa-trust">${groups.map(g => { const t = WA.trustOf(g); return `<li data-g="${esc(g)}"><div class="srow"><span class="st"><b>${esc(g)}</b><span class="tchips">${t.length ? t.map(n => chip(n, g)).join('') : '<small>כולם אמינים</small>'}</span></span><button class="btn link" type="button" data-tadd>+ הוספה</button></div><div class="wa-trust-ed" hidden></div></li>`; }).join('')}</ul>
+      <p class="hint">בקבוצה שגם תלמידים כותבים בה – רק מה שהאמינים כותבים ייחשב לשינוי.</p>` : '<p class="hint">עוד לא נבחרו קבוצות.</p>'}
+      ${WA.limit(ctx).length ? '' : `<div class="btns"><button class="btn" type="button" id="wagadd">+ הוספת קבוצה</button></div><div class="wa-gadd" id="wagaddbox" hidden></div>`}`;
+  };
+  const bindTrust = () => {
+    const al = body.querySelector('#waalerts');
+    if (al) al.onchange = async () => { await WA.setAlerts(al.checked); if (al.checked && !phone && typeof Notification !== 'undefined' && Notification.permission === 'default') { try { await Notification.requestPermission(); } catch { /* ignore */ } } };
+    // remove one trusted sender – the others stay
+    body.querySelectorAll('[data-rmt]').forEach(b => b.onclick = async () => { const g = b.closest('li').dataset.g; await WA.setTrust(g, WA.trustOf(g).filter(n => n !== b.dataset.rmt)); draw(); });
+    // add a trusted sender: one tap on someone who wrote in the group, or type a name – the list is kept
+    body.querySelectorAll('[data-tadd]').forEach(b => b.onclick = () => {
+      const li = b.closest('li'), g = li.dataset.g, ed = li.querySelector('.wa-trust-ed'), t = WA.trustOf(g);
+      const seen = WA.senders(g).filter(n => !t.some(x => WA.sameName(x, n)));
+      if (!ed.hidden) { ed.hidden = true; return; }
+      ed.hidden = false;
+      ed.innerHTML = `${seen.length ? `<p class="hint">כתבו בקבוצה לאחרונה – לחיצה מוסיפה:</p><div class="tchips">${seen.map(n => `<button class="btn chip" type="button" data-add="${esc(n)}">+ ${esc(n)}</button>`).join(' ')}</div>` : ''}
+        <div class="formrow"><input type="text" dir="auto" placeholder="או שם כמו בוואטסאפ (למשל: מירב צבירי)" style="flex:1;min-width:150px"><button class="btn primary" type="button" data-addtyped>הוספה</button></div>
+        ${t.length ? '<div class="btns"><button class="btn link" type="button" data-all>כולם אמינים (למחוק את הרשימה)</button></div>' : ''}`;
+      const add = async n => { n = String(n || '').trim(); if (!n) return; await WA.setTrust(g, [...WA.trustOf(g), n]); draw(); };
+      ed.querySelectorAll('[data-add]').forEach(x => x.onclick = () => add(x.dataset.add));
+      const inp = ed.querySelector('input'); ed.querySelector('[data-addtyped]').onclick = () => add(inp.value); inp.onkeydown = e => { if (e.key === 'Enter') add(inp.value); };
+      const all = ed.querySelector('[data-all]'); if (all) all.onclick = async () => { if (confirm(`לבטל את רשימת האמינים של "${g}"? כל מי שכותב בקבוצה ייחשב.`)) { await WA.setTrust(g, []); draw(); } };
+    });
+    // add a group to read – the groups already chosen stay
+    const gb = body.querySelector('#wagadd');
+    if (gb) gb.onclick = async () => {
+      const box = body.querySelector('#wagaddbox'); if (!box.hidden) { box.hidden = true; return; }
+      const mine = picked(), more = (await WA.joined(ctx)).filter(g => !mine.some(m => WA.sameGroup(m, g)));
+      box.hidden = false;
+      box.innerHTML = `${more.length ? `<p class="hint">קבוצות שהטלפון ראה – לחיצה מוסיפה:</p><div class="tchips">${more.map(g => `<button class="btn chip" type="button" data-gadd="${esc(g)}">+ ${esc(g)}</button>`).join(' ')}</div>` : `<p class="hint">${phone ? 'כל הקבוצות שהטלפון ראה כבר נבחרו. קבוצה חדשה מופיעה כאן אחרי ההודעה הראשונה שלה – או הקלידו את השם:' : 'כל הקבוצות כבר נבחרו.'}</p>`}
+        ${phone ? '<div class="formrow"><input type="text" dir="auto" placeholder="שם קבוצה בדיוק כמו בוואטסאפ" style="flex:1;min-width:150px"><button class="btn primary" type="button" data-gtyped>הוספה</button></div>' : ''}`;
+      const addG = async g => { g = String(g || '').trim(); if (!g) return; const cur = picked(); if (!cur.some(m => WA.sameGroup(m, g))) await WA.setChosen(ctx, [...cur, g]); draw(); };
+      box.querySelectorAll('[data-gadd]').forEach(x => x.onclick = () => addG(x.dataset.gadd));
+      const ti = box.querySelector('input'); if (ti) { box.querySelector('[data-gtyped]').onclick = () => addG(ti.value); ti.onkeydown = e => { if (e.key === 'Enter') addG(ti.value); }; }
+    };
+  };
+  const step2 = () => {
+    let done = false; try { done = localStorage.getItem(WA_STEP2) === '1'; localStorage.setItem(WA_STEP2, '1'); } catch { /* ignore */ }
+    if (done) return;
+    body.insertAdjacentHTML('afterbegin', '<p class="sent" id="wastep2">✓ הגישה פועלת. עכשיו נפתחות הגדרות ההתראות של <b>וואטסאפ</b> – מדליקים <b>"אפשר התראות"</b> (אפשר "שקט") וחוזרים לאלומה.</p>');
+    setTimeout(() => WA.openWaNotifications(), 2200);
+  };
+  const draw = async () => {
+    await WA.restore(ctx);
+    const st = await WA.status();
+    if (st.state === 'connected') {
+      await WA.refresh(ctx); const n = (G.LIVE.whatsapp || []).length;
+      const probs = phone ? await WA.checkSetup(ctx) : [];
+      body.innerHTML = `${waSetupHTML(probs)}
+        <div class="sgroup"><div class="srow"><span class="st"><b>${phone ? 'פעיל' : 'מחובר'} – קריאה בלבד</b><small>${n === 1 ? 'נקראה הודעה אחת' : n ? `נקראו ${n} הודעות` : 'עוד לא נקראו הודעות'}</small></span><span class="tag ok">${phone ? 'פעיל' : 'מחובר'}</span></div></div>
+        ${await picker()}
+        ${testNote()}
+        <h3>אפשרויות</h3>
+        <div class="sgroup">${sToggle('waalerts', '🔔', 'התראה על שינוי במערכת', 'ביטול, מילוי מקום, החלפת חדר, יציאה מוקדמת', WA.alertsOn())}
+          ${phone ? sToggle('wadis', '🧹', 'לנקות התראות שנקראו', 'ההודעות נשארות בוואטסאפ, לא מסומנות כנקראו', WA.dismissOn()) : ''}
+          ${phone ? sToggle('wadisall', '🧽', 'לנקות את כל ההתראות של וואטסאפ', 'גם צ׳אטים פרטיים וקבוצות שלא נבחרו – אלומה רק מסירה אותן, לא קוראת ולא שומרת. ההודעות נשארות בוואטסאפ. שיחות לא נמחקות.', WA.dismissAllOn()) : ''}</div>
+        ${trustHTML()}
+        <h3>גיבוי ההגדרות</h3>
+        <p class="hint">שומרים לקובץ את הקבוצות שבחרת ואת השולחים המהימנים (בלי אף הודעה), ומשחזרים ממנו בטלפון חדש או אחרי התקנה מחדש. הקובץ נשמר איפה שתבחרו – אלומה לא שולחת אותו לשום מקום. יש בו שמות של קבוצות ושל שולחים, אז לא לשתף אותו.</p>
+        <div class="btns"><button class="btn" type="button" id="wabak">שמירת גיבוי לקובץ</button><button class="btn" type="button" id="wares">שחזור מקובץ</button>
+          <input type="file" id="waresf" accept=".json,application/json" hidden></div><div id="wabakmsg" aria-live="polite"></div>
+        ${phone ? quiet : ''}
+        <p class="slock">🔒 קריאה בלבד: רק הקבוצות שבחרת. לא שולחת, לא מסמנת כנקרא, לא עובר ל-AI.${phone ? ' קבוצה מושתקת – אלומה לא רואה אותה.' : ''}</p>
+        <div class="sgroup sdanger"><button class="srow" type="button" id="waoff"><span class="st"><b>${phone ? 'כיבוי ומחיקת ההודעות' : 'ניתוק וואטסאפ'}</b></span></button></div>`;
+      bindPicker(); bindTrust(); bindWaSetup(body); bindWaBackup(body, draw);
+      const dis = body.querySelector('#wadis'); if (dis) dis.onchange = () => WA.setDismiss(dis.checked);
+      const disAll = body.querySelector('#wadisall'); if (disAll) disAll.onchange = () => { WA.setDismissAll(disAll.checked); live.textContent = disAll.checked ? 'כל ההתראות של וואטסאפ יימחקו מהמגירה' : 'רק ההתראות שאלומה קוראת יימחקו'; };
+      body.querySelector('#waoff').onclick = async () => { if (!confirm(phone ? 'לכבות? ההודעות שנשמרו יימחקו, ובהגדרות שייפתחו מכבים את "גישה להתראות" לאלומה.' : 'לנתק את וואטסאפ? ההודעות שנשמרו יימחקו מהמחשב.')) return; await WA.logout(); draw(); };
+      return;
+    }
+    if (phone) {
+      body.innerHTML = `<p class="hint">עדכונים ושינויים במערכת מקבוצות וואטסאפ – <b>קריאה בלבד, מההתראות</b>. אחרי ההפעלה בוחרים מאילו קבוצות לקרוא.</p>
+        <ol class="wa-steps"><li>לוחצים <b>"הפעלה"</b> – נפתח מסך "גישה להתראות"</li><li>מדליקים את <b>אלומה</b> ומאשרים</li><li>חוזרים לאלומה ובוחרים קבוצות</li></ol>
+        <div class="btns"><button class="btn primary" id="waon">הפעלה</button></div>
+        <p class="hint">המתג אפור ולא נלחץ? באנדרואיד 13 ומעלה, לאפליקציה שלא מחנות Play: <button class="btn link" id="wainfo">פרטי האפליקציה</button> ← ⋮ (למעלה) ← <b>"הרשאה להגדרות מוגבלות"</b>, ואז שוב "הפעלה".</p>`;
+      body.querySelector('#waon').onclick = async () => {
+        await WA.start(ctx, '');
+        const poll = setInterval(async () => { if (!body.isConnected) return clearInterval(poll); const s2 = await WA.status(); if (s2.state === 'connected') { clearInterval(poll); await draw(); step2(); } }, 2000);
+      };
+      body.querySelector('#wainfo').onclick = () => WA.openAppInfo();
+      return;
+    }
+    if (st.state === 'pairing' && st.code) {
+      body.innerHTML = `<p>הקלידו את הקוד בוואטסאפ בטלפון:</p><div class="admin-code"><code dir="ltr">${esc(st.code)}</code></div>
+        <ol class="wa-steps"><li>וואטסאפ ← <b>הגדרות</b> (או ⋮) ← <b>מכשירים מקושרים</b></li><li><b>קישור מכשיר</b> ← <b>קישור באמצעות מספר טלפון</b> (למטה)</li><li>מקלידים את הקוד – והחיבור נסגר כאן לבד</li></ol>
+        <p class="hint" id="wawait">מחכה לאישור בטלפון…</p>`;
+      const poll = setInterval(async () => { if (!body.isConnected) return clearInterval(poll); const s2 = await WA.status(); if (s2.state === 'connected') { clearInterval(poll); draw(); } }, 3000);
+      return;
+    }
+    body.innerHTML = `<p class="hint">חיבור לקבלת עדכונים ושינויים במערכת מקבוצות וואטסאפ – <b>קריאה בלבד</b>. אחרי החיבור בוחרים מאילו קבוצות לקרוא.</p>
+      <form class="formrow" id="waform2"><label for="waphone">מספר הטלפון של הוואטסאפ</label><input id="waphone" type="tel" inputmode="tel" dir="ltr" placeholder="050-1234567" autocomplete="tel" style="flex:1;min-width:160px">
+        <button class="btn primary" id="wago">קבלת קוד</button></form><div id="wamsg2" aria-live="polite"></div>
+      <p class="hint">זה חיבור לא רשמי (כמו וואטסאפ ווב), וייתכן ש-WhatsApp יחסמו חשבון שמשתמש בו. ההודעות נשמרות רק במחשב הזה, מוצפנות.</p>`;
+    body.querySelector('#waform2').onsubmit = async e => {
+      e.preventDefault(); const ph = body.querySelector('#waphone').value, go = body.querySelector('#wago'), m = body.querySelector('#wamsg2');
+      if (WA.intl(ph).length < 11) { m.innerHTML = '<p class="err">מספר טלפון לא תקין.</p>'; return; }
+      go.disabled = true; go.textContent = 'מבקשת קוד…';
+      try { await WA.start(ctx, ph); draw(); } catch (err) { go.disabled = false; go.textContent = 'קבלת קוד'; m.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
+    };
+  };
+  draw();
+}
 // the demo school-admin account is the system admin: its settings always show the custom Gemini key field
 // (typing ADMIN_PASSWORD there opens the admin panel)
 const isSysAdmin = () => !!ctx && !ctx.live && ctx.userId === 'u-admin';
@@ -1183,6 +2077,32 @@ function renderAdmin() {
     go.disabled = false; go.textContent = 'כניסה'; pw.select();
   };
 }
+// "מערכת שעות" (settings → משוב, 22.12, the user's school has no Shahaf): which weekly timetable Aluma uses – the one the
+// school uploaded for the class (a teacher / developer / admin, on Aluma's server), the student's own file (Excel / CSV,
+// on this device only) or Mashov's fixed one; and, for a teacher / developer / admin, uploading a class's timetable.
+const canUploadClass = () => !!ctx && (['dev', 'admin'].includes(ctx.serverRole) || !!(G.LIVE.profile && G.LIVE.profile.teacher));
+const dayNames = plan => plan.days.map(d => 'אבגדהו'[d] + '׳').join(', ');
+function timetableFileHTML() {
+  const p = G.LIVE.profile || {}, plan = p.sub ? TimetableFile.saved(p.sub) : null, cls = p.sub ? TimetableFile.classSaved(p.sub) : null;
+  const pick = p.sub ? TimetableFile.source(p.sub) : 'auto';
+  const opts = Object.entries(TimetableFile.SOURCES).filter(([k]) => k === 'auto' || k === 'mashov' || (k === 'class' && cls) || (k === 'file' && plan));
+  const classLine = !p.cls ? 'משוב לא אמר מה הכיתה שלך, אז אי אפשר למצוא מערכת שבית הספר העלה.'
+    : cls ? `בית הספר העלה מערכת לכיתה ${esc(cls.cls || p.cls)} (${esc(cls.by || 'מורה')} · ${fmtDate(cls.at, { day: 'numeric', month: 'short' })} · ${cls.plan.lessons.length} שיעורים).`
+    : `עוד לא הועלתה מערכת לכיתה ${esc(p.cls)}.`;
+  const up = canUploadClass() ? `<h3 class="sgl">העלאת מערכת לכיתה (מורים, מפתחים ומנהלים)</h3><div class="sgroup"><div class="srow"><span class="st"><b>מערכת לכל הכיתה</b>
+      <small>המערכת שתעלו תהיה ברירת המחדל של כל מי שבכיתה הזו${p.school ? ` בבית הספר שלכם (סמל ${esc(p.school)})` : ''}. מנהל רואה מי העלה, ויכול לחסום ולמחוק.</small></span></div></div>
+    <div class="ttup"><label>כיתה<input id="ttcls" type="text" value="${esc(p.cls || '')}" placeholder="למשל ט׳2" autocomplete="off"></label>
+      <label class="btn">העלאת קובץ לכיתה<input type="file" id="ttclassfile" class="file-in" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>
+      <button class="btn ghost" type="button" id="ttclassdel">מחיקת המערכת של הכיתה</button></div><div id="ttupmsg"></div>
+    ${['dev', 'admin'].includes(ctx.serverRole) ? `<p class="hint">לבדיקה: סוג המשתמש במשוב – userType ${esc(p.userType ?? '?')}, schoolUserType ${esc(p.schoolUserType ?? '?')} · ${p.teacher ? 'זוהה כמורה' : 'לא זוהה כמורה'}.</p>` : ''}` : '';
+  return `<h3 class="sgl">מערכת שעות</h3><div class="sgroup"><div class="srow"><span class="st"><b>מערכת השעות עכשיו</b><small>${esc(G.LIVE.calSource || 'משוב')}</small></span></div></div>
+    <p class="hint">אם בית הספר מפרסם לתלמידים מערכת שעות, כנראה שהיא מדויקת יותר מהמערכת שבמשוב. ${classLine}</p>
+    <label class="ttsrc">מאיפה לקחת את המערכת<select id="ttsource">${opts.map(([k, v]) => `<option value="${k}" ${k === pick ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+    <div class="sgroup"><div class="srow"><span class="st"><b>המערכת שלי מקובץ Excel</b>
+    <small>${plan ? `${esc(plan.name)} · ${plan.lessons.length} שיעורים בימים ${dayNames(plan)}` : 'מעלים את המערכת השבועית (Excel או CSV). הקובץ נשאר רק במכשיר הזה.'}</small></span>${plan ? '<span class="tag ok">שמורה</span>' : ''}</div></div>
+    <div class="btns"><label class="btn">${plan ? 'החלפת הקובץ' : 'העלאת קובץ'}<input type="file" id="ttfile" class="file-in" accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label>${plan ? '<button class="btn ghost" type="button" id="ttdel">מחיקת הקובץ שלי</button>' : ''}</div>
+    <p class="hint">איך הקובץ צריך להיראות: הימים בשורה העליונה (ראשון, שני… או א׳, ב׳…), מספרי השיעורים בעמודה הראשונה (אפשר גם עם השעה, למשל 1 08:00-08:45), ובכל תא המקצוע, ובשורה הבאה באותו תא המורה והחדר. אם אין שעות בקובץ, השעות נלקחות ממשוב.</p><div id="ttmsg"></div>${up}`;
+}
 // Settings: a short list (one line each, the state at a glance); the details open as a page of their own.
 var setPage = null;   // the open settings page – null = the list
 const sRow = (page, ic, title, sub, val = '', badge = '') => `<button class="srow" type="button" data-spage="${page}"><span class="sic" aria-hidden="true">${ic}</span><span class="st"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>${badge}${val ? `<span class="sval">${val}</span>` : ''}<span class="schev" aria-hidden="true">‹</span></button>`;
@@ -1192,7 +2112,22 @@ function renderSettings() {
   const v = document.getElementById('view');
   const mem = db().memories[ctx.userId] || [];
   const pages = {}, rows = { conn: [], me: [], notif: [], priv: [], more: [] };
-  if (ctx.live) {
+  if (ctx.mashov) {
+    const L = G.LIVE;
+    pages.mashov = { title: 'משוב', html: `<div class="sgroup"><div class="srow"><span class="st"><b>משוב</b><small>קריאה בלבד · ${L.courses.length} מקצועות · ${L.grades.length} ציונים · ${L.assignments.length} שיעורי בית · ${L.announcements.length} הודעות</small></span><span class="tag ok">מחובר</span></div></div>
+    ${L.errors.length ? `<h3>מה לא נקרא ממשוב</h3><ul class="err">${L.errors.map(e => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}
+    ${L.shahaf ? `<div class="sgroup"><div class="srow"><span class="st"><b>שחף</b><small>מערכת שעות, שינויים, מבחנים ואירועים${L.shahaf.class ? ` · כיתה ${esc(L.shahaf.class.name)}` : ''}</small></span><span class="tag ok">מחובר</span></div></div>` : ''}
+    ${timetableFileHTML()}
+    <div class="btns"><button class="btn" id="mrefresh">רענון ממשוב</button><button class="btn ghost" id="shconnect">${L.shahaf ? 'ניתוק משחף' : 'חיבור לשחף'}</button></div>
+    ${WA.shahafNotesAvailable() ? `<h3>אפליקציית שחף</h3><div class="sgroup">${sToggle('shnotes', '📲', 'לקרוא את ההתראות של אפליקציית שחף', 'השינויים שהאפליקציה של שחף מקפיצה (ביטול, מילוי מקום, החלפת חדר) – בלי סיסמה ובלי כניסה. נקראים רק בטלפון הזה ולא נשלחים לשום מקום.', WA.shahafNotesOn())}</div><div id="shnmsg" aria-live="polite"></div>` : ''}` };
+    rows.conn.push(sRow('mashov', '🏫', 'משוב', '<span class="sdot ok"></span>מחובר · קריאה בלבד', '', L.errors.length ? '<span class="sbadge">⚠ לבדוק</span>' : ''));
+  }
+  if (WA.available(ctx) || WA.mode()) {
+    pages.wa = { title: 'וואטסאפ', html: '<div id="wabody" class="wa-panel"><p class="hint">טוענת…</p></div>' };
+    const n = WA.available(ctx) ? WA.chosen(ctx).length : 0;
+    rows.conn.push(sRow('wa', '💬', 'וואטסאפ', !WA.available(ctx) ? 'אין הרשאה עדיין' : n ? (n === 1 ? 'קבוצה אחת' : `${n} קבוצות`) : 'עוד לא נבחרו קבוצות', '', '<span class="sbadge" id="wabadge" hidden>⚠ לבדוק</span>'));
+  }
+  if (ctx.live && !ctx.mashov) {
     const svcs = Object.entries(G.SERVICES);
     const off = svcs.filter(([k]) => !G.hasService(k));
     pages.google = { title: 'Google', html: `<p class="hint">${esc(ctx.user.email || '')} · עודכן ${G.LIVE.fetchedAt ? ago(G.LIVE.fetchedAt) : ''}</p>
@@ -1233,12 +2168,38 @@ function renderSettings() {
     const cur = Tone.get(ctx);
     pages.voice = { title: 'איך אלומה מדברת', html: `<div class="sgroup voices" role="radiogroup" aria-label="הקול של אלומה">${Tone.ORDER.map(k => { const vo = Tone.VOICES[k]; return `<label class="voice ${k === cur ? 'on' : ''}"><input type="radio" name="voice" value="${k}" ${k === cur ? 'checked' : ''}>
         <span><b>${vo.name}</b>${k === Tone.defaultVoice(ctx) ? ' <small class="tag">ברירת מחדל</small>' : ''}<small>${vo.desc}</small></span><q><small>כך זה יישמע:</small>${vo.example}</q></label>`; }).join('')}</div>
-      <div id="voicemsg" aria-live="polite"></div><p class="hint">אפשר גם לכתוב בצ׳אט, למשל "תדברי רשמי".</p>` };
+      <div id="voicemsg" aria-live="polite"></div><p class="hint">אפשר גם לכתוב בצ׳אט, למשל "תדברי רשמי".</p>
+      <h3>לפנות אליי כ…</h3><div class="sgroup voices gendergrp" role="radiogroup" aria-label="לפנות אליי כבן או כבת">${[['m', 'בן', 'בלשון זכר: "אתה יכול לבדוק…"'], ['f', 'בת', 'בלשון נקבה: "את יכולה לבדוק…"']].map(([k, n, d]) => `<label class="voice gender ${ctx.user && ctx.user.gender === k ? 'on' : ''}"><input type="radio" name="gender" value="${k}" ${ctx.user && ctx.user.gender === k ? 'checked' : ''}><span><b>${n}</b><small>${d}</small></span></label>`).join('')}</div>
+      <div id="gendermsg" aria-live="polite"></div>${ctx.user && ctx.user.gender ? '' : '<p class="hint">עד שבוחרים, אלומה פונה בלשון רבים ("קיבלתם").</p>'}` };
     rows.me.push(sRow('voice', '🗣️', 'איך אלומה מדברת', '', Tone.VOICES[cur].name));
   }
   pages.memory = { title: 'מה אלומה זוכרת', html: `${mem.length ? `<div class="sgroup">${mem.map(m => `<div class="srow"><span class="st"><b>${esc(m.text)}</b><small>${fmtDate(m.at)}</small></span><button class="btn link" data-delmem="${m.id}">מחיקה</button></div>`).join('')}</div>` : '<p class="hint">עוד לא שמרתי כלום.</p>'}
     <p class="hint">אפשר לבקש בצ׳אט: "תזכרי שתמיד תעני לי בקצרה". מידע רגיש לא נשמר.</p>` };
   rows.me.push(sRow('memory', '🧠', 'מה אלומה זוכרת', '', mem.length ? String(mem.length) : 'כלום'));
+  if (ctx.mashov && canSwitchNow) {
+    pages.accounts = { title: 'חשבונות במכשיר', html: `<p class="hint">כמה אנשים משתמשים בטלפון הזה? כל חשבון שסימנו בו "להישאר מחובר" נשמר מוצפן במכשיר, ועוברים ביניהם בלחיצה – בלי להקליד שוב.${Lock.supported() ? ' לפני מעבר לחשבון אחר הטלפון מבקש את טביעת האצבע (או את קוד הנעילה שלו).' : ''} סיכום הבוקר מגיע רק לחשבון הפתוח.</p>
+      <div id="acctbody"><p class="hint">טוענת…</p></div>
+      <div class="btns"><button class="btn" type="button" id="acctadd">+ הוספת חשבון</button></div>
+      <p class="hint">"התנתקות" מוחקת מהמכשיר רק את החשבון הפתוח. "הסרה" מוחקת חשבון שמור.</p>` };
+    rows.me.unshift(sRow('accounts', '👥', 'חשבונות במכשיר', 'מעבר מהיר בין חשבונות בטלפון משותף'));
+  }
+  if (ctx.mashov) rows.me.push(sToggle('mai', '✨', 'תשובות חכמות (Gemini)', `לשאלות מסובכות. השאלה והנתונים הרלוונטיים נשלחים ל-Google.${MashovLive.offline ? ' כרגע אין אינטרנט – יחזור כשיהיה חיבור.' : ''}`, AI.wanted()));
+  if (ctx.mashov && Morning.supported()) {
+    const m = Morning.settings();
+    pages.morning = { title: 'סיכום בוקר', html: `<p class="hint">התראה אחת בבוקר של יום לימודים: שיעורים שבוטלו או השתנו (ממשוב ומהקבוצות בוואטסאפ ששולחים אמינים כתבו בהן), מבחנים והגשות של היום, והשיעור הראשון.${Morning.native() ? ' מגיעה גם כשאלומה סגורה – לפי המידע מהעדכון האחרון ממשוב.' : ' במחשב היא מוצגת כשאלומה פתוחה בשעה הזאת (או כשפותחים אותה מאוחר יותר באותו בוקר).'} הכול נבנה במכשיר ולא נשלח לשום מקום.</p>
+      <div class="sgroup">${sToggle('mon', '🌅', 'סיכום בוקר', '', m.on)}
+        <label class="srow"><span class="sic" aria-hidden="true">⏰</span><span class="st"><b>בשעה</b></span><input type="time" id="mat" value="${esc(m.at)}" ${m.on ? '' : 'disabled'}></label></div>
+      <div class="btns"><button class="btn" id="mtest" ${m.on ? '' : 'disabled'}>לשלוח דוגמה עכשיו</button>${Morning.canSpeak() ? '<button class="btn" id="mspeak" type="button">🔊 הקראת הסיכום של היום</button>' : ''}</div><div id="mmsg" aria-live="polite"></div>
+      ${Morning.native() ? '<p class="hint">בהתראה של הבוקר יש כפתור <b>"🔊 הקראה"</b> – הטלפון מקריא את הסיכום בלי לפתוח את אלומה. ההקראה נעשית בטלפון עצמו. אם אין בו קול בעברית, מוסיפים אותו בהגדרות הטלפון ← שפה ← המרת טקסט לדיבור.</p>' : ''}` };
+    rows.notif.push(sRow('morning', '🌅', 'סיכום בוקר', '', m.on ? m.at : 'כבוי'));
+  }
+  if (ctx.mashov) rows.notif.push(sToggle('gradealert', '🎯', 'התראה על ציון חדש', `כשאלומה פתוחה ומתעדכנת ממשוב (בפתיחה ובכל ${Math.round(REFRESH_MS / 60e3)} דקות). בהתראה מופיע רק המקצוע – הציון עצמו מוצג רק באלומה.`, NewGrades.on(ctx)));
+  if (ctx.mashov && Battery.supported()) {
+    pages.battery = { title: 'חיסכון בסוללה', html: `<p class="hint">הרבה טלפונים עוצרים אפליקציות ברקע כדי לחסוך בסוללה. אז סיכום הבוקר עלול להגיע באיחור (או לא להגיע), ועדכונים מוואטסאפ עלולים להתפספס.</p>
+      <div id="batbody"><p class="hint">בודקת…</p></div>` };
+    rows.notif.push(sRow('battery', '🔋', 'חיסכון בסוללה', '', '<span id="batval">…</span>'));
+  }
+  if (ctx.mashov && Lock.supported()) rows.priv.unshift(sToggle('biolock', '🔒', 'נעילה בטביעת אצבע', `בכל פתיחה של אלומה, וכשחוזרים אליה אחרי ${Math.round(Lock.AWAY_MS / 60e3)} דקות – טביעת האצבע של הטלפון (או קוד הנעילה שלו). אלומה לא שומרת את טביעת האצבע.`, Lock.on()));
   if (ctx.role === 'teacher') {
     const s = db().settings[ctx.userId] || {}, qf = s.quietFrom || db().policies.quietFrom, qt = s.quietTo || db().policies.quietTo;
     pages.quiet = { title: 'שעות שקט', html: `<p class="hint">הודעות שנשלחות בשעות האלה יחכו לבוקר. השולח רואה מתי תקבלו אותן.</p>
@@ -1260,15 +2221,38 @@ function renderSettings() {
     rows.priv.unshift(sRow('kids', '👨‍👩‍👧', 'הילדים שלי', '', String(links.filter(l => l.status === 'active').length)));
   }
   rows.priv.push(sToggle('sharelearn', '🤝', 'עזרה בשיפור אלומה', 'משתפת רק מילים בודדות – בלי משפטים, שמות או מידע אישי', (db().settings[ctx.userId] || {}).shareLearning !== false));
+  // bug reports (24.12, the user's choice) – for everyone; a row in the owner's Google Sheet at once (js/bugs.js)
+  pages.bug = { title: 'דיווח על באג', html: Bugs.ready() ? `<p class="hint">משהו לא עבד כמו שצריך? ספרו מה קרה – הדיווח מגיע ישר לצוות של אלומה.</p>
+    <form id="bugform" class="bugform"><label for="bugscreen">איפה זה קרה?</label><select id="bugscreen">${['צ׳אט', 'מערכת שעות', 'ציונים', 'שיעורי בית', 'וואטסאפ', 'שחף', 'הגדרות', 'כניסה / התחברות', 'התראות', 'אחר'].map(x => `<option>${x}</option>`).join('')}</select>
+    <label for="bugtext">מה קרה?</label><textarea id="bugtext" rows="5" maxlength="${Bugs.MAX_TEXT}" required placeholder="למשל: שאלתי מה יש לי מחר וקיבלתי תשובה ריקה"></textarea>
+    <label class="chk"><input type="checkbox" id="bugchat"><span>לצרף את ${Bugs.MAX_CHAT} ההודעות האחרונות בשיחה <small>(עוזר להבין באגים בתשובות; עלול לכלול ציונים או פרטים מהמשוב. תוכן מוואטסאפ לא נשלח אף פעם, ומספרי ת״ז, מיילים וטלפונים מוסתרים)</small></span></label>
+    <div class="btns"><button class="btn primary" type="submit">שליחת הדיווח</button></div></form><div id="bugmsg" aria-live="polite"></div>
+    <p class="hint">נשלחים: מה שכתבת, גרסת האפליקציה, סוג המכשיר וסוג החשבון. לא נשלחים שם, סיסמה או מספר זהות.</p>`
+    : '<p class="hint">הדיווח על באגים עוד לא הוגדר באפליקציה הזאת. בינתיים אפשר לספר לצוות של אלומה ישירות.</p>' };
+  rows.more.push(sRow('bug', '🐞', 'דיווח על באג', 'משהו לא עבד? ספרו לנו'));
   rows.priv.push(`<button class="srow sdel" type="button" id="clearhist"><span class="sic" aria-hidden="true">🗑️</span><span class="st"><b>מחיקת כל השיחות</b></span></button>`);
   if (setPage && !pages[setPage]) setPage = null;
-  const html = setPage ? `<section class="spage"><div class="sp-h"><button class="iconbtn ghost" type="button" id="spback" aria-label="חזרה להגדרות">›</button><h2>${pages[setPage].title}</h2></div>${pages[setPage].html}</section>`
+  const html = setPage ? `<section class="spage" id="${setPage === 'wa' ? 'waset' : 'sp-' + setPage}"><div class="sp-h"><button class="iconbtn ghost" type="button" id="spback" aria-label="חזרה להגדרות">›</button><h2>${pages[setPage].title}</h2></div>${pages[setPage].html}</section>`
     : `<section class="slist"><h2 class="sl-h">הגדרות</h2>
       <div class="sprof"><span class="avatar big">${esc(ctx.user.name[0])}</span><span><b>${esc(ctx.user.name)}</b><small>${esc(ROLE_NAMES[ctx.role])}${ctx.live ? ' · ' + esc(ctx.user.email || 'Google') : ' · חשבון הדגמה'}</small></span></div>
       ${sGroup('חיבורים', rows.conn)}${sGroup('אלומה', rows.me)}${sGroup('התראות', rows.notif)}${sGroup('פרטיות', rows.priv)}${sGroup('עוד', rows.more)}</section>`;
   v.innerHTML = html;
   v.querySelectorAll('[data-spage]').forEach(b => b.onclick = () => { setPage = b.dataset.spage; renderSettings(); window.scrollTo(0, 0); const m = document.querySelector('.main'); if (m) m.scrollTop = 0; });
   const back = v.querySelector('#spback'); if (back) back.onclick = () => { setPage = null; renderSettings(); };
+  const bugf = v.querySelector('#bugform');
+  if (bugf) bugf.onsubmit = async e => {
+    e.preventDefault();
+    const btn = bugf.querySelector('[type=submit]'), msg = v.querySelector('#bugmsg'), text = v.querySelector('#bugtext').value.trim();
+    if (!text) return;
+    btn.disabled = true; btn.textContent = 'שולחת…';
+    let version = ''; try { version = ((await (await fetch('version.json', { cache: 'no-store' })).json()) || {}).v || ''; } catch { /* no version */ }
+    try {
+      const id = await Bugs.send(Bugs.build({ text, withChat: v.querySelector('#bugchat').checked, messages: (currentConv(false) || { messages: [] }).messages, ctx, screen: v.querySelector('#bugscreen').value, version }));
+      audit(ctx.userId, 'bug_report', {});
+      bugf.reset(); msg.innerHTML = `<p class="sent">תודה! הדיווח נשלח ✓ (מספר ${esc(id)})</p>`;
+    } catch { msg.innerHTML = '<p class="err">הדיווח לא נשלח – כנראה שאין חיבור לאינטרנט. אפשר לנסות שוב.</p>'; }
+    btn.disabled = false; btn.textContent = 'שליחת הדיווח';
+  };
   const picker = v.querySelector('#gpicker');
   if (picker) {
     const boxes = [...picker.querySelectorAll('[data-pick]')], all = picker.querySelector('#gall'), go = picker.querySelector('#gconnect');
@@ -1309,10 +2293,89 @@ function renderSettings() {
   const dt = v.querySelector('#devtools'); if (dt) dt.onchange = () => { try { dt.checked ? localStorage.setItem('aluma-tools', 'on') : localStorage.removeItem('aluma-tools'); } catch { /* ignore */ } location.reload(); };
   const doff = v.querySelector('#devoff'); if (doff) doff.onclick = () => { setDev(false); render(); };
   const kd = v.querySelector('#gkeydel'); if (kd) kd.onclick = () => { AI.setKey(''); render(); };
+  const mai = v.querySelector('#mai'); if (mai) mai.onclick = () => { AI.setMashovAI(!AI.wanted()); renderSettings(); };
+  const bl = v.querySelector('#biolock');
+  if (bl) bl.onchange = async () => {
+    if (!bl.checked) { Lock.off(); live.textContent = 'הנעילה כובתה'; return; }
+    bl.disabled = true;
+    try { await Lock.enable(); live.textContent = 'הנעילה הופעלה'; }
+    catch (e) { bl.checked = false; alert(e.message); }
+    bl.disabled = false;
+  };
+  const mon = v.querySelector('#mon'), mat = v.querySelector('#mat'), mtest = v.querySelector('#mtest'), mmsg = v.querySelector('#mmsg');
+  if (mon) mon.onchange = async () => { await Morning.set(mon.checked, mat.value || '07:00'); mat.disabled = mtest.disabled = !mon.checked; if (mon.checked) pushMorning(); live.textContent = mon.checked ? `סיכום הבוקר יגיע ב-${mat.value}` : 'סיכום הבוקר כובה'; };
+  if (mat) mat.onchange = async () => { if (/^\d{2}:\d{2}$/.test(mat.value)) { await Morning.set(mon.checked, mat.value); live.textContent = `סיכום הבוקר יגיע ב-${mat.value}`; } };
+  const msp = v.querySelector('#mspeak');
+  if (msp) msp.onclick = async () => { mmsg.innerHTML = ''; try { await Morning.speak(Morning.todayText(ctx, { lessonsOn: WA.lessonsOn, wa: WA.todayUpdates() })); mmsg.innerHTML = '<p class="hint">מקריאה…</p>'; } catch (e) { mmsg.innerHTML = `<p class="err">${esc(e.message)}</p>`; } };
+  const ga = v.querySelector('#gradealert'); if (ga) ga.onchange = async () => { NewGrades.setOn(ctx, ga.checked); if (ga.checked) await NewGrades.askPermission(); live.textContent = ga.checked ? 'התראה על ציון חדש הופעלה' : 'התראה על ציון חדש כובתה'; };
+  const batval = v.querySelector('#batval'), batbody = v.querySelector('#batbody');
+  if (batval || batbody) Battery.status().then(b => {
+    if (batval && batval.isConnected) batval.innerHTML = !b ? '' : b.limited ? '⚠ מוגבלת' : '✓ בסדר';
+    if (!batbody || !batbody.isConnected) return;
+    if (!b) { batbody.innerHTML = '<p class="hint">לא הצלחתי לבדוק בטלפון הזה.</p>'; return; }
+    const tip = Battery.makerTip(b.maker);
+    batbody.innerHTML = b.limited
+      ? `<div class="wa-prob bad"><span aria-hidden="true">⚠️</span><div><b>הטלפון מגביל את אלומה ברקע.</b> בעמוד שייפתח בוחרים <b>"כל האפליקציות"</b>, מוצאים את <b>אלומה</b> ובוחרים <b>"אל תבצע אופטימיזציה"</b> (או "ללא הגבלה"), וחוזרים לכאן.${tip ? `<div class="hint">${esc(tip)}</div>` : ''}<div class="btns"><button class="btn primary" type="button" id="batopen">לפתוח את הגדרות הסוללה</button></div></div></div>`
+      : `<p class="sent">✓ הטלפון לא מגביל את אלומה ברקע.</p>${tip ? `<p class="hint">${esc(tip)}</p>` : ''}<div class="btns"><button class="btn" type="button" id="batopen">הגדרות הסוללה</button></div>`;
+    const bo = batbody.querySelector('#batopen'); if (bo) bo.onclick = () => Battery.open();
+  });
+  const ab = v.querySelector('#acctbody');
+  if (ab) { const fill = async () => { const a = await accountsHTML(); if (!ab.isConnected) return; ab.innerHTML = a.html + (a.count ? '' : '<p class="hint">אין עוד חשבונות שמורים במכשיר.</p>'); bindAccountRows(ab, fill); }; fill(); }
+  const aa = v.querySelector('#acctadd'); if (aa) aa.onclick = () => switchAccount(null);
+  if (mtest) mtest.onclick = async () => { mmsg.innerHTML = ''; try { await Morning.example(ctx, { lessonsOn: WA.lessonsOn, wa: WA.todayUpdates() }); mmsg.innerHTML = '<p class="sent">נשלחה התראה לדוגמה ✓</p>'; } catch (e) { mmsg.innerHTML = `<p class="err">${esc(e.message)}</p>`; } };
+  if (WA.available(ctx) || WA.mode()) bindWhatsAppSettings(v);
+  const wb = v.querySelector('#wabadge');
+  if (wb && WA.available(ctx) && WA.mode() === 'notifications') WA.status().then(st => st.state === 'connected' ? WA.checkSetup(ctx) : []).then(pr => { if (wb.isConnected && pr.some(x => x.level !== 'info')) wb.hidden = false; }).catch(() => {});
+  const mr = v.querySelector('#mrefresh');
+  if (mr) mr.onclick = async () => { mr.disabled = true; mr.textContent = 'מרעננת…'; if (MashovLive.offline) { await tryReconnect(); if (MashovLive.offline) { mr.disabled = false; mr.textContent = 'לנסות שוב'; mr.insertAdjacentHTML('afterend', '<span class="err"> עדיין אין חיבור למשוב.</span>'); } return; } try { await MashovLive.load(); await WA.refresh(ctx); renderSettings(); } catch (e) { mr.disabled = false; mr.insertAdjacentHTML('afterend', `<span class="err">${esc(e.message)}</span>`); } };
+  const ttf = v.querySelector('#ttfile');
+  if (ttf) ttf.onchange = async () => {
+    const f = ttf.files[0]; ttf.value = ''; if (!f) return;
+    const msg = v.querySelector('#ttmsg'); msg.innerHTML = '<p class="hint">קוראת את הקובץ…</p>';
+    try {
+      const plan = await TimetableFile.readTimetableFile(f);
+      if (!TimetableFile.save(G.LIVE.profile.sub, plan)) throw new Error('לא הצלחתי לשמור את המערכת במכשיר.');
+      MashovLive.reapply(); renderSettings();
+      const m2 = document.getElementById('ttmsg');
+      if (m2) m2.innerHTML = `<p class="sent">✓ נמצאו ${plan.lessons.length} שיעורים בימים ${plan.days.map(d => 'אבגדהו'[d] + '׳').join(', ')}. מעכשיו מערכת השעות מגיעה מהקובץ.</p>`;
+    } catch (e) { msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  };
+  const ttd = v.querySelector('#ttdel');
+  if (ttd) ttd.onclick = () => { TimetableFile.remove(G.LIVE.profile.sub); MashovLive.reapply(); renderSettings(); };
+  const tts = v.querySelector('#ttsource');
+  if (tts) tts.onchange = () => { TimetableFile.setSource(G.LIVE.profile.sub, tts.value); MashovLive.reapply(); renderSettings(); };
+  const ttc = v.querySelector('#ttclassfile');
+  if (ttc) ttc.onchange = async () => {
+    const f = ttc.files[0]; ttc.value = ''; if (!f) return;
+    const msg = v.querySelector('#ttupmsg'), p = G.LIVE.profile || {}, cls = v.querySelector('#ttcls').value.trim();
+    if (!p.school) { msg.innerHTML = '<p class="err">לא ידוע מה סמל המוסד שלך במשוב, אז אי אפשר להעלות מערכת לכיתה.</p>'; return; }
+    if (!cls) { msg.innerHTML = '<p class="err">כתבו לאיזו כיתה המערכת.</p>'; return; }
+    msg.innerHTML = '<p class="hint">קוראת ומעלה…</p>';
+    try {
+      const plan = await TimetableFile.readTimetableFile(f);
+      await Roles.ttPut(ctx, { semel: p.school, cls, name: plan.name, plan: { lessons: plan.lessons, days: plan.days }, teacher: !!p.teacher, who: p.name || '' });
+      msg.innerHTML = `<p class="sent">✓ המערכת של כיתה ${esc(cls)} עלתה (${plan.lessons.length} שיעורים בימים ${dayNames(plan)}). מעכשיו היא ברירת המחדל של כל מי שבכיתה.</p>`;
+    } catch (e) { msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  };
+  const ttx = v.querySelector('#ttclassdel');
+  if (ttx) ttx.onclick = async () => {
+    const msg = v.querySelector('#ttupmsg'), p = G.LIVE.profile || {}, cls = v.querySelector('#ttcls').value.trim();
+    if (!cls || !p.school) return;
+    try { await Roles.ttDelete(ctx, p.school, cls, !!p.teacher); msg.innerHTML = `<p class="sent">✓ המערכת של כיתה ${esc(cls)} נמחקה.</p>`; }
+    catch (e) { msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  };
+  const shn = v.querySelector('#shnotes');
+  if (shn) shn.onchange = async () => { const m = v.querySelector('#shnmsg'); const r = await shahafNotes(shn.checked); if (m) m.innerHTML = r; };
+  const shc = v.querySelector('#shconnect');
+  if (shc) shc.onclick = async () => {
+    if (G.LIVE.shahaf) { await MashovLive.shahafDisconnect().catch(() => {}); MashovLive.setShahafChoice(ctx.userId, { skip: true }); await refreshMashov(); renderSettings(); }
+    else { go('chat'); offerShahaf({ force: true }); }   // the question is in the chat screen – go there to show it
+  };
   const gr = v.querySelector('#grefresh');
   if (gr) gr.onclick = async () => { gr.disabled = true; gr.textContent = 'מרעננת…'; try { await Upd.check({ teachers: true }); renderSettings(); } catch (e) { gr.disabled = false; gr.insertAdjacentHTML('afterend', `<span class="err">${esc(e.message)}</span>`); } };
   v.querySelectorAll('[data-delmem]').forEach(b => b.onclick = () => { db().memories[ctx.userId] = mem.filter(m => m.id !== b.dataset.delmem); save(); audit(ctx.userId, 'memory_deleted', {}); if (ctx.live) Cloud.push(ctx.userId); renderSettings(); });
-  v.querySelectorAll('input[name=voice]').forEach(r => r.onchange = () => { Tone.set(ctx, r.value); v.querySelectorAll('.voice').forEach(l => l.classList.toggle('on', l.contains(r))); const m = v.querySelector('#voicemsg'); if (m) m.innerHTML = `<p class="sent">נשמר ✓ מעכשיו: ${Tone.VOICES[r.value].name}</p>`; });
+  v.querySelectorAll('input[name=gender]').forEach(r => r.onchange = () => { if (!Tone.setGender(ctx, r.value)) return; v.querySelectorAll('input[name=gender]').forEach(x => x.closest('.voice').classList.toggle('on', x === r)); const m = v.querySelector('#gendermsg'); if (m) m.innerHTML = `<p class="sent">נשמר ✓ מעכשיו אלומה פונה אלייך כ${r.value === 'f' ? 'בת' : 'בן'}.</p>`; });
+  v.querySelectorAll('input[name=voice]').forEach(r => r.onchange = () => { Tone.set(ctx, r.value); v.querySelectorAll('.voice:not(.gender)').forEach(l => l.classList.toggle('on', l.contains(r))); const m = v.querySelector('#voicemsg'); if (m) m.innerHTML = `<p class="sent">נשמר ✓ מעכשיו: ${Tone.VOICES[r.value].name}</p>`; });
   const ch = v.querySelector('#clearhist'); if (ch) ch.onclick = () => { if (confirm('למחוק את כל השיחות? אי אפשר לשחזר.')) { Object.keys(db().convs || {}).filter(k => k.startsWith(ctx.userId + '|')).forEach(k => delete db().convs[k]); activeConvId = null; if (ctx.live) Cloud.push(ctx.userId); save(); audit(ctx.userId, 'history_deleted', {}); alert('ההיסטוריה נמחקה.'); } };
   const lf = v.querySelector('#linkform');
   if (lf) lf.onsubmit = e => { e.preventDefault(); linkWithCode(v.querySelector('#code').value); };
@@ -1323,6 +2386,26 @@ function renderSettings() {
 // ---------------- admin panel (developer / admin roles) ----------------
 const ROLE_LABEL = { dev: 'מפתח', admin: 'מנהל', user: 'רגיל' };
 const KIND_LABEL = { g: 'Google', d: 'דמו', m: 'משוב (ת״ז)' };
+// "בקרת מורים": every teacher who uploaded a class timetable (block / unblock) and every class timetable (delete)
+async function loadTeacherControl(v) {
+  const box = v.querySelector('#ttadmin'); if (!box) return;
+  let d;
+  try { d = await Roles.ttList(); } catch (e) { box.innerHTML = `<p class="err">${esc(e.status === 404 ? 'הבקרה עוד לא פעילה בשרת.' : e.message)}</p>`; return; }
+  if (!box.isConnected) return;
+  const day = t => fmtDate(t, { day: 'numeric', month: 'short' });
+  box.innerHTML = `<h3>מורים שהעלו</h3>${d.teachers.length ? `<table class="t"><thead><tr><th>מורה</th><th>סמל מוסד</th><th>העלאות</th><th>אחרונה</th><th>מצב</th><th></th></tr></thead><tbody>${d.teachers.map(t => `<tr>
+      <td dir="auto">${esc(t.name)} <small>${esc(t.hint)}</small></td><td>${esc(t.semel)}</td><td>${t.uploads}</td><td>${day(t.last_at)}</td>
+      <td>${t.status === 'blocked' ? '<span class="tag">חסום</span>' : '<span class="tag ok">פעיל</span>'}</td>
+      <td><button class="btn link" data-ttblock="${esc(t.idh)}" data-st="${t.status === 'blocked' ? 'ok' : 'blocked'}">${t.status === 'blocked' ? 'ביטול החסימה' : 'חסימה'}</button></td></tr>`).join('')}</tbody></table>` : '<p class="hint">עוד אף מורה לא העלה מערכת.</p>'}
+    <h3>מערכות לכיתות</h3>${d.classes.length ? `<table class="t"><thead><tr><th>סמל מוסד</th><th>כיתה</th><th>הועלתה ע״י</th><th>מתי</th><th>שיעורים</th><th></th></tr></thead><tbody>${d.classes.map(c => `<tr>
+      <td>${esc(c.semel)}</td><td>${esc(c.clsName)}</td><td dir="auto">${esc(c.by)} <small>${esc(c.byHint)}</small></td><td>${day(c.at)}</td><td>${c.lessons}</td>
+      <td><button class="btn link" data-ttdel="${esc(c.semel)}" data-cls="${esc(c.cls)}">מחיקה</button></td></tr>`).join('')}</tbody></table>` : '<p class="hint">עוד לא הועלו מערכות לכיתות.</p>'}`;
+  box.querySelectorAll('[data-ttblock]').forEach(b => b.onclick = async () => { b.disabled = true; try { await Roles.ttTeacher(b.dataset.ttblock, b.dataset.st); } catch (e) { toast(e.message, 'err'); } loadTeacherControl(v); });
+  box.querySelectorAll('[data-ttdel]').forEach(b => b.onclick = async () => {
+    if (!confirm(`למחוק את המערכת של כיתה ${b.dataset.cls}? כל מי שבכיתה יחזור למערכת של משוב.`)) return;
+    b.disabled = true; try { await Roles.ttAdminDelete(b.dataset.ttdel, b.dataset.cls); } catch (e) { toast(e.message, 'err'); } loadTeacherControl(v);
+  });
+}
 function adminPanelHTML() {
   const t = Roles.token();
   const demo = [...STUDENTS, ...PARENTS, ...TEACHERS, ...ADMINS];
@@ -1338,8 +2421,16 @@ function adminPanelHTML() {
     <div id="rolelist"><p class="hint">טוענת…</p></div>
     <p class="hint">בשרת נשמר רק גיבוב (hash) של המזהה ותווית מוסתרת – לא המייל ולא מספר תעודת הזהות. בחשבון Google השרת בודק את המייל בעצמו. בחשבונות דמו ומשוב התפקיד פותח רק את תצוגת המפתח; לפאנל הזה תמיד צריך סיסמה או קוד מנהל.</p>
     </section>
+    <section class="panel admin-panel" id="ttpanel"><h2>בקרת מורים – מערכות לכיתות</h2>
+    <p class="hint">מורים (כפי שמשוב מזהה אותם באפליקציה), מפתחים ומנהלים יכולים להעלות מערכת שעות לכיתה בבית הספר שלהם, והיא הופכת לברירת המחדל של כל מי שבכיתה. השרת לא יכול לוודא שמי שהאפליקציה מזהה כמורה באמת מורה, ולכן כאן רואים כל מי שהעלה, ואפשר לחסום מורה ולמחוק מערכת.</p>
+    <div id="ttadmin" aria-live="polite"><p class="hint">טוענת…</p></div></section>
+    <section class="panel admin-panel" id="trpanel"><h2>לימודים מהמאמן</h2>
+    <p class="hint">המאמן של אלומה (תוכנה במחשב) שואל אותה בלילה שאלות <b>מומצאות</b> בחשבונות דמו, ומלמד אותה מילים שהיא לא הבינה. כל לימוד נבדק שהוא לא מקלקל שאלות שכבר עבדו. <b>מה שמאשרים כאן עולה מיד לאלומה של כל המשתמשים</b> (תוך כמה דקות). מקרים מיוחדים מלמדים רק במחשב – כאן אפשר רק להתעלם מהם.</p>
+    <h3>המאמן במחשב</h3><div id="trremote" aria-live="polite"><p class="hint">טוענת…</p></div>
+    <h3>בדיקה אוטומטית בשרת</h3><div id="trauto" aria-live="polite"><p class="hint">טוענת…</p></div>
+    <h3>מחכים לאישור</h3><div id="trbody" aria-live="polite"><p class="hint">טוענת…</p></div></section>
     <section class="panel admin-panel" id="wapanel"><h2>וואטסאפ – קריאה בלבד</h2>
-    <p class="hint">מי מורשה לחבר וואטסאפ לאלומה. <b>מי שמחבר בוחר בעצמו</b> מאילו קבוצות אלומה תקרא. אלומה רק <b>קוראת</b> – לא שולחת, לא עונה ולא רואה צ׳אטים אחרים. אפשר גם להגביל לקבוצות מסוימות (לא חובה).</p>
+    <p class="hint"><b>כל משתמש יכול לחבר וואטסאפ בעצמו</b> (הגדרות ← וואטסאפ) – בלי אישור מכאן; הקבוצות שהוא מוסיף נשמרות אצלו ושייכות לו. כאן מוסיפים משתמש רק כדי <b>להגביל</b> אותו לקבוצות מסוימות.</p><p class="hint"><b>מי שמחבר בוחר בעצמו</b> מאילו קבוצות אלומה תקרא. אלומה רק <b>קוראת</b> – לא שולחת, לא עונה ולא רואה צ׳אטים אחרים. אפשר גם להגביל לקבוצות מסוימות (לא חובה).</p>
     <form class="admin-add" id="waform">
       <label>סוג חשבון<select id="wkind"><option value="m">תעודת זהות (משוב)</option><option value="g">מייל Google</option><option value="d">משתמש דמו</option></select></label>
       <label>מי<input id="wid" type="text" autocomplete="off" dir="ltr" inputmode="numeric" placeholder="9 ספרות"><select id="wdemo" hidden>${[...STUDENTS, ...PARENTS, ...TEACHERS, ...ADMINS].map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select></label>
@@ -1362,6 +2453,7 @@ function adminPanelHTML() {
     <div class="btns"><button class="btn" id="adminout">יציאה מדף הניהול</button></div></section>`;
 }
 function bindAdminPanel(v) {
+  loadTeacherControl(v);
   const kind = v.querySelector('#rkind'), demoSel = v.querySelector('#rdemo'), idIn = v.querySelector('#rid'), msg = v.querySelector('#rolemsg');
   kind.onchange = () => { const d = kind.value === 'd'; demoSel.hidden = !d; idIn.hidden = d; idIn.value = '';
     idIn.placeholder = kind.value === 'g' ? 'name@gmail.com' : '9 ספרות'; idIn.inputMode = kind.value === 'm' ? 'numeric' : 'email'; };
@@ -1400,6 +2492,7 @@ function bindAdminPanel(v) {
   };
   v.querySelector('#adminout').onclick = () => { Roles.leave(); render(); };
   bindWhatsApp(v);
+  bindTrainerAdmin(v);
   const pf = v.querySelector('#pwform');
   if (pf) pf.onsubmit = async e => {
     e.preventDefault(); const a = v.querySelector('#npw').value, b = v.querySelector('#npw2').value, m = v.querySelector('#pwmsg');
@@ -1409,6 +2502,94 @@ function bindAdminPanel(v) {
     catch (err) { m.innerHTML = `<p class="err">${esc(err.message)}</p>`; }
   };
   load();
+}
+
+// the trainer's results (see trainerReminder): approve / reject a lesson, approve all, ignore a special case
+const TR_TOPIC = { grades: 'ציונים', average: 'ממוצע', assignments: 'מטלות', attendance: 'נוכחות', announcements: 'הודעות', schedule: 'מערכת שעות', teachers: 'מורים', ai: 'לא שאלה על נתונים' };
+// the server's hint on a waiting lesson (worker.js autoVerdict) – it never approves by itself
+const TR_AUTO = { ok: '✓ בלי אזהרה', eval: '⚠️ מילה שמופיעה בשאלת בדיקה', subject: '⚠️ שם של מקצוע', odd: '⚠️ מילה משונה / קצרה', clash: '⚠️ המילה כבר שייכת לנושא אחר', rule: '❌ לא שאלה פשוטה על נתונים', wrong: 'אלומה ענתה על נושא אחר' };
+const trAutoTag = info => { const a = info && info.auto; return a && TR_AUTO[a.why] ? ` · <span class="tr-auto">${esc(TR_AUTO[a.why])}${a.hit ? ` ("${esc(a.hit)}")` : ''}</span>` : ''; };
+const TR_KIND = { safety: 'בטיחות – לא מלמדים; אלומה עונה בתשובת בטיחות קבועה', wrong: 'אלומה ענתה על נושא אחר – תיקון בקוד', breaks: 'היה מקלקל שאלות שעבדו', ambiguous: 'מילה עם כמה משמעויות', unsure: 'Gemini לא בטוח בנושא' };
+// the PC's trainer, from the phone: is it on, what is it doing, start until an hour (no question limit) / stop. The PC
+// checks in every minute, so a command reaches it within a minute (only while the PC is on and the trainer is open).
+let trRemoteTimer = null, trUntil = 7;
+function bindTrainerRemote(v) {
+  const box = v.querySelector('#trremote'); if (!box) return;
+  const hm = ms => new Date(ms).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+  const load = async (note = '') => {
+    clearTimeout(trRemoteTimer);
+    if (!box.isConnected) return;
+    try {
+      const r = await Roles.trainerRemote(); if (!box.isConnected) return;
+      const st = r.status, age = r.at ? (new Date(r.now) - new Date(r.at)) / 60e3 : Infinity, on = age < 3;
+      let line;
+      if (!st) line = '<p class="hint">המאמן עוד לא התחבר מהמחשב. פותחים אותו במחשב (הגדרות ← חיבור לשרת של אלומה).</p>';
+      else if (!on) line = `<p class="err">המחשב לא מחובר כרגע (נראה לאחרונה ${esc(fmtDate(r.at))} ${esc(hm(r.at))}). צריך שהמחשב יהיה דלוק והמאמן פתוח.</p>`;
+      else if (st.running) line = `<p class="sent">🌙 המאמן רץ עכשיו${st.endAt ? ` עד ${esc(hm(st.endAt))}` : ''}: ${st.asked || 0} שאלות · ${st.learned || 0} נלמדו · ${st.specials || 0} מקרים מיוחדים${st.budget && st.gemini ? ` · ${st.requests || 0}/${st.budget} בקשות Gemini` : ''}</p>`;
+      else if (st.waitUntil) line = `<p class="sent">⏰ המחשב מחובר. האימון יתחיל ב-${esc(hm(st.waitUntil))}.</p>`;
+      else line = '<p class="sent">✓ המחשב מחובר ופנוי.</p>';
+      box.innerHTML = `${note}${line}${r.waiting ? `<p class="hint">⏳ הפקודה "${r.waiting.cmd === 'start' ? `להפעיל עד ${String(r.waiting.until).padStart(2, '0')}:00` : 'לעצור'}" תגיע למחשב תוך דקה.</p>` : ''}
+        ${st && on && !st.awake ? '<p class="hint">שימו לב: במאמן כבוי "להשאיר את המחשב ער" – אם המחשב ירדם, אי אפשר יהיה להפעיל אותו מכאן.</p>' : ''}
+        <div class="btns"><label>עד <select id="truntil">${[...Array(24).keys()].map(h => `<option value="${h}" ${h === trUntil ? 'selected' : ''}>${String(h).padStart(2, '0')}:00</option>`).join('')}</select></label>
+          <button class="btn primary" type="button" id="trstart" ${st && st.running ? 'disabled' : ''}>▶ להפעיל עכשיו</button>
+          ${st && (st.running || st.waitUntil) ? '<button class="btn" type="button" id="trstop">⏹ לעצור</button>' : ''}<button class="btn link" type="button" id="trrefresh">רענון</button></div>
+        <p class="hint">"להפעיל עכשיו": בלי הגבלה של שאלות, עד השעה שבחרת. המחשב צריך להיות דלוק והמאמן פתוח.</p>`;
+      const sel = box.querySelector('#truntil'); sel.onchange = () => { trUntil = +sel.value; };
+      const send = async body => { box.querySelectorAll('button').forEach(b => { b.disabled = true; }); try { await Roles.trainerCommand(body); load('<p class="sent">נשלח ✓ – המחשב יקבל את זה תוך דקה.</p>'); } catch (e) { load(`<p class="err">${esc(e.message)}</p>`); if (e.status === 401) setTimeout(renderAdmin, 1500); } };
+      box.querySelector('#trstart').onclick = () => send({ cmd: 'start', until: +sel.value });
+      const stp = box.querySelector('#trstop'); if (stp) stp.onclick = () => send({ cmd: 'stop' });
+      box.querySelector('#trrefresh').onclick = () => load();
+    } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; if (e.status === 401) { setTimeout(renderAdmin, 1500); return; } }
+    trRemoteTimer = setTimeout(() => load(), 20000);   // while the admin page is open
+  };
+  load();
+}
+// the server's automatic review: it REJECTS clear junk by itself (rules / complaints / actions…) and ignores 'wrong' special
+// cases; it never approves. On / off, "run now" on what waits, and its decisions of the last 7 days with undo (back to waiting).
+function bindTrainerAuto(v, reloadList) {
+  const box = v.querySelector('#trauto'); if (!box) return;
+  const load = async (body = {}, note = '') => {
+    try {
+      const r = await Roles.trainerAuto(body); if (!box.isConnected) return;
+      const rec = r.recent || [];
+      box.innerHTML = `${note}<p class="hint">השרת <b>זורק לבד</b> לימודים שהם לא שאלה פשוטה על נתונים (נהלים, בקשות לפעולה, תחזיות, תלונות, רגשות, וואטסאפ, בריאות…) ומתעלם ממקרים מסוג "אלומה ענתה על נושא אחר". <b>הוא אף פעם לא מאשר לבד</b> – כל השאר מחכה כאן, עם הערה ליד.</p>
+        <div class="btns"><label class="switch"><input type="checkbox" id="traon" ${r.on ? 'checked' : ''}> בדיקה אוטומטית ${r.on ? 'פועלת' : 'כבויה'}</label>
+          <button class="btn" type="button" id="trarun" ${r.on ? '' : 'disabled'}>להריץ עכשיו על מה שמחכה</button></div>
+        ${rec.length ? `<details><summary>מה השרת החליט ב-7 הימים האחרונים (${rec.length})</summary><div class="tr-list">${rec.map(x => `<div class="tr-item"><div><q dir="auto">${esc(x.q)}</q>${x.kind === 'lesson' ? ` ← <b>${esc(TR_TOPIC[x.intent] || x.intent)}</b>` : ''}<small>${x.kind === 'lesson' ? 'נזרק' : 'הוסתר'}${trAutoTag(x.info)}</small></div>
+          <div class="btns"><button class="btn link" type="button" data-trundo="${esc(x.id)}">↩️ להחזיר לבדיקה</button></div></div>`).join('')}</div></details>` : '<p class="hint">השרת עוד לא החליט על כלום.</p>'}`;
+      const busy = () => box.querySelectorAll('button,input').forEach(b => { b.disabled = true; });
+      box.querySelector('#traon').onchange = e => { busy(); load({ on: e.target.checked }, `<p class="sent">${e.target.checked ? 'הבדיקה האוטומטית הופעלה ✓' : 'הבדיקה האוטומטית כובתה ✓'}</p>`); };
+      box.querySelector('#trarun').onclick = async () => { busy(); try { const x = await Roles.trainerAuto({ run: true }); load({}, `<p class="sent">נבדק ✓ – נזרקו ${x.ran ? x.ran.rejected : 0}, הוסתרו ${x.ran ? x.ran.ignored : 0}.</p>`); reloadList(); } catch (e) { load({}, `<p class="err">${esc(e.message)}</p>`); } };
+      box.querySelectorAll('[data-trundo]').forEach(b => b.onclick = async () => { busy(); try { await Roles.trainerUndo({ ids: [b.dataset.trundo] }); load({}, '<p class="sent">הוחזר לבדיקה ✓ – מחכה למטה.</p>'); reloadList(); } catch (e) { load({}, `<p class="err">${esc(e.message)}</p>`); } });
+    } catch (e) { if (box.isConnected) box.innerHTML = `<p class="err">${esc(e.message)}</p>`; if (e.status === 401) setTimeout(renderAdmin, 1500); }
+  };
+  load();
+}
+function bindTrainerAdmin(v) {
+  bindTrainerRemote(v);
+  const box = v.querySelector('#trbody'); if (!box) return;
+  const words = keys => (keys.filter(k => !k.startsWith('~')).join(', ') || keys.map(k => k.slice(1)).join(', '));
+  const load = async (note = '') => {
+    try {
+      const { items } = await Roles.trainerPending(); if (!box.isConnected) return;
+      const L = items.filter(i => i.kind === 'lesson'), SP = items.filter(i => i.kind !== 'lesson');
+      box.innerHTML = `${note}${!items.length ? '<p class="hint">אין כרגע לימודים שמחכים ✓</p>' : ''}
+        ${L.length ? `<h3>מה נלמד (${L.length})</h3><div class="btns"><button class="btn primary" type="button" id="trall">✅ לאשר את כולם</button></div>
+          <div class="tr-list">${L.map(l => `<div class="tr-item"><div><q dir="auto">${esc(l.q)}</q> ← <b>${esc(TR_TOPIC[l.intent] || l.intent)}</b><small>${[l.keys.length ? `מילים: ${esc(words(l.keys))}` : '', (l.info && l.info.common || []).length ? `מילים כלליות (בלי נושא): ${esc(l.info.common.join(', '))}` : ''].filter(Boolean).join(' · ')}${trAutoTag(l.info)}</small></div>
+          <div class="btns"><button class="btn" type="button" data-tryes="${esc(l.id)}" aria-label="לאשר">✅</button><button class="btn" type="button" data-trno="${esc(l.id)}" aria-label="לזרוק">❌</button></div></div>`).join('')}</div>` : ''}
+        ${SP.length ? `<h3>מקרים מיוחדים (${SP.length})</h3><p class="hint">לטיפול במחשב (במאמן). אפשר להתעלם מכאן.</p><div class="tr-list">${SP.map(x => `<div class="tr-item"><div><q dir="auto">${esc(x.q)}</q><small>${esc(TR_KIND[x.kind] || x.kind)}${x.intent ? ` · נשאלה כ: ${esc(TR_TOPIC[x.intent] || x.intent)}` : ''}</small></div>
+          <div class="btns"><button class="btn link" type="button" data-trign="${esc(x.id)}">להתעלם</button></div></div>`).join('')}</div>` : ''}
+        <div class="btns"><button class="btn link" type="button" id="trreload">רענון</button></div>`;
+      const act = async (body, ok) => { box.querySelectorAll('button').forEach(b => { b.disabled = true; }); try { const r = await Roles.trainerDecide(body); load(`<p class="sent">${esc(ok(r))}</p>`); } catch (e) { load(`<p class="err">${esc(e.message)}</p>`); if (e.status === 401) setTimeout(renderAdmin, 1500); } };
+      box.querySelectorAll('[data-tryes]').forEach(b => b.onclick = () => act({ action: 'approve', ids: [b.dataset.tryes] }, () => 'אושר ✓ – עולה לאלומה של כולם תוך כמה דקות.'));
+      box.querySelectorAll('[data-trno]').forEach(b => b.onclick = () => act({ action: 'reject', ids: [b.dataset.trno] }, () => 'נזרק ✓'));
+      box.querySelectorAll('[data-trign]').forEach(b => b.onclick = () => act({ action: 'ignore', ids: [b.dataset.trign] }, () => 'סומן ✓'));
+      const all = box.querySelector('#trall'); if (all) all.onclick = () => { if (confirm(`לאשר את כל ${L.length} הלימודים? הם יעלו לאלומה של כל המשתמשים.`)) act({ action: 'approve', all: true }, r => `אושרו ${r.done} ✓`); };
+      box.querySelector('#trreload').onclick = () => load();
+    } catch (e) { if (box.isConnected) box.innerHTML = `<p class="err">${esc(e.message)}</p>`; if (e.status === 401) setTimeout(renderAdmin, 1500); }
+  };
+  load();
+  bindTrainerAuto(v, () => load());
 }
 
 function linkWithCode(raw) {
@@ -1567,7 +2748,7 @@ function renderAudit() {
 // Recommendation is grounded in the student's real grades (via the permission-checked tool).
 function weakest() {
   const rows = L.LEARN_SUBJECTS.map(sub => {
-    const g = T.getGrades(ctx, { studentId: ctx.userId, subject: sub }).data.slice(0, 3);
+    const g = T.graded(T.getGrades(ctx, { studentId: ctx.userId, subject: sub }).data).slice(0, 3);
     return { sub, avg: g.length ? Math.round(g.reduce((a, b) => a + b.score, 0) / g.length) : 100, n: g.length };
   }).sort((a, b) => a.avg - b.avg);
   return rows[0];

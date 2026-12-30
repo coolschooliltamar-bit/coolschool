@@ -7,6 +7,8 @@
 //  - demo visitors (no Google sign-in): Gemini only, with a small per-IP daily limit, no storage.
 // Only requests from the Aluma site are accepted (CORS + Origin check).
 
+import { EVAL_KEYS } from './eval-keys.js';                 // the eval questions' word keys (tools/eval-keys.mjs) – autoReview
+
 const ALLOWED_ORIGINS = ['https://coolschooliltamar-bit.github.io', 'http://localhost:8765'];
 const GOOGLE_CLIENT_ID = '1054746371715-vpsff7knc52n61rmhgrgotf0ag3t90u2.apps.googleusercontent.com';
 const LIMITS = { user: 400, demoIp: 600, total: 8000 };     // Gemini calls per day (a whole school shares one IP behind NAT, so the demo limit per IP is high)
@@ -132,9 +134,101 @@ export default {
           const rows = await env.DB.prepare(`SELECT word, intent, SUM(CASE WHEN vote > 0 THEN 1 ELSE 0 END) AS pos, SUM(CASE WHEN vote < 0 THEN 1 ELSE 0 END) AS neg
             FROM router_votes GROUP BY word, intent HAVING pos >= ? AND pos >= 2 * neg LIMIT 5000`).bind(ROUTER_K).all();
           const vocab = {}; for (const r of rows.results || []) (vocab[r.intent] = vocab[r.intent] || {})[r.word] = 1;
+          for (const r of await trainerWords(env)) if (r.intent === 'common' ? commonOk(r.word) : !routerBlocked(r.word)) (vocab[r.intent] = vocab[r.intent] || {})[r.word] = 1;   // the trainer's approved words (+ "common")
           vocabCache = { vocab, exp: Date.now() + 300000 };
         }
         return new Response(JSON.stringify({ vocab: vocabCache.vocab, k: ROUTER_K }), { headers: { ...cors, 'Content-Type': 'application/json', 'Cache-Control': 'max-age=300' } });
+      }
+
+      // ---------- Aluma's trainer (integrations/trainer): words the owner approved after a night of training ----------
+      // Only with the trainer's key (X-Aluma-Trainer), which the server made once for it (/admin/trainer/pair) and keeps
+      // only as a hash. Same rules as the votes: single word stems, known topics, the blocked words are refused.
+      if (url.pathname === '/router/trainer' && req.method === 'POST') {
+        if (!(await trainerOk(req, env))) return json({ error: { message: 'trainer key' } }, 401);
+        const b = JSON.parse((await req.text()).slice(0, 40000) || '{}');
+        const clean = list => (Array.isArray(list) ? list : []).filter(x => x && TRAINER_INTENTS.has(x.intent) && Array.isArray(x.keys))
+          .flatMap(x => [...new Set(x.keys.map(String))].filter(k => (x.intent === 'common' ? commonOk(k) : /^~?[\u05D0-\u05EA]{2,20}$/.test(k) && !routerBlocked(k))).map(k => [k, x.intent])).slice(0, 500);
+        const add = clean(b.add), remove = clean(b.remove), now = new Date().toISOString();
+        await env.DB.batch([
+          ...add.map(([k, it]) => env.DB.prepare('INSERT OR REPLACE INTO router_trainer (word, intent, at) VALUES (?, ?, ?)').bind(k, it, now)),
+          ...remove.map(([k, it]) => env.DB.prepare('DELETE FROM router_trainer WHERE word = ? AND intent = ?').bind(k, it))]);
+        vocabCache = null;
+        return json({ ok: true, added: add.length, removed: remove.length });
+      }
+      // the night's results, waiting for the owner's approval on the phone (Aluma → דף ניהול → "לימודים מהמאמן"). Only made-up
+      // questions (the trainer's demo accounts) and single words. Nothing here reaches users until an admin approves it.
+      // body: { night, lessons: [{id, q, intent, keys}], specials: [{id, q, kind, want, got, label}], close: [{id, status}] }
+      // → { decisions: [{id, status}] } – what was decided on the phone, so the trainer on the PC knows it too
+      if (url.pathname === '/router/trainer/pending' && req.method === 'POST') {
+        if (!(await trainerOk(req, env))) return json({ error: { message: 'trainer key' } }, 401);
+        const b = JSON.parse((await req.text()).slice(0, 400000) || '{}');
+        const id = x => (/^[\w-]{4,40}$/.test(String(x && x.id || '')) ? String(x.id) : null);
+        const txt = (t, n) => String(t ?? '').replace(/[\u0000-\u001f<>]/g, ' ').trim().slice(0, n);
+        const night = txt(b.night, 40), now = new Date().toISOString(), rows = [];
+        for (const l of (Array.isArray(b.lessons) ? b.lessons : []).slice(0, 500)) {
+          const keys = [...new Set((Array.isArray(l.keys) ? l.keys : []).map(String))].filter(k => /^~?[\u05D0-\u05EA]{2,20}$/.test(k) && !routerBlocked(k)).slice(0, 12);
+          const common = [...new Set((Array.isArray(l.common) ? l.common : []).map(String))].filter(commonOk).slice(0, 6);   // general words (see COMMON_BLOCK)
+          if (id(l) && ROUTER_TOPICS.has(l.intent) && (keys.length || common.length)) rows.push([id(l), 'lesson', txt(l.q, 200), l.intent, JSON.stringify(keys), JSON.stringify(common.length ? { common } : {})]);
+        }
+        for (const x of (Array.isArray(b.specials) ? b.specials : []).slice(0, 500))
+          if (id(x) && TRAINER_SPECIALS.has(x.kind)) {
+            // 'breaks': the words that were tried and the check questions they broke (made-up questions), so the admin can see what went wrong
+            const br = x.kind === 'breaks', keys = br ? [...new Set((Array.isArray(x.keys) ? x.keys : []).map(String))].filter(k => /^~?[\u05D0-\u05EA]{2,20}$/.test(k)).slice(0, 12) : [];
+            const info = { got: txt(x.got, 20), label: txt(x.label, 20) };
+            if (br) { info.common = [...new Set((Array.isArray(x.common) ? x.common : []).map(String))].filter(w => /^[\u05D0-\u05EA]{2,20}$/.test(w)).slice(0, 6);
+              info.bad = (Array.isArray(x.bad) ? x.bad : []).slice(0, 3).map(v => ({ q: txt(v && v.q, 120), want: txt(v && v.want, 20) })); }
+            rows.push([id(x), x.kind, txt(x.q, 200), txt(x.want, 20), JSON.stringify(keys), JSON.stringify(info)]);
+          }
+        await trainerReady(env);
+        const open = await env.DB.prepare("SELECT COUNT(*) AS n FROM trainer_pending WHERE status = 'open'").first();
+        const room = Math.max(0, 2000 - ((open && open.n) || 0));
+        const close = (Array.isArray(b.close) ? b.close : []).filter(c => id(c) && ['approved', 'rejected', 'ignored'].includes(c.status)).slice(0, 1000);
+        await env.DB.batch([
+          env.DB.prepare("DELETE FROM trainer_pending WHERE at < ?").bind(new Date(Date.now() - 30 * 86400e3).toISOString()),   // 30 days, then gone
+          ...rows.slice(0, room).map(r => env.DB.prepare("INSERT OR IGNORE INTO trainer_pending (id, kind, q, intent, keys, info, night, status, at) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?)").bind(...r, night, now)),
+          ...close.map(c => env.DB.prepare("UPDATE trainer_pending SET status = ?, decided_at = ?, decided_by = 'pc' WHERE id = ? AND status = 'open'").bind(c.status, now, c.id))]);
+        const ids = (Array.isArray(b.ask) ? b.ask : []).map(String).filter(x => /^[\w-]{4,40}$/.test(x)).slice(0, 2000);
+        // one JSON parameter (json_each), not one "?" per id: Cloudflare D1 allows at most 100 parameters in a query
+        // (19.12 bug: a PC with 433 open items got "שגיאת שרת" on every sync)
+        const dec = ids.length ? ((await env.DB.prepare("SELECT id, status FROM trainer_pending WHERE status != 'open' AND decided_by != 'pc' AND id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(ids)).all()).results || []) : [];
+        // the server's own review of what just came in (rejects clear junk; marks the rest with a hint) – its decisions go back
+        // to the PC in the next sync like a person's (decided_by 'auto' ≠ 'pc')
+        let auto = null; if (rows.length) try { auto = await autoReview(env, rows.slice(0, room).map(r => r[0])); } catch (e) { auto = { error: 1 }; }
+        return json({ ok: true, added: Math.min(rows.length, room), full: rows.length > room, decisions: dec, auto });
+      }
+      // the PC's trainer checks in every minute: its state (numbers only) goes up, a start / stop command from the phone
+      // (Aluma → דף ניהול → "המאמן במחשב") comes back. A command waits 30 minutes at most.
+      if (url.pathname === '/router/trainer/poll' && req.method === 'POST') {
+        if (!(await trainerOk(req, env))) return json({ error: { message: 'trainer key' } }, 401);
+        const b = JSON.parse((await req.text()).slice(0, 4000) || '{}'), x = b.status || {};
+        const num = (v, max) => (Number.isFinite(+v) && +v >= 0 ? Math.min(Math.round(+v), max) : null);
+        const st = { running: !!x.running, waitUntil: num(x.waitUntil, 9e15), endAt: num(x.endAt, 9e15), asked: num(x.asked, 1e7), learned: num(x.learned, 1e6), specials: num(x.specials, 1e6),
+          requests: num(x.requests, 1e6), budget: num(x.budget, 1e6), max: num(x.max, 1e6), auto: !!x.auto, gemini: !!x.gemini, awake: !!x.awake,
+          version: String(x.version || '').replace(/[^\w.\-]/g, '').slice(0, 20), last: String(x.last || '').replace(/[^\w-]/g, '').slice(0, 20) };
+        // "why not learned" counts (known reasons, numbers only) – now and for the last finished night
+        const WHY = ['ai', 'other-topic', 'unsure', 'nothing', 'no-help', 'breaks', 'ambiguous', 'wrong', 'safety', 'skip', 'special'];
+        const whyOf = w => { const o = {}; for (const k of WHY) { const n = num((w || {})[k], 1e7); if (n) o[k] = n; } return o; };
+        st.why = whyOf(x.why);
+        const n = x.night && typeof x.night === 'object' ? x.night : null;
+        st.night = n && { end: String(n.end || '').replace(/[^\dTZ:.\-]/g, '').slice(0, 30), reason: String(n.reason || '').replace(/[^\w-]/g, '').slice(0, 20),
+          asked: num(n.asked, 1e7), learned: num(n.learned, 1e6), specials: num(n.specials, 1e6), skipped: num(n.skipped, 1e7), requests: num(n.requests, 1e6), why: whyOf(n.why) };
+        const now = new Date().toISOString(), old = new Date(Date.now() - 30 * 60e3).toISOString();
+        await trainerReady(env);
+        await env.DB.prepare('INSERT OR REPLACE INTO trainer_remote (k, status, at) VALUES (?, ?, ?)').bind('pc', JSON.stringify(st), now).run();
+        const c = await env.DB.prepare('SELECT id, cmd, until FROM trainer_cmd WHERE taken_at IS NULL AND at > ? ORDER BY id LIMIT 1').bind(old).first();
+        if (c) await env.DB.prepare('UPDATE trainer_cmd SET taken_at = ? WHERE id = ?').bind(now, c.id).run();
+        return json({ cmd: c ? { id: c.id, cmd: c.cmd, until: c.until } : null });
+      }
+      // how many results wait for approval – only a number (for the morning notification on the admin's phone)
+      if (url.pathname === '/router/trainer/waiting' && (req.method === 'GET' || req.method === 'POST')) {   // POST: Aluma's own call path (the phone app)
+        await trainerReady(env);
+        const r = await env.DB.prepare("SELECT SUM(CASE WHEN kind = 'lesson' THEN 1 ELSE 0 END) AS lessons, SUM(CASE WHEN kind != 'lesson' THEN 1 ELSE 0 END) AS specials, MAX(at) AS last FROM trainer_pending WHERE status = 'open'").first();
+        return json({ lessons: (r && r.lessons) || 0, specials: (r && r.specials) || 0, last: (r && r.last) || null });
+      }
+      if (url.pathname === '/router/trainer/list' && req.method === 'POST') {
+        if (!(await trainerOk(req, env))) return json({ error: { message: 'trainer key' } }, 401);
+        const words = {}; for (const r of await trainerWords(env)) (words[r.intent] = words[r.intent] || []).push(r.word);
+        return json({ words });
       }
 
       // ---------- class view of the rewards (opt-in) ----------
@@ -181,7 +275,9 @@ export default {
           return json({ trades: rows.map(t => { const out = t.from_sub === who.sub; return { id: t.id, dir: out ? 'out' : 'in', other: names.get(out ? t.to_sub : t.from_sub) || 'חבר/ה', give: JSON.parse(t.give), want: JSON.parse(t.want), status: t.status, at: t.created_at }; }) });
         }
         if (req.method !== 'POST') return json({ error: { message: 'Not found' } }, 404);
-        const b = JSON.parse((await req.text()).slice(0, 2000) || '{}');
+        const raw = await req.text();
+  if (raw.length > (url.pathname === '/tt/put' ? 60000 : 2000)) return json({ error: { message: 'הבקשה גדולה מדי.' } }, 413);   // a class timetable is bigger than the other requests
+  const b = JSON.parse(raw || '{}');
         const courseId = String(b.courseId || '').slice(0, 40);
         if (!/^[\w-]+$/.test(courseId) || !(await inCourse(req, courseId))) return json({ error: { message: 'Not a member' } }, 403);
         if (!(await take(env, `trade:${who.sub}`, 40))) return json({ error: { message: 'הגעת למספר ההחלפות היומי. נסו שוב מחר.' } }, 429);
@@ -219,7 +315,7 @@ export default {
       }
 
       // ---------- roles (developer / admin) ----------
-      if (url.pathname.startsWith('/admin/') || url.pathname === '/roles/me' || url.pathname === '/wa/test/report') {   // incl. /admin/auto, /admin/password, /admin/wa/*
+      if (url.pathname.startsWith('/admin/') || url.pathname === '/roles/me' || url.pathname === '/wa/test/report' || url.pathname.startsWith('/tt/')) {   // incl. /admin/auto, /admin/password, /admin/wa/*, /admin/tt/*; /tt/* = class timetables
         if (req.method !== 'POST') return json({ error: { message: 'Not found' } }, 404);
         return await rolesRoute(url, req, env, json, who);
       }
@@ -402,6 +498,91 @@ async function metricsReady(env) {
 const ROLE_SET = new Set(['dev', 'admin', 'user']);
 const ADMIN_HOURS = 12;
 let rolesTable = false;
+// ---------- Aluma's trainer ----------
+let trainerTable = false;
+const TRAINER_SPECIALS = new Set(['safety', 'wrong', 'breaks', 'ambiguous', 'unsure']);
+// "common" (19.12): general words the trainer may share – they only EXPLAIN a word (Aluma's fast engine answers only when it
+// knows every word of a question) and never point to a topic. Plain words only (no ~skeleton); reason / question words and
+// feelings are never common – a question with them stays with Gemini.
+const COMMON_BLOCK = new Set(('בגלל למה מדוע איך כדי אם האם לא אל אין אבל רק בלי חוץ מלבד עצוב לחוץ לחץ מפחד פוחד פוחדת מטורף סיוט נורא ' +
+  'מאוכזב מאוכזבת בהלם מבואס מבואסת שונא שונאת אוהב אוהבת מעצבן מעצבנת הזוי מוזר דפוק גרוע עזרה תעזרי תסבירי הסבר הסבירי לנסח תנסחי לכתוב תכתבי ' +
+  'צריך צריכה עצובה לחוצה מפחדת הוגן הוגנת לשפר טיפים זה אומר דורש דורשת לעשות לדחות מרגיש מרגישה כועס כועסת קשה חולה מחלה מת התעצבן מתעצבן עצבן מרגש מרגשת מלך מלכה תותח תותחית אלוף אלופה נמאס מבאס מדהים מושלם שמח שמחה עצבני עצבנית בוכה דיכאון חרדה').split(' '));
+// also with one prefix letter off and a feminine / plural ending off ("הזויה" → הזוי). Same as the trainer's commonOk.
+const commonForms = w => [w, w.replace(/^[והבלמשכ]/, '')].flatMap(x => [x, x.replace(/(ה|ת|ים|ות)$/, '')]).flatMap(x => [x, x.replace(/[כמנפצ]$/, c => ({ 'כ': 'ך', 'מ': 'ם', 'נ': 'ן', 'פ': 'ף', 'צ': 'ץ' }[c]))]);   // + final letter (התעצבנ → התעצבן)
+const commonOk = k => /^[\u05D0-\u05EA]{2,20}$/.test(k) && !routerBlocked(k) && !commonForms(k).some(x => COMMON_BLOCK.has(x));
+const TRAINER_INTENTS = new Set([...ROUTER_TOPICS, 'common']);
+
+// ---------- automatic review of the trainer's results (20.12, the user's choice "1") ----------
+// The server only REJECTS clear junk by itself – it never approves: rules alone agreed with a person's review on only about half
+// of what they would approve (checked on 367 past decisions), and a Gemini judge did no better. Every other lesson waits for a
+// person, with a hint why (info.auto.why): 'eval' = a word of it is in an eval question (could change a tested answer),
+// 'subject' = a school subject's name, 'odd' = slang glued to a word / too short, 'clash' = the word has another topic already,
+// 'ok' = no warning. A 'wrong' special case (the engine answered a topic but the trainer's label differed) is ignored: on
+// 82 of 82 a person ignored it. Undo: /admin/trainer/undo puts an item back (and autoReview never touches it again).
+// Questions that are NOT a plain "show me my data" – rules / rights, actions, predictions, complaints / mistakes, feelings,
+// things the school system does not know (WhatsApp, buses, trips, payments, health). On the past decisions: 100 of 249
+// rejections, 2 of 118 approvals (both on purpose: "רופא" / "לעדכן").
+const AUTO_BAD_Q = /(טעה|טעו|טעות|טעתה|ערעור|פקטור|נוהל|נהלים|הנדרש|מותר|הגבלה|פרוצדורה|למחוק|לבקש|לעדכן|תעדכני|לדווח|לשלוח|ווטסאפ|וואטסאפ|וטסאפ|בפרטי|קולית|באסה|(^| )אוף( |$)|נמאס|פדיחה|פדיחות|מאוכזב|מטורף|לחץ|לחוץ|הזוי|(^| )מלך|מלכה|משפיע|ישפיע|יראה|להרוס|לעלות|להעלות|אעבור|מספיק|בצרות|כאב|רופא|חולה|מחלה|הסעה|יחל|יחידות|נראה לי|פירוש|ממני|(^| )אמור|אמורה|לישון|פקק|למרות|טוענ|שווה|בסוף שנה|חישוב|מחושב|נספר|יכול להיות|מה יקרה|כדאי|עצה|תעזרי|(^| )למה |הבריז|מורשה|זכאי|מצטיינ|בגרות|טיול|אסיפה|תשלום|כסף|מתנה)/;
+const AUTO_SUBJ = ('תנך ביולוגיה פיזיקה פיסיקה כימיה אזרחות היסטוריה ספרות לשון אנגלית ערבית צרפתית גרמנית מוזיקה מוסיקה ציור פסל ספורט חנג חנל ' +
+  'טכנולוגיה גיאוגרפיה גאוגרפיה מחשבים תושבע שלח מתמטיקה מדעים אמנות תיאטרון מחול דרמה רוסית ספרדית אמהרית סינית יפנית הבעה פילוסופיה ' +
+  'פסיכולוגיה סוציולוגיה כלכלה משפטים תקשורת קולנוע צילום רובוטיקה אלקטרוניקה חקלאות').split(' ');
+const autoFin = w => w.replace(/[םןץףך]/g, c => ({ 'ם': 'מ', 'ן': 'נ', 'ץ': 'צ', 'ף': 'פ', 'ך': 'כ' }[c]));
+const autoSubj = w => { const x = autoFin(w.replace(/^~/, '')); return AUTO_SUBJ.some(s => { const f = autoFin(s); return x === f || x === f.replace(/(?!^)[וי]/g, '') || (x.endsWith(f) && x.length - f.length <= 2) || (x.length >= 4 && f.startsWith(x)); }); };
+const autoOdd = w => { const x = w.replace(/^~/, ''); return x.length < 3 || (/^ת[שהמכ]/.test(x) && x.length <= 5) || /^של[\u05D0-\u05EA]{3,}/.test(x) || /(.)\1\1/.test(x); };
+// → { reject, why, hit } for one lesson {q, intent, keys, common}; clash(word, intent) = the word is live under another topic
+function autoVerdict(l, clash = () => false) {
+  const m = (' ' + l.q + ' ').match(AUTO_BAD_Q);
+  if (m) return { reject: true, why: 'rule', hit: m[0].trim() };
+  const all = [...l.keys, ...l.common];
+  if (all.some(w => EVAL_KEYS.has(w))) return { reject: false, why: 'eval', hit: all.find(w => EVAL_KEYS.has(w)) };
+  if (all.some(autoSubj)) return { reject: false, why: 'subject', hit: all.find(autoSubj) };
+  if (all.some(autoOdd)) return { reject: false, why: 'odd', hit: all.find(autoOdd) };
+  if (l.keys.some(w => clash(w, l.intent)) || l.common.some(w => clash(w, 'common'))) return { reject: false, why: 'clash', hit: all.find(w => clash(w, l.common.includes(w) ? 'common' : l.intent)) };
+  return { reject: false, why: 'ok' };
+}
+async function autoOn(env) { await trainerReady(env); const r = await env.DB.prepare("SELECT v FROM trainer_settings WHERE k = 'auto'").first(); return !r || r.v !== 'off'; }
+// ids: the items just sent by the PC (null = every open item). Items a person put back (info.auto.undone) are left alone.
+async function autoReview(env, ids = null) {
+  if (!(await autoOn(env))) return { rejected: 0, ignored: 0, marked: 0 };
+  const rows = ((ids ? await env.DB.prepare("SELECT id, kind, q, intent, keys, info FROM trainer_pending WHERE status = 'open' AND id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(ids.slice(0, 2000))).all()
+    : await env.DB.prepare("SELECT id, kind, q, intent, keys, info FROM trainer_pending WHERE status = 'open' LIMIT 2000").all()).results) || [];
+  const live = {}; for (const r of await trainerWords(env)) (live[r.word] = live[r.word] || new Set()).add(r.intent);
+  const clash = (w, it) => !!live[w] && [...live[w]].some(x => x !== it);
+  const now = new Date().toISOString(), st = [], n = { rejected: 0, ignored: 0, marked: 0 };
+  for (const r of rows) {
+    let info = {}; try { info = JSON.parse(r.info || '{}') || {}; } catch { /* keep {} */ }
+    if (info.auto && info.auto.undone) continue;
+    if (r.kind === 'wrong') { info.auto = { why: 'wrong' }; n.ignored++;
+      st.push(env.DB.prepare("UPDATE trainer_pending SET status = 'ignored', decided_at = ?, decided_by = 'auto', info = ? WHERE id = ? AND status = 'open'").bind(now, JSON.stringify(info), r.id)); continue; }
+    if (r.kind !== 'lesson') continue;
+    let keys = []; try { keys = JSON.parse(r.keys || '[]'); } catch { /* none */ }
+    const v = autoVerdict({ q: r.q, intent: r.intent, keys, common: info.common || [] }, clash);
+    info.auto = { why: v.why, ...(v.hit ? { hit: String(v.hit).slice(0, 30) } : {}) };
+    if (v.reject) { n.rejected++; st.push(env.DB.prepare("UPDATE trainer_pending SET status = 'rejected', decided_at = ?, decided_by = 'auto', info = ? WHERE id = ? AND status = 'open'").bind(now, JSON.stringify(info), r.id)); }
+    else { n.marked++; st.push(env.DB.prepare("UPDATE trainer_pending SET info = ? WHERE id = ? AND status = 'open'").bind(JSON.stringify(info), r.id)); }
+  }
+  for (let i = 0; i < st.length; i += 400) await env.DB.batch(st.slice(i, i + 400));
+  if (n.rejected || n.ignored) await audit(env, 'auto', `trainer_auto_rejected_${n.rejected}_ignored_${n.ignored}`);
+  return n;
+}
+async function trainerReady(env) {
+  if (trainerTable) return;
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS router_trainer (word TEXT NOT NULL, intent TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (word, intent))').run();
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS trainer_keys (hash TEXT PRIMARY KEY, created_at TEXT NOT NULL, created_by TEXT NOT NULL)').run();
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS trainer_pending (id TEXT PRIMARY KEY, kind TEXT NOT NULL, q TEXT NOT NULL, intent TEXT NOT NULL, keys TEXT NOT NULL,
+    info TEXT NOT NULL, night TEXT NOT NULL, status TEXT NOT NULL, at TEXT NOT NULL, decided_at TEXT, decided_by TEXT)`).run();
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS trainer_remote (k TEXT PRIMARY KEY, status TEXT NOT NULL, at TEXT NOT NULL)').run();
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS trainer_cmd (id INTEGER PRIMARY KEY AUTOINCREMENT, cmd TEXT NOT NULL, until INTEGER, at TEXT NOT NULL, by TEXT NOT NULL, taken_at TEXT)`).run();
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS trainer_settings (k TEXT PRIMARY KEY, v TEXT NOT NULL)').run();
+  trainerTable = true;
+}
+async function trainerWords(env) { await trainerReady(env); return (await env.DB.prepare('SELECT word, intent FROM router_trainer LIMIT 5000').all()).results || []; }
+async function trainerOk(req, env) {
+  const k = req.headers.get('X-Aluma-Trainer') || '';
+  if (k.length < 32) return false;
+  await trainerReady(env);
+  return !!(await env.DB.prepare('SELECT hash FROM trainer_keys WHERE hash = ?').bind(await sha256('trainer|' + k)).first());
+}
 async function rolesReady(env) {
   if (!rolesTable) {
     await env.DB.prepare(`CREATE TABLE IF NOT EXISTS roles (idh TEXT PRIMARY KEY, kind TEXT NOT NULL, hint TEXT NOT NULL, role TEXT NOT NULL,
@@ -412,6 +593,12 @@ async function rolesReady(env) {
     // test groups: an admin's own WhatsApp groups for checking that Aluma receives messages. Only messages from these
     // groups are sent to the server (to show them in the admin page) – cut to 300 characters, kept 48 hours.
     await env.DB.prepare(`CREATE TABLE IF NOT EXISTS wa_test (name TEXT PRIMARY KEY, added_at TEXT NOT NULL, added_by TEXT NOT NULL)`).run();
+    // class timetables uploaded by teachers / developers / admins (22.12, the user's school has no Shahaf): the default
+    // timetable of everyone in that class of that school. tt_teachers: who uploaded, for the admin's control (block)
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS tt_class (semel TEXT NOT NULL, cls TEXT NOT NULL, cls_name TEXT NOT NULL, name TEXT NOT NULL,
+      plan TEXT NOT NULL, by_idh TEXT NOT NULL, by_hint TEXT NOT NULL, by_kind TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (semel, cls))`).run();
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS tt_teachers (idh TEXT PRIMARY KEY, hint TEXT NOT NULL, name TEXT NOT NULL, semel TEXT NOT NULL,
+      status TEXT NOT NULL, uploads INTEGER NOT NULL, first_at TEXT NOT NULL, last_at TEXT NOT NULL)`).run();
     await env.DB.prepare(`CREATE TABLE IF NOT EXISTS wa_test_msgs (id INTEGER PRIMARY KEY AUTOINCREMENT, grp TEXT NOT NULL, sender TEXT NOT NULL,
       text TEXT NOT NULL, at TEXT NOT NULL, recv_at TEXT NOT NULL, who TEXT NOT NULL, UNIQUE (grp, at, text))`).run();
     rolesTable = true;
@@ -433,6 +620,24 @@ function hintOf(id) {
   return v;
 }
 const idHash = (env, id) => hmac(env, 'role|' + id);
+// a class's key: "ט׳2", "ט' 2", "ט-2", "כיתה ט2" → "ט2" (the same as the app's)
+function ttClassKey(name) {
+  const k = String(name || '').replace(/^\s*כיתה\s*/, '').replace(/[\s"'׳״`\-/.]/g, '').toLowerCase();
+  return /^[א-תa-z]{1,3}\d{0,2}$/.test(k) && k.length <= 6 ? k : null;
+}
+// a weekly plan as the app sends it, checked and cut: { lessons: [{ day 0–5, lesson 0–15, start, end, subject, info }], days }
+function ttPlan(p) {
+  if (!p || !Array.isArray(p.lessons) || !p.lessons.length || p.lessons.length > 200) return null;
+  const hhmm = v => (/^\d{2}:\d{2}$/.test(String(v || '')) ? String(v) : null), txt = (v, n) => String(v || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
+  const lessons = [];
+  for (const l of p.lessons) {
+    const day = Number(l.day), lesson = Number(l.lesson);
+    if (!Number.isInteger(day) || day < 0 || day > 5 || !Number.isInteger(lesson) || lesson < 0 || lesson > 15) return null;
+    const subject = txt(l.subject, 60); if (!subject) return null;
+    lessons.push({ day, lesson, start: hhmm(l.start), end: hhmm(l.end), subject, info: txt(l.info, 120) });
+  }
+  return { lessons, days: [...new Set(lessons.map(l => l.day))].sort() };
+}
 async function adminSig(env, text) {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode('admin|' + env.ADMIN_PASSWORD), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return hexOf(new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(text))));
@@ -455,7 +660,9 @@ function newCode() {
 async function rolesRoute(url, req, env, json, who) {
   if (!env.ADMIN_PASSWORD) return json({ error: { message: 'הניהול עוד לא הוגדר בשרת (חסר ADMIN_PASSWORD).' } }, 503);
   await rolesReady(env);
-  const b = JSON.parse((await req.text()).slice(0, 2000) || '{}');
+  const raw = await req.text();
+  if (raw.length > (url.pathname === '/tt/put' ? 60000 : 2000)) return json({ error: { message: 'הבקשה גדולה מדי.' } }, 413);   // a class timetable is bigger than the other requests
+  const b = JSON.parse(raw || '{}');
   const ip = req.headers.get('CF-Connecting-IP') || 'unknown';
   if (url.pathname === '/roles/me') {
     const id = who ? (who.email ? 'g:' + who.email : null) : (/^(d:u-[a-z]{2,20}|m:\d{9})$/.test(b.id || '') ? b.id : null);
@@ -486,6 +693,72 @@ async function rolesRoute(url, req, env, json, who) {
     await env.DB.prepare('DELETE FROM wa_test_msgs WHERE recv_at < ?').bind(new Date(Date.now() - 48 * 3600e3).toISOString()).run();
     return json({ ok: true, saved });
   }
+  // ---------- class timetables (22.12, the user) ----------
+  // A teacher (as Mashov names them – the app says so; the server cannot check it, the user chose to trust the app, and
+  // the admin page shows every uploader and can block one and delete a timetable), a developer or an admin uploads the
+  // weekly timetable of a class of their own school; it becomes the default of everyone in that class (a student can
+  // choose another one in the settings).
+  if (url.pathname.startsWith('/tt/')) {
+    const semel = /^\d{1,9}$/.test(String(b.semel || '')) ? String(Number(b.semel)) : null;
+    const clsName = String(b.cls || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 12);
+    const cls = ttClassKey(clsName);
+    if (!semel || !cls) return json({ error: { message: 'חסרים סמל מוסד או כיתה.' } }, 400);
+    if (url.pathname === '/tt/get') {
+      const row = await env.DB.prepare('SELECT cls_name, name, plan, by_kind, at FROM tt_class WHERE semel = ? AND cls = ?').bind(semel, cls).first();
+      return json(row ? { plan: JSON.parse(row.plan), name: row.name, cls: row.cls_name, by: row.by_kind, at: row.at } : { plan: null });
+    }
+    const id = who ? (who.email ? 'g:' + who.email : null) : (/^(d:u-[a-z]{2,20}|m:\d{9})$/.test(b.id || '') ? b.id : null);
+    if (!id) return json({ error: { message: 'לא מזוהה.' } }, 401);
+    const idh = await idHash(env, id);
+    const role = await env.DB.prepare('SELECT role FROM roles WHERE idh = ?').bind(idh).first();
+    const staff = role && (role.role === 'dev' || role.role === 'admin');
+    const teacher = await env.DB.prepare('SELECT status FROM tt_teachers WHERE idh = ?').bind(idh).first();
+    if (!staff && !b.teacher) return json({ error: { message: 'רק מורים, מפתחים ומנהלים יכולים להעלות מערכת לכיתה.' } }, 403);
+    if (!staff && teacher && teacher.status === 'blocked') return json({ error: { message: 'מנהל חסם את ההעלאות מהחשבון הזה.' } }, 403);
+    const now = new Date().toISOString();
+    if (url.pathname === '/tt/delete') {
+      const row = await env.DB.prepare('SELECT by_idh FROM tt_class WHERE semel = ? AND cls = ?').bind(semel, cls).first();
+      if (!row) return json({ ok: true });
+      if (!staff && row.by_idh !== idh) return json({ error: { message: 'אפשר למחוק רק מערכת שהעלית בעצמך.' } }, 403);
+      await env.DB.prepare('DELETE FROM tt_class WHERE semel = ? AND cls = ?').bind(semel, cls).run();
+      return json({ ok: true });
+    }
+    if (url.pathname === '/tt/put') {
+      const plan = ttPlan(b.plan);
+      if (!plan) return json({ error: { message: 'המערכת לא תקינה.' } }, 400);
+      const name = String(b.name || 'מערכת שעות').replace(/[\u0000-\u001f]/g, '').slice(0, 80);
+      const kind = role && role.role === 'admin' ? 'מנהל' : role && role.role === 'dev' ? 'מפתח' : 'מורה';
+      await env.DB.prepare(`INSERT INTO tt_class (semel, cls, cls_name, name, plan, by_idh, by_hint, by_kind, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (semel, cls) DO UPDATE SET cls_name = excluded.cls_name, name = excluded.name, plan = excluded.plan, by_idh = excluded.by_idh,
+        by_hint = excluded.by_hint, by_kind = excluded.by_kind, at = excluded.at`).bind(semel, cls, clsName, name, JSON.stringify(plan), idh, hintOf(id), kind, now).run();
+      if (!staff) {
+        const who2 = String(b.who || '').replace(/[\u0000-\u001f]/g, '').slice(0, 40) || hintOf(id);
+        await env.DB.prepare(`INSERT INTO tt_teachers (idh, hint, name, semel, status, uploads, first_at, last_at) VALUES (?, ?, ?, ?, 'ok', 1, ?, ?)
+          ON CONFLICT (idh) DO UPDATE SET name = excluded.name, semel = excluded.semel, uploads = tt_teachers.uploads + 1, last_at = excluded.last_at`)
+          .bind(idh, hintOf(id), who2, semel, now, now).run();
+      }
+      await audit(env, 'tt:' + hintOf(id), `tt_put ${semel} ${cls}`);
+      return json({ ok: true, lessons: plan.lessons.length });
+    }
+    return json({ error: { message: 'Not found' } }, 404);
+  }
+  // the admin's control of the class timetables: every teacher who uploaded (block / unblock) and every timetable (delete)
+  if (url.pathname === '/admin/tt/list' || url.pathname === '/admin/tt/teacher' || url.pathname === '/admin/tt/delete') {
+    const adm = await adminOf(req, env); if (!adm) return json({ error: { message: 'צריך להיכנס שוב לפאנל הניהול.' } }, 401);
+    if (url.pathname === '/admin/tt/teacher') {
+      const status = b.status === 'blocked' ? 'blocked' : 'ok';
+      await env.DB.prepare('UPDATE tt_teachers SET status = ? WHERE idh = ?').bind(status, String(b.idh || '')).run();
+      return json({ ok: true, status });
+    }
+    if (url.pathname === '/admin/tt/delete') {
+      await env.DB.prepare('DELETE FROM tt_class WHERE semel = ? AND cls = ?').bind(String(b.semel || ''), ttClassKey(String(b.cls || '')) || '').run();
+      return json({ ok: true });
+    }
+    const teachers = (await env.DB.prepare('SELECT idh, hint, name, semel, status, uploads, first_at, last_at FROM tt_teachers ORDER BY last_at DESC LIMIT 200').all()).results || [];
+    const classes = (await env.DB.prepare('SELECT semel, cls, cls_name, name, by_idh, by_hint, by_kind, at, plan FROM tt_class ORDER BY at DESC LIMIT 300').all()).results || [];
+    return json({ teachers, classes: classes.map(c => ({ semel: c.semel, cls: c.cls, clsName: c.cls_name, name: c.name, by: c.by_kind, byHint: c.by_hint, byIdh: c.by_idh, at: c.at,
+      lessons: (JSON.parse(c.plan).lessons || []).length })) });
+  }
   // a Google account that was made an admin gets into the admin page without a code: the server itself read its
   // e-mail from the Google token. (Demo and Mashov accounts cannot be checked by the server, so they need their code.)
   if (url.pathname === '/admin/auto') {
@@ -513,6 +786,75 @@ async function rolesRoute(url, req, env, json, who) {
   }
   const adm = await adminOf(req, env);
   if (!adm) return json({ error: { message: 'צריך להיכנס שוב לפאנל הניהול.' } }, 401);
+  // the trainer's key: made here once (a new one replaces the old one), handed to the trainer, kept only as a hash
+  if (url.pathname === '/admin/trainer/pair') {
+    await trainerReady(env);
+    const key = hexOf(crypto.getRandomValues(new Uint8Array(32)));
+    await env.DB.batch([env.DB.prepare('DELETE FROM trainer_keys'),
+      env.DB.prepare('INSERT INTO trainer_keys (hash, created_at, created_by) VALUES (?, ?, ?)').bind(await sha256('trainer|' + key), new Date().toISOString(), adm.by.slice(0, 16))]);
+    await audit(env, 'admin:' + adm.by.slice(0, 16), 'trainer_paired');
+    return json({ key });
+  }
+  // the trainer's results waiting for approval: the list, and approve / reject (lessons) or ignore (special cases).
+  // An approved lesson's words go live at once (router_trainer → /router/vocab). Special cases are taught on the PC only.
+  if (url.pathname === '/admin/trainer/pending') {
+    await trainerReady(env);
+    const rows = (await env.DB.prepare("SELECT id, kind, q, intent, keys, info, night, at FROM trainer_pending WHERE status = 'open' ORDER BY at DESC, id LIMIT 500").all()).results || [];
+    return json({ items: rows.map(r => ({ ...r, keys: JSON.parse(r.keys), info: JSON.parse(r.info) })) });
+  }
+  // the PC's trainer from the phone: its last state, and start (until an hour, no question limit) / stop
+  if (url.pathname === '/admin/trainer/remote') {
+    await trainerReady(env);
+    const r = await env.DB.prepare("SELECT status, at FROM trainer_remote WHERE k = 'pc'").first();
+    const c = await env.DB.prepare('SELECT cmd, until, at FROM trainer_cmd WHERE taken_at IS NULL AND at > ? ORDER BY id DESC LIMIT 1').bind(new Date(Date.now() - 30 * 60e3).toISOString()).first();
+    return json({ status: r ? JSON.parse(r.status) : null, at: r ? r.at : null, waiting: c || null, now: new Date().toISOString() });
+  }
+  if (url.pathname === '/admin/trainer/command') {
+    await trainerReady(env);
+    const cmd = ['start', 'stop'].includes(b.cmd) ? b.cmd : null, until = Number.isInteger(b.until) && b.until >= 0 && b.until <= 23 ? b.until : null;
+    if (!cmd || (cmd === 'start' && until === null)) return json({ error: { message: 'cmd' } }, 400);
+    const by = adm.by === 'master' ? 'master' : adm.by.slice(0, 16), now = new Date().toISOString();
+    await env.DB.batch([env.DB.prepare('DELETE FROM trainer_cmd WHERE taken_at IS NULL OR at < ?').bind(new Date(Date.now() - 2 * 86400e3).toISOString()),   // the newest command replaces one not taken yet
+      env.DB.prepare('INSERT INTO trainer_cmd (cmd, until, at, by) VALUES (?, ?, ?, ?)').bind(cmd, until, now, by)]);
+    await audit(env, 'admin:' + by, 'trainer_' + cmd);
+    return json({ ok: true });
+  }
+  // the server's automatic review: on / off, run it now on every open item, and what it decided in the last 7 days
+  if (url.pathname === '/admin/trainer/auto') {
+    await trainerReady(env);
+    const by = adm.by === 'master' ? 'master' : adm.by.slice(0, 16);
+    if (typeof b.on === 'boolean') { await env.DB.prepare("INSERT OR REPLACE INTO trainer_settings (k, v) VALUES ('auto', ?)").bind(b.on ? 'on' : 'off').run(); await audit(env, 'admin:' + by, 'trainer_auto_' + (b.on ? 'on' : 'off')); }
+    const ran = b.run ? await autoReview(env) : null;
+    const recent = (await env.DB.prepare("SELECT id, kind, q, intent, keys, info, decided_at FROM trainer_pending WHERE decided_by = 'auto' AND decided_at > ? ORDER BY decided_at DESC LIMIT 200").bind(new Date(Date.now() - 7 * 86400e3).toISOString()).all()).results || [];
+    return json({ on: await autoOn(env), ran, recent: recent.map(r => ({ ...r, keys: JSON.parse(r.keys), info: JSON.parse(r.info || '{}') })) });
+  }
+  // undo an automatic decision: the item is open again (waits for a person) and the automatic review leaves it alone
+  if (url.pathname === '/admin/trainer/undo') {
+    await trainerReady(env);
+    const ids = (Array.isArray(b.ids) ? b.ids : []).map(String).filter(x => /^[\w-]{4,40}$/.test(x)).slice(0, 50);
+    const rows = ids.length ? ((await env.DB.prepare("SELECT id, info FROM trainer_pending WHERE decided_by = 'auto' AND status != 'open' AND id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(ids)).all()).results || []) : [];
+    const st = rows.map(r => { let info = {}; try { info = JSON.parse(r.info || '{}') || {}; } catch { /* {} */ } info.auto = { ...(info.auto || {}), undone: true };
+      return env.DB.prepare("UPDATE trainer_pending SET status = 'open', decided_at = NULL, decided_by = NULL, info = ? WHERE id = ?").bind(JSON.stringify(info), r.id); });
+    if (st.length) { await env.DB.batch(st); await audit(env, 'admin:' + (adm.by === 'master' ? 'master' : adm.by.slice(0, 16)), 'trainer_auto_undo'); }
+    return json({ ok: true, done: st.length });
+  }
+  if (url.pathname === '/admin/trainer/decide') {
+    await trainerReady(env);
+    const action = { approve: 'approved', reject: 'rejected', ignore: 'ignored' }[b.action];
+    if (!action) return json({ error: { message: 'action' } }, 400);
+    const ids = (Array.isArray(b.ids) ? b.ids : []).map(String).filter(x => /^[\w-]{4,40}$/.test(x)).slice(0, 50);
+    const lessonsOnly = action !== 'ignored';
+    const rows = b.all ? ((await env.DB.prepare(`SELECT id, kind, intent, keys, info FROM trainer_pending WHERE status = 'open' AND kind ${lessonsOnly ? "= 'lesson'" : "!= 'lesson'"} LIMIT 500`).all()).results || [])
+      : ids.length ? ((await env.DB.prepare(`SELECT id, kind, intent, keys, info FROM trainer_pending WHERE status = 'open' AND id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all()).results || []) : [];
+    const ok = rows.filter(r => (r.kind === 'lesson') === lessonsOnly), now = new Date().toISOString(), by = adm.by === 'master' ? 'master' : adm.by.slice(0, 16);
+    const words = action === 'approved' ? ok.flatMap(r => [...JSON.parse(r.keys).filter(k => /^~?[\u05D0-\u05EA]{2,20}$/.test(k) && !routerBlocked(k) && ROUTER_TOPICS.has(r.intent)).map(k => [k, r.intent]),
+      ...((JSON.parse(r.info || '{}').common) || []).filter(commonOk).map(k => [k, 'common'])]) : [];
+    await env.DB.batch([...ok.map(r => env.DB.prepare("UPDATE trainer_pending SET status = ?, decided_at = ?, decided_by = ? WHERE id = ? AND status = 'open'").bind(action, now, by, r.id)),
+      ...words.map(([k, it]) => env.DB.prepare('INSERT OR REPLACE INTO router_trainer (word, intent, at) VALUES (?, ?, ?)').bind(k, it, now))]);
+    if (words.length) vocabCache = null;
+    if (ok.length) await audit(env, 'admin:' + by, 'trainer_' + action);
+    return json({ ok: true, done: ok.length, words: words.length });
+  }
   if (url.pathname === '/admin/roles') {
     const rows = (await env.DB.prepare('SELECT idh, kind, hint, role, updated_at FROM roles ORDER BY updated_at DESC LIMIT 500').all()).results || [];
     return json({ roles: rows.map(r => ({ ...r, me: r.idh === adm.by })), master: adm.by === 'master' });

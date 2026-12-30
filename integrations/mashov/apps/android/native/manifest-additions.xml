@@ -1,0 +1,33 @@
+<!-- Add to android/app/src/main/AndroidManifest.xml when building the phone app (see apps/README.md). -->
+<!-- inside <application>: -->
+<activity android:name=".MashovLoginActivity" android:exported="false" android:theme="@style/AppTheme" android:label="כניסה למשוב" />
+<!-- WhatsApp updates from notifications (WaNotificationService): inside <application> -->
+<service android:name=".WaNotificationService" android:label="אלומה – עדכונים מוואטסאפ" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="true">
+    <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+</service>
+<!-- next to <uses-permission android:name="android.permission.INTERNET" />: -->
+<!-- the Mashov login screen reads the login code from the SMS; Android asks the user once per device -->
+<!-- NOT added any more: RECEIVE_SMS together with notification access made Google Play Protect block the install.
+     The SMS code uses the SMS User Consent API instead (Android asks once per message, no permission). -->
+<!-- speaking to Aluma (SpeechPlugin): the microphone, asked once, and Android's speech recognition service -->
+<uses-permission android:name="android.permission.RECORD_AUDIO" />
+<!-- alerts about timetable changes from the WhatsApp groups (Android 13+ asks once) -->
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+<queries><intent><action android:name="android.speech.RecognitionService" /></intent>
+    <!-- the WhatsApp settings check: is WhatsApp installed (to open its notification settings) -->
+    <package android:name="com.whatsapp" /><package android:name="com.whatsapp.w4b" /></queries>
+<!-- and in android/app/build.gradle, dependencies { … }:
+     implementation "com.google.android.gms:play-services-auth-api-phone:18.1.0"   (SMS User Consent – when the permission was refused)
+     implementation "androidx.webkit:webkit:$androidxWebkitVersion"                (login-hook.js before Mashov's scripts) -->
+<!-- the morning summary (MorningReceiver): inside <application> -->
+<receiver android:name=".MorningReceiver" android:exported="false">
+    <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter>
+</receiver>
+<!-- next to INTERNET: the morning alarm is set again after the phone restarts -->
+<uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+<!-- reading the morning summary aloud (MorningSpeakService – Android's text-to-speech): inside <application> -->
+<service android:name=".MorningSpeakService" android:exported="false" />
+<!-- and in <queries> (Android 11+ – to see the text-to-speech engine): -->
+<!-- <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent> -->
+<!-- and in build.gradle: implementation "androidx.biometric:biometric:1.1.0"   (the fingerprint lock – BioPlugin)
+     All of this is added by patch-native.mjs on every build (build-apps.sh). -->

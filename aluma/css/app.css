@@ -934,15 +934,21 @@ button.top-brand { background: none; border: 0; padding: 0; font: inherit; font-
   border-radius: 14px; box-shadow: var(--shadow-lg); padding: 10px; z-index: 60; text-align: right; }
 .sched-h { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 8px; }
 .sched-l { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 60vh; overflow: auto; }
-.sched-l li { display: grid; grid-template-columns: 92px 1fr auto; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 8px; font-size: 14px; }
-.sched-l .sched-t { font-variant-numeric: tabular-nums; color: var(--ink2); font-size: 13px; direction: ltr; text-align: right; }
+.sched-l li { display: grid; grid-template-columns: minmax(92px, auto) 1fr auto; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 8px; font-size: 14px; }
+.sched-l .sched-t { font-variant-numeric: tabular-nums; color: var(--ink2); font-size: 13px; direction: ltr; text-align: right; white-space: nowrap; }
 .sched-l .sched-s { color: var(--ink); display: flex; flex-direction: column; }
 .sched-l .sched-s small { color: var(--gold); font-size: 12px; }
 .sched-l .sched-r { color: var(--ink2); font-size: 12px; }
 .sched-l li.past { opacity: .5; }
 .sched-l li.cur { background: color-mix(in srgb, var(--gold) 16%, transparent); box-shadow: inset 3px 0 0 var(--gold); opacity: 1; }
 .sched-l li.cur .sched-s { font-weight: 700; }
-.sched-l li.cancel .sched-s { text-decoration: line-through; color: var(--ink2); }
+.sched-l li.cancel .sched-n { text-decoration: line-through; color: var(--ink2); }
+.sched-l li.cancel { background: var(--coral-soft); }
+.sched-l li.chg { background: var(--warn-soft); }
+.sched-x { display: inline-grid; place-items: center; width: 18px; height: 18px; margin-inline-end: 4px; border-radius: 50%; background: #C2453F; color: #fff; font-size: 11px; font-weight: 700; line-height: 1; vertical-align: middle; }
+.sched-x.maybe { background: transparent; color: #C2453F; border: 1.5px dashed currentColor; }
+:root[data-theme="dark"] .sched-x.maybe { color: #FF9C96; }
+.ev-cancel .ev-t { text-decoration: line-through; color: var(--ink2); }
 .sched-empty { margin: 6px 4px 10px; }
 .sched-week { display: block; width: 100%; margin-top: 8px; padding: 8px; text-align: center; border-top: 1px solid var(--line); border-radius: 0; }
 /* weekly timetable */
@@ -980,6 +986,76 @@ button.top-brand { background: none; border: 0; padding: 0; font: inherit; font-
   .login-hero { margin-inline: auto; }
 }
 
+/* aluma-mashov: login with a Mashov account (integrations/mashov) */
+.card.grade .score.miss { color: var(--ink2); background: var(--hover); }
+
+/* charts in the chat (js/charts.js) – one hue, validated: light #A9781E, dark #C2913A */
+:root { --chart: #A9781E; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --chart: #C2913A; } }
+:root[data-theme="dark"] { --chart: #C2913A; }
+.card.chart { max-width: 620px; }
+.card.chart .t { font-weight: 700; margin-bottom: 6px; }
+.ch { width: 100%; height: auto; display: block; overflow: visible; font-family: inherit; direction: ltr; }
+.ch-grid { stroke: var(--line); stroke-width: 1; }
+.ch-avg { stroke: var(--ink2); stroke-width: 1; stroke-dasharray: 4 4; }
+.ch-axis { fill: var(--ink2); font-size: 11px; }
+.ch-label { fill: var(--ink); font-size: 13px; }
+.ch-val { fill: var(--ink); font-size: 12.5px; font-weight: 700; }
+.ch-bar { fill: var(--chart); }
+.ch-line { fill: none; stroke: var(--chart); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.ch-dot { fill: var(--chart); stroke: var(--card); stroke-width: 2; }
+.ch-hit { fill: transparent; }
+.ch-row:hover .ch-bar, .ch-row:focus .ch-bar { filter: brightness(1.12); }
+.ch-row:hover .ch-hit, .ch-row:focus .ch-hit { fill: var(--hover); }
+.ch-pt:hover .ch-dot, .ch-pt:focus .ch-dot { r: 6; }
+.ch-row:focus, .ch-pt:focus { outline: none; }
+.ch-table { margin-top: 6px; font-size: 13.5px; }
+.ch-table summary { cursor: pointer; color: var(--ink2); }
+.ch-table table { margin-top: 6px; }
+/* aluma-mashov: search the school by name */
+.mschools { position: absolute; top: 70px; inset-inline: 0; z-index: 20; margin: 0; padding: 4px; list-style: none; background: var(--card); border: 1px solid var(--line);
+  border-radius: 12px; box-shadow: var(--shadow-lg); max-height: 300px; overflow-y: auto; }
+.mschools li { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; padding: 9px 10px; border-radius: 8px; cursor: pointer; }
+.mschools li small { color: var(--ink2); font-size: 12px; white-space: nowrap; }
+.mschools li:hover, .mschools li[aria-selected="true"] { background: var(--hover); }
+.mschools li.none { color: var(--ink2); cursor: default; }
+
+/* aluma-mashov login form: school + year, username + password, options, buttons */
+.mashov-form { display: flex; flex-direction: column; gap: 14px; margin: 14px 0 8px; }
+.mashov-form .mrow { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.mashov-form .mrow-school { grid-template-columns: 1fr 150px; }
+.mashov-form .mfield { display: flex; flex-direction: column; gap: 6px; min-width: 0; position: relative; }
+.mashov-form .mfield > label { font-size: 13px; color: var(--ink2); font-weight: 600; }
+.mashov-form input:not([type=checkbox]), .mashov-form select { font: inherit; font-size: 15px; height: 46px; padding: 0 14px; border: 1.5px solid var(--line); border-radius: 12px;
+  background: var(--card); color: var(--ink); width: 100%; min-width: 0; transition: border-color .15s, box-shadow .15s; }
+.mashov-form select { padding-inline-end: 8px; cursor: pointer; }
+.mashov-form input:not([type=checkbox]):focus, .mashov-form select:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gold) 22%, transparent); }
+.mashov-form .mnote { color: var(--ink2); font-size: 12px; min-height: 0; }
+.mashov-form .mnote:empty { display: none; }
+.mashov-form .mpass { position: relative; }
+.mashov-form .mpass input { padding-inline-start: 46px; }
+.mashov-form .mpass-eye { position: absolute; inset-inline-start: 6px; top: 50%; transform: translateY(-50%); width: 34px; height: 34px; border: 0; border-radius: 8px;
+  background: transparent; color: var(--ink2); cursor: pointer; display: grid; place-items: center; }
+.mashov-form .mpass-eye:hover, .mashov-form .mpass-eye.on { color: var(--ink); background: var(--hover); }
+.mashov-form .mopts { display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--line); border-radius: 12px; padding: 4px; }
+.mashov-form .mopt { display: flex; align-items: flex-start; gap: 10px; padding: 10px; border-radius: 9px; cursor: pointer; }
+.mashov-form .mopt[hidden] { display: none; }
+.mashov-form .mopt:hover { background: var(--hover); }
+.mashov-form .mopt input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--gold); flex: none; cursor: pointer; }
+.mashov-form .mopt span { display: flex; flex-direction: column; gap: 2px; font-size: 14px; color: var(--ink); }
+.mashov-form .mopt small { color: var(--ink2); font-size: 12.5px; line-height: 1.45; }
+.mashov-form .btn.primary { height: 48px; font-size: 16px; }
+.mofficial { display: flex; align-items: center; gap: 14px; width: 100%; text-align: right; padding: 14px 16px; border: 1.5px solid var(--line); border-radius: 14px;
+  background: var(--card); color: var(--ink); font: inherit; cursor: pointer; transition: border-color .15s, background .15s; }
+.mofficial:hover { border-color: var(--gold); background: var(--hover); }
+.mofficial:disabled { opacity: .6; cursor: progress; }
+.mofficial svg { color: var(--gold); flex: none; }
+.mofficial span { display: flex; flex-direction: column; gap: 3px; }
+.mofficial small { color: var(--ink2); font-size: 12.5px; line-height: 1.45; }
+@media (max-width: 520px) {
+  .mashov-form .mrow, .mashov-form .mrow-school { grid-template-columns: 1fr; }
+}
+
 /* attach button: the file input is invisible but stays in the page (display:none file inputs do not open on some phones) */
 .clip { position: relative; overflow: hidden; cursor: pointer; }
 .clip .file-in { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 0; }
@@ -989,6 +1065,11 @@ button.top-brand { background: none; border: 0; padding: 0; font: inherit; font-
 /* admin panel */
 .admin-panel { border-color: color-mix(in srgb, var(--gold) 45%, var(--line)); }
 .admin-add { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin: 10px 0; }
+/* the trainer's results in the admin page (לימודים מהמאמן) */
+.tr-list { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.tr-item { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 8px 10px; border: 1px solid var(--line, #ddd); border-radius: 10px; }
+.tr-item small { display: block; opacity: .75; margin-top: 2px; }
+.tr-item .btns { margin: 0; flex-wrap: nowrap; }
 .admin-add label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink2); }
 .admin-add select, .admin-add input { min-width: 170px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font-size: 15px; }
 .admin-panel td select { padding: 4px 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); }
@@ -996,6 +1077,7 @@ button.top-brand { background: none; border: 0; padding: 0; font: inherit; font-
 .admin-code code { font-size: 20px; letter-spacing: 2px; font-weight: 700; }
 .admin-code small { color: var(--ink2); }
 @media (max-width: 900px) { .admin-add label, .admin-add select, .admin-add input { width: 100%; } .admin-panel .t { font-size: 13px; } }
+.mforgot { align-self: flex-start; padding: 4px 2px 0; font-size: 13.5px; }
 
 /* justification request card */
 .card.justify { display: flex; flex-direction: column; gap: 10px; }
@@ -1043,6 +1125,7 @@ button.top-brand { background: none; border: 0; padding: 0; font: inherit; font-
 .al-card.shake { animation: alshake .4s; }
 @keyframes alshake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
 @media (prefers-reduced-motion: reduce) { .al-card.shake { animation: none; } }
+
 /* "no microphone permission" window */
 .mic-help-wrap { position: fixed; inset: 0; z-index: 80; background: rgba(10,12,20,.45); display: grid; place-items: center; padding: 16px; }
 .mic-help { width: min(400px, 100%); background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 24px 22px 18px; box-shadow: 0 16px 50px rgba(0,0,0,.25); text-align: center; }
@@ -1050,6 +1133,8 @@ button.top-brand { background: none; border: 0; padding: 0; font: inherit; font-
 .mic-help ol { text-align: right; margin: 8px 0 16px; padding-inline-start: 22px; line-height: 1.7; }
 .mic-help .btns { justify-content: center; }
 .confetti { position: fixed; inset: 0; z-index: 90; pointer-events: none; }
+.wa-steps { text-align: right; line-height: 1.8; padding-inline-start: 22px; }
+.wa-pick { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 10px; }
 .card.justify .jreqs { display: flex; flex-direction: column; gap: 8px; }
 .card.justify .jreq { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
 .card.justify .jreq.done { opacity: .6; }
@@ -1057,10 +1142,58 @@ button.top-brand { background: none; border: 0; padding: 0; font: inherit; font-
 .card.justify .jreq-st { color: var(--ok, #30A46C); font-weight: 600; }
 .card.justify .jreq-t { margin: 4px 0; color: var(--ink2); }
 .card.justify .jall { margin-top: -4px; }
+/* justification requests sent to Mashov */
+.jreq-st.bad { color: #C2453F; }
+.card.justify .jmsg p.ok { color: var(--ok); font-weight: 600; }
+.jreq-b:empty { display: none; }
 /* admin page: WhatsApp test groups */
 .admin-panel .wtest-h { margin: 18px 0 4px; font-size: 1rem; }
 .admin-panel #wtgroups .tag { display: inline-flex; align-items: center; gap: 4px; }
 .admin-panel #wtgroups .tag .btn.link { padding: 0 2px; min-height: 0; }
+/* settings: why WhatsApp is not active */
+.wa-diag { list-style: none; padding: 0; margin: 8px 0; }
+.wa-diag .wa-chk { margin: 6px 0; }
+.wa-diag .wa-chk.ok > span { color: var(--ok, #30A46C); }
+.wa-diag .wa-chk.no > span { color: #C2453F; }
+/* settings: WhatsApp – clearing read notifications, the silent-notifications guide */
+.wa-dis { margin-top: 10px; }
+.wa-quiet { margin: 10px 0; }
+.wa-quiet summary { cursor: pointer; font-weight: 600; color: var(--accent, #3b6fd8); }
+/* settings: WhatsApp trusted senders */
+.wa-trust { list-style: none; padding: 0; margin: 6px 0 12px; }
+.wa-trust li { padding: 8px 0; border-bottom: 1px solid var(--line, rgba(127,127,127,.2)); }
+.wa-trust-ed { margin-top: 8px; }
+.wa-trust-ed input { width: 100%; }
+.wa-trust-ed .btn.chip { padding: 2px 10px; min-height: 0; font-size: .9em; }
+/* homework from WhatsApp groups */
+.hw-group { margin: 16px 0 22px; }
+.hw-group h3 { margin: 0 0 4px; font-size: 1.05rem; }
+.hw-test { font-weight: 500; font-size: .75rem; padding: 1px 8px; border-radius: 999px; background: var(--chip, rgba(127,127,127,.15)); }
+.hw-item { border: 1px solid var(--line, rgba(127,127,127,.25)); border-radius: 12px; padding: 10px 12px; margin: 8px 0; }
+.hw-meta { display: flex; justify-content: space-between; gap: 8px; font-size: .85rem; opacity: .85; margin-bottom: 4px; }
+.hw-text { white-space: pre-line; line-height: 1.5; overflow-wrap: anywhere; }
+.hw-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.hw-chips:empty { display: none; }
+.hw-chip { font-size: .8rem; padding: 2px 9px; border-radius: 999px; background: var(--chip, rgba(127,127,127,.15)); }
+.hw-none, .hw-empty { opacity: .8; padding: 8px 0; }
+.linkbtn { background: none; border: 0; padding: 0; color: var(--accent, #3b6fd8); text-decoration: underline; cursor: pointer; font: inherit; }
+.hw-group { border-radius: 14px; padding: 2px 10px 6px; margin-inline: -10px; transition: box-shadow .3s, background .3s; }
+.hw-group.new { background: rgba(59,111,216,.07); box-shadow: 0 0 0 2px #3b6fd8, 0 0 18px rgba(59,111,216,.55); animation: hwglow 2.4s ease-in-out infinite; }
+@keyframes hwglow { 50% { box-shadow: 0 0 0 2px #3b6fd8, 0 0 6px rgba(59,111,216,.25); } }
+@media (prefers-reduced-motion: reduce) { .hw-group.new { animation: none; } }
+.hw-count { font-size: .75rem; font-weight: 600; color: #fff; background: #3b6fd8; border-radius: 999px; padding: 1px 8px; vertical-align: middle; }
+.hw-item.done { opacity: .6; }
+.hw-item.done .hw-text { text-decoration: line-through; }
+.hw-done { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; font-weight: 600; cursor: pointer; }
+.hw-done input { width: 18px; height: 18px; }
+.hw-alerts { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px; }
+/* WhatsApp settings check */
+.wa-setup { display: grid; gap: 8px; margin: 8px 0 14px; }
+.wa-prob { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; border: 1px solid; line-height: 1.5; }
+.wa-prob.bad { border-color: #d64545; background: rgba(214,69,69,.08); }
+.wa-prob.warn { border-color: #d89a2b; background: rgba(216,154,43,.10); }
+.wa-prob.info { border-color: #3b6fd8; background: rgba(59,111,216,.08); }
+.wa-prob .btns { margin-top: 6px; }
 /* Aluma's voice (Settings) */
 .voices { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); margin: 8px 0; }
 .voice { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line, rgba(127,127,127,.25)); border-radius: 12px; padding: 10px 12px; cursor: pointer; }
@@ -1107,6 +1240,79 @@ input.sw:focus-visible { box-shadow: var(--ring); outline: none; }
 .sgroup.voices .voice q small { display: block; font-size: 11.5px; color: var(--accent); font-weight: 700; margin-bottom: 2px; }
 .sgroup.voices .voice.on q { display: block; }
 .sgroup.voices .voice > span small.tag { display: inline-block; }
+/* settings: WhatsApp page */
+.wa-panel .wa-setup { margin-top: 0; }
+.wa-panel h3 { font-size: 12.5px; font-weight: 700; color: var(--mute); margin: 16px 6px 6px; }
+.wa-pick { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.wa-pick .pick.inline { border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; margin: 0; background: var(--card); cursor: pointer; }
+.wa-pick .pick.inline:has(input:checked) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 500; }
+.wa-pick .pick.inline input { width: 16px; height: 16px; accent-color: var(--accent); }
+ul.sgroup.wa-trust { list-style: none; padding: 0; margin: 0; }
+ul.sgroup.wa-trust li { padding: 0; border: 0; border-top: 1px solid var(--line); } ul.sgroup.wa-trust li:first-child { border-top: 0; }
+ul.sgroup.wa-trust .srow { border: 0; }
+ul.sgroup.wa-trust .wa-trust-ed { padding: 0 14px 12px; }
+.slock { display: flex; gap: 6px; font-size: 13px; line-height: 1.5; color: var(--ok); background: var(--ok-soft); border-radius: 12px; padding: 8px 12px; margin: 14px 0 0; }
+.wa-panel .wa-quiet { margin: 12px 4px; }
+.wa-pick .pick.inline { display: inline-flex; width: auto; flex: 0 0 auto; align-items: center; gap: 6px; }
+
+/* WhatsApp settings: trusted senders as chips (✕ removes one), add without retyping */
+.tchips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.tchip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--ink); font-size: 13px; }
+.tchip-x { border: 0; background: transparent; color: var(--ink2); width: 22px; height: 22px; border-radius: 50%; cursor: pointer; font-size: 12px; line-height: 1; }
+.tchip-x:hover, .tchip-x:focus-visible { background: var(--coral-soft); color: #C2453F; }
+.wa-trust-ed, .wa-gadd { padding: 8px 12px 12px; display: grid; gap: 8px; }
+.sched-wa { display: flex; gap: 6px; align-items: flex-start; margin: 8px 4px 0; padding: 8px 10px; border-radius: 8px; background: var(--warn-soft); font-size: 13px; color: var(--ink); }
+.sched-wa small { color: var(--ink2); }
+
+/* no internet: the saved copy of the Mashov data is shown (mashov-live.js useSnap) */
+.offbar { display: flex; gap: 8px; align-items: flex-start; margin: 8px 16px 0; padding: 8px 12px; border-radius: 10px; background: var(--warn-soft); color: var(--ink); font-size: 14px; line-height: 1.5; }
+.offbar svg { flex: none; margin-top: 3px; }
+.offline-screen h2 { margin: 8px 0 4px; }
+.offline-screen p { max-width: 420px; margin: 4px auto; text-align: center; }
+.offline-screen .btns { justify-content: center; margin-top: 12px; }
+.offbar.sync { background: var(--accent-soft, var(--warn-soft)); color: var(--ink2); padding: 6px 12px; font-size: 13px; }
+.offbar.sync svg { animation: offspin 1.2s linear infinite; }
+@keyframes offspin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .offbar.sync svg { animation: none; } }
+
+/* short messages at the bottom (a justification request sent after the internet came back, …) */
+.toasts { position: fixed; inset-inline: 0; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; align-items: center; gap: 8px; z-index: 80; pointer-events: none; padding: 0 16px; }
+.toast { pointer-events: auto; display: flex; align-items: center; gap: 8px; max-width: 520px; width: 100%; padding: 10px 12px; border-radius: 12px; background: var(--card, #fff); color: var(--ink, #111); border: 1px solid var(--line, #ddd); border-inline-start: 4px solid var(--ok, #1a7f4b); box-shadow: var(--shadow-lg); font-size: .95rem; }
+.toast.err { border-inline-start-color: var(--coral); }
+.toast span { flex: 1; }
+/* "על איזה שיעור?" under a WhatsApp update that names no lesson */
+.wa-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.wa-pick b { font-size: 12.5px; color: var(--ink2); font-weight: 600; }
+.wa-pick .chip { padding: 4px 10px; font-size: 12.5px; min-height: 32px; }
+.wa-pick .chip small { color: var(--mute); }
+.wa-pick .chip.ghost { border-style: dashed; }
+/* the fingerprint lock (phone app): covers everything until the phone says OK */
+.lockscreen { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; background: var(--bg); padding: 24px 16px; text-align: center; }
+.lockscreen .lock-in { max-width: 340px; display: grid; gap: 10px; justify-items: center; }
+.lockscreen h2 { margin: 6px 0 0; font-size: 1.25rem; }
+body.locked { overflow: hidden; }
+/* Shahaf from the Mashov login: one question card in the chat screen (app.js shahafCard) */
+.shahaf-ask { margin: 8px 0 4px; padding: 12px 14px; border-radius: 14px; background: var(--card, #fff); border: 1px solid var(--line, #ddd); border-inline-start: 4px solid var(--gold, #a9781e); }
+.shahaf-ask .shform { display: grid; gap: 8px; }
+.shahaf-ask .shform small { display: block; color: var(--ink2, #555); font-size: .85rem; }
+.shahaf-ask label { display: grid; gap: 2px; font-size: .88rem; max-width: 320px; }
+.shahaf-ask input, .shahaf-ask select { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line, #ddd); background: var(--card, #fff); color: var(--ink, #111); }
+.shahaf-ask .btns { display: flex; flex-wrap: wrap; gap: 6px; }
+.shahaf-ask .err { margin: 0; }
+/* bug report (settings → "דיווח על באג", js/bugs.js) */
+.bugform { display: grid; gap: 8px; margin: 8px 0; }
+.bugform select, .bugform textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 10px; border-radius: 10px; border: 1px solid var(--line, #ccc); background: var(--card, #fff); color: inherit; }
+.bugform textarea { resize: vertical; min-height: 110px; }
+.bugform .chk { display: flex; gap: 8px; align-items: flex-start; }
+.bugform .chk small { display: block; color: var(--ink2, #666); font-size: .82rem; }
+
+/* settings → משוב → מערכת שעות (app.js timetableFileHTML) */
+.ttsrc { display: grid; gap: 4px; margin: 8px 0 12px; font-size: .92rem; }
+.ttsrc select, .ttup input[type=text] { font: inherit; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); max-width: 320px; }
+.ttup { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 8px 0; }
+.ttup label:not(.btn) { display: grid; gap: 2px; font-size: .88rem; }
+.ttup .btn, .btns .btn { position: relative; }
+.btn > .file-in { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 0; }   /* the file picker inside a button */
 /* "התחברות עם משוב" on the login screen: explains and leads to the app */
 .mashovdlg { width: min(460px, calc(100vw - 24px)); line-height: 1.6; }
 .mashovdlg p { margin: 8px 0; }

@@ -108,3 +108,21 @@ CREATE TABLE IF NOT EXISTS wa_access (
   updated_at TEXT NOT NULL,
   updated_by TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS router_trainer (    -- words approved by the owner after a night of the trainer (integrations/trainer)
+  word   TEXT NOT NULL,                -- a word stem, or ~skeleton (as router_votes)
+  intent TEXT NOT NULL,
+  at     TEXT NOT NULL,
+  PRIMARY KEY (word, intent)
+);
+CREATE TABLE IF NOT EXISTS trainer_keys (      -- the trainer's key, as a hash only (one at a time)
+  hash       TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL,
+  created_by TEXT NOT NULL             -- 'master' or the admin's hash (16 chars)
+);
+
+-- the trainer's results waiting for the owner's approval (made-up questions + single words only; 30 days)
+CREATE TABLE IF NOT EXISTS trainer_pending (id TEXT PRIMARY KEY, kind TEXT NOT NULL, q TEXT NOT NULL, intent TEXT NOT NULL, keys TEXT NOT NULL,
+  info TEXT NOT NULL, night TEXT NOT NULL, status TEXT NOT NULL, at TEXT NOT NULL, decided_at TEXT, decided_by TEXT);
+-- the PC's trainer: its last state (numbers only) and start / stop commands from the phone (Aluma's admin page)
+CREATE TABLE IF NOT EXISTS trainer_remote (k TEXT PRIMARY KEY, status TEXT NOT NULL, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS trainer_cmd (id INTEGER PRIMARY KEY AUTOINCREMENT, cmd TEXT NOT NULL, until INTEGER, at TEXT NOT NULL, by TEXT NOT NULL, taken_at TEXT);

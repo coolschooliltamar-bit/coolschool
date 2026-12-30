@@ -5,25 +5,33 @@
 //   a 12-hour admin token, kept in this tab only (sessionStorage).
 import { GEMINI_PROXY_URL } from './config.js';
 import * as G from './google.js';
+import * as AI from './gemini.js';
 
 const TOKEN = 'aluma-admin';
 const call = async (path, body, admin) => {
-  const headers = { 'Content-Type': 'application/json' };
-  if (G.accessToken()) headers.Authorization = `Bearer ${G.accessToken()}`;
+  const headers = {};
+  if (G.accessToken() && !globalThis.ALUMA_MASHOV) headers.Authorization = `Bearer ${G.accessToken()}`;
   if (admin) headers['X-Aluma-Admin'] = admin;
-  let r;
-  try { r = await fetch(GEMINI_PROXY_URL + path, { method: 'POST', headers, body: JSON.stringify(body || {}) }); }
+  let res;
+  try { res = await AI.serverPost(path, body, headers); }
   catch { const e = new Error('אין חיבור לשרת של אלומה. בדקו את האינטרנט – ואם יש בטלפון סינון (כמו רימון) או VPN, ייתכן שהוא חוסם את השרת.'); e.status = 0; throw e; }
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) { const e = new Error((d.error && d.error.message) || `שגיאה (${r.status})`); e.status = r.status; throw e; }
+  const { ok, status, data: d } = res;
+  if (!ok) { const e = new Error((d.error && d.error.message) || `שגיאה (${status})`); e.status = status; throw e; }
   return d;
 };
 export const myId = ctx => (ctx.mashovId ? 'm:' + ctx.mashovId : ctx.live ? null : 'd:' + ctx.userId);   // Mashov accounts are live too: their ID number
 // what an admin allowed this account beyond its role: WhatsApp (read only, these groups) – filled by myRole()
 export const access = { whatsapp: null };
+// the last WhatsApp access the server gave each account on this device – used when the server can't be reached
+// (no internet). Kept by the account's Mashov / demo user id (not the ID number); only group names, no messages.
+const ACCESS_CACHE = 'aluma-access-cache';
+const cacheAll = () => { try { return JSON.parse(localStorage.getItem(ACCESS_CACHE) || '{}') || {}; } catch { return {}; } };
+const cacheSet = (k, v) => { try { const all = cacheAll(); all[k] = v; localStorage.setItem(ACCESS_CACHE, JSON.stringify(all)); } catch { /* ignore */ } };
 export async function myRole(ctx) {
   if (!GEMINI_PROXY_URL) return 'user';
-  try { const d = await call('/roles/me', { id: myId(ctx) }); access.whatsapp = d.whatsapp || null; return d.role || 'user'; } catch { return null; }   // null = unknown (offline)
+  const k = ctx && ctx.userId;
+  try { const d = await call('/roles/me', { id: myId(ctx) }); access.whatsapp = d.whatsapp || null; if (k) cacheSet(k, { whatsapp: access.whatsapp }); return d.role || 'user'; }
+  catch { const c = k && cacheAll()[k]; if (c) access.whatsapp = c.whatsapp || null; return null; }   // null = unknown (offline)
 }
 export function token() {
   try { const t = JSON.parse(sessionStorage.getItem(TOKEN) || 'null'); return t && t.exp > Date.now() ? t : null; } catch { return null; }
@@ -57,5 +65,28 @@ export const waSet = body => withToken('/admin/wa/set', body);
 // test groups: the admin's own groups for checking that Aluma receives WhatsApp messages
 export const waTestList = () => withToken('/admin/wa/test/list');
 export const waTestSet = body => withToken('/admin/wa/test/set', body);
+// Aluma's trainer (a PC app): the night's results waiting for approval – the list, and approve / reject / ignore
+export const trainerPending = () => withToken('/admin/trainer/pending');
+export const trainerDecide = body => withToken('/admin/trainer/decide', body);
+// the PC's trainer from the phone: its last state, and start (until an hour, no question limit) / stop
+export const trainerRemote = () => withToken('/admin/trainer/remote');
+export const trainerCommand = body => withToken('/admin/trainer/command', body);
+// the server's automatic review (it only rejects clear junk): on / off / run now + its decisions of 7 days, and undo
+export const trainerAuto = (body = {}) => withToken('/admin/trainer/auto', body);
+export const trainerUndo = body => withToken('/admin/trainer/undo', body);
+// how many wait – only a number, no login (the admin's reminder inside Aluma)
+export async function trainerWaiting() {
+  if (!GEMINI_PROXY_URL) return null;
+  try { return await call('/router/trainer/waiting', {}); } catch { return null; }
+}
 // a device with WhatsApp access: report messages from the TEST groups only (the server keeps them 48 hours, for the admin)
 export const reportTest = (ctx, items) => call('/wa/test/report', { id: myId(ctx), items });
+
+// ---------- class timetables (22.12): a teacher / developer / admin uploads a class's weekly timetable; the class reads it ----------
+export const ttGet = (semel, cls) => call('/tt/get', { semel, cls });
+export const ttPut = (ctx, body) => call('/tt/put', { id: myId(ctx), ...body });
+export const ttDelete = (ctx, semel, cls, teacher) => call('/tt/delete', { id: myId(ctx), semel, cls, teacher });
+// the admin's control: every teacher who uploaded (block / unblock) and every class timetable (delete)
+export const ttList = () => withToken('/admin/tt/list');
+export const ttTeacher = (idh, status) => withToken('/admin/tt/teacher', { idh, status });
+export const ttAdminDelete = (semel, cls) => withToken('/admin/tt/delete', { semel, cls });
