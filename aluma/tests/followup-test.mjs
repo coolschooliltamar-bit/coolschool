@@ -162,4 +162,13 @@ ok(followUp(G, 'מה הציון שלי באנגלית') === null, 'a full questi
   const A = (u, q, sid) => { const ctx = buildContext(u); const r = routeQuestion(ctx, q); return answer(ctx, q, { activeStudentId: sid || u, intent: r.intent || undefined, routed: r.t }).text; };
   ok(/ט׳2/.test(A('u-noa', 'באיזה כיתה אני')), '"באיזה כיתה אני" → the class');
   ok(/יואב לומד בכיתה/.test(A('u-avi', 'באיזה כיתה יואב', 'u-dana')), 'parent "באיזה כיתה יואב" → his class'); }
+// round 49: one subject over the week; the last past exam; "קיבלתי 100 פעם"; a kind of grade in a subject
+{ const { answer, routeQuestion } = await import('../js/engine.js'); const { buildContext } = await import('../js/auth.js');
+  const A = q => { const ctx = buildContext('u-noa'); const r = routeQuestion(ctx, q); return answer(ctx, q, { activeStudentId: 'u-noa', intent: r.intent || undefined, routed: r.t }).text; };
+  ok(/(ב-7 הימים הקרובים יש מתמטיקה|מתמטיקה)/.test(A('כמה פעמים יש לי מתמטיקה בשבוע')) && !/^היום \(/.test(A('כמה פעמים יש לי מתמטיקה בשבוע')), '"כמה פעמים יש לי מתמטיקה בשבוע" → that subject, not today');
+  ok(/חינוך גופני/.test(A('באיזה ימים יש לי ספורט')), '"באיזה ימים יש לי ספורט" → PE days');
+  ok(/\*\*\d+\*\* שיעורים/.test(A('כמה שיעורים יש לי השבוע')), '"כמה שיעורים יש לי השבוע" still counts the week');
+  ok(/^קיבלת/.test(A('מתי המבחן האחרון שהיה לי')), '"מתי המבחן האחרון שהיה לי" → the newest grade, not upcoming exams');
+  ok(/100/.test(A('קיבלתי 100 פעם?')) && !/על איזה מקצוע/.test(A('קיבלתי 100 פעם?')), '"קיבלתי 100 פעם?" → counted');
+  ok(!/המהפכה הצרפתית" בהיסטוריה \(24/.test(A('מה הציון בעבודה בהיסטוריה')) || /עוד אין ציון בעבודה/.test(A('מה הציון בעבודה בהיסטוריה')), '"מה הציון בעבודה בהיסטוריה" → a work grade, or says there is none'); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

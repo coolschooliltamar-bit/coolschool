@@ -375,6 +375,15 @@ function scheduleSmart(ctx, sid, t, sub) {
   const day = findDay(t);
   const whose = ctx.role === 'parent' ? `ל${nameOf(sid)} ` : '';
   const live = l => !(l.change && l.change.kind === 'cancelled');
+  // round 49: one subject over the week – "מתי יש לי אנגלית השבוע", "כמה פעמים יש לי מתמטיקה בשבוע", "באיזה ימים יש לי ספורט"
+  if (sub && day == null && /(השבוע|בשבוע)/.test(t) && !/(שבוע הבא|שינוי|ביטול|בוטל|החלפה|מבחן|בוחן)/.test(t)) {
+    const hits = [];
+    for (let d = 0; d < 7; d++) { const r = T.getSchedule(ctx, { studentId: sid, dayOffsetN: d }); if (r.calendar || r.notConnected) { hits.length = 0; break; } (r.data || []).filter(l => live(l) && l.subject === sub && (d > 0 || l.end > nowHM())).forEach(l => hits.push([d, r.date, l])); }
+    if (hits.length) {
+      const dw = d => d === 0 ? 'היום' : d === 1 ? 'מחר' : `יום ${dayName(dayOffset(d))}`;
+      return reply(`ב-7 הימים הקרובים יש ${whose}${subjectName(sub)} ${hits.length === 1 ? 'פעם אחת' : `${hits.length} פעמים`}: ${hits.map(([d, , l]) => `${dw(d)} ${l.start}`).join(', ')}.`, { cards: [{ type: 'list', title: subjectName(sub), rows: hits.map(([d, , l]) => [dw(d), `${l.start}–${l.end}${l.room ? ` · חדר ${l.room}` : ''}`]) }] });
+    }
+  }
   if (/(שינוי|שינויים|ביטול|מבוטל|בוטל|החלפה)/.test(t)) {
     const found = []; for (let d = day ?? 0; d < (day ?? 0) + (day == null ? 7 : 1); d++) { const r = T.getSchedule(ctx, { studentId: sid, dayOffsetN: d }); if (r.data) r.data.filter(l => l.change).forEach(l => found.push([d, r.date, l])); }
     // timetable changes written in the approved WhatsApp groups (the Windows app; read only)
@@ -678,8 +687,10 @@ function gradesAnswer(ctx, sid, subject, plural, t) {
     return reply(`בשבוע האחרון ${fresh.length === 1 ? 'נכנס' : 'נכנסו'}${ctx.role === 'parent' ? ` ל${nameOf(sid)}` : ''} ${fresh.length === 1 ? 'ציון חדש אחד' : `${fresh.length} ציונים חדשים`}${inS}: ${fresh.slice(0, 5).map(x => { const sc = x.missing || x.score == null ? 'חסר ציון' : `**${x.score}**`; return subject ? `${sc} (${fmtDate(x.date)})` : `${subjectName(x.subject)} ${sc}`; }).join(', ')}.`, { cards: fresh.slice(0, 8).map(x => ({ ...x, gtype: x.type, type: 'grade' })) });
   }
   // "מה קיבלתי בבוחן / בעבודה" (no subject) → the newest grade of that kind
-  const kind = !subject && (t.match(/(^| )ב(ה)?(בוחן|עבודה)( האחרון| האחרונה)?$/) || [])[3];
-  if (kind) { const k = kind === 'בוחן' ? 'quiz' : 'assignment', hit = r.data.filter(x => x.type === k); if (hit.length) r = { ...r, data: hit }, subject = hit[0].subject; }
+  // round 49: also with a subject – "מה הציון בעבודה בהיסטוריה" (it gave the exam); none of that kind there → say so
+  const kind = (t.match(subject ? /(^| )ב(ה)?(בוחן|עבודה)( האחרון| האחרונה)?( ב[^ ]+)?$/ : /(^| )ב(ה)?(בוחן|עבודה)( האחרון| האחרונה)?$/) || [])[3];
+  if (kind) { const k = kind === 'בוחן' ? 'quiz' : 'assignment', hit = r.data.filter(x => x.type === k);
+    if (hit.length) { r = { ...r, data: hit }; subject = hit[0].subject; } else if (subject) return reply(`עוד אין ${who0}ציון ב${kind === 'בוחן' ? 'בוחן' : 'עבודה'} ב${subjectName(subject)}. האחרון שם: **${r.data[0].score ?? '–'}** ב${typeName(r.data[0].type)} "${r.data[0].title}" (${fmtDate(r.data[0].date)}).`, { cards: [{ ...r.data[0], gtype: r.data[0].type, type: 'grade' }] }); }
   // "which subject?" – but not for "the LAST test": that is the newest grade, whatever the subject (training 28.12)
   if (!subject && !plural && /(מבחן|קיבלתי|קיבל|הציון)/.test(t) && !/(^| )(ה)?(אחרון|אחרונה)( |$)/.test(t)) {
     const recent = r.data.slice(0, 3);
@@ -1239,6 +1250,12 @@ const PHRASES = [
   [/^ (כמה (פעמים )?נכשלתי|יש לי (ציון |ציונים )?(נכשל|נכשלים)|נכשלתי (במשהו|במבחן)?|כמה (ציונים )?נכשלים יש לי|יש לי נכשלים) $/, ' כמה ציונים מתחת ל-55 יש לי '],
   // round 45: a yes/no "האם" before attendance ("האם דנה איחרה", "האם יואב חיסר היום", "האם איחרתי") – "האם" alone stays unknown (Gemini)
   [/^ האם (([^ ]+) )?(איחרתי|איחר|איחרה|חיסרתי|חיסר|חיסרה|נעדרתי|נעדר|נעדרה)( |$)/, m => m.replace(/^ האם /, ' ')],
+  // round 49: "כמה פעמים / שיעורים יש לי X בשבוע", "באיזה ימים יש לי X" → that subject over the week; "מתי (היה) המבחן האחרון (שהיה לי)" → the newest
+  // grade (it gave the upcoming exams); "קיבלתי 100 פעם?" → counted
+  [/^ כמה (פעמים|שיעורים|שעות) (יש לי |יש )?([^ ]+( [^ ]+)?) (יש לי |יש )?(בשבוע|השבוע|בשבוע הזה) $/, (m, a, b, x) => findSubject(x) ? ` מתי יש לי ${x.replace(/^ב/, '')} השבוע ` : m],   // only with a subject
+  [/^ (באיזה|באילו|איזה) ימים (יש לי |יש )?([^ ]+( [^ ]+)?) $/, (m, a, b, x) => findSubject(x) ? ` מתי יש לי ${x.replace(/^ב/, '')} השבוע ` : m],   // only with a subject
+  [/^ מתי (היה )?(ה)?מבחן (ה)?אחרון( שהיה לי| שלי| שעשיתי)?( ב[^ ]+)? $/, (m, a, b, c, d, sub) => ` מה קיבלתי במבחן האחרון${sub || ''} `],
+  [/^ (קיבלתי|יצא לי|הוצאתי) (\d{2,3})( אי)? פעם( אחת)? $/, (m, a, n) => ` כמה ${n} קיבלתי `],
   // round 44: "באיזה מקצוע יש לי הכי הרבה ציונים" (it gave the best average) → the count per subject
   [/^ באיזה (מקצוע|שיעור) (יש לי|קיבלתי) (הכי הרבה ציונים|הכי הרבה מבחנים|ציונים הכי הרבה) $/, ' כמה ציונים יש לי בכל מקצוע '],
   // round 37: "באיזה מקצוע אני הכי מחסיר / יש לי הכי הרבה חיסורים / אני הכי מאחר" (it gave the best AVERAGE) → attendance per subject
