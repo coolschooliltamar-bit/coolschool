@@ -143,4 +143,12 @@ ok(followUp(G, 'מה הציון שלי באנגלית') === null, 'a full questi
   ok(/(נגמר ב-|אין לך שיעורים|אין לימודים)/.test(A('u-rina', `מתי אני מסיימת ביום ${day}`)), 'teacher "מתי אני מסיימת ביום …" → the last lesson');
   ok(/(מתחיל ב-|אין לך שיעורים|אין לימודים)/.test(A('u-rina', 'מתי אני מתחילה מחר')), 'teacher "מתי אני מתחילה מחר" → the first lesson');
   ok(/איחור/.test(A('u-avi', 'האם דנה איחרה', 'u-dana')), '"האם דנה איחרה" → attendance'); }
+// round 46: "יש משהו שאני צריכה לדעת" → the week; "אני מאחרת היום, מה יש לי בשעה ראשונה" → the lesson, not attendance; English counts
+{ const { answer, routeQuestion } = await import('../js/engine.js'); const { buildContext } = await import('../js/auth.js'); const EN = await import('../js/english.js');
+  const A = q => { const ctx = buildContext('u-noa'); const r = routeQuestion(ctx, q); return answer(ctx, q, { activeStudentId: 'u-noa', intent: r.intent || undefined, routed: r.t }).text; };
+  ok(/השבוע/.test(A('יש משהו שאני צריכה לדעת')), '"יש משהו שאני צריכה לדעת" → the week');
+  ok(!/איחור/.test(A('אני מאחרת היום מה יש לי בשעה ראשונה')), '"אני מאחרת היום, מה יש לי בשעה ראשונה" → not attendance');
+  ok(/^מחר/.test(A('אני מאחר מחר מתי מתחיל')), '"אני מאחר מחר מתי מתחיל" → tomorrow');
+  ok(!/(^| )1 (מבחן|הגשה)/.test(A('מה יש לי השבוע')), 'the week says "מבחן אחד", not "1 מבחן"');
+  ok(EN.toHebrew('when do i finish today') === 'מתי אני מסיים היום' && EN.toHebrew('how many grades do i have in math') === 'כמה ציונים יש לי במתמטיקה', 'English: finish today / how many grades'); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

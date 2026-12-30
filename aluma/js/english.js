@@ -40,6 +40,9 @@ function toHebrew0(text) {
   if (/\b(last|latest|recent)\b/.test(t) && /\b(test|exam|quiz)\b/.test(t) && /\b(get|got|grade|score|mark)\b/.test(t)) return `מה קיבלתי במבחן האחרון${inSubj}`;
   if (/\b(overdue|late)\b/.test(t) && /\b(anything|something|homework|assignments?|work)\b/.test(t)) return 'יש לי מטלות באיחור';
   if (/\b(do i have|is there|have i got)\b/.test(t) && /\bschool\b/.test(t) && when) return `יש לי לימודים${at}`;
+  // round 46: "when do i finish today" (no word "school"), "how many grades do i have in math"
+  if (/\b(what time|when)\b/.test(t) && /\bi\b/.test(t) && /\b(finish|end|get out|done)\b/.test(t)) return `מתי אני מסיים${at || ' היום'}`;
+  if (/\bhow many\b/.test(t) && /\b(grades|scores|marks)\b/.test(t) && !when) return `כמה ציונים יש לי${inSubj}`;
   if (/\baverage|gpa\b/.test(t)) return `מה הממוצע שלי${inSubj}`;
   if (/\b(exam|exams|test|tests|quiz|quizzes)\b/.test(t) && /\b(when|next|upcoming|any|have|is there|are there)\b/.test(t) && !/\b(grade|score|mark|get|got)\b/.test(t)) return `מתי המבחן הבא${inSubj}${at}`;
   if (/\b(grade|grades|score|scores|mark|marks|got|get)\b/.test(t)) return `מה הציונים שלי${inSubj}${at}`;

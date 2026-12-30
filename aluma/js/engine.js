@@ -859,8 +859,8 @@ function weekAnswer(ctx, sid) {
   const due = T.getAssignments(ctx, { studentId: sid, status: 'pending', dueWithinDays: 7 }).data.filter(a => inWeek(a.due));
   const who = ctx.role === 'parent' ? `ל${nameOf(sid)} ` : 'לך ';
   if (!tests.length && !due.length) return reply(`השבוע אין ${who}מבחנים או הגשות.${emoji(ctx, '🙂')}`);
-  const parts = [tests.length ? `${tests.length} ${tests.length === 1 ? 'מבחן' : 'מבחנים'}` : '', due.length ? `${due.length} ${due.length === 1 ? 'הגשה' : 'הגשות'}` : ''].filter(Boolean);
-  return reply(`השבוע יש ${who}${parts.join(' ו-')}:`, { cards: [{ type: 'list', title: 'השבוע', rows: [
+  const parts = [tests.length ? (tests.length === 1 ? 'מבחן אחד' : `${tests.length} מבחנים`) : '', due.length ? (due.length === 1 ? 'הגשה אחת' : `${due.length} הגשות`) : ''].filter(Boolean);   // round 46: "מבחן אחד" (was "1 מבחן")
+  return reply(`השבוע יש ${who}${parts.join(parts[1] && /^\d/.test(parts[1]) ? ' ו-' : ' ו')}:`, { cards: [{ type: 'list', title: 'השבוע', rows: [
     ...tests.map(e => [examLabel(e), `${dayName(e.date)} ${fmtDate(e.date)}`]), ...due.map(a => [`להגיש: ${a.title}`, `${dayName(a.due)} ${fmtDate(a.due)}`])] }] });
 }
 
@@ -1199,7 +1199,10 @@ const PHRASES = [
   [/^ מה (מחכה|צפוי|מצפה) לי (מחר|היום|מחרתיים) $/, ' מה יש לי $2 '],
   [/^ מה (חשוב|כדאי) (לי )?לדעת (מחר|היום) $/, ' מה יש לי $3 '],
   [/^ ((תני|תן) לי )?תמונת מצב( שלי)? $/, ' מה יש לי השבוע '], [/^ (מה )?המצב שלי( בלימודים)? $/, ' מה יש לי השבוע '],
-  [/^ על מה (אני )?(צריך|צריכה) לשים לב( השבוע)? $/, ' מה יש לי השבוע '], [/^ מה (קורה|הולך) איתי( בלימודים)? $/, ' מה יש לי השבוע '],
+  [/^ על מה (אני )?(צריך|צריכה) לשים לב( השבוע)? $/, ' מה יש לי השבוע '],
+  // round 46: "יש משהו שאני צריכה לדעת (מחר)" → the week / that day; "אני מאחרת היום, מה יש לי בשעה ראשונה" → the question after it (it gave attendance)
+  [/^ (יש )?(משהו|מה) ש(אני )?(צריך|צריכה|כדאי|חשוב) (לי )?לדעת( השבוע)? $/, ' מה יש לי השבוע '], [/^ (יש )?(משהו|מה) ש(אני )?(צריך|צריכה|כדאי|חשוב) (לי )?לדעת (היום|מחר|למחר) $/, (m, a, b, c, d, e, w) => ` מה יש לי ${w.replace(/^ל/, '')} `],
+  [/^ (אני )?(מאחר|מאחרת|אאחר|מתעכב|מתעכבת)( קצת)? (היום|מחר)( ל(בית ספר|ביה"ס|שיעור))? ((מה|מתי|איפה|באיזה|יש|איזה)( .*)?) $/, (m, a, b, c, w, e, f, q) => ` ${q}${w === 'מחר' && !/מחר/.test(q) ? ' מחר' : ''} `], [/^ מה (קורה|הולך) איתי( בלימודים)? $/, ' מה יש לי השבוע '],
   // short typos the letter rules miss (training 28.12): "מכר" (כ/ח – a 3-letter word, too short for lev1) after "יש לי / מה",
   // "ממוצה" (ה instead of ע)
   [/ (יש לי|יש|מה|ומה|ויש) מכר( |$)/g, ' $1 מחר$2'], [/ (ה|ב|ו)?ממוצה( |$)/g, ' $1ממוצע$2'],
