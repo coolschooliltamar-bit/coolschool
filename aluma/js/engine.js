@@ -287,7 +287,7 @@ function route(ctx, t, raw, activeStudentId, convo) {
   if (/(^| )[לב]?ה?(חופש|חופשת|חופשה|חופשות)( |$)/.test(t) && !/(תכתב|תכתוב|חיבור|חופשי|חופשית)/.test(t)) return reply('את לוח החופשות אין לי בנתונים – הוא נמצא באתר בית הספר או בלוח השנה של משרד החינוך. אם בית הספר שלח על זה הודעה, היא תופיע ב"מה ההודעות".');
   if (/(^| )(ה)?(הפסקה|הפסקות|ההפסקה)( |$)/.test(t)) return reply('את שעות ההפסקות אין לי בנתונים – רק את השיעורים עצמם. אפשר לשאול "מה המערכת שלי היום" ולראות את הפערים בין השיעורים.');
   if (/(היעדר|נוכחות|איחור|חיסור|חיסורים|נעדר)/.test(t)) return perStudent(ctx, studentIds, sid => attendanceAnswer(ctx, sid, t));
-  if (/(ממוצע)/.test(t)) return perStudent(ctx, studentIds, sid => averageAnswer(ctx, sid, subject));
+  if (/(ממוצע)/.test(t)) return perStudent(ctx, studentIds, sid => averageAnswer(ctx, sid, subject, t));
   // (no internet / Gemini busy) an UPCOMING test – "על מה המבחן", "יש לי מבחן מחר" – is not a past grade; a matriculation
   // exam is not in the school data at all (training 28.12: both answered with an old grade)
   const gotIt = /(ציון|ציונים|קיבלתי|קיבל|קיבלה|הוצאתי|הוציא)/.test(t);
@@ -375,6 +375,17 @@ function scheduleSmart(ctx, sid, t, sub) {
   const day = findDay(t);
   const whose = ctx.role === 'parent' ? `ל${nameOf(sid)} ` : '';
   const live = l => !(l.change && l.change.kind === 'cancelled');
+  // round 51: "כמה זמן עד השיעור הבא / סוף השיעור" → minutes from now (today only)
+  if (/^(מתי מתחיל השיעור הבא|עד מתי השיעור עכשיו|מתי נגמר השיעור עכשיו)$/.test(t) && !sub) {
+    const r = T.getSchedule(ctx, { studentId: sid, dayOffsetN: 0 }), ls = (r.data || []).filter(live), now = nowHM(), mins = hm => { const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
+    const dur = n => n === 1 ? 'דקה אחת' : n < 60 ? `**${n}** דקות` : `${Math.floor(n / 60) === 1 ? 'שעה' : `${Math.floor(n / 60)} שעות`}${n % 60 ? ` ו-${n % 60 === 1 ? 'דקה' : `${n % 60} דקות`}` : ''}`;
+    if (!r.calendar && !r.notConnected) {
+      const cur = ls.find(x => x.start <= now && x.end > now), nx = ls.find(x => x.start > now);
+      if (/(עד מתי|נגמר)/.test(t) && cur) return reply(`השיעור עכשיו (${subjectName(cur.subject)}) נגמר ב-${cur.end} – עוד ${dur(mins(cur.end) - mins(now))}.`);
+      if (nx) return reply(`${cur ? `עכשיו ${subjectName(cur.subject)}. ` : ''}השיעור הבא (${subjectName(nx.subject)}, חדר ${nx.room}) מתחיל ב-${nx.start} – עוד ${dur(mins(nx.start) - mins(now))}.`);
+      return reply(ls.length ? `היום כבר אין ${whose}עוד שיעורים – הלימודים נגמרו ב-${ls[ls.length - 1].end}.` : `היום אין ${whose}לימודים.`);
+    }
+  }
   // round 49: one subject over the week – "מתי יש לי אנגלית השבוע", "כמה פעמים יש לי מתמטיקה בשבוע", "באיזה ימים יש לי ספורט"
   if (sub && day == null && /(השבוע|בשבוע)/.test(t) && !/(שבוע הבא|שינוי|ביטול|בוטל|החלפה|מבחן|בוחן)/.test(t)) {
     const hits = [];
@@ -733,6 +744,14 @@ function averageAnswer(ctx, sid, subject, t = '') {
     const by = {}; for (const x of r.data) (by[x.subject] = by[x.subject] || []).push(x.score);
     const rows = Object.entries(by).map(([s, a]) => [subjectName(s), Math.round(a.reduce((p, q) => p + q, 0) / a.length), a.length]).sort((a, b) => b[1] - a[1]);
     return reply(`${ctx.role === 'parent' ? `${nameOf(sid)}: ` : ''}הממוצע בכל מקצוע (ממוצע פשוט של הציונים): ${rows.map(x => `${x[0]} **${x[1]}**`).join(' · ')}.`, { cards: [{ type: 'list', title: 'ממוצע לפי מקצוע', rows: rows.map(x => [x[0], `${x[1]} (${x[2]} ציונים)`]) }] });
+  }
+  // round 51: "הממוצע שלי במבחנים (בלבד)" / "בבחנים" / "בעבודות" → only that kind of grade (it gave the overall average)
+  const kindM = t.match(/(^| )ב(מבחנים|בחנים|בוחנים|עבודות)( בלבד| רק| בלבדם)?( |$)/), kindT = kindM && { 'מבחנים': 'exam', 'בחנים': 'quiz', 'בוחנים': 'quiz', 'עבודות': 'assignment' }[kindM[2]];
+  if (kindT) {
+    const k = r.data.filter(x => x.type === kindT), inS = subject ? ` ב${subjectName(subject)}` : '';
+    if (!k.length) return reply(`אין ${ctx.role === 'parent' ? `ל${nameOf(sid)} ` : ''}ציונים ב${kindM[2]}${inS}.`);
+    const av = Math.round(k.reduce((a, b) => a + b.score, 0) / k.length);
+    return reply(`${ctx.role === 'parent' ? `${nameOf(sid)}: ` : ''}הממוצע הפשוט ב${kindM[2]}${inS} הוא **${av}** (${k.length === 1 ? 'ציון אחד' : `${k.length} ציונים`}: ${k.slice(0, 6).map(x => x.score).join(', ')}${k.length > 6 ? '…' : ''}).`, { cards: [{ type: 'stat', label: `ממוצע ב${kindM[2]}${inS}`, value: av, source: r0.source, fetchedAt: r0.fetchedAt }] });
   }
   const avg = Math.round(r.data.reduce((a, b) => a + b.score, 0) / r.data.length);
   const scope = subject ? `ב${subjectName(subject)}` : 'בכל המקצועות';
@@ -1265,6 +1284,13 @@ const PHRASES = [
   [/^ (כמה (פעמים )?נכשלתי|יש לי (ציון |ציונים )?(נכשל|נכשלים)|נכשלתי (במשהו|במבחן)?|כמה (ציונים )?נכשלים יש לי|יש לי נכשלים) $/, ' כמה ציונים מתחת ל-55 יש לי '],
   // round 45: a yes/no "האם" before attendance ("האם דנה איחרה", "האם יואב חיסר היום", "האם איחרתי") – "האם" alone stays unknown (Gemini)
   [/^ האם (([^ ]+) )?(איחרתי|איחר|איחרה|חיסרתי|חיסר|חיסרה|נעדרתי|נעדר|נעדרה)( |$)/, m => m.replace(/^ האם /, ' ')],
+  // round 51: "מה צריך להגיש הכי מהר" → the soonest hand-in; "יש לי משהו לעשות בבית" → homework; "איפה אני צריכה להיות עכשיו" → the lesson now;
+  // "כמה זמן נשאר לשיעור / עד השיעור הבא / עד סוף השיעור" → minutes (scheduleSmart)
+  [/^ (מה )?(צריך|אני צריך|אני צריכה) להגיש (הכי מהר|הכי קרוב|קודם|ראשון|בהקדם) $/, ' מתי ההגשה הבאה '], [/^ מה (הכי )?דחוף להגיש $/, ' מתי ההגשה הבאה '],
+  [/^ (יש לי )?(משהו|מה) (לעשות|להכין) (בבית|הביתה|לבית)( היום| למחר)? $/, (m, a, b, c, d, w) => ` יש לי שיעורי בית${w || ''} `],
+  [/^ (איפה|לאן) (אני )?(צריך|צריכה) (להיות|ללכת) (עכשיו|כרגע)? ?$/, ' מה יש לי עכשיו '],
+  [/^ (כמה זמן|עוד כמה זמן|כמה דקות|עוד כמה דקות)( נשאר| נשארו)?( לי)? (עד |ל)(ה)?(שיעור|סוף השיעור|סוף היום|השיעור הבא|ההפסקה)( הבא)? $/, (m, a, b, c, d, e, w) => /(סוף|הפסקה)/.test(w) ? ' עד מתי השיעור עכשיו ' : ' מתי מתחיל השיעור הבא '],
+  [/^ (עוד )?כמה (זמן|דקות)( נשאר| נשארו)?( לי)? (עד |ל)(ה)?הפסקה $/, ' עד מתי השיעור עכשיו '],
   // round 49: "כמה פעמים / שיעורים יש לי X בשבוע", "באיזה ימים יש לי X" → that subject over the week; "מתי (היה) המבחן האחרון (שהיה לי)" → the newest
   // grade (it gave the upcoming exams); "קיבלתי 100 פעם?" → counted
   [/^ כמה (פעמים|שיעורים|שעות) (יש לי |יש )?([^ ]+( [^ ]+)?) (יש לי |יש )?(בשבוע|השבוע|בשבוע הזה) $/, (m, a, b, x) => findSubject(x) ? ` מתי יש לי ${x.replace(/^ב/, '')} השבוע ` : m],   // only with a subject

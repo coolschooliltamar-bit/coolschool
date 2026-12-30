@@ -25,8 +25,9 @@ const ls = { get: k => { try { return localStorage.getItem(k); } catch { return 
 
 const MAX_MS = 90000;
 // onText(text, final) · onEnd() · onError(message). Returns stop().
-export function start({ onText, onEnd, onError }) {
-  if (native()) return viaPhone({ onText, onEnd, onError });
+// once (the phone app): one sentence – ends by itself at the first pause (assistant.js)
+export function start({ onText, onEnd, onError, once = false }) {
+  if (native()) return viaPhone({ onText, onEnd, onError, once });
   if (useSR()) return viaBrowser({ onText, onEnd, onError });
   if (!AI.enabled() && ls.get(OK_KEY) !== '1') {
     if (!confirm('כדי לכתוב את מה שאומרים, ההקלטה נשלחת ל-Gemini של Google (רק לתמלול, ולא נשמרת). להמשיך?')) { onEnd(); return () => {}; }
@@ -36,7 +37,7 @@ export function start({ onText, onEnd, onError }) {
 }
 
 // 1. the phone app
-function viaPhone({ onText, onEnd, onError }) {
+function viaPhone({ onText, onEnd, onError, once }) {
   const P = native(), subs = []; let done = false, last = '';
   const finish = () => { if (done) return; done = true; subs.forEach(s => s && s.remove && s.remove()); onEnd(); };
   (async () => {
@@ -44,7 +45,7 @@ function viaPhone({ onText, onEnd, onError }) {
     subs.push(await P.addListener('final', d => { last = d.text || last; if (last) onText(last, true); }));
     subs.push(await P.addListener('error', d => (d && d.code === 9 ? onError('לאלומה אין הרשאה למיקרופון.', NO_MIC) : onError('זיהוי הדיבור נכשל. נסו שוב.'))));
     subs.push(await P.addListener('end', finish));
-    try { await P.start({ lang: lang() }); }
+    try { await P.start({ lang: lang(), once }); }
     catch (e) { if (/denied/.test(String(e && e.message))) onError('לאלומה אין הרשאה למיקרופון.', NO_MIC); else onError('זיהוי הדיבור לא זמין בטלפון הזה.'); finish(); }
   })();
   return () => { try { P.stop(); } catch { finish(); } };

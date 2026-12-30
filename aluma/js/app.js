@@ -33,6 +33,7 @@ import * as Lock from './lock.js';
 import * as Morning from './morning.js';
 import * as NewGrades from './new-grades.js';
 import * as Battery from './battery.js';
+import * as Assist from './assistant.js';
 import * as Bugs from './bugs.js';
 import { DEMO_LOGOUT_BUTTON, MASHOV_APP } from './config.js';
 import { downloadParts } from './split-download.js';
@@ -352,7 +353,7 @@ function keepFresh() { clearInterval(refreshTimer); refreshTimer = setInterval((
 function stopFresh() { clearInterval(refreshTimer); refreshTimer = null; }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && ctx && ctx.mashov && Date.now() - lastFresh >= BACK_MS) refreshMashov();
-  if (document.visibilityState === 'visible' && ctx && view === 'settings' && setPage === 'battery') renderSettings();   // back from the phone's battery page
+  if (document.visibilityState === 'visible' && ctx && view === 'settings' && ['battery', 'assist'].includes(setPage)) renderSettings();   // back from the phone's battery / assistant page
 });
 async function refreshMashov() {
   if (!ctx || !ctx.mashov || refreshing || syncing || reconnecting) return;
@@ -1140,7 +1141,7 @@ function closePop() { closeRemind(); closeSched(); }
 function backStep() {
   const shown = el => el && !el.hidden && el.offsetParent !== null;
   const dlg = document.querySelector('dialog[open]'); if (dlg) { dlg.close(); return 'ok'; }
-  for (const sel of ['.box-open [data-bo=close]', '.card-zoom [data-cz=close]', '#mhclose']) { const b = document.querySelector(sel); if (b) { b.click(); return 'ok'; } }
+  for (const sel of ['.box-open [data-bo=close]', '.card-zoom [data-cz=close]', '#mhclose', '#assist [data-a=close]']) { const b = document.querySelector(sel); if (b) { b.click(); return 'ok'; } }
   const rem = document.getElementById('remind'), sch = document.getElementById('schedbox');
   if ((rem && !rem.hidden) || (sch && !sch.hidden)) { closePop(); return 'ok'; }
   const am = document.getElementById('acctmenu'); if (am && !am.hidden) { closeAcct(); return 'ok'; }
@@ -1437,6 +1438,21 @@ function micHelp(msg) {
   d.querySelector('#mhclose').onclick = close; d.onclick = e => { if (e.target === d) close(); };
   const op = d.querySelector('#mhopen'); if (op) { op.onclick = () => { Voice.openSettings(); close(); }; op.focus(); } else d.querySelector('#mhclose').focus();
 }
+// ---------------- the phone's assistant (assistant.js): the gesture that opened Gemini opens Aluma, listening ----------------
+Assist.init({
+  ready: () => !!ctx && ctx.role !== 'school_admin' && !busy && !document.body.classList.contains('locked') && !!document.querySelector('.main'),
+  open: () => { if (stopMic) stopMic(); document.getElementById('michelp')?.remove(); if (view !== 'chat' || !document.getElementById('chat')) go('chat'); },
+  ask: async text => {
+    const q = text.replace(VOICE_SEND, '').trim(); if (!q) return null;
+    if (view !== 'chat' || !document.getElementById('chat')) go('chat');
+    try { await ask(q); } catch { busy = false; return null; }
+    const m = (currentConv(false) || { messages: [] }).messages.at(-1);
+    return m && m.who === 'ai' ? m.res : null;
+  },
+  subject: subjectName,
+  eventNote: e => { const ch = WA.changeFor(e); return ch ? ch.note : ''; },
+  micHelp: (m, kind) => (kind === 'no-mic' ? micHelp(m) : toast(m, 'err')), icon,
+});
 function showAttachment() {
   const box = document.getElementById('attach'); if (!box) return;
   box.innerHTML = attachment ? `<span class="att">${icon('clip', 14)} ${esc(attachment.name)} <button type="button" class="att-x" aria-label="הסרת הקובץ">✕</button></span>` : '';
@@ -1582,7 +1598,7 @@ async function ask(text, { full = false } = {}) {
   if (ctx.live) Cloud.push(ctx.userId);
   live.textContent = res.text.replace(/\*\*/g, '');
   busy = false; scrollDown();
-  document.getElementById('q')?.focus();
+  if (!Assist.active()) document.getElementById('q')?.focus();   // a voice conversation: no keyboard
 }
 
 // ---------------- cards ----------------
@@ -2253,6 +2269,15 @@ function renderSettings() {
       <div id="gendermsg" aria-live="polite"></div>${ctx.user && ctx.user.gender ? '' : '<p class="hint">עד שבוחרים, אלומה פונה בלשון רבים ("קיבלתם").</p>'}` };
     rows.me.push(sRow('voice', '🗣️', 'איך אלומה מדברת', '', Tone.VOICES[cur].name));
   }
+  if (Assist.supported() && ctx.role !== 'school_admin') {
+    pages.assist = { title: 'עוזרת קולית', html: `<p class="hint">במקום Gemini: אותה פעולה שפותחת את העוזרת בטלפון (לחיצה ארוכה על כפתור ההפעלה או הבית, או החלקה מהפינה) תפתח את אלומה. היא מקשיבה, עונה בקול, ומקשיבה שוב.</p>
+      <div id="asbody"><p class="hint">בודקת…</p></div>
+      <div class="btns"><button class="btn primary" type="button" id="asopen">לבחור עוזרת בהגדרות הטלפון</button></div>
+      <ol class="hint as-steps"><li>לוחצים על הכפתור למעלה</li><li>נכנסים ל"אפליקציית עוזר דיגיטלי" (השם משתנה בין טלפונים)</li><li>בוחרים <b>אלומה</b> ומאשרים</li></ol>
+      <div class="sgroup">${sToggle('asaloud', '🔊', 'לענות בקול', 'כבוי = התשובה רק כתובה בצ׳אט. כדאי לכבות בכיתה: ציונים מוקראים בקול.', Assist.aloud())}</div>
+      <p class="hint">אם הטלפון נעול, צריך לפתוח אותו קודם. "Hey Google" לא פותח את אלומה, ואין לה מילת הפעלה. כדי לחזור ל-Gemini בוחרים אותו באותו מסך.</p>` };
+    rows.me.push(sRow('assist', '🎙️', 'עוזרת קולית', 'לפתוח את אלומה במקום Gemini', '<span id="asval">…</span>'));
+  }
   pages.memory = { title: 'מה אלומה זוכרת', html: `${mem.length ? `<div class="sgroup">${mem.map(m => `<div class="srow"><span class="st"><b>${esc(m.text)}</b><small>${fmtDate(m.at)}</small></span><button class="btn link" data-delmem="${m.id}">מחיקה</button></div>`).join('')}</div>` : '<p class="hint">עוד לא שמרתי כלום.</p>'}
     <p class="hint">אפשר לבקש בצ׳אט: "תזכרי שתמיד תעני לי בקצרה". מידע רגיש לא נשמר.</p>` };
   rows.me.push(sRow('memory', '🧠', 'מה אלומה זוכרת', '', mem.length ? String(mem.length) : 'כלום'));
@@ -2388,6 +2413,13 @@ function renderSettings() {
   const msp = v.querySelector('#mspeak');
   if (msp) msp.onclick = async () => { mmsg.innerHTML = ''; try { await Morning.speak(Morning.todayText(ctx, { lessonsOn: WA.lessonsOn, wa: WA.todayUpdates() })); mmsg.innerHTML = '<p class="hint">מקריאה…</p>'; } catch (e) { mmsg.innerHTML = `<p class="err">${esc(e.message)}</p>`; } };
   const ga = v.querySelector('#gradealert'); if (ga) ga.onchange = async () => { NewGrades.setOn(ctx, ga.checked); if (ga.checked) await NewGrades.askPermission(); live.textContent = ga.checked ? 'התראה על ציון חדש הופעלה' : 'התראה על ציון חדש כובתה'; };
+  const asval = v.querySelector('#asval'), asbody = v.querySelector('#asbody');
+  if (asval || asbody) Assist.isDefault().then(on => {
+    if (asval) asval.textContent = on ? 'פעילה' : 'כבויה';
+    if (asbody) asbody.innerHTML = on ? '<p class="sent">✓ אלומה היא העוזרת של הטלפון.</p>' : '<p class="hint"><b>אלומה עוד לא נבחרה</b> כעוזרת של הטלפון.</p>';
+  });
+  const aso = v.querySelector('#asopen'); if (aso) aso.onclick = () => Promise.resolve(Assist.openSettings()).catch(() => { asbody.innerHTML = '<p class="err">לא הצלחתי לפתוח את ההגדרות. פותחים אותן ידנית: הגדרות ← אפליקציות ← אפליקציות ברירת מחדל ← עוזר דיגיטלי.</p>'; });
+  const asa = v.querySelector('#asaloud'); if (asa) asa.onchange = () => { Assist.setAloud(asa.checked); live.textContent = asa.checked ? 'אלומה תענה בקול' : 'אלומה תענה רק בכתב'; };
   const batval = v.querySelector('#batval'), batbody = v.querySelector('#batbody');
   if (batval || batbody) Battery.status().then(b => {
     if (batval && batval.isConnected) batval.innerHTML = !b ? '' : b.limited ? '⚠ מוגבלת' : '✓ בסדר';

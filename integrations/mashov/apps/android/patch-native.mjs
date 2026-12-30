@@ -39,5 +39,10 @@ if (!m.includes('android.intent.action.SEND')) {
             <intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="aluma" android:host="groups" /></intent-filter>`);
   if (m === was) { console.error('AndroidManifest.xml changed – the share entry was not added'); process.exit(1); }
 }
+// the phone's assistant (AssistPlugin): MainActivity answers the assistant gesture, so Android offers Aluma as the
+// "digital assistant app" (next to Gemini); VOICE_COMMAND = the long press on a headset's button
+if (!m.includes('android.intent.action.ASSIST"')) m = m.replace(/(\n[ \t]*)(<intent-filter>\s*<action android:name="android\.intent\.action\.MAIN" \/>[\s\S]*?<\/intent-filter>)/,
+  '$1$2$1<intent-filter><action android:name="android.intent.action.ASSIST" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>$1<intent-filter><action android:name="android.intent.action.VOICE_COMMAND" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>');
+if (!m.includes('android.intent.action.ASSIST"')) { console.error('no MainActivity intent-filter – the assistant was not added'); process.exit(1); }
 writeFileSync(manifest, m);
 console.log('native entries ok');
