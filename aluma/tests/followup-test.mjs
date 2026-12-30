@@ -157,4 +157,9 @@ ok(followUp(G, 'מה הציון שלי באנגלית') === null, 'a full questi
   const math = T.graded(T.getGrades(buildContext('u-noa'), { studentId: 'u-noa', subject: 'math' }).data), top = Math.max(...math.map(x => x.score));
   ok(new RegExp(`\\*\\*${top}\\*\\*`).test(A('מה הציון הכי גבוה שלי במתמטיקה')), '"הציון הכי גבוה שלי במתמטיקה" → the highest math grade');
   ok(!/^המורים שלך/.test(A('מי המורה בשיעור הבא')), '"מי המורה בשיעור הבא" → one teacher, not the list'); }
+// round 48: the class ("באיזה כיתה אני", a parent's "באיזה כיתה יואב")
+{ const { answer, routeQuestion } = await import('../js/engine.js'); const { buildContext } = await import('../js/auth.js');
+  const A = (u, q, sid) => { const ctx = buildContext(u); const r = routeQuestion(ctx, q); return answer(ctx, q, { activeStudentId: sid || u, intent: r.intent || undefined, routed: r.t }).text; };
+  ok(/ט׳2/.test(A('u-noa', 'באיזה כיתה אני')), '"באיזה כיתה אני" → the class');
+  ok(/יואב לומד בכיתה/.test(A('u-avi', 'באיזה כיתה יואב', 'u-dana')), 'parent "באיזה כיתה יואב" → his class'); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

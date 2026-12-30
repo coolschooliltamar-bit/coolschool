@@ -252,7 +252,7 @@ function route(ctx, t, raw, activeStudentId, convo) {
     }
     studentIds = [other.id];
   }
-  { const k = kidsAnswer(ctx, t); if (k) return k; }
+  { const k = kidsAnswer(ctx, t) || classAnswer(ctx, t); if (k) return k; }
   // round 40 (offline / no Gemini only – with Gemini these go to it, eval "ai"): an event the data has no date for
   // ("מתי אסיפת הורים", "מתי הטיול") answered the timetable → the messages about it, if any
   { const ev = (t.match(/(^| )[לבה]?ה?(אסיפ[הת]|טיול|הצגה|טקס|מסיבה|יום הורים)( |$)/) || [])[2];
@@ -546,7 +546,7 @@ function dispatch(ctx, it, t, activeStudentId) {
     if (named.length) ids = named;
     if (/(כל הילדים|ילדים|שניהם|שתיהן)/.test(t)) ids = ctx.allowedStudentIds;
   }
-  { const k = kidsAnswer(ctx, t); if (k) return k; }
+  { const k = kidsAnswer(ctx, t) || classAnswer(ctx, t); if (k) return k; }
   setTitles(ctx);
   const sub = findSubject(t);
   const WHAT = { grades: 'ציונים', average: 'ציונים', assignments: 'מטלות', schedule: 'שיעורים', teachers: 'מורה', attendance: 'נוכחות', announcements: 'הודעות' };
@@ -570,6 +570,21 @@ function kidsAnswer(ctx, t) {
   if (ctx.role !== 'parent' || !/(^| )(כמה|איזה|אילו|מי) (ה)?ילדים( |$)/.test(t) || /(ציון|מבחן|חיס|היעדר|נעדר|איח|מטל|הגיש|שיעור|קיבל|ממוצע|מערכת שעות)/.test(t.replace(/במערכת/, ''))) return null;
   const ns = ctx.allowedStudentIds.map(id => (STUDENTS.find(s => s.id === id) || {}).name).filter(Boolean);
   return reply(`${ns.length === 1 ? 'מקושר לחשבון שלך ילד אחד' : `מקושרים לחשבון שלך ${ns.length} ילדים`}: ${ns.join(', ')}.`);
+}
+// round 47: "באיזה כיתה אני" / "מה הכיתה שלי" / a parent's "באיזה כיתה יואב" → the class (demo data, or Mashov's profile); unknown → null
+function classAnswer(ctx, t) {
+  const m = t.match(/^(באיזה|באיזו|איזה|מה|איזו) (ה)?כיתה (אני|שלי|של ([^ ]+)|([^ ]+))$/) || t.match(/^(מה|איזה) הכיתה (שלי|של ([^ ]+))$/);
+  if (!m || ctx.role === 'teacher') return null;
+  const nm = (m[4] || m[5] || (m.length === 4 ? m[3] : '') || '').replace(/^ל/, '');
+  if (ctx.role === 'parent') {
+    const kid = ctx.allowedStudentIds.map(id => STUDENTS.find(s => s.id === id)).filter(Boolean).find(s => !nm || firstName(s.name) === nm) ;
+    if (!kid || ctx.live) return null;
+    const c = CLASSES.find(c => c.id === kid.classId); return c ? reply(`${firstName(kid.name)} ${g(kid, 'לומד', 'לומדת')} בכיתה **${c.name}**.`) : null;
+  }
+  if (nm && !/^(אני|שלי)$/.test(nm)) return null;
+  if (ctx.live) { const cls = LIVE.profile && LIVE.profile.cls; return cls ? reply(`לפי משוב, הכיתה שלך היא **${cls}**.`) : null; }
+  const me = STUDENTS.find(s => s.id === ctx.userId), c = me && CLASSES.find(c => c.id === me.classId);
+  return c ? reply(`הכיתה שלך: **${c.name}**.`) : null;
 }
 // a teacher's own lessons: a day ("מה יש לי מחר"), the next one ("השיעור הבא שלי"), or with one class ("מתי יש לי שיעור עם ט2")
 function teacherScheduleAnswer(ctx, t) {
