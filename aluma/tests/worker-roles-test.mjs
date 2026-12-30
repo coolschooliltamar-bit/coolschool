@@ -71,6 +71,23 @@ await call('/admin/set', { idh: me.idh, role: 'user' }, A);
 ok((await call('/admin/roles', {}, A2)).s === 401, 'removing the admin role ends their admin session');
 ok((await call('/roles/me', {}, { tok: 'tA' })).j.role === 'user', 'and the account is regular again');
 
+// 30.12: a developer has the admin page too – with their own code, and without roles / versions / the trainer's key
+{ const D = (await call('/admin/set', { kind: 'm', id: '000000026', role: 'dev' }, A)).j; ok(/^[A-Z2-9]{4}-/.test(D.code || ''), 'making a developer creates a personal code');
+  ok((await call('/admin/auto', { id: 'm:000000026' })).j.admin === false, 'claiming a developer\'s ID number does not open the page');
+  const dl = (await call('/admin/login', { secret: D.code })).j, T = { admin: dl.token }; ok(dl.admin && !dl.master && dl.role === 'dev', 'the developer\'s code opens the page, as a developer');
+  const rl = (await call('/admin/roles', {}, T)).j, mine = rl.roles.find(r => r.me); ok(rl.canSet === false && mine.role === 'dev', 'they see the role list');
+  for (const p of ['/admin/wa/list', '/admin/wa/test/list', '/admin/tt/list', '/admin/trainer/pending', '/admin/trainer/remote', '/admin/trainer/auto']) ok((await call(p, {}, T)).s === 200, 'developer: ' + p);
+  ok((await call('/admin/set', { idh: mine.idh, role: 'admin' }, T)).s === 403 && (await call('/admin/set', { kind: 'd', id: 'u-avi', role: 'admin' }, T)).s === 403, 'a developer cannot make themself or others an admin');
+  ok((await call('/admin/trainer/pair', {}, T)).s === 403, 'nor replace the trainer\'s key');
+  ok((await call('/admin/app/start', { app: 'windows', version: '2026.1.1', size: 5000, sha256: 'a'.repeat(64) }, T)).s === 401, 'nor publish an app version');
+  ok((await call('/admin/password', { password: 'Dev-Own-Pass 1' }, T)).j.ok && (await call('/admin/login', { secret: 'Dev-Own-Pass 1' })).j.role === 'dev', 'they set their own password');
+  await call('/admin/set', { idh: mine.idh, role: 'admin' }, A); ok((await call('/admin/set', { kind: 'd', id: 'u-avi', role: 'dev' }, T)).j.ok, 'made an admin → can set roles at once');
+  await call('/admin/set', { idh: mine.idh, role: 'dev' }, A); ok((await call('/admin/set', { kind: 'd', id: 'u-avi', role: 'user' }, T)).s === 403, 'back to developer → no longer');
+  await call('/admin/set', { idh: mine.idh, role: 'user' }, A); ok((await call('/admin/roles', {}, T)).s === 401 && (await call('/admin/login', { secret: 'Dev-Own-Pass 1' })).j.admin === false, 'the role removed → out, and the password stops working');
+  await call('/admin/set', { kind: 'd', id: 'u-avi', role: 'user' }, A);
+  sql.exec("UPDATE roles SET code_h = NULL WHERE hint = 'u-noa'"); const nh = (await call('/admin/roles', {}, A)).j.roles.find(r => r.hint === 'u-noa').idh;
+  ok(/^[A-Z2-9]{4}-/.test((await call('/admin/set', { idh: nh, role: 'dev', newCode: true }, A)).j.code || ''), 'a developer from before (no code) gets one from an admin'); }
+
 ok((await call('/admin/wa/set', { kind: 'm', id: '000000018', groups: [] }, A)).j.ok, 'WhatsApp: allowed without groups – the user picks them');
 ok(JSON.stringify((await call('/roles/me', { id: 'm:000000018' })).j.whatsapp) === '{"readOnly":true,"groups":[],"testGroups":[]}', 'the account gets read-only access, groups chosen by the user');
 ok((await call('/admin/wa/set', { kind: 'm', id: '000000018', groups: ['הורי ט׳2', 'הורי ט׳2', ' מתמטיקה ט׳2 '] }, A)).j.ok, 'an admin allows an ID number to connect WhatsApp, for given groups');
