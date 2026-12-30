@@ -9,5 +9,10 @@ binding = "DB"
 database_name = "aluma-db"
 database_id = "9957cd20-fe79-417d-a08a-d737d8bc342a"
 
+# The app versions (settings → עדכונים) – Workers KV "aluma-files", created 30.12
+[[kv_namespaces]]
+binding = "FILES"
+id = "8fa52fadbb2245879a79a5519a623b2b"
+
 # The Gemini key is a SECRET, not set here:  Worker → Settings → Variables and Secrets → GEMINI_API_KEY
 # For staying signed in, also a SECRET: GOOGLE_CLIENT_SECRET (the OAuth client's secret, from Google Cloud Console)
