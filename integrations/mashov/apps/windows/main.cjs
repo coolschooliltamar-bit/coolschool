@@ -169,13 +169,18 @@ async function start() {
     const [lib, mod] = await Promise.all([import('baileys'), import(pathToFileURL(path.join(__dirname, 'integrations', 'mashov', 'src', 'whatsapp.js')).href)]);
     return (wa = mod.createWhatsApp({ lib, vault: encFile('wa-session.bin'), store: encFile('wa-updates.bin') }));
   };
-  const groupsOk = g => Array.isArray(g) && g.length <= 30 && g.every(x => typeof x === 'string' && x.length <= 80);   // [] = not picked yet
+  const groupsOk = g => Array.isArray(g) && g.length <= 30 && g.every(x => typeof x === 'string' && x.length <= 120);   // [] = not picked yet
   ipcMain.handle('wa:start', async (e, o = {}) => {
     if (!fromUs(e) || !groupsOk(o.groups)) return { error: 'אין קבוצות מאושרות.' };
     try { return await (await waGet()).start({ phone: String(o.phone || '').replace(/\D/g, ''), groups: o.groups }); } catch (err) { return { error: err.message }; }
   });
   ipcMain.handle('wa:status', async e => (fromUs(e) && wa ? wa.status() : { state: 'off' }));
   ipcMain.handle('wa:groups', async e => (fromUs(e) && wa ? wa.groups() : []));
+  // the public page of a group's invite link (its title is the group's name) – only that address; Aluma never joins
+  ipcMain.handle('wa:invite', async (e, code) => {
+    if (!fromUs(e) || !/^[A-Za-z0-9_-]{10,40}$/.test(String(code))) return '';
+    try { const r = await fetch(`https://chat.whatsapp.com/${code}`, { headers: { Accept: 'text/html', 'Accept-Language': 'he,en' }, signal: AbortSignal.timeout(8000) }); return r.ok ? (await r.text()).slice(0, 500000) : ''; } catch { return ''; }
+  });
   ipcMain.handle('wa:setGroups', async (e, g) => (fromUs(e) && wa && groupsOk(g) ? wa.setGroups(g) : { state: 'off' }));
   ipcMain.handle('wa:list', async (e, groups) => (fromUs(e) && wa && groupsOk(groups) ? wa.list(groups) : []));
   ipcMain.handle('wa:logout', async e => { if (fromUs(e)) { try { await (await waGet()).logout(); } catch { /* none */ } } return true; });

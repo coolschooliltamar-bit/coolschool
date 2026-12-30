@@ -31,3 +31,6 @@
 <!-- <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent> -->
 <!-- and in build.gradle: implementation "androidx.biometric:biometric:1.1.0"   (the fingerprint lock – BioPlugin)
      All of this is added by patch-native.mjs on every build (build-apps.sh). -->
+<!-- Aluma in Android's share sheet + the class-code page (WaPlugin.take): inside MainActivity, after its MAIN / LAUNCHER intent-filter -->
+<intent-filter><action android:name="android.intent.action.SEND" /><category android:name="android.intent.category.DEFAULT" /><data android:mimeType="text/plain" /></intent-filter>
+<intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="aluma" android:host="groups" /></intent-filter>

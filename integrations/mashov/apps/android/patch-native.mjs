@@ -31,5 +31,13 @@ for (const p of PERMS) if (!m.includes(`"${p}"`)) m = m.replace(/(\n[ \t]*)<uses
 if (!m.includes('android.speech.RecognitionService')) m = m.replace(/\n<\/manifest>/, '\n    <queries><intent><action android:name="android.speech.RecognitionService" /></intent><package android:name="com.whatsapp" /><package android:name="com.whatsapp.w4b" /></queries>\n</manifest>');
 // Android 11+: the text-to-speech engine must be visible to the app (reading the morning summary aloud)
 if (!m.includes('android.intent.action.TTS_SERVICE')) m = m.replace(/<queries>/, '<queries><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>');
+// Aluma in Android's share sheet (a WhatsApp group's invite link), and the class-code page's "open in Aluma" (aluma://groups) – WaPlugin.take
+if (!m.includes('android.intent.action.SEND')) {
+  const was = m;
+  m = m.replace(/(<action android:name="android\.intent\.action\.MAIN" \/>[\s\S]*?<\/intent-filter>)/, `$1
+            <intent-filter><action android:name="android.intent.action.SEND" /><category android:name="android.intent.category.DEFAULT" /><data android:mimeType="text/plain" /></intent-filter>
+            <intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="aluma" android:host="groups" /></intent-filter>`);
+  if (m === was) { console.error('AndroidManifest.xml changed – the share entry was not added'); process.exit(1); }
+}
 writeFileSync(manifest, m);
 console.log('native entries ok');
