@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cyber_OS · השיחה החשודה</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E🛡️%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="lab.css">
+<!-- התפריט והעיצוב המשותפים של אתר Cyber_OS -->
+<link rel="stylesheet" href="../assets/cyber-ui.css">
+<script src="../assets/cyber-ui.js"></script>
+<style>
+  .tabs { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: .8rem; }
+  .tabs .btn[aria-pressed="true"] { background: var(--cyan); color: #00161a; }
+  .phone { max-width: 460px; margin: 0 auto; border-radius: 28px; border: 8px solid #1b2433; background: #0b141a; overflow: hidden; box-shadow: 0 20px 50px rgba(0, 0, 0, .55); }
+  .ph-top { background: #1f2c34; color: #e9edef; padding: .7rem 1rem; display: flex; align-items: center; gap: .7rem; }
+  .ph-top .av { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: #6b7c85; font-size: 1.2rem; }
+  .ph-top small { display: block; color: #8696a0; font-size: .78rem; }
+  .chat { padding: .9rem; min-height: 320px; max-height: 420px; overflow: auto; display: flex; flex-direction: column; gap: .45rem; background: #0b141a; }
+  .msg { max-width: 82%; padding: .45rem .7rem; border-radius: 10px; font-size: .95rem; line-height: 1.45; animation: pop .25s ease; color: #e9edef; }
+  .msg.them { align-self: flex-start; background: #202c33; border-start-start-radius: 2px; }
+  .msg.me { align-self: flex-end; background: #005c4b; border-start-end-radius: 2px; }
+  .msg.sys { align-self: center; background: #182229; color: #8696a0; font-size: .8rem; }
+  @keyframes pop { from { transform: scale(.9); opacity: 0; } }
+  .choices { display: grid; gap: .4rem; padding: .7rem; background: #111b21; }
+  .choices button { font: inherit; text-align: start; background: #202c33; color: #e9edef; border: 1px solid #2a3942; border-radius: 12px; padding: .55rem .8rem; cursor: pointer; min-height: 44px; }
+  .choices button:hover { border-color: var(--cyan); }
+  .result { margin-top: 1rem; border-radius: 12px; padding: .9rem 1rem; display: none; }
+  .result.show { display: block; }
+  .result.win { border: 1px solid var(--neon); background: rgba(0, 255, 156, .08); }
+  .result.lose { border: 1px solid var(--bad); background: rgba(255, 77, 109, .08); }
+</style>
+</head>
+<body>
+<div id="cx-nav"></div>
+<script src="lab.js"></script>
+<script>CyberLab.header('vishing');</script>
+<main>
+  <h1>📞 השיחה החשודה <span class="tag">// LEVEL 1</span></h1>
+  <p class="lead">לא כל פריצה עוברת דרך מחשב. לפעמים התוקף פשוט שואל, בהודעה או בטלפון, ומקווה שתענו. בחרו מה לענות בכל שלב. תשובה אחת לא נכונה, והתוקף ניצח.</p>
+
+  <section class="panel mission">
+    <div class="tabs" role="group" aria-label="תרחישים">
+      <button class="btn alt" type="button" data-s="0" aria-pressed="true">💬 תרחיש 1: הודעה מחבר</button>
+      <button class="btn alt" type="button" data-s="1" aria-pressed="false">☎️ תרחיש 2: "הבנק" על הקו</button>
+    </div>
+    <div class="phone">
+      <div class="ph-top"><div class="av" id="av"></div><div><b id="who"></b><small id="sub"></small></div></div>
+      <div class="chat" id="chat" aria-live="polite"></div>
+      <div class="choices" id="choices"></div>
+    </div>
+    <div class="result" id="result"></div>
+  </section>
+
+  <div class="done-banner">🏆 שני התוקפים נכשלו. אתם חסינים להנדסה חברתית!</div>
+
+  <section class="panel learn">
+    <h2>🛡️ ארבעה כללים שעוצרים כמעט כל הונאה</h2>
+    <ul class="tips">
+      <li><b>קוד שהגיע אליכם ב-SMS הוא רק שלכם.</b> אף אחד (לא חבר, לא בנק, לא "תמיכה") לא צריך שתקריאו לו אותו.</li>
+      <li><b>מאמתים בערוץ אחר:</b> מתקשרים לחבר במספר שלו, או לבנק במספר שמופיע באתר הרשמי.</li>
+      <li><b>לחץ זמן הוא נורת אזהרה.</b> "דחוף", "אל תנתק", "אל תספר לאף אחד".</li>
+      <li><b>לא מתקינים תוכנת שליטה מרחוק</b> (AnyDesk, TeamViewer) לבקשת מישהו שהתקשר אליכם.</li>
+    </ul>
+  </section>
+</main>
+<script>
+(function () {
+  var S = [
+    { id: 'vishing:whatsapp', xp: 60, who: 'דניאל 🏀', sub: 'מחובר/ת', av: '🧑', steps: [
+      { them: ['היי!! מה קורה? 😊'], ch: [{ t: 'היי דניאל, הכל טוב, מה איתך?', ok: true }, { t: 'מי זה?', ok: true }] },
+      { them: ['סליחה על הבלבול 🙈', 'שלחתי לך בטעות קוד של 6 ספרות ב-SMS. אתה יכול לשלוח לי אותו? זה דחוף'], ch: [
+        { t: 'בטח, הנה: 482 913', ok: false, why: 'זה היה קוד האימות של חשבון הוואטסאפ <b>שלכם</b>. התוקף (שכבר פרץ לחשבון של דניאל) השתלט עכשיו על החשבון שלכם, וישלח את אותה הודעה לכל אנשי הקשר שלכם.' },
+        { t: 'למה שתשלח קוד למספר שלי? אני מתקשר אליך רגע', ok: true }] },
+      { them: ['אל תתקשר!! אני בשיעור ולא יכול לדבר 😩', 'פשוט תשלח מהר בבקשה 🙏'], ch: [
+        { t: 'טוב, רק בגלל שזה אתה: 482 913', ok: false, why: 'הלחץ עבד. "אני לא יכול לדבר" ו"דחוף" הם בדיוק הטריקים שנועדו למנוע מכם לבדוק.' },
+        { t: 'אני לא שולח קודים לאף אחד. נראה לי שפרצו לך לחשבון. אני מזהיר את דניאל ישירות', ok: true }] }
+    ], win: 'מעולה! זיהיתם <b>השתלטות על חשבון וואטסאפ</b>: החשבון של דניאל נפרץ, והתוקף ניסה לקבל את קוד האימות שלכם. הצעד הבא: להודיע לדניאל בדרך אחרת, ולהפעיל אצלכם "אימות דו-שלבי" בהגדרות הוואטסאפ.' },
+    { id: 'vishing:bank', xp: 60, who: 'מספר חסוי', sub: 'שיחה נכנסת · 03:12', av: '🏦', steps: [
+      { them: ['שלום, מדבר יוסי ממחלקת ההונאות של הבנק.', 'זיהינו חיוב חשוד של 2,400 ₪ בכרטיס של ההורים שלך, וצריך לחסום אותו מיד.'], ch: [{ t: 'אוי, מה צריך לעשות?', ok: true }, { t: 'אני לא בעל החשבון. אמסור להורים שיתקשרו לבנק', ok: true }] },
+      { them: ['אין זמן, העסקה עוברת עוד כמה דקות!', 'שלחנו עכשיו קוד ב-SMS לטלפון של אמא. תקריא לי אותו ונבטל את העסקה.'], ch: [
+        { t: 'רגע, אני מביא את הטלפון... הקוד הוא 715 204', ok: false, why: 'הקוד לא "מבטל" עסקה. הוא <b>מאשר</b> אותה, או מחבר את החשבון למכשיר של התוקף. בנק אמיתי אף פעם לא מבקש להקריא קוד.' },
+        { t: 'בנק לא מבקש להקריא קודים. אני מנתק ונתקשר לבנק בעצמנו', ok: true }] },
+      { them: ['אם תנתק, הכסף ילך ואי אפשר יהיה להחזיר אותו!', 'לפחות תתקין את AnyDesk כדי שטכנאי שלנו יעזור לך לחסום.'], ch: [
+        { t: 'אוקיי, התקנתי. מה המספר שלך באפליקציה?', ok: false, why: 'AnyDesk נותן לתוקף <b>שליטה מלאה</b> במכשיר: לראות את המסך, לפתוח את אפליקציית הבנק ולהעביר כסף.' },
+        { t: 'לא מתקין כלום. *מנתק* ומתקשרים לבנק במספר מהאתר הרשמי', ok: true }] }
+    ], win: 'מעולה! זאת הייתה <b>הונאת Vishing</b> (פישינג קולי): תוקף שמתחזה לבנק, יוצר פאניקה ומבקש קוד או התקנת תוכנה. ניתקתם ובדקתם בערוץ רשמי, בדיוק מה שצריך.' }
+  ];
+  var cur = 0, step = 0, chat = document.getElementById('chat'), choices = document.getElementById('choices'), result = document.getElementById('result');
+  function add(cls, html) { var m = CyberLab.el('div', { class: 'msg ' + cls }, html); chat.appendChild(m); chat.scrollTop = chat.scrollHeight; }
+  function start(i) {
+    cur = i; step = 0; chat.innerHTML = ''; result.className = 'result';
+    var sc = S[i];
+    document.getElementById('who').textContent = sc.who; document.getElementById('sub').textContent = sc.sub; document.getElementById('av').textContent = sc.av;
+    document.querySelectorAll('.tabs .btn').forEach(function (b) { b.setAttribute('aria-pressed', +b.dataset.s === i); });
+    if (CyberLab.isSolved(sc.id)) add('sys', '✔ את התרחיש הזה כבר פתרתם. אפשר לשחק שוב.');
+    show();
+  }
+  function show() {
+    var st = S[cur].steps[step]; choices.innerHTML = '';
+    var k = 0;
+    (function next() {
+      if (k < st.them.length) { add('them', st.them[k++]); setTimeout(next, 650); return; }
+      st.ch.forEach(function (c) {
+        var b = CyberLab.el('button', { type: 'button' }); b.textContent = c.t;
+        b.addEventListener('click', function () { pick(c); });
+        choices.appendChild(b);
+      });
+    })();
+  }
+  function pick(c) {
+    choices.innerHTML = '';
+    add('me', c.t.replace(/[<>&]/g, ''));
+    if (!c.ok) {
+      setTimeout(function () {
+        add('sys', '💥 התוקף ניצח');
+        result.className = 'result show lose';
+        result.innerHTML = '<b class="no">נפלתם בפח.</b> ' + c.why + '<div style="margin-top:.6rem"><button class="btn" type="button" id="retry">↺ לנסות שוב</button></div>';
+        document.getElementById('retry').addEventListener('click', function () { start(cur); });
+      }, 500);
+      return;
+    }
+    step++;
+    if (step < S[cur].steps.length) { setTimeout(show, 500); return; }
+    setTimeout(function () {
+      add('sys', '🛡️ התוקף התייאש וניתק');
+      result.className = 'result show win';
+      result.innerHTML = '<b class="ok">✔ ניצחתם!</b> ' + S[cur].win;
+      CyberLab.award(S[cur].id, S[cur].xp);
+    }, 500);
+  }
+  document.querySelectorAll('.tabs .btn').forEach(function (b) { b.addEventListener('click', function () { start(+b.dataset.s); }); });
+  CyberLab.setPageFlags(['vishing:whatsapp', 'vishing:bank']);
+  start(0);
+})();
+</script>
+<script>
+CyberLab.lesson('vishing', {
+  slides: [
+    { title: 'הנדסה חברתית: לפרוץ לאנשים', html: '<p class="big">🎭</p><p>הדרך הכי קלה לפרוץ לחשבון היא לא לשבור הצפנה, אלא <b>לשכנע את הבעלים למסור את המפתח</b>. לזה קוראים הנדסה חברתית.</p><p class="fact">קווין מיטניק, אחד ההאקרים המפורסמים בהיסטוריה, אמר שרוב הפריצות שלו הצליחו בזכות טלפון, לא בזכות מחשב.</p>' },
+    { title: 'Vishing ו-Smishing', html: '<div class="two"><div>☎️ <b>Vishing</b><br>Voice Phishing: שיחת טלפון מ"בנק", "משטרה" או "תמיכה טכנית".</div><div>💬 <b>Smishing</b><br>SMS או וואטסאפ: "שלחתי לך קוד בטעות", "החבילה מעוכבת".</div></div><p>התוקף משתמש ב<b>סמכות</b> (אני מהבנק), ב<b>פחד</b> (הכסף ייגנב), ב<b>דחיפות</b> (עכשיו!) וב<b>אמון</b> (חשבון של חבר שכבר נפרץ).</p>' },
+    { title: 'מה התוקף באמת רוצה?', html: '<ul><li>🔢 <b>קוד אימות</b> שהגיע אליכם ב-SMS: איתו הוא נכנס לחשבון שלכם או מאשר עסקה.</li><li>🖥️ <b>התקנת תוכנת שליטה מרחוק</b>: איתה הוא משתמש בטלפון או במחשב שלכם.</li><li>💳 <b>פרטי כרטיס או סיסמה.</b></li></ul><p class="fact">הכלל: קוד שקיבלתם הוא כמו מפתח לבית. לא נותנים אותו לאף אחד, לעולם.</p>' }
+  ],
+  check: { q: 'חבר שולח בוואטסאפ: "שלחתי לך קוד בטעות, תעביר לי?" מה כנראה קרה?', opts: ['הוא באמת טעה', 'החשבון שלו נפרץ, והתוקף מנסה לפרוץ גם אליכם', 'זה באג של וואטסאפ'], a: 1, why: 'זאת שיטת השתלטות נפוצה מאוד. הקוד הוא של החשבון שלכם.' }
+});
+</script>
+</body>
+</html>

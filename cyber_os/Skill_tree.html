@@ -1,0 +1,970 @@
+<!DOCTYPE html>
+<html class="dark" dir="rtl" lang="he">
+<head>
+    <meta charset="utf-8"/>
+    <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+    <title>Cyber_OS - מערכת ניהול ועץ מיומנויות מתקדם</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Noto+Sans+Hebrew:wght@300;400;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet"/>
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+    
+    <style>
+        body {
+            font-family: 'Space Grotesk', 'Noto Sans Hebrew', sans-serif;
+        }
+        .font-mono-cyber {
+            font-family: 'Fira Code', monospace;
+        }
+        .skill-node-glow {
+            box-shadow: 0 0 35px rgba(37, 209, 244, 0.35);
+        }
+        .skill-node-glow-locked {
+            box-shadow: 0 0 20px rgba(239, 68, 68, 0.15);
+        }
+        .skill-node-glow-completed {
+            box-shadow: 0 0 35px rgba(34, 197, 94, 0.45);
+        }
+        .glass-panel {
+            background: rgba(11, 21, 23, 0.88);
+            backdrop-filter: blur(14px);
+            border: 1px solid rgba(37, 209, 244, 0.18);
+        }
+        .glass-panel-modal {
+            background: rgba(10, 16, 19, 0.95);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(168, 85, 247, 0.25);
+        }
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: rgba(16, 31, 34, 0.5);
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: rgba(37, 209, 244, 0.3);
+            border-radius: 4px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: rgba(37, 209, 244, 0.65);
+        }
+        .node-link-line {
+            transition: stroke 0.6s ease, stroke-width 0.4s ease, stroke-dasharray 0.4s ease;
+        }
+        .scanline-effect {
+            position: relative;
+        }
+        .scanline-effect::after {
+            content: " ";
+            display: block;
+            position: absolute;
+            top: 0; left: 0; bottom: 0; right: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            z-index: 2;
+            background-size: 100% 3px, 6px 100%;
+            pointer-events: none;
+        }
+        @keyframes cyber-pulse {
+            0%, 100% { opacity: 0.2; }
+            50% { opacity: 0.6; }
+        }
+        .pulse-grid {
+            animation: cyber-pulse 4s infinite ease-in-out;
+        }
+    </style>
+
+    <script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "primary": "#25d1f4",
+                        "secondary": "#a855f7",
+                        "accent-green": "#22c55e",
+                        "accent-red": "#ef4444",
+                        "background-light": "#f5f8f8",
+                        "background-dark": "#0b1517",
+                        "surface-dark": "#122529",
+                        "card-dark": "#162e33",
+                    }
+                },
+            },
+        }
+    </script>
+</head>
+<body class="bg-background-dark font-display text-slate-100 antialiased overflow-hidden h-screen flex flex-col selection:bg-primary/30 scanline-effect">
+
+<nav class="border-b border-white/5 bg-background-dark/80 backdrop-blur-md sticky top-0 z-[1000]">
+    <div class="max-w-[1800px] mx-auto px-6 h-20 flex items-center justify-between">
+        <div class="flex items-center gap-8">
+            <a href="dashboard.html" class="flex items-center gap-3 group">
+                <div class="size-10 bg-primary rounded-xl flex items-center justify-center shadow-[0_0_15px_rgba(37,209,244,0.4)] group-hover:rotate-6 transition-transform">
+                    <span class="material-symbols-outlined text-background-dark font-bold">terminal</span>
+                </div>
+                <div class="leading-none hidden sm:block">
+                    <span class="text-lg font-display font-black text-white tracking-tighter uppercase italic">Cyber_OS</span>
+                    <span class="block text-[9px] text-primary font-mono font-bold tracking-[0.2em]">v2.5.0_STABLE</span>
+                </div>
+            </a>
+            <div class="hidden xl:flex items-center gap-1 bg-white/5 p-1 rounded-2xl border border-white/5">
+                <a href="dashboard.html" class="px-5 py-2 rounded-xl text-sm font-bold text-slate-400 hover:text-white transition-all">לוח בקרה</a>
+                <a href="PvP_Arena.html" class="px-5 py-2 rounded-xl text-sm font-bold text-slate-400 hover:text-white transition-all">זירה</a>
+                <a href="Skill_tree.html" class="px-5 py-2 rounded-xl text-sm font-bold text-primary bg-primary/10 shadow-inner transition-all">מיומנויות</a>
+                <a href="learning_modula.html" class="px-5 py-2 rounded-xl text-sm font-bold text-slate-400 hover:text-white transition-all">מרכז למידה</a>
+                <a href="community.html" class="px-5 py-2 rounded-xl text-sm font-bold text-slate-400 hover:text-white transition-all">קהילה</a>
+                <a href="missions.html" class="px-5 py-2 rounded-xl text-sm font-bold text-slate-400 hover:text-white transition-all">משימות</a>
+                <a href="leadbored.html" class="px-5 py-2 rounded-xl text-sm font-bold text-slate-400 hover:text-white transition-all">דירוגים</a>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-6">
+            <div class="hidden md:flex relative">
+                <span class="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 text-sm">search</span>
+                <input type="text" placeholder="חיפוש מהיר..." class="bg-surface-dark border border-white/10 rounded-xl py-2 pr-10 pl-4 text-xs text-white focus:outline-none focus:border-primary/50 w-48 transition-all"/>
+            </div>
+            <div class="hidden lg:flex items-center gap-4 px-4 py-2 bg-white/5 rounded-xl border border-white/5">
+                <div class="text-right">
+                    <p class="text-[9px] text-slate-500 font-bold uppercase leading-none">Global_XP</p>
+                    <p id="global-xp-counter" class="text-xs font-mono text-primary font-bold">124,502</p>
+                </div>
+                <div class="h-6 w-[1px] bg-white/10"></div>
+                <div class="text-right">
+                    <p class="text-[9px] text-slate-500 font-bold uppercase leading-none">Rank</p>
+                    <p class="text-xs font-mono text-secondary font-bold">#14</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-3 pl-2 border-r border-white/10 mr-2">
+                <div class="text-right hidden sm:block">
+                    <p class="text-xs font-bold text-white italic leading-none">Admin_CyberX</p>
+                    <p id="global-level-indicator" class="text-[10px] text-primary font-mono">Level 42</p>
+                </div>
+                <div class="size-10 rounded-lg bg-gradient-to-tr from-primary to-secondary p-[1px]">
+                    <div class="size-full bg-background-dark rounded-lg overflow-hidden flex items-center justify-center">
+                        <span class="material-symbols-outlined text-primary">support_agent</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</nav>
+
+<main class="flex flex-1 overflow-hidden relative">
+
+    <aside class="w-80 glass-panel border-l border-primary/10 p-6 flex flex-col gap-5 z-40 overflow-y-auto custom-scrollbar">
+        <div class="flex flex-col items-center text-center gap-3 border-b border-white/5 pb-5">
+            <div class="relative">
+                <div class="size-20 rounded-full border-4 border-primary/30 p-1 shadow-lg shadow-primary/20">
+                    <div class="w-full h-full rounded-full bg-surface-dark flex items-center justify-center">
+                        <span class="material-symbols-outlined text-3xl text-primary">military_tech</span>
+                    </div>
+                </div>
+                <div class="absolute -bottom-1 left-1/2 -translate-x-1/2 bg-primary text-background-dark text-[9px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider whitespace-nowrap">
+                    סוכן מוסמך
+                </div>
+            </div>
+            <div class="mt-1">
+                <h3 class="text-base font-bold text-white tracking-tight">אנליטיקת התקדמות ליניארית</h3>
+                <p class="text-xs text-slate-400 mt-0.5">עץ מיומנויות פקטוריאלי מורחב</p>
+            </div>
+        </div>
+
+        <div class="space-y-4">
+            <h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
+                <span class="material-symbols-outlined text-base text-primary">analytics</span>
+                מצב פתיחת ענפים
+            </h4>
+            
+            <div class="p-3.5 rounded-xl bg-white/5 border border-white/5 space-y-2">
+                <div class="flex justify-between text-xs font-medium">
+                    <span class="text-slate-300">1. יסודות המחשוב</span>
+                    <span id="prog-node-1" class="text-primary font-mono font-bold">0 / 130</span>
+                </div>
+                <div class="w-full bg-background-dark h-1.5 rounded-full overflow-hidden">
+                    <div id="bar-node-1" class="bg-primary h-full w-0 transition-all duration-500 shadow-[0_0_8px_#25d1f4]"></div>
+                </div>
+                <p id="lock-status-notice" class="text-[10px] text-accent-red font-mono pt-1">🔒 דרוש 50% (65 שיעורים) לפתיחת הענפים הבאים</p>
+            </div>
+
+            <div class="p-3.5 rounded-xl bg-white/5 border border-white/5 space-y-2">
+                <div class="flex justify-between text-xs font-medium">
+                    <span class="text-slate-400" id="text-node-2">2. פיתוח תוכנה</span>
+                    <span id="prog-node-2" class="text-slate-500 font-mono">0 / 130</span>
+                </div>
+                <div class="w-full bg-background-dark h-1.5 rounded-full overflow-hidden">
+                    <div id="bar-node-2" class="bg-purple-500 h-full w-0 transition-all duration-500"></div>
+                </div>
+                <p id="lock-status-notice-node2" class="text-[10px] text-slate-500 font-mono pt-0.5">נעול עקב תלות בשורש 1</p>
+            </div>
+
+            <div class="p-3.5 rounded-xl bg-white/5 border border-white/5 space-y-2">
+                <div class="flex justify-between text-xs font-medium">
+                    <span class="text-slate-400" id="text-node-3">3. אבטחת מידע</span>
+                    <span id="prog-node-3" class="text-slate-500 font-mono">0 / 130</span>
+                </div>
+                <div class="w-full bg-background-dark h-1.5 rounded-full overflow-hidden">
+                    <div id="bar-node-3" class="bg-accent-green h-full w-0 transition-all duration-500"></div>
+                </div>
+                <p id="lock-status-notice-node3" class="text-[10px] text-slate-500 font-mono pt-0.5">נעול עקב תלות בשורש 1</p>
+            </div>
+        </div>
+
+        <div class="flex-1 flex flex-col min-h-[160px] border border-white/5 rounded-xl bg-black/40 p-3 font-mono-cyber text-[10px] space-y-1.5 overflow-hidden">
+            <div class="text-[9px] uppercase font-bold text-slate-500 tracking-wider border-b border-white/5 pb-1 flex justify-between items-center">
+                <span>Cyber Diagnostic Terminal</span>
+                <span class="size-1.5 rounded-full bg-accent-green animate-ping"></span>
+            </div>
+            <div id="terminal-log-container" class="flex-1 overflow-y-auto space-y-1 text-slate-400 custom-scrollbar pr-0.5">
+                <p class="text-primary">[SYS] Kernel mapping loaded securely.</p>
+                <p class="text-slate-500">[DB] Local storage synchronized.</p>
+                <p class="text-slate-500">[AUTH] Token integrity verified (SHA-256).</p>
+            </div>
+        </div>
+
+        <div class="pt-2 border-t border-white/5 text-center text-[10px] text-slate-500 font-mono">
+            CYBER_OS SKILL_ENGINE v2.5
+        </div>
+    </aside>
+
+    <section class="flex-1 relative bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-surface-dark/40 via-background-dark to-background-dark overflow-auto p-12 custom-scrollbar flex items-center justify-center">
+        
+        <div class="absolute inset-0 opacity-[0.03] pointer-events-none pulse-grid" style="background-image: radial-gradient(#25d1f4 1px, transparent 1px); background-size: 30px 30px;"></div>
+        
+        <div class="relative w-[1300px] h-[750px] shrink-0 my-auto">
+            
+            <svg class="absolute inset-0 w-full h-full pointer-events-none z-0" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                    <linearGradient id="grad-active" x1="0%" y1="0%" x2="100%" y2="0%">
+                        <stop offset="0%" stop-color="#25d1f4" />
+                        <stop offset="100%" stop-color="#a855f7" />
+                    </linearGradient>
+                </defs>
+                <path id="line-1-2" d="M 1180 375 L 880 200" fill="none" stroke="#ef4444" stroke-width="2.5" stroke-dasharray="6,4" class="node-link-line" />
+                <path id="line-1-3" d="M 1180 375 L 880 550" fill="none" stroke="#ef4444" stroke-width="2.5" stroke-dasharray="6,4" class="node-link-line" />
+                
+                <path id="line-2-4" d="M 880 200 L 580 100" fill="none" stroke="#334155" stroke-width="2" class="node-link-line" />
+                <path id="line-2-5" d="M 880 200 L 580 280" fill="none" stroke="#334155" stroke-width="2" class="node-link-line" />
+                
+                <path id="line-3-6" d="M 880 550 L 580 470" fill="none" stroke="#334155" stroke-width="2" class="node-link-line" />
+                <path id="line-3-7" d="M 880 550 L 580 650" fill="none" stroke="#334155" stroke-width="2" class="node-link-line" />
+                
+                <path id="line-to-final-4" d="M 580 100 L 200 375" fill="none" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="4,4" class="node-link-line" />
+                <path id="line-to-final-5" d="M 580 280 L 200 375" fill="none" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="4,4" class="node-link-line" />
+                <path id="line-to-final-6" d="M 580 470 L 200 375" fill="none" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="4,4" class="node-link-line" />
+                <path id="line-to-final-7" d="M 580 650 L 200 375" fill="none" stroke="#1e293b" stroke-width="1.5" stroke-dasharray="4,4" class="node-link-line" />
+            </svg>
+
+            <div id="card-node-1" onclick="openTopicModal('node_1')" class="absolute top-[335px] right-[1140px] z-10 cursor-pointer group">
+                <div class="size-20 rounded-full bg-primary flex items-center justify-center skill-node-glow ring-8 ring-primary/10 group-hover:scale-105 transition-all duration-300">
+                    <span class="material-symbols-outlined text-background-dark text-4xl font-bold">hub</span>
+                </div>
+                <div class="absolute -bottom-12 left-1/2 -translate-x-1/2 text-center whitespace-nowrap">
+                    <p class="text-white font-black text-sm tracking-tight">1. יסודות המחשוב</p>
+                    <p id="lbl-node-1" class="text-[11px] text-primary font-mono mt-0.5 font-bold">0 / 130 שיעורים</p>
+                </div>
+            </div>
+
+            <div id="card-node-2" onclick="openTopicModal('node_2')" class="absolute top-[160px] right-[840px] z-10 opacity-40 transition-all duration-500 group">
+                <div id="wrapper-node-2" class="size-20 rounded-xl bg-surface-dark border-2 border-accent-red flex items-center justify-center skill-node-glow-locked group-hover:scale-105 transition-all">
+                    <span id="icon-node-2" class="material-symbols-outlined text-accent-red text-3xl">lock</span>
+                </div>
+                <div class="absolute -bottom-12 left-1/2 -translate-x-1/2 text-center whitespace-nowrap">
+                    <p id="title-node-2" class="text-slate-400 font-bold text-sm transition-colors group-hover:text-white">2. פיתוח תוכנה</p>
+                    <p id="lbl-node-2" class="text-[10px] text-accent-red font-mono mt-0.5 font-bold">נעול • דרוש 50% בשורש</p>
+                </div>
+            </div>
+
+            <div id="card-node-3" onclick="openTopicModal('node_3')" class="absolute top-[510px] right-[840px] z-10 opacity-40 transition-all duration-500 group">
+                <div id="wrapper-node-3" class="size-20 rounded-xl bg-surface-dark border-2 border-accent-red flex items-center justify-center skill-node-glow-locked group-hover:scale-105 transition-all">
+                    <span id="icon-node-3" class="material-symbols-outlined text-accent-red text-3xl">lock</span>
+                </div>
+                <div class="absolute -bottom-12 left-1/2 -translate-x-1/2 text-center whitespace-nowrap">
+                    <p id="title-node-3" class="text-slate-400 font-bold text-sm transition-colors group-hover:text-white">3. אבטחת מידע</p>
+                    <p id="lbl-node-3" class="text-[10px] text-accent-red font-mono mt-0.5 font-bold">נעול • דרוש 50% בשורש</p>
+                </div>
+            </div>
+
+            <div id="card-node-4" onclick="openTopicModal('node_4')" class="absolute top-[60px] right-[540px] z-10 opacity-30 transition-all duration-500 group">
+                <div id="wrapper-node-4" class="size-16 rounded-full bg-surface-dark border border-slate-700 flex items-center justify-center group-hover:scale-105 transition-all">
+                    <span id="icon-node-4" class="material-symbols-outlined text-slate-500 text-2xl">terminal</span>
+                </div>
+                <div class="absolute -bottom-11 left-1/2 -translate-x-1/2 text-center whitespace-nowrap">
+                    <p id="title-node-4" class="text-xs font-bold text-slate-400">4. Python Mastery</p>
+                    <p id="lbl-node-4" class="text-[9px] text-slate-600 font-mono font-bold mt-0.5">🔒 נעול גלובלית</p>
+                </div>
+            </div>
+
+            <div id="card-node-5" onclick="openTopicModal('node_5')" class="absolute top-[240px] right-[540px] z-10 opacity-30 transition-all duration-500 group">
+                <div id="wrapper-node-5" class="size-16 rounded-full bg-surface-dark border border-slate-700 flex items-center justify-center group-hover:scale-105 transition-all">
+                    <span id="icon-node-5" class="material-symbols-outlined text-slate-500 text-2xl">javascript</span>
+                </div>
+                <div class="absolute -bottom-11 left-1/2 -translate-x-1/2 text-center whitespace-nowrap">
+                    <p id="title-node-5" class="text-xs font-bold text-slate-400">5. JavaScript Expert</p>
+                    <p id="lbl-node-5" class="text-[9px] text-slate-600 font-mono font-bold mt-0.5">🔒 נעול גלובלית</p>
+                </div>
+            </div>
+
+            <div id="card-node-6" onclick="openTopicModal('node_6')" class="absolute top-[430px] right-[540px] z-10 opacity-30 transition-all duration-500 group">
+                <div id="wrapper-node-6" class="size-16 rounded-full bg-surface-dark border border-slate-700 flex items-center justify-center group-hover:scale-105 transition-all">
+                    <span id="icon-node-6" class="material-symbols-outlined text-slate-500 text-2xl">vpn_key</span>
+                </div>
+                <div class="absolute -bottom-11 left-1/2 -translate-x-1/2 text-center whitespace-nowrap">
+                    <p id="title-node-6" class="text-xs font-bold text-slate-400">6. Cryptography</p>
+                    <p id="lbl-node-6" class="text-[9px] text-slate-600 font-mono font-bold mt-0.5">🔒 נעול גלובלית</p>
+                </div>
+            </div>
+
+            <div id="card-node-7" onclick="openTopicModal('node_7')" class="absolute top-[610px] right-[540px] z-10 opacity-30 transition-all duration-500 group">
+                <div id="wrapper-node-7" class="size-16 rounded-full bg-surface-dark border border-slate-700 flex items-center justify-center group-hover:scale-105 transition-all">
+                    <span id="icon-node-7" class="material-symbols-outlined text-slate-500 text-2xl">biotech</span>
+                </div>
+                <div class="absolute -bottom-11 left-1/2 -translate-x-1/2 text-center whitespace-nowrap">
+                    <p id="title-node-7" class="text-xs font-bold text-slate-400">7. Penetration Testing</p>
+                    <p id="lbl-node-7" class="text-[9px] text-slate-600 font-mono font-bold mt-0.5">🔒 נעול גלובלית</p>
+                </div>
+            </div>
+
+            <div id="card-node-final" class="absolute top-[330px] right-[100px] opacity-25 grayscale transition-all duration-700">
+                <div id="wrapper-node-final" class="size-24 rounded-full border-4 border-dashed border-slate-800 flex items-center justify-center bg-slate-900/40 shadow-inner">
+                    <span id="icon-node-final" class="material-symbols-outlined text-slate-600 text-4xl">lock_hazard</span>
+                </div>
+                <div class="absolute -bottom-12 left-1/2 -translate-x-1/2 text-center whitespace-nowrap">
+                    <p class="text-slate-600 font-black text-xs uppercase tracking-widest">סעיף קצה נעול גלובלית</p>
+                    <p class="text-[10px] text-slate-700 font-mono mt-0.5 font-bold">דרוש השלמת 80% מכל 7 האזורים</p>
+                </div>
+            </div>
+
+        </div>
+    </section>
+</main>
+
+<div id="topic-modal" class="fixed inset-0 bg-background-dark/95 backdrop-blur-md z-[2000] hidden flex items-center justify-center p-4">
+    <div class="bg-surface-dark border border-primary/20 rounded-2xl w-full max-w-6xl h-[85vh] flex flex-col overflow-hidden shadow-2xl shadow-primary/5 glass-panel-modal">
+        
+        <div class="p-6 border-b border-white/5 bg-background-dark/50 flex justify-between items-center">
+            <div class="flex items-center gap-4">
+                <div id="modal-icon-container" class="size-12 rounded-xl bg-primary/10 border border-primary/30 flex items-center justify-center text-primary shadow-[0_0_15px_rgba(37,209,244,0.15)]">
+                    <span id="modal-topic-icon" class="material-symbols-outlined text-2xl">layers</span>
+                </div>
+                <div>
+                    <h2 id="modal-topic-title" class="text-xl font-bold text-white tracking-tight">שם הנושא הטכנולוגי</h2>
+                    <p id="modal-topic-subtitle" class="text-xs text-slate-400 mt-0.5">רשימת 130 שיעורי ליבה מובנים אינטראקטיבית</p>
+                </div>
+            </div>
+            <button onclick="closeTopicModal()" class="size-10 rounded-xl bg-white/5 hover:bg-white/10 text-slate-400 hover:text-white flex items-center justify-center transition-all">
+                <span class="material-symbols-outlined">close</span>
+            </button>
+        </div>
+
+        <div class="flex-1 flex overflow-hidden">
+            
+            <div class="w-80 border-l border-white/5 overflow-y-auto custom-scrollbar p-4 space-y-2 bg-background-dark/30">
+                <div class="text-[10px] font-bold text-slate-500 uppercase tracking-wider pb-2 border-b border-white/5 px-2 flex justify-between items-center">
+                    <span>ניווט בשיעורים (1 - 130)</span>
+                    <span class="text-[9px] bg-white/5 text-slate-400 px-1.5 py-0.5 rounded">INDEX_MAPPED</span>
+                </div>
+                <div id="lessons-list-container" class="space-y-1.5">
+                    </div>
+            </div>
+
+            <div class="flex-1 overflow-y-auto custom-scrollbar p-8 flex flex-col gap-6 bg-background-dark/50">
+                <div class="flex justify-between items-start border-b border-white/5 pb-4">
+                    <div>
+                        <span id="lesson-badge" class="text-[10px] font-mono font-bold bg-primary/10 text-primary border border-primary/20 px-2 py-0.5 rounded uppercase">LESSON_ID</span>
+                        <h3 id="lesson-detail-title" class="text-lg font-black text-white mt-1 tracking-tight">כותרת השיעור הנבחר</h3>
+                    </div>
+                    <div class="text-left">
+                        <p class="text-[10px] text-slate-500 uppercase font-mono leading-none">Lesson Progress</p>
+                        <p id="lesson-step-ratio" class="text-sm font-mono font-bold text-secondary mt-1">0 / 5 הושלמו</p>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 gap-4" id="steps-cards-wrapper">
+                    
+                    <div class="p-5 rounded-xl border border-white/5 bg-white/5 hover:border-primary/20 transition-all flex justify-between items-start gap-4">
+                        <div class="flex gap-4">
+                            <div class="size-10 rounded-lg bg-blue-500/10 border border-blue-500/20 flex items-center justify-center text-blue-400 shrink-0 shadow-sm">
+                                <span class="material-symbols-outlined text-xl">menu_book</span>
+                            </div>
+                            <div>
+                                <h4 class="text-sm font-bold text-white tracking-tight">חלק 1: הסבר תיאורטי ומבנה ארכיטקטורה</h4>
+                                <p class="text-xs text-slate-400 mt-1 leading-relaxed">סקירה מעמיקה של הפרוטוקול, התיאוריה הלוגית, והמכניקה ההנדסית של הנושא. קריאת חומרי רקע ומסמכי Whitepapers מובנים.</p>
+                            </div>
+                        </div>
+                        <button onclick="toggleStepCompleted(0)" id="btn-step-0" class="px-4 py-2 rounded-lg bg-white/5 hover:bg-primary hover:text-background-dark border border-white/10 text-xs font-bold transition-all whitespace-nowrap shadow-sm">
+                            סמן כהושלם
+                        </button>
+                    </div>
+
+                    <div class="p-5 rounded-xl border border-white/5 bg-white/5 hover:border-primary/20 transition-all flex justify-between items-start gap-4">
+                        <div class="flex gap-4">
+                            <div class="size-10 rounded-lg bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 shrink-0 shadow-sm">
+                                <span class="material-symbols-outlined text-xl">code</span>
+                            </div>
+                            <div>
+                                <h4 class="text-sm font-bold text-white tracking-tight">חלק 2: תרגול כתיבת קוד חי אינטראקטיבי</h4>
+                                <p class="text-xs text-slate-400 mt-1 leading-relaxed">מימוש מעשי של הקוד במהדר (Compiler) הפנימי של המערכת, פתרון באגים לוגיים, כתיבת פונקציות בדיקה ואימות קלט אקטיבי.</p>
+                            </div>
+                        </div>
+                        <button onclick="toggleStepCompleted(1)" id="btn-step-1" class="px-4 py-2 rounded-lg bg-white/5 hover:bg-primary hover:text-background-dark border border-white/10 text-xs font-bold transition-all whitespace-nowrap shadow-sm">
+                            סמן כהושלם
+                        </button>
+                    </div>
+
+                    <div class="p-5 rounded-xl border border-white/5 bg-white/5 hover:border-primary/20 transition-all flex justify-between items-start gap-4">
+                        <div class="flex gap-4">
+                            <div class="size-10 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0 shadow-sm">
+                                <span class="material-symbols-outlined text-xl">biotech</span>
+                            </div>
+                            <div>
+                                <h4 class="text-sm font-bold text-white tracking-tight">חלק 3: מעבדה מעשית ועמדת סימולציה אקטיבית</h4>
+                                <p class="text-xs text-slate-400 mt-1 leading-relaxed">הרצת תרחיש תקיפה או הגנה על שרתים מדומים בסביבת Sandbox מבודדת לחלוטין. ניתוח פאקטים ברשת וקריאת פלטים חיים.</p>
+                            </div>
+                        </div>
+                        <button onclick="toggleStepCompleted(2)" id="btn-step-2" class="px-4 py-2 rounded-lg bg-white/5 hover:bg-primary hover:text-background-dark border border-white/10 text-xs font-bold transition-all whitespace-nowrap shadow-sm">
+                            סמן כהושלם
+                        </button>
+                    </div>
+
+                    <div class="p-5 rounded-xl border border-white/5 bg-white/5 hover:border-primary/20 transition-all flex justify-between items-start gap-4">
+                        <div class="flex gap-4">
+                            <div class="size-10 rounded-lg bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400 shrink-0 shadow-sm">
+                                <span class="material-symbols-outlined text-xl">lightbulb</span>
+                            </div>
+                            <div>
+                                <h4 class="text-sm font-bold text-white tracking-tight">חלק 4: טיפ מומחה אבטחה והרחבה לעולם האמיתי</h4>
+                                <p class="text-xs text-slate-400 mt-1 leading-relaxed">טכניקות ייעול מתקדמות מהשטח, קיצורי דרך הנדסיים, שימוש בכלים מקצועיים בתעשייה ומניעת פגיעויות נפוצות בקוד ייצור.</p>
+                            </div>
+                        </div>
+                        <button onclick="toggleStepCompleted(3)" id="btn-step-3" class="px-4 py-2 rounded-lg bg-white/5 hover:bg-primary hover:text-background-dark border border-white/10 text-xs font-bold transition-all whitespace-nowrap shadow-sm">
+                            סמן כהושלם
+                        </button>
+                    </div>
+
+                    <div class="p-5 rounded-xl border border-white/5 bg-white/5 hover:border-primary/20 transition-all flex justify-between items-start gap-4">
+                        <div class="flex gap-4">
+                            <div class="size-10 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 shrink-0 shadow-sm">
+                                <span class="material-symbols-outlined text-xl">quiz</span>
+                            </div>
+                            <div>
+                                <h4 class="text-sm font-bold text-white tracking-tight">חלק 5: מבחן מסכם והערכת ביצועי סוכן</h4>
+                                <p class="text-xs text-slate-400 mt-1 leading-relaxed">מבחן אמריקאי אינטנסיבי הכולל ניתוח פלטי מערכת, הבנת דוחות סימולציה ומענה על שאלות קצה לקבלת נקודות ה-XP של השיעור.</p>
+                            </div>
+                        </div>
+                        <button onclick="toggleStepCompleted(4)" id="btn-step-4" class="px-4 py-2 rounded-lg bg-white/5 hover:bg-primary hover:text-background-dark border border-white/10 text-xs font-bold transition-all whitespace-nowrap shadow-sm">
+                            סמן כהושלם
+                        </button>
+                    </div>
+
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+<script>
+    // 1. הגדרת בסיס הנתונים הסטטי של 7 ענפי המפתח בעץ והתכונות המטא-דאטה שלהם
+    const skillTreeData = {
+        node_1: {
+            id: "node_1",
+            title: "יסודות המחשוב",
+            subtitle: "בסיס חומרה, מערכות הפעלה ורשתות קשר",
+            icon: "hub",
+            color: "#25d1f4",
+            totalLessons: 130,
+            baseLessonsNames: ["מבנה ה-CPU והרגיסטרים", "ניהול זיכרון ו-Paging", "פרוטוקול TCP/IP לעומק", "מערכת הקבצים בלינוקס", "מבנה פקודות האסמבלי ASM", "מערכת ה-DNS וניתובים", "ניהול תהליכים ו-Threads", "מודל שבע השכבות OSI", "הרשאות קבצים וניהול משתמשים", "מנגנוני הקצאת זיכרון זיכרון מטמון Cache"]
+        },
+        node_2: {
+            id: "node_2",
+            title: "פיתוח תוכנה",
+            subtitle: "עקרונות פיתוח מתקדמים, אלגוריתמיקה וארכיטקטורה",
+            icon: "code",
+            color: "#a855f7",
+            totalLessons: 130,
+            baseLessonsNames: ["עקרונות קוד נקי ו-SOLID", "מבני נתונים מתקדמים", "אלגוריתמי חיפוש ומיון", "עיצוב תוכנה Design Patterns", "ניהול אסינכרוני ו-Promises", "בסיסי נתונים SQL vs NoSQL", "ארכיטקטורת Microservices", "ניהול זיכרון ידני מול Garbage Collector", "פרוטוקולי REST API ו-GraphQL", "עקרונות CI/CD ואוטומציה בדיקות"]
+        },
+        node_3: {
+            id: "node_3",
+            title: "אבטחת מידע",
+            subtitle: "הגנת מערכות, סימולציות חדירה וניטור לוגים",
+            icon: "shield",
+            color: "#22c55e",
+            totalLessons: 130,
+            baseLessonsNames: ["מתקפות Man-in-the-Middle", "חולשות זיכרון Buffer Overflow", "ניתוח לוגים ב-SIEM", "הנדסה חברתית ודיג פישינג", "אבטחת שרתי Web ו-OWASP 10", "מערכות חומת אש Firewall", "זיהוי וניתוח נוזקות אקטיבי", "מתקפות DDoS ומנגנוני הפחתה", "אבטחת רשתות אלחוטיות Wi-Fi", "ניהול זהויות והרשאות IAM"]
+        },
+        node_4: {
+            id: "node_4",
+            title: "Python Mastery",
+            subtitle: "אוטומציה, הנדסת קוד ומניפולציות מערכת עמוקות",
+            icon: "terminal",
+            color: "#25d1f4",
+            totalLessons: 130,
+            baseLessonsNames: ["עבודה עם מעבדי דקורטורים", "ספריות התקשרות Requests", "בניית סקריפטים מול ה-OS", "ספריות ניתוח נתונים Pandas", "פיתוח שרתי פייתון עם FastAPI", "ניהול מולטי-פרוססינג מורכב", "כתיבת כלי סריקת פורטים עצמאי", "מניפולציות בינאריות עם ספריות מובנות", "ניהול סביבות וירטואליות מתקדם", "עבודה עם גנרטורים ואיטרטורים לקבצי ענק"]
+        },
+        node_5: {
+            id: "node_5",
+            title: "JavaScript Expert",
+            subtitle: "מנועי הרצה, פיתוח אסינכרוני מבוזר ופרוטוקולים בזמן אמת",
+            icon: "javascript",
+            color: "#eab308",
+            totalLessons: 130,
+            baseLessonsNames: ["הבנת ה-Event Loop ומנוע V8", "פיתוח שרתים מאובטחים ב-Node.js", "עבודה עם WebSockets בזמן אמת", "אבטחת JWT וניהול Sessions", "מניפולציות DOM מתקדמות בריאקט", "פיתוח חבילות NPM מותאמות", "בניית כלי תקשורת פנימיים", "תכנות פונקציונלי מתקדם ב-JS", "ניהול זכרון ודליפות זכרון בדפדפן", "פרוטוקול HTTP/3 ושיפורי ביצועים"]
+        },
+        node_6: {
+            id: "node_6",
+            title: "Cryptography",
+            subtitle: "הצפנות סימטריות, אסימטריות, חתימות ופרוטוקולי הגנה",
+            icon: "vpn_key",
+            color: "#ec4899",
+            totalLessons: 130,
+            baseLessonsNames: ["מנגנון ההצפנה AES-256", "מפתחות ציבוריים ופרטיים RSA", "חתימות דיגיטליות ו-Hashing", "פרוטוקול הפיצוח Diffie-Hellman", "ארכיטקטורת אבטחת TLS/SSL", "מתקפות חשיפת מפתחות כושלים", "מערכות בלוקצ'יין מבוזרות", "הצפנה הומומורפית מתקדמת", "פרוטוקול הוכחה באפס ידיעה ZKP", "עקרונות הצפנה פוסט-קוונטית PQC"]
+        },
+        node_7: {
+            id: "node_7",
+            title: "Penetration Testing",
+            subtitle: "בדיקות חדירות אקטיביות, מציאת חולשות מעשית ודיווח הנדסי",
+            icon: "biotech",
+            color: "#f97316",
+            totalLessons: 130,
+            baseLessonsNames: ["סריקות רשת מתקדמות ב-Nmap", "ניצול חולשות באמצעות Metasploit", "הזרקות קוד SQL Injection", "מתקפות Cross-Site Scripting XSS", "עקיפת מנגנוני אנטי-וירוס", "העלאת הרשאות Privilege Escalation", "כתיבת דוחות הנדסיים מוסמכים", "טכניקות Active Directory Pivoting", "פריצת פרוטוקולי אימות כגון Kerberos", "בדיקות חדירות לאפליקציות מובייל iOS/Android"]
+        }
+    };
+
+    // 2. משתני מצב אפליקטיביים גלובליים
+    let activeTopicId = null;
+    let activeLessonIndex = 1;
+    let userProgress = {};
+
+    // 3. פונקציית כתיבה ורישום לטרמינל הצדי
+    function logToTerminal(message, type = "info") {
+        const container = document.getElementById("terminal-log-container");
+        if (!container) return;
+        const p = document.createElement("p");
+        const time = new Date().toLocaleTimeString();
+        
+        if (type === "success") p.className = "text-accent-green";
+        else if (type === "error") p.className = "text-accent-red";
+        else if (type === "warn") p.className = "text-amber-400";
+        else p.className = "text-primary";
+        
+        p.innerHTML = `[${time}] ${message}`;
+        container.appendChild(p);
+        container.scrollTop = container.scrollHeight;
+    }
+
+    // 4. אתחול מפת ההתקדמות של המשתמש מתוך LocalStorage או יצירת מפה ריקה מאופסת
+    function initUserProgress() {
+        const saved = localStorage.getItem("cyber_os_skill_progress");
+        if (saved) {
+            try {
+                userProgress = JSON.parse(saved);
+                logToTerminal("User structural database synced from local cache.", "success");
+            } catch (e) {
+                buildFreshProgressObject();
+            }
+        } else {
+            buildFreshProgressObject();
+        }
+        recalculateAllTreeMechanics();
+    }
+
+    function buildFreshProgressObject() {
+        userProgress = {};
+        Object.keys(skillTreeData).forEach(nodeId => {
+            userProgress[nodeId] = {};
+            for (let i = 1; i <= 130; i++) {
+                // כל שיעור מיוצג ע"י מערך של 5 בוליאנים עבור 5 שלביו
+                userProgress[nodeId][i] = [false, false, false, false, false]; 
+            }
+        });
+        saveProgressToStorage();
+        logToTerminal("New clean grid matrix generated for agent tracking.", "warn");
+    }
+
+    function saveProgressToStorage() {
+        localStorage.setItem("cyber_os_skill_progress", JSON.stringify(userProgress));
+    }
+
+    // 5. חישוב כולל של הנתונים, מצבי הנעילה, אחוזים ועדכון ויזואלי של אלמנטים בקנבס וב-SVG
+    function recalculateAllTreeMechanics() {
+        const nodesCompletionStats = {};
+
+        // חישוב אחוזי הצלחה לכל קודקוד
+        Object.keys(skillTreeData).forEach(nodeId => {
+            let totalSteps = 130 * 5;
+            let completedSteps = 0;
+            for (let i = 1; i <= 130; i++) {
+                const steps = userProgress[nodeId][i] || [false, false, false, false, false];
+                completedSteps += steps.filter(Boolean).length;
+            }
+            
+            const percentage = (completedSteps / totalSteps) * 100;
+            const completedLessonsCount = countCompletedLessonsForNode(nodeId);
+            nodesCompletionStats[nodeId] = {
+                percentage: percentage,
+                lessonsCompleted: completedLessonsCount
+            };
+
+            // עדכון רכיבי טקסט וברים בסיידבר
+            const label = document.getElementById(`prog-${nodeId}`);
+            if (label) label.innerText = `${completedLessonsCount} / 130`;
+            
+            const bar = document.getElementById(`bar-${nodeId}`);
+            if (bar) bar.style.width = `${percentage}%`;
+
+            const lblOnCard = document.getElementById(`lbl-${nodeId}`);
+            if (lblOnCard && nodeId === "node_1") {
+                lblOnCard.innerText = `${completedLessonsCount} / 130 שיעורים (${Math.round(percentage)}%)`;
+            }
+        });
+
+        // לוגיקת קביעת מצבי נעילה (Cascading Unlock Business Logic)
+        const node1Percent = nodesCompletionStats["node_1"].percentage;
+        const isNode2And3Unlocked = node1Percent >= 50; // תנאי: 50% מהשורש
+
+        // עדכון סטטוס קודקוד 2 ו-3
+        updateNodeLockState("node_2", isNode2And3Unlocked, nodesCompletionStats["node_2"].lessonsCompleted, "נעול • דרוש 50% בשורש 1");
+        updateNodeLockState("node_3", isNode2And3Unlocked, nodesCompletionStats["node_3"].lessonsCompleted, "נעול • דרוש 50% בשורש 1");
+
+        // עדכון סטטוס קו המוליך משורש 1 ל-2 ו-3
+        updateSVGPathColor("line-1-2", isNode2And3Unlocked ? (nodesCompletionStats["node_2"].percentage > 0 ? "#a855f7" : "#25d1f4") : "#ef4444", isNode2And3Unlocked);
+        updateSVGPathColor("line-1-3", isNode2And3Unlocked ? (nodesCompletionStats["node_3"].percentage > 0 ? "#22c55e" : "#25d1f4") : "#ef4444", isNode2And3Unlocked);
+
+        // עדכון סטטוס קודקודים משניים 4, 5, 6, 7
+        const isNode4And5Unlocked = isNode2And3Unlocked && (nodesCompletionStats["node_2"].percentage >= 40);
+        const isNode6And7Unlocked = isNode2And3Unlocked && (nodesCompletionStats["node_3"].percentage >= 40);
+
+        updateNodeLockState("node_4", isNode4And5Unlocked, nodesCompletionStats["node_4"].lessonsCompleted, isNode2And3Unlocked ? "נעול • דרוש 40% בפיתוח תוכנה" : "🔒 נעול גלובלית");
+        updateNodeLockState("node_5", isNode4And5Unlocked, nodesCompletionStats["node_5"].lessonsCompleted, isNode2And3Unlocked ? "נעול • דרוש 40% בפיתוח תוכנה" : "🔒 נעול גלובלית");
+        updateNodeLockState("node_6", isNode6And7Unlocked, nodesCompletionStats["node_6"].lessonsCompleted, isNode2And3Unlocked ? "נעול • דרוש 40% באבטחת מידע" : "🔒 נעול גלובלית");
+        updateNodeLockState("node_7", isNode6And7Unlocked, nodesCompletionStats["node_7"].lessonsCompleted, isNode2And3Unlocked ? "נעול • דרוש 40% באבטחת מידע" : "🔒 נעול גלובלית");
+
+        // עדכון קווי רשת פנימיים
+        updateSVGPathColor("line-2-4", isNode4And5Unlocked ? "#25d1f4" : "#334155", isNode4And5Unlocked);
+        updateSVGPathColor("line-2-5", isNode4And5Unlocked ? "#eab308" : "#334155", isNode4And5Unlocked);
+        updateSVGPathColor("line-3-6", isNode6And7Unlocked ? "#ec4899" : "#334155", isNode6And7Unlocked);
+        updateSVGPathColor("line-3-7", isNode6And7Unlocked ? "#f97316" : "#334155", isNode6And7Unlocked);
+
+        // חישוב פתיחת שלב קצה גלובלי (Final Node Apex Apex)
+        let totalNodesPassed80 = 0;
+        Object.keys(skillTreeData).forEach(nId => {
+            if (nodesCompletionStats[nId].percentage >= 80) totalNodesPassed80++;
+        });
+
+        const isFinalUnlocked = totalNodesPassed80 === 7;
+        const finalCard = document.getElementById("card-node-final");
+        const finalWrapper = document.getElementById("wrapper-node-final");
+        const finalIcon = document.getElementById("icon-node-final");
+        
+        if (finalCard && finalWrapper && finalIcon) {
+            if (isFinalUnlocked) {
+                finalCard.className = "absolute top-[330px] right-[100px] opacity-100 grayscale-0 transition-all duration-700 cursor-pointer animate-bounce shadow-2xl";
+                finalWrapper.className = "size-24 rounded-full border-4 border-solid border-emerald-500 flex items-center justify-center bg-emerald-950/70 shadow-[0_0_25px_rgba(34,197,94,0.6)] text-emerald-400";
+                finalIcon.innerText = "workspace_premium";
+                finalCard.onclick = () => alert("ACCESS GRANTED: ברוך הבא למעבדת הקוונטום הקיצונית של Cyber_OS. כל הכבוד, סוכן על!");
+            } else {
+                finalCard.className = "absolute top-[330px] right-[100px] opacity-25 grayscale transition-all duration-700";
+                finalWrapper.className = "size-24 rounded-full border-4 border-dashed border-slate-800 flex items-center justify-center bg-slate-900/40 shadow-inner";
+                finalIcon.innerText = "lock_hazard";
+                finalCard.onclick = null;
+            }
+        }
+
+        // עדכון צבעי קווי קישור סופיים אל צומת האפקס
+        updateSVGPathColor("line-to-final-4", isFinalUnlocked ? "#22c55e" : "#1e293b", isFinalUnlocked);
+        updateSVGPathColor("line-to-final-5", isFinalUnlocked ? "#22c55e" : "#1e293b", isFinalUnlocked);
+        updateSVGPathColor("line-to-final-6", isFinalUnlocked ? "#22c55e" : "#1e293b", isFinalUnlocked);
+        updateSVGPathColor("line-to-final-7", isFinalUnlocked ? "#22c55e" : "#1e293b", isFinalUnlocked);
+
+        // עדכון התראות קטנות בסיידבר
+        const notice1 = document.getElementById("lock-status-notice");
+        if (notice1) {
+            if (node1Percent >= 50) {
+                notice1.innerText = "✅ דרישת שורש הושגה! הענפים נפתחו.";
+                notice1.className = "text-[10px] text-accent-green font-mono pt-1";
+            } else {
+                notice1.innerText = `🔒 דרוש 50% בשורש (חסר עוד ${Math.ceil(50 - node1Percent)}%)`;
+                notice1.className = "text-[10px] text-accent-red font-mono pt-1";
+            }
+        }
+        
+        const notice2 = document.getElementById("lock-status-notice-node2");
+        if (notice2) {
+            if (!isNode2And3Unlocked) {
+                notice2.innerText = "נעול עקב תלות בשורש 1";
+                notice2.className = "text-[10px] text-slate-500 font-mono pt-0.5";
+            } else if (nodesCompletionStats["node_2"].percentage < 40) {
+                notice2.innerText = `🔒 פתוח. דרוש 40% לפתיחת תתי-ענפים 4 ו-5 (${Math.round(nodesCompletionStats["node_2"].percentage)}%/40%)`;
+                notice2.className = "text-[10px] text-purple-400 font-mono pt-0.5";
+            } else {
+                notice2.innerText = "✅ הושג יעד 40% לתתי-ענפים!";
+                notice2.className = "text-[10px] text-accent-green font-mono pt-0.5";
+            }
+        }
+
+        const notice3 = document.getElementById("lock-status-notice-node3");
+        if (notice3) {
+            if (!isNode2And3Unlocked) {
+                notice3.innerText = "נעול עקב תלות בשורש 1";
+                notice3.className = "text-[10px] text-slate-500 font-mono pt-0.5";
+            } else if (nodesCompletionStats["node_3"].percentage < 40) {
+                notice3.innerText = `🔒 פתוח. דרוש 40% לפתיחת תתי-ענפים 6 ו-7 (${Math.round(nodesCompletionStats["node_3"].percentage)}%/40%)`;
+                notice3.className = "text-[10px] text-accent-green font-mono pt-0.5";
+            } else {
+                notice3.innerText = "✅ הושג יעד 40% לתתי-ענפים!";
+                notice3.className = "text-[10px] text-accent-green font-mono pt-0.5";
+            }
+        }
+    }
+
+    function countCompletedLessonsForNode(nodeId) {
+        let count = 0;
+        for (let i = 1; i <= 130; i++) {
+            const steps = userProgress[nodeId][i] || [false, false, false, false, false];
+            if (steps.every(Boolean)) count++;
+        }
+        return count;
+    }
+
+    // 6. פונקציית עזר לעדכון המראה הוויזואלי של הקודקודים לפי מצב נעילתם
+    function updateNodeLockState(nodeId, isUnlocked, completedLessons, lockMessage) {
+        const card = document.getElementById(`card-${nodeId}`);
+        const wrapper = document.getElementById(`wrapper-node-${nodeId}`);
+        const icon = document.getElementById(`icon-node-${nodeId}`);
+        const lbl = document.getElementById(`lbl-${nodeId}`);
+        const title = document.getElementById(`title-node-${nodeId}`);
+        const data = skillTreeData[nodeId];
+
+        if (!card || !wrapper || !icon || !lbl) return;
+
+        if (isUnlocked) {
+            card.classList.remove("opacity-40", "opacity-30");
+            card.classList.add("opacity-100", "cursor-pointer");
+            wrapper.style.borderColor = data.color;
+            icon.className = "material-symbols-outlined text-3xl";
+            icon.style.color = data.color;
+            icon.innerText = data.icon;
+            
+            // בדיקה אם קודקוד הושלם ב-100%
+            let allDone = true;
+            for(let i=1; i<=130; i++) {
+                if(!userProgress[nodeId][i].every(Boolean)) { allDone = false; break; }
+            }
+            
+            if(allDone) {
+                wrapper.className = `size-20 rounded-xl bg-surface-dark border-2 border-accent-green flex items-center justify-center skill-node-glow-completed group-hover:scale-105 transition-all`;
+                icon.innerText = "task_alt";
+                icon.style.color = "#22c55e";
+                lbl.innerText = `130 / 130 הושלמו! 🎉`;
+                lbl.className = "text-[10px] text-accent-green font-mono mt-0.5 font-bold";
+            } else {
+                wrapper.className = `size-20 rounded-xl bg-surface-dark flex items-center justify-center skill-node-glow group-hover:scale-105 transition-all`;
+                lbl.innerText = `${completedLessons} / 130 שיעורים`;
+                lbl.className = "text-[10px] text-primary font-mono mt-0.5 font-bold";
+                lbl.style.color = data.color;
+            }
+            if(title) title.className = "text-white font-bold text-sm transition-colors";
+        } else {
+            card.classList.remove("opacity-100", "cursor-pointer");
+            card.classList.add(nodeId === "node_2" || nodeId === "node_3" ? "opacity-40" : "opacity-30");
+            wrapper.className = "size-20 rounded-xl bg-surface-dark border-2 border-accent-red flex items-center justify-center skill-node-glow-locked group-hover:scale-105 transition-all";
+            icon.innerText = "lock";
+            icon.className = "material-symbols-outlined text-accent-red text-3xl";
+            icon.style.color = "#ef4444";
+            lbl.innerText = lockMessage;
+            lbl.className = "text-[10px] text-accent-red font-mono mt-0.5 font-bold";
+            if(title) title.className = "text-slate-500 font-bold text-sm transition-colors";
+        }
+    }
+
+    // 7. פונקציית עזר לעדכון צבע ומצב קווי הקישור ב-SVG
+    function updateSVGPathColor(pathId, color, isUnlocked) {
+        const path = document.getElementById(pathId);
+        if (!path) return;
+        path.setAttribute("stroke", color);
+        if (isUnlocked) {
+            path.removeAttribute("stroke-dasharray");
+            path.setAttribute("stroke-width", "2.5");
+        } else {
+            path.setAttribute("stroke-dasharray", "6,4");
+            path.setAttribute("stroke-width", "2");
+        }
+    }
+
+    // 8. פונקציית פתיחת המודל וטעינת התוכן בהתאם לצומת הנבחר
+    function openTopicModal(topicId) {
+        // מניעת כניסה לקודקודים נעולים
+        if (topicId !== "node_1") {
+            const node1Percent = countCompletedLessonsForNode("node_1") / 130 * 100;
+            if (node1Percent < 50) {
+                logToTerminal(`Access denied to [${skillTreeData[topicId].title}]. Root module dependency missing.`, "error");
+                alert("🔒 גישה חסומה! עליך להגיע ל-50% התקדמות לפחות בפרק 'יסודות המחשוב' כדי לפתוח ענף זה.");
+                return;
+            }
+            if ((topicId === "node_4" || topicId === "node_5") && (countCompletedLessonsForNode("node_2") / 130 * 100 < 40)) {
+                alert("🔒 גישה חסומה! עליך להגיע ל-40% התקדמות בפרק 'פיתוח תוכנה'.");
+                return;
+            }
+            if ((topicId === "node_6" || topicId === "node_7") && (countCompletedLessonsForNode("node_3") / 130 * 100 < 40)) {
+                alert("🔒 גישה חסומה! עליך להגיע ל-40% התקדמות בפרק 'אבטחת מידע'.");
+                return;
+            }
+        }
+
+        activeTopicId = topicId;
+        activeLessonIndex = 1;
+        const topicData = skillTreeData[topicId];
+
+        document.getElementById("modal-topic-title").innerText = topicData.title;
+        document.getElementById("modal-topic-subtitle").innerText = topicData.subtitle;
+        document.getElementById("modal-topic-icon").innerText = topicData.icon;
+        
+        const container = document.getElementById("modal-icon-container");
+        if(container) container.style.color = topicData.color;
+
+        renderLessonsList();
+        renderActiveLessonDetails();
+
+        document.getElementById("topic-modal").classList.remove("hidden");
+        logToTerminal(`Topic workspace [${topicData.title}] opened for structural training.`, "info");
+    }
+
+    function closeTopicModal() {
+        document.getElementById("topic-modal").addClassName = "hidden"; // fallback קטן
+        document.getElementById("topic-modal").classList.add("hidden");
+        recalculateAllTreeMechanics();
+        logToTerminal("Topic workspace synchronized and stored safely in cloud kernel.", "success");
+    }
+
+    // 9. בנייה ורינדור דינמי של רשימת 130 השיעורים בטור הימני של המודל
+    function renderLessonsList() {
+        const container = document.getElementById("lessons-list-container");
+        if (!container) return;
+        container.innerHTML = "";
+
+        const topicData = skillTreeData[activeTopicId];
+        
+        // יצירת 130 שיעורים. עבור הראשונים נשתמש בשמות האמיתיים, והשאר ייטענו כשיעורים מתקדמים ממוספרים
+        for (let i = 1; i <= 130; i++) {
+            const steps = userProgress[activeTopicId][i] || [false, false, false, false, false];
+            const completedStepsCount = steps.filter(Boolean).length;
+            const isCompleted = completedStepsCount === 5;
+            const isInProgress = completedStepsCount > 0 && completedStepsCount < 5;
+
+            let lessonTitle = "";
+            if (i <= topicData.baseLessonsNames.length) {
+                lessonTitle = `${i}. ${topicData.baseLessonsNames[i - 1]}`;
+            } else {
+                lessonTitle = `${i}. מחקר מעשי וטכניקות מתקדמות_${i}`;
+            }
+
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.onclick = () => {
+                activeLessonIndex = i;
+                renderActiveLessonDetails();
+                // הדגשת הכפתור הנוכחי
+                const allButtons = container.querySelectorAll("button");
+                allButtons.forEach(b => b.classList.remove("border-primary", "bg-primary/5", "text-white"));
+                btn.classList.add("border-primary", "bg-primary/5", "text-white");
+            };
+
+            // סגנון כפתור שיעור דינמי מבוסס מצב
+            let stateBorder = "border-white/5";
+            let stateText = "text-slate-400";
+            let iconIndicator = "circle";
+            let iconColor = "text-slate-600";
+
+            if (isCompleted) {
+                stateBorder = "border-accent-green/30 bg-accent-green/5";
+                stateText = "text-emerald-400 font-bold";
+                iconIndicator = "task_alt";
+                iconColor = "text-accent-green";
+            } else if (isInProgress) {
+                stateBorder = "border-secondary/30 bg-secondary/5";
+                stateText = "text-purple-300";
+                iconIndicator = "published_with_changes";
+                iconColor = "text-secondary";
+            }
+
+            if (i === activeLessonIndex) {
+                stateBorder = "border-primary bg-primary/10 shadow-sm";
+                stateText = "text-white font-black";
+            }
+
+            btn.className = `w-full text-right p-2.5 rounded-xl border ${stateBorder} ${stateText} hover:bg-white/5 transition-all flex items-center justify-between text-xs`;
+            btn.innerHTML = `
+                <span class="truncate max-w-[190px]">${lessonTitle}</span>
+                <span class="material-symbols-outlined text-sm ${iconColor} shrink-0">${iconIndicator}</span>
+            `;
+
+            container.appendChild(btn);
+        }
+    }
+
+    // 10. רינדור עדכון פרטי השיעור הספציפי שנבחר בטור השמאלי של המודל
+    function renderActiveLessonDetails() {
+        const topicData = skillTreeData[activeTopicId];
+        let titleStr = "";
+        if (activeLessonIndex <= topicData.baseLessonsNames.length) {
+            titleStr = topicData.baseLessonsNames[activeLessonIndex - 1];
+        } else {
+            titleStr = `מחקר מעשי וטכניקות קצה מסוג קוונטום - קטע קוד ${activeLessonIndex}`;
+        }
+
+        document.getElementById("lesson-badge").innerText = `${activeTopicId.toUpperCase()}_L${activeLessonIndex}`;
+        document.getElementById("lesson-detail-title").innerText = `${activeLessonIndex}. ${titleStr}`;
+
+        const steps = userProgress[activeTopicId][activeLessonIndex] || [false, false, false, false, false];
+        const completedCount = steps.filter(Boolean).length;
+        document.getElementById("lesson-step-ratio").innerText = `${completedCount} / 5 הושלמו`;
+
+        // עדכון כפתורי סימון הוי (Buttons Check States)
+        for (let s = 0; s < 5; s++) {
+            const btn = document.getElementById(`btn-step-${s}`);
+            if (!btn) continue;
+
+            if (steps[s]) {
+                btn.innerText = "הושלם ✓";
+                btn.className = "px-4 py-2 rounded-lg bg-accent-green text-background-dark text-xs font-bold transition-all whitespace-nowrap shadow-md";
+            } else {
+                btn.innerText = "סמן כהושלם";
+                btn.className = "px-4 py-2 rounded-lg bg-white/5 hover:bg-primary hover:text-background-dark border border-white/10 text-xs font-bold transition-all whitespace-nowrap shadow-sm";
+            }
+        }
+    }
+
+    // 11. פונקציה לשינוי וסימון של שלב (תת-משימה) כהושלם או לא הושלם בשיעור הפעיל
+    function toggleStepCompleted(stepIndex) {
+        if (!activeTopicId || !activeLessonIndex) return;
+
+        const currentSteps = userProgress[activeTopicId][activeLessonIndex];
+        currentSteps[stepIndex] = !currentSteps[stepIndex]; // היפוך מצב בוליאני
+        
+        userProgress[activeTopicId][activeLessonIndex] = currentSteps;
+        saveProgressToStorage();
+
+        // עדכון קל של נקודות גלובליות בצורה פיקטיבית ויפה בחווית המשתמש
+        if(currentSteps[stepIndex]) {
+            const currentXp = parseInt(document.getElementById("global-xp-counter").innerText.replace(/,/g, ''));
+            document.getElementById("global-xp-counter").innerText = (currentXp + 250).toLocaleString();
+            logToTerminal(`Agent gained +250 XP from [${activeTopicId}_L${activeLessonIndex}_S${stepIndex+1}].`, "success");
+        }
+
+        // רינדור מחדש של המצבים המקומיים במודל
+        renderActiveLessonDetails();
+        
+        // עדכון נקודתי של הכפתור ברשימה הימנית מבלי לרנדר מחדש את כל ה-130 כדי לשמור על ביצועים מהירים
+        renderLessonsList();
+    }
+
+    // 12. אתחול המערכת עם טעינת הדף
+    window.onload = function() {
+        initUserProgress();
+        logToTerminal("Cyber_OS Skill Engine fully operational. Grid is live.", "success");
+    };
+</script>
+
+</body>
+</html>

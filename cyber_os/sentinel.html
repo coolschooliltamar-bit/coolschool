@@ -1,0 +1,850 @@
+<!DOCTYPE html>
+<html class="dark" lang="en">
+<head>
+    <meta charset="utf-8"/>
+    <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+    <title>CyberPath | Nexus Authenticated Sovereign OS</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet"/>
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+    
+    <script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    colors: {
+                        "galaxy-deep": "#04020d",
+                        "galaxy-core": "#0a061e",
+                        "galaxy-bright": "#160f3d",
+                        "glass-surface": "rgba(13, 8, 38, 0.45)",
+                        "glass-border": "rgba(0, 240, 255, 0.18)",
+                        "glass-border-purple": "rgba(187, 79, 255, 0.22)",
+                        "neon-cyan": "#00f0ff",
+                        "neon-purple": "#bc34fa",
+                        "neon-pink": "#ff2a85",
+                        "threat-crit": "#ff253a",
+                        "threat-warn": "#ffaa00",
+                        "data-stream": "#00b0ff",
+                        "text-main": "#e2e4f0",
+                        "text-muted": "#8a8fa3"
+                    },
+                    fontFamily: {
+                        "headline": ["Hanken Grotesk", "sans-serif"],
+                        "code": ["JetBrains Mono", "monospace"]
+                    },
+                    boxShadow: {
+                        "cyan-glow": "0 0 20px rgba(0, 240, 255, 0.25)",
+                        "purple-glow": "0 0 25px rgba(188, 52, 250, 0.2)",
+                        "pink-glow": "0 0 15px rgba(255, 42, 133, 0.3)"
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        .scanlines {
+            background: linear-gradient(rgba(18, 10, 36, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(188, 52, 250, 0.03), rgba(0, 240, 255, 0.02), rgba(255, 42, 133, 0.03));
+            background-size: 100% 4px, 4px 100%;
+            pointer-events: none;
+        }
+        .cyber-glass-panel {
+            background: rgba(10, 5, 28, 0.6);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(0, 240, 255, 0.15);
+        }
+        .crt-glow-text {
+            text-shadow: 0 0 8px rgba(0, 240, 255, 0.5);
+        }
+        .purple-glow-text {
+            text-shadow: 0 0 8px rgba(188, 52, 250, 0.5);
+        }
+        .custom-scroller::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        .custom-scroller::-webkit-scrollbar-track {
+            background: rgba(4, 2, 13, 0.5);
+        }
+        .custom-scroller::-webkit-scrollbar-thumb {
+            background: rgba(188, 52, 250, 0.4);
+            border-radius: 4px;
+        }
+        .custom-scroller::-webkit-scrollbar-thumb:hover {
+            background: rgba(0, 240, 255, 0.6);
+        }
+    </style>
+</head>
+<body class="bg-galaxy-deep text-text-main font-headline overflow-hidden selection:bg-neon-purple/40 selection:text-white">
+
+    <div class="scanlines absolute inset-0 z-50 pointer-events-none opacity-40"></div>
+
+    <div id="access-gateway" class="fixed inset-0 z-50 flex items-center justify-center bg-gradient-to-br from-galaxy-deep via-galaxy-core to-black px-4 overflow-y-auto custom-scroller py-8">
+        <div class="w-full max-w-lg cyber-glass-panel p-8 rounded-2xl border-neon-cyan/30 shadow-cyan-glow relative">
+            <div class="absolute top-4 right-4 flex gap-1.5">
+                <div class="w-3 h-3 rounded-full bg-threat-crit"></div>
+                <div class="w-3 h-3 rounded-full bg-threat-warn"></div>
+                <div class="w-3 h-3 rounded-full bg-neon-cyan animate-pulse"></div>
+            </div>
+            
+            <div class="text-center mb-8">
+                <div class="inline-flex p-3 bg-neon-cyan/10 border border-neon-cyan/40 rounded-xl mb-4 shadow-cyan-glow">
+                    <span class="material-symbols-outlined text-4xl text-neon-cyan" id="lock-icon">fingerprint</span>
+                </div>
+                <h1 class="text-3xl font-black uppercase tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-neon-cyan via-neon-purple to-neon-pink crt-glow-text">
+                    CyberPath Portal Login
+                </h1>
+                <p class="text-text-muted font-code text-xs mt-2 uppercase tracking-widest" id="gateway-subtitle">
+                    Secure Database Node Authentication
+                </p>
+            </div>
+
+            <div class="space-y-5 text-right" id="login-form-container">
+                <div class="space-y-2">
+                    <label class="block font-code text-xs text-neon-cyan uppercase font-bold tracking-wider">
+                        שם משתמש / מזהה סייבר
+                    </label>
+                    <input type="text" id="user-identity" value="Student_Alpha" class="w-full bg-galaxy-deep/80 border border-glass-border focus:border-neon-cyan focus:ring-1 focus:ring-neon-cyan rounded-lg text-sm font-code text-text-main py-2.5 px-3 text-left">
+                </div>
+
+                <div class="space-y-2">
+                    <label class="block font-code text-xs text-neon-purple uppercase font-bold tracking-wider">
+                        מפתח גישה (Access Token)
+                    </label>
+                    <input type="password" id="user-token" value="cyber_secure_2026" class="w-full bg-galaxy-deep/80 border border-glass-border focus:border-neon-purple focus:ring-1 focus:ring-neon-purple rounded-lg text-sm font-code text-text-main py-2.5 px-3 text-left">
+                </div>
+
+                <div class="space-y-2 border-t border-glass-border pt-4">
+                    <label class="block font-code text-xs text-neon-pink uppercase font-bold tracking-wider">
+                        בחירת מסלול לימודים פעיל
+                    </label>
+                    <select id="learning-track-select" class="w-full bg-galaxy-deep/80 border border-glass-border focus:border-neon-pink focus:ring-1 focus:ring-neon-pink rounded-lg text-sm text-text-main py-2.5 px-3">
+                        <option value="none">-- בחר מסלול לימודים מוסמך --</option>
+                        <option value="software_cyber" selected>פיתוח תוכנה ואבטחת מידע</option>
+                        <option value="graphic_design">עיצוב גרפי ומולטימדיה</option>
+                        <option value="digital_marketing">שיווק דיגיטלי ורשתות</option>
+                    </select>
+                </div>
+
+                <div class="space-y-2">
+                    <label class="block font-code text-xs text-threat-warn uppercase font-bold tracking-wider">
+                        רמת התקדמות נוכחית במסלול
+                    </label>
+                    <select id="user-level-select" class="w-full bg-galaxy-deep/80 border border-glass-border focus:border-threat-warn focus:ring-1 focus:ring-threat-warn rounded-lg text-sm text-text-main py-2.5 px-3">
+                        <option value="beginner">שלב א': יסודות (Novice Developer)</option>
+                        <option value="intermediate">שלב ב': מתקדם (Core Engineer)</option>
+                        <option value="advanced">שלב ג': מומחה (Cyber Guardian)</option>
+                    </select>
+                </div>
+
+                <div class="pt-4">
+                    <button onclick="processSystemLogin()" class="w-full py-3 bg-gradient-to-r from-neon-cyan via-neon-purple to-neon-pink font-code font-bold text-sm tracking-widest text-galaxy-deep uppercase shadow-cyan-glow hover:brightness-125 transition-all rounded-xl active:scale-[0.98]">
+                        Verify Identity & Scan Level
+                    </button>
+                    <p id="gate-error" class="text-threat-crit text-xs font-code text-center mt-3 hidden font-bold uppercase tracking-wider">
+                        [ACCESS DENIED] UNAUTHORIZED TRACK. YOU MUST BE IN 'פיתוח תוכנה ואבטחת מידע'.
+                    </p>
+                </div>
+            </div>
+
+            <div class="hidden flex-col items-center justify-center py-12 space-y-4" id="gateway-scanning-container">
+                <span class="material-symbols-outlined text-5xl text-neon-cyan animate-spin">sync_saved_locally</span>
+                <p class="font-code text-xs text-neon-cyan uppercase tracking-widest animate-pulse" id="scan-status-text">
+                    Verifying Credentials against DB Node...
+                </p>
+                <div class="w-48 bg-galaxy-deep h-1.5 rounded-full overflow-hidden border border-glass-border">
+                    <div id="scan-progress-bar" class="bg-gradient-to-r from-neon-cyan to-neon-purple h-full transition-all duration-300" style="width: 0%"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <div id="master-os" class="w-full h-screen hidden flex flex-col relative z-10 select-none">
+        
+        <header class="h-16 w-full border-b border-glass-border bg-galaxy-core/70 backdrop-blur-md flex justify-between items-center px-6 shrink-0 z-30">
+            <div class="flex items-center gap-8">
+                <div class="flex items-center gap-2 cursor-pointer" onclick="switchView('dashboard')">
+                    <span class="w-3 h-3 bg-gradient-to-br from-neon-cyan to-neon-purple rounded-sm shadow-cyan-glow animate-pulse"></span>
+                    <span class="font-headline font-extrabold text-xl tracking-tighter uppercase text-white crt-glow-text">CyberPath<span class="text-neon-cyan text-xs font-code ml-1 font-normal">v4.5</span></span>
+                </div>
+                
+                <nav class="hidden md:flex items-center gap-1 font-code text-xs">
+                    <button onclick="switchView('dashboard')" class="nav-tab px-4 py-2 text-neon-cyan border-b border-neon-cyan bg-neon-cyan/5 transition-all" id="tab-dashboard-top">DASHBOARD</button>
+                    <button onclick="switchView('threat')" class="nav-tab px-4 py-2 text-text-muted hover:text-white transition-all" id="tab-threat-top">THREAT_ENGINE</button>
+                    <button onclick="switchView('security')" class="nav-tab px-4 py-2 text-text-muted hover:text-white transition-all" id="tab-security-top">SECURITY_ENGINE</button>
+                    <button onclick="switchView('skill')" class="nav-tab px-4 py-2 text-text-muted hover:text-white transition-all" id="tab-skill-top">SKILL_TREE</button>
+                    <button onclick="switchView('archive')" class="nav-tab px-4 py-2 text-text-muted hover:text-white transition-all" id="tab-archive-top">TACTICAL_ARCHIVE</button>
+                    <button onclick="switchView('status')" class="nav-tab px-4 py-2 text-text-muted hover:text-white transition-all" id="tab-status-top">SYSTEM_STATUS</button>
+                </nav>
+            </div>
+
+            <div class="flex items-center gap-4">
+                <div class="hidden lg:flex items-center gap-2 px-3 py-1 bg-galaxy-deep/80 border border-glass-border rounded-lg">
+                    <span class="material-symbols-outlined text-neon-cyan text-sm animate-pulse" id="status-pulse-dot">sensors</span>
+                    <span class="font-code text-[11px] text-text-muted">TRACK_AUTH: <span class="text-neon-cyan font-bold" id="header-track-badge">CONNECTED</span></span>
+                </div>
+                <div class="hidden sm:flex items-center gap-2 px-3 py-1 bg-galaxy-deep/80 border border-glass-border rounded-lg">
+                    <span class="font-code text-[11px] text-text-muted">LEVEL: <span class="text-neon-purple font-bold uppercase" id="header-level-badge">NONE</span></span>
+                </div>
+                <button onclick="logoutSystem()" class="material-symbols-outlined text-text-muted hover:text-threat-crit cursor-pointer text-xl transition-colors">logout</button>
+                <div class="h-9 w-9 bg-galaxy-bright border border-neon-purple/50 rounded-lg flex items-center justify-center shadow-purple-glow">
+                    <span class="material-symbols-outlined text-neon-cyan">admin_panel_settings</span>
+                </div>
+            </div>
+        </header>
+
+        <div class="flex flex-1 w-full overflow-hidden relative">
+            
+            <aside class="w-64 border-r border-glass-border bg-galaxy-core/40 backdrop-blur-md flex flex-col shrink-0 z-20">
+                <div class="p-4 border-b border-glass-border bg-galaxy-bright/20 flex items-center gap-3">
+                    <div class="h-10 w-10 border border-neon-cyan/40 flex items-center justify-center rounded-lg bg-neon-cyan/5 shadow-cyan-glow">
+                        <span class="material-symbols-outlined text-neon-cyan text-2xl" id="sidebar-avatar-icon">shield</span>
+                    </div>
+                    <div>
+                        <h4 class="font-code text-xs font-bold text-white tracking-wider truncate w-40" id="sidebar-username-text">USER_IDENTITY</h4>
+                        <p class="font-code text-[10px] text-neon-purple uppercase font-semibold tracking-wider" id="sidebar-level-text">LEVEL_STRING</p>
+                    </div>
+                </div>
+
+                <nav class="flex-1 p-3 space-y-1 overflow-y-auto custom-scroller font-code text-xs">
+                    <p class="text-[10px] uppercase font-bold tracking-widest text-text-muted/60 px-3 pt-2 pb-1">Core Modules</p>
+                    <button onclick="switchView('dashboard')" id="btn-dashboard-side" class="side-btn w-full text-left px-3 py-2.5 bg-neon-cyan/10 border-l-2 border-neon-cyan text-white rounded-r flex items-center gap-3 transition-all">
+                        <span class="material-symbols-outlined text-sm text-neon-cyan">space_dashboard</span>
+                        Dashboard View
+                    </button>
+                    <button onclick="switchView('threat')" id="btn-threat-side" class="side-btn w-full text-left px-3 py-2.5 text-text-muted hover:text-white hover:bg-galaxy-bright/30 rounded-r flex items-center gap-3 transition-all">
+                        <span class="material-symbols-outlined text-sm">thunderstorm</span>
+                        Threat Engine
+                    </button>
+                    <button onclick="switchView('security')" id="btn-security-side" class="side-btn w-full text-left px-3 py-2.5 text-text-muted hover:text-white hover:bg-galaxy-bright/30 rounded-r flex items-center gap-3 transition-all">
+                        <span class="material-symbols-outlined text-sm">gpp_good</span>
+                        Security Engine
+                    </button>
+                    
+                    <p class="text-[10px] uppercase font-bold tracking-widest text-text-muted/60 px-3 pt-4 pb-1">Intelligence & Dev</p>
+                    <button onclick="switchView('skill')" id="btn-skill-side" class="side-btn w-full text-left px-3 py-2.5 text-text-muted hover:text-white hover:bg-galaxy-bright/30 rounded-r flex items-center gap-3 transition-all">
+                        <span class="material-symbols-outlined text-sm">account_tree</span>
+                        Skill Architecture
+                    </button>
+                    <button onclick="switchView('archive')" id="btn-archive-side" class="side-btn w-full text-left px-3 py-2.5 text-text-muted hover:text-white hover:bg-galaxy-bright/30 rounded-r flex items-center gap-3 transition-all">
+                        <span class="material-symbols-outlined text-sm">inventory_2</span>
+                        Tactical Archive
+                    </button>
+                    <button onclick="switchView('status')" id="btn-status-side" class="side-btn w-full text-left px-3 py-2.5 text-text-muted hover:text-white hover:bg-galaxy-bright/30 rounded-r flex items-center gap-3 transition-all">
+                        <span class="material-symbols-outlined text-sm">settings_input_component</span>
+                        System Integrity
+                    </button>
+                </nav>
+
+                <div class="p-4 border-t border-glass-border bg-galaxy-deep/80">
+                    <button onclick="triggerQuickScan()" class="w-full py-2.5 bg-gradient-to-r from-neon-cyan to-neon-purple font-code text-xs font-bold text-galaxy-deep uppercase rounded tracking-wider shadow-cyan-glow hover:brightness-110 active:scale-95 transition-all">
+                        INTEGRITY SCAN
+                    </button>
+                </div>
+            </aside>
+
+            <main class="flex-1 bg-gradient-to-br from-galaxy-deep to-galaxy-core p-6 overflow-y-auto custom-scroller relative z-10 text-right">
+                
+                <div id="view-dashboard" class="view-pane space-y-6">
+                    <div class="flex flex-row-reverse justify-between items-center border-b border-glass-border pb-4">
+                        <div class="text-right">
+                            <h2 class="text-2xl font-black text-white uppercase tracking-tight" id="dashboard-welcome-title">Tactical Sovereign Center</h2>
+                            <p class="text-xs text-text-muted font-code uppercase">Central command metrics loaded for your authenticated profile.</p>
+                        </div>
+                        <span class="px-3 py-1 bg-neon-cyan/10 border border-neon-cyan/30 text-neon-cyan font-code text-xs uppercase tracking-widest rounded shadow-cyan-glow">SYSTEM_ONLINE</span>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div class="cyber-glass-panel p-4 rounded-xl flex flex-row-reverse items-center justify-between">
+                            <div class="text-right">
+                                <p class="font-code text-xs text-text-muted uppercase">אימות מסלול לימודים</p>
+                                <h3 class="text-sm font-bold text-neon-cyan mt-1" id="dash-track-name">פיתוח תוכנה ואבטחה</h3>
+                            </div>
+                            <span class="material-symbols-outlined text-3xl text-neon-cyan">verified_user</span>
+                        </div>
+                        <div class="cyber-glass-panel p-4 rounded-xl flex flex-row-reverse items-center justify-between border-neon-purple/30 shadow-purple-glow">
+                            <div class="text-right">
+                                <p class="font-code text-xs text-text-muted uppercase">רמת הרשאה במערכת</p>
+                                <h3 class="text-lg font-black text-white mt-1 uppercase text-neon-purple" id="dash-level-name">Core Engineer</h3>
+                            </div>
+                            <span class="material-symbols-outlined text-3xl text-neon-purple">military_tech</span>
+                        </div>
+                        <div class="cyber-glass-panel p-4 rounded-xl flex flex-row-reverse items-center justify-between border-neon-pink/30">
+                            <div class="text-right">
+                                <p class="font-code text-xs text-text-muted uppercase">משימות זמינות לביצוע</p>
+                                <h3 class="text-2xl font-black text-white mt-1 text-neon-pink" id="dash-tasks-count">0</h3>
+                            </div>
+                            <span class="material-symbols-outlined text-3xl text-neon-pink">assignment_late</span>
+                        </div>
+                        <div class="cyber-glass-panel p-4 rounded-xl flex flex-row-reverse items-center justify-between">
+                            <div class="text-right">
+                                <p class="font-code text-xs text-text-muted uppercase">סטטוס כספת קוד</p>
+                                <h3 class="text-base font-bold text-threat-warn mt-1" id="dash-vault-status">LOCKED</h3>
+                            </div>
+                            <span class="material-symbols-outlined text-3xl text-threat-warn">encrypted</span>
+                        </div>
+                    </div>
+
+                    <div class="cyber-glass-panel p-5 rounded-xl space-y-4">
+                        <h3 class="font-code text-xs font-bold text-white uppercase tracking-wider flex flex-row-reverse items-center gap-2">
+                            <span class="w-2 h-2 rounded-full bg-neon-cyan"></span> סיכום אבחון רמת המשתמש
+                        </h3>
+                        <p class="text-sm text-text-main leading-relaxed" id="dash-dynamic-description">
+                            המערכת טוענת את נתוני הפרופיל שלך...
+                        </p>
+                    </div>
+                </div>
+
+                <div id="view-threat" class="view-pane space-y-6 hidden h-full flex flex-col overflow-hidden">
+                    <div class="border-b border-glass-border pb-4 shrink-0">
+                        <h2 class="text-2xl font-black text-white uppercase tracking-tight">Threat Engine Tactical Terminal</h2>
+                        <p class="text-xs text-text-muted font-code uppercase">Real-time signal analysis and firewall logs linked directly to your access parameters.</p>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 flex-1 overflow-hidden min-h-[350px]">
+                        <div class="lg:col-span-8 flex flex-col cyber-glass-panel rounded-xl overflow-hidden min-h-[250px]">
+                            <div class="bg-galaxy-bright/30 border-b border-glass-border p-3 flex flex-row-reverse justify-between items-center font-code text-xs">
+                                <span class="text-white flex flex-row-reverse items-center gap-2"><span class="material-symbols-outlined text-sm text-neon-cyan animate-pulse">terminal</span> Live_Security_Stream_01</span>
+                                <span class="text-text-muted bg-galaxy-deep px-2 py-0.5 border border-glass-border text-[10px] rounded">SECURE_TUNNEL</span>
+                            </div>
+                            <div id="master-terminal-dump" class="flex-1 p-4 bg-black/40 font-code text-xs space-y-1 overflow-y-auto custom-scroller text-text-main text-left select-text">
+                                <p class="text-text-muted">[SYSTEM] Establishing log listener interface hooked into active credentials node...</p>
+                            </div>
+                        </div>
+
+                        <div class="lg:col-span-4 space-y-4">
+                            <div class="cyber-glass-panel p-4 rounded-xl space-y-3">
+                                <h3 class="font-code text-xs font-bold text-white uppercase tracking-wider flex flex-row-reverse items-center gap-2 justify-end">
+                                    רשתות הגנה זמינות לרמתך <span class="material-symbols-outlined text-sm text-neon-purple">hub</span>
+                                </h3>
+                                <div class="space-y-2 font-code text-xs text-left" id="threat-clusters-list">
+                                    </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="view-security" class="view-pane space-y-6 hidden">
+                    <div class="border-b border-glass-border pb-4">
+                        <h2 class="text-2xl font-black text-white uppercase tracking-tight">Security Engine Matrix Configuration</h2>
+                        <p class="text-xs text-text-muted font-code uppercase">Fine-tune reactive proxy parameters and lock down system boundary rules.</p>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                        <div class="lg:col-span-7 space-y-4">
+                            <div class="cyber-glass-panel p-5 rounded-xl space-y-4">
+                                <h3 class="font-code text-xs font-bold text-neon-cyan uppercase tracking-wider text-right">מנגנוני הגנה אקטיביים</h3>
+                                
+                                <div class="p-4 border border-glass-border bg-galaxy-bright/10 rounded-lg flex flex-row-reverse justify-between items-center text-right">
+                                    <div>
+                                        <h4 class="text-sm font-bold text-white font-code">Anti-SQL Injection Core Parser</h4>
+                                        <p class="text-xs text-text-muted mt-0.5">Strict lexical normalization of database inputs.</p>
+                                    </div>
+                                    <label class="relative inline-flex items-center cursor-pointer">
+                                        <input type="checkbox" checked class="sr-only peer">
+                                        <div class="w-10 h-5 bg-galaxy-deep rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-neon-cyan"></div>
+                                    </label>
+                                </div>
+
+                                <div class="p-4 border border-glass-border bg-galaxy-bright/10 rounded-lg flex flex-row-reverse justify-between items-center text-right">
+                                    <div>
+                                        <h4 class="text-sm font-bold text-white font-code">Cross-Site Scripting (XSS) Sanitizer</h4>
+                                        <p class="text-xs text-text-muted mt-0.5">Automated escape tags on text input nodes.</p>
+                                    </div>
+                                    <label class="relative inline-flex items-center cursor-pointer">
+                                        <input type="checkbox" checked class="sr-only peer">
+                                        <div class="w-10 h-5 bg-galaxy-deep rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-neon-cyan"></div>
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="lg:col-span-5 space-y-4">
+                            <div class="cyber-glass-panel p-5 rounded-xl space-y-4 text-right">
+                                <h3 class="font-code text-xs font-bold text-white uppercase tracking-wider">מערך הצפנה מבוסס הרשאה</h3>
+                                <div class="p-3 bg-galaxy-deep border border-glass-border rounded font-code text-xs text-neon-purple text-center" id="security-crypto-badge">
+                                    AES-128-BIT ACTIVE
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="view-skill" class="view-pane space-y-6 hidden">
+                    <div class="border-b border-glass-border pb-4">
+                        <h2 class="text-2xl font-black text-white uppercase tracking-tight">Software Dev & Cyber Security Skill Map</h2>
+                        <p class="text-xs text-text-muted font-code uppercase">מפת התקדמות מותאמת אישית שנפתחת ומתעדכנת בהתאם לרמה שלך בתוכנה וסייבר.</p>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" id="skill-tree-grid-container">
+                        </div>
+                </div>
+
+                <div id="view-archive" class="view-pane space-y-6 hidden">
+                    <div class="border-b border-glass-border pb-4">
+                        <h2 class="text-2xl font-black text-white uppercase tracking-tight">Sovereign Knowledge & Tactical Archive</h2>
+                        <p class="text-xs text-text-muted font-code uppercase">ארכיון חתימות איומים ופיתוח הזמין לרמת ההסמכה הנוכחית שלך.</p>
+                    </div>
+
+                    <div class="cyber-glass-panel rounded-xl overflow-hidden">
+                        <div class="overflow-x-auto custom-scroller">
+                            <table class="w-full text-right font-code text-xs direction-rtl">
+                                <thead class="bg-galaxy-deep/80 text-text-muted uppercase border-b border-glass-border text-right">
+                                    <tr>
+                                        <th class="p-4">מזהה רשומה</th>
+                                        <th class="p-4">סיווג טקטי</th>
+                                        <th class="p-4">רמת איום</th>
+                                        <th class="p-4">סטטוס הגנה</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-glass-border/40 bg-black/10" id="archive-table-body">
+                                    </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="view-status" class="view-pane space-y-6 hidden">
+                    <div class="border-b border-glass-border pb-4">
+                        <h2 class="text-2xl font-black text-white uppercase tracking-tight">System Status Hardware Matrix</h2>
+                        <p class="text-xs text-text-muted font-code uppercase">Real-time status tracking of allocated compute resources based on security rank.</p>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 text-center">
+                        <div class="cyber-glass-panel p-5 rounded-xl space-y-4">
+                            <div class="inline-flex p-3 bg-neon-cyan/10 border border-neon-cyan/40 rounded-full text-neon-cyan shadow-cyan-glow">
+                                <span class="material-symbols-outlined text-3xl">memory</span>
+                            </div>
+                            <div>
+                                <h3 class="font-code text-sm font-bold text-white uppercase">Compute Node Allocation</h3>
+                                <p class="text-xs text-text-muted mt-1 font-code" id="status-cpu-threads">16 Threads Isolated</p>
+                            </div>
+                        </div>
+
+                        <div class="cyber-glass-panel p-5 rounded-xl space-y-4">
+                            <div class="inline-flex p-3 bg-neon-purple/10 border border-neon-purple/40 rounded-full text-neon-purple shadow-purple-glow">
+                                <span class="material-symbols-outlined text-3xl">database</span>
+                            </div>
+                            <div>
+                                <h3 class="font-code text-sm font-bold text-white uppercase">Dynamic Buffer Volatility</h3>
+                                <p class="text-xs text-text-muted mt-1 font-code">ECC RAM Heap Segments</p>
+                            </div>
+                            <div class="text-xl font-bold font-code text-neon-purple purple-glow-text" id="status-ram-usage">8.0 GB Used</div>
+                        </div>
+
+                        <div class="cyber-glass-panel p-5 rounded-xl space-y-4">
+                            <div class="inline-flex p-3 bg-neon-pink/10 border border-neon-pink/40 rounded-full text-neon-pink shadow-pink-glow">
+                                <span class="material-symbols-outlined text-3xl">shield_heart</span>
+                            </div>
+                            <div>
+                                <h3 class="font-code text-sm font-bold text-white uppercase">Security Sandbox State</h3>
+                                <p class="text-xs text-text-muted mt-1 font-code text-neon-pink animate-pulse">ACTIVE SECURITY SHIELD</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </main>
+        </div>
+
+        <footer class="h-16 w-full border-t border-glass-border bg-galaxy-core/80 backdrop-blur-md p-3 shrink-0 z-30">
+            <div class="max-w-7xl mx-auto h-full flex items-center gap-4 bg-black/50 border border-glass-border rounded-lg px-4 focus-within:border-neon-cyan focus-within:shadow-cyan-glow transition-all">
+                <span class="font-code text-sm font-bold text-neon-cyan crt-glow-text">admin@cyberpath:~$</span>
+                <input id="terminal-input" type="text" placeholder="EXECUTE COGNITIVE MATRIX COMMANDS (e.g., help, status, clear)..." class="flex-1 bg-transparent border-none text-neon-cyan font-code text-sm focus:ring-0 placeholder:text-text-muted/30">
+                <div class="flex items-center gap-3">
+                    <button onclick="handleTerminalSubmission()" class="px-5 py-1 bg-neon-cyan hover:bg-neon-cyan/80 text-galaxy-deep font-code font-bold text-xs rounded transition-all shadow-cyan-glow">EXECUTE</button>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        // 1. GLOBAL STATE MANAGER (Connects login verification to every component)
+        const systemState = {
+            isVerified: false,
+            username: "",
+            learningTrack: "none",
+            userLevel: "beginner", // beginner | intermediate | advanced
+            currentView: "dashboard"
+        };
+
+        // 2. INTERACTIVE SITE LOGIN AND LEVEL VERIFICATION ENGINE
+        function processSystemLogin() {
+            const usernameInput = document.getElementById('user-identity').value.trim();
+            const tokenInput = document.getElementById('user-token').value.trim();
+            const trackSelect = document.getElementById('learning-track-select').value;
+            const levelSelect = document.getElementById('user-level-select').value;
+            const errorElement = document.getElementById('gate-error');
+
+            // CRITICAL CHECK: Block access if the user is NOT learning Software Dev & Cyber Security
+            if (trackSelect !== 'software_cyber') {
+                errorElement.innerText = "גישה נחסמה! המערכת פתוחה אך ורק לתלמידי 'פיתוח תוכנה ואבטחת מידע'.";
+                errorElement.classList.remove('hidden');
+                return;
+            }
+
+            if (!usernameInput || !tokenInput) {
+                errorElement.innerText = "שגיאת אימות: חובה להזין שם משתמש ומפתח גישה תקין.";
+                errorElement.classList.remove('hidden');
+                return;
+            }
+
+            errorElement.classList.add('hidden');
+
+            // Transition UI to Hardware/Database scan simulation
+            document.getElementById('login-form-container').classList.add('hidden');
+            document.getElementById('gateway-scanning-container').classList.remove('hidden');
+            document.getElementById('lock-icon').innerText = "published_with_changes";
+            document.getElementById('lock-icon').classList.add('animate-spin');
+
+            const progressBar = document.getElementById('scan-progress-bar');
+            const statusText = document.getElementById('scan-status-text');
+
+            let progress = 0;
+            const scanInterval = setInterval(() => {
+                progress += 25;
+                progressBar.style.width = `${progress}%`;
+                
+                if (progress === 25) {
+                    statusText.innerText = `Checking access matrix for user [${usernameInput}]...`;
+                } else if (progress === 50) {
+                    statusText.innerText = "Validating track enrollment records: 'פיתוח תוכנה ואבטחת מידע' found.";
+                } else if (progress === 75) {
+                    statusText.innerText = `Analyzing proficiency milestone rank: [Rank: ${levelSelect.toUpperCase()}].`;
+                } else if (progress === 100) {
+                    clearInterval(scanInterval);
+                    
+                    // ELEVATE STATE GLOBALLY - Connects verification to the whole site
+                    systemState.isVerified = true;
+                    systemState.username = usernameInput;
+                    systemState.learningTrack = trackSelect;
+                    systemState.userLevel = levelSelect;
+
+                    // Bootstrap and customize the site pages according to the checked level
+                    applyLevelCustomizations();
+
+                    // Complete Boot Transition sequence
+                    document.getElementById('access-gateway').classList.add('transition-all', 'duration-500', 'opacity-0', 'scale-95');
+                    setTimeout(() => {
+                        document.getElementById('access-gateway').style.display = 'none';
+                        document.getElementById('master-os').classList.remove('hidden');
+                        
+                        // Seed introductory logs to the log viewer page
+                        injectCustomTerminalLog(`[AUTH] Welcome operator ${systemState.username}. Session verified successfully.`, "text-neon-cyan font-bold");
+                        injectCustomTerminalLog(`[SECURITY] Dynamic environment established for track: Software Development & Cyber Security.`, "text-neon-purple");
+                    }, 500);
+                }
+            }, 500);
+        }
+
+        // 3. ENFORCED SPA VIEW ROUTER (ROUTE GUARD MATRIX)
+        function switchView(targetViewId) {
+            // SECURITY INTERCEPT: If state is false, hard lock out and force back to login screen
+            if (!systemState.isVerified) {
+                console.error("[SECURITY BREACH] Attempted navigation without authenticating first.");
+                logoutSystem();
+                return;
+            }
+
+            // Hide all views
+            document.querySelectorAll('.view-pane').forEach(view => view.classList.add('hidden'));
+            
+            // Show requested view
+            document.getElementById(`view-${targetViewId}`).classList.remove('hidden');
+            systemState.currentView = targetViewId;
+
+            // Normalize navigation menu button states
+            document.querySelectorAll('.nav-tab').forEach(tab => {
+                tab.classList.remove('text-neon-cyan', 'border-b', 'border-neon-cyan', 'bg-neon-cyan/5');
+                tab.classList.add('text-text-muted');
+            });
+            document.querySelectorAll('.side-btn').forEach(btn => {
+                btn.classList.remove('bg-neon-cyan/10', 'border-l-2', 'border-neon-cyan', 'text-white');
+                btn.classList.add('text-text-muted', 'hover:text-white', 'hover:bg-galaxy-bright/30');
+            });
+
+            // Target focus styles on selected tabs
+            const topTab = document.getElementById(`tab-${targetViewId}-top`);
+            if (topTab) topTab.classList.add('text-neon-cyan', 'border-b', 'border-neon-cyan', 'bg-neon-cyan/5');
+
+            const sideBtn = document.getElementById(`btn-${targetViewId}-side`);
+            if (sideBtn) {
+                sideBtn.classList.remove('text-text-muted', 'hover:text-white', 'hover:bg-galaxy-bright/30');
+                sideBtn.classList.add('bg-neon-cyan/10', 'border-l-2', 'border-neon-cyan', 'text-white');
+            }
+        }
+
+        // 4. DYNAMIC STATE INJECTION: Altering page data based on Verified User Level
+        function applyLevelCustomizations() {
+            // Update global Header layouts
+            document.getElementById('header-track-badge').innerText = "VERIFIED_DEV_OS";
+            document.getElementById('header-level-badge').innerText = systemState.userLevel;
+
+            // Sync Sidebar data labels
+            document.getElementById('sidebar-username-text').innerText = systemState.username;
+            
+            const sidebarLevelBadge = document.getElementById('sidebar-level-text');
+            const welcomeTitle = document.getElementById('dashboard-welcome-title');
+            const dynamicDesc = document.getElementById('dash-dynamic-description');
+            
+            const taskCounter = document.getElementById('dash-tasks-count');
+            const vaultStatus = document.getElementById('dash-vault-status');
+            
+            const cryptoBadge = document.getElementById('security-crypto-badge');
+            const cpuThreads = document.getElementById('status-cpu-threads');
+            const ramUsage = document.getElementById('status-ram-usage');
+
+            // Structural adaptation based on verified profile milestones
+            if (systemState.userLevel === 'beginner') {
+                sidebarLevelBadge.innerText = "Rank: Novice Developer";
+                sidebarLevelBadge.className = "font-code text-[10px] text-neon-cyan uppercase font-semibold tracking-wider";
+                welcomeTitle.innerText = `Novice Workspace // ${systemState.username}`;
+                dynamicDesc.innerText = "ברוך הבא למסלול פיתוח תוכנה ואבטחת מידע! מערכת הזיהוי קבעה כי הינך בשלב א' (Novice). נתיבי הלמידה והכלים הפנימיים הוגבלו ליסודות מבני נתונים, ניהול זיכרון בסיסי (מחסנית ותור), ועקרונות הגנה על קלטים בקוד. השלם משימות למידה כדי להעלות את רמת הרשאת ה-OS שלך.";
+                
+                taskCounter.innerText = "4";
+                vaultStatus.innerText = "SEALED (LVL 1)";
+                vaultStatus.className = "text-base font-bold text-neon-cyan mt-1";
+                cryptoBadge.innerText = "AES-128-BIT STANDARD CIPHER";
+                cpuThreads.innerText = "4 Cores Allocated";
+                ramUsage.innerText = "4.0 GB / 64 GB Reserved";
+
+                populateSkillTreeBeginner();
+                populateArchiveBeginner();
+                populateThreatClusters(["GATEWAY_CLUSTER_PUBLIC_A (SECURE)"]);
+            } 
+            else if (systemState.userLevel === 'intermediate') {
+                sidebarLevelBadge.innerText = "Rank: Core Engineer";
+                sidebarLevelBadge.className = "font-code text-[10px] text-neon-purple uppercase font-semibold tracking-wider";
+                welcomeTitle.innerText = `Engineering Bay // ${systemState.username}`;
+                dynamicDesc.innerText = "מפתח מאומת זוהה במערכת. רמת ההרשאה שלך מוגדרת כשלב ב' (Core Engineer). כלי ניתוח הרשת, מנועי איתור איומי הזרקות קוד (SQLi) וסקירת ארכיון החתימות מורחבים כעת. לרשותך גישה לניהול זיכרון מתקדם (ערימה) ופיתוח מודולרי מאובטח.";
+                
+                taskCounter.innerText = "7";
+                vaultStatus.innerText = "DECRYPTING... (LVL 2)";
+                vaultStatus.className = "text-base font-bold text-threat-warn mt-1";
+                cryptoBadge.innerText = "AES-256-BIT HIGH GRADE SHIELD";
+                cpuThreads.innerText = "16 Cores Allocated";
+                ramUsage.innerText = "16.0 GB / 64 GB Reserved";
+
+                populateSkillTreeIntermediate();
+                populateArchiveIntermediate();
+                populateThreatClusters(["GATEWAY_CLUSTER_INTERNAL_B (SECURE)", "DB_PROXY_SANDBOX (MONITORING)"]);
+            } 
+            else if (systemState.userLevel === 'advanced') {
+                sidebarLevelBadge.innerText = "Rank: Cyber Guardian";
+                sidebarLevelBadge.className = "font-code text-[10px] text-neon-pink uppercase font-semibold tracking-wider";
+                welcomeTitle.innerText = `Sovereign Apex // ${systemState.username}`;
+                dynamicDesc.innerText = "הרשאת מנהל עליונה מאומתת. שלב ג' (Cyber Guardian) פעיל ברחבי כל מסופי הלימודים. כל הדפים פתוחים בגישה מלאה: ניתוח קוד בינארי, הצפנה אסימטרית מתקדמת, איתור חולשות זליגת זיכרון (Buffer Overflow) וניהול פרוקסי הגנה במצב Zero-Trust.";
+                
+                taskCounter.innerText = "12";
+                vaultStatus.innerText = "UNLOCKED NODE";
+                vaultStatus.className = "text-base font-bold text-neon-pink mt-1 crt-glow-text";
+                cryptoBadge.innerText = "CHACHA20-POLY1305 QUANTUM PROXIED";
+                cpuThreads.innerText = "64 Cores Max Allocation";
+                ramUsage.innerText = "48.5 GB / 64 GB High Velocity";
+
+                populateSkillTreeAdvanced();
+                populateArchiveAdvanced();
+                populateThreatClusters(["GATEWAY_PRIMARY_ALPHA (SECURE)", "DATABASE_REPLICAS (BREACH_CONTAINED)", "AUTH_SERVER_LIVE (SECURE)"]);
+            }
+        }
+
+        // 5. DYNAMIC PAGE INJECTIONS (SKILL MAP, THREAT NODES & TACTICAL ARCHIVE DATA)
+        function populateSkillTreeBeginner() {
+            const container = document.getElementById('skill-tree-grid-container');
+            container.innerHTML = `
+                <div class="cyber-glass-panel p-5 rounded-xl space-y-4 border-neon-cyan/30">
+                    <h3 class="font-code text-sm font-bold text-neon-cyan flex flex-row-reverse items-center gap-2 justify-end uppercase"><span class="material-symbols-outlined text-base">code</span> יסודות מבני נתונים ומחסנית</h3>
+                    <div class="space-y-3 font-code text-xs text-right">
+                        <div class="p-3 bg-galaxy-deep/80 border-r-4 border-neon-cyan rounded">
+                            <div class="flex flex-row-reverse justify-between font-bold text-white mb-0.5"><span>מבנה נתונים LIFO (Stack)</span><span class="text-neon-cyan text-[10px]">פעיל</span></div>
+                            <p class="text-[11px] text-text-muted mt-1">הבנת ניהול קריאות פונקציות בזמן ריצה ומבנה זיכרון המחסנית.</p>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function populateSkillTreeIntermediate() {
+            populateSkillTreeBeginner();
+            const container = document.getElementById('skill-tree-grid-container');
+            container.innerHTML += `
+                <div class="cyber-glass-panel p-5 rounded-xl space-y-4 border-neon-purple/30">
+                    <h3 class="font-code text-sm font-bold text-neon-purple flex flex-row-reverse items-center gap-2 justify-end uppercase"><span class="material-symbols-outlined text-base">security</span> הגנת קלט וסריקת רשתות</h3>
+                    <div class="space-y-3 font-code text-xs text-right">
+                        <div class="p-3 bg-galaxy-deep/80 border-r-4 border-neon-purple rounded">
+                            <div class="flex flex-row-reverse justify-between font-bold text-white mb-0.5"><span>ניקוי קלטים (Sanitization)</span><span class="text-neon-purple text-[10px]">פעיל</span></div>
+                            <p class="text-[11px] text-text-muted mt-1">מניעת מתקפות מסוג הזרקת קוד (SQLi) ו-XSS על ידי אימות מחרוזות מבוקש.</p>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function populateSkillTreeAdvanced() {
+            populateSkillTreeIntermediate();
+            const container = document.getElementById('skill-tree-grid-container');
+            container.innerHTML += `
+                <div class="cyber-glass-panel p-5 rounded-xl space-y-4 border-neon-pink/30">
+                    <h3 class="font-code text-sm font-bold text-neon-pink flex flex-row-reverse items-center gap-2 justify-end uppercase"><span class="material-symbols-outlined text-base">gpp_good</span> ארכיטקטורת אבטחה עליונה</h3>
+                    <div class="space-y-3 font-code text-xs text-right">
+                        <div class="p-3 bg-galaxy-deep/80 border-r-4 border-neon-pink rounded">
+                            <div class="flex flex-row-reverse justify-between font-bold text-white mb-0.5"><span>מניעת Buffer Overflow</span><span class="text-neon-pink text-[10px]">פעיל</span></div>
+                            <p class="text-[11px] text-text-muted mt-1">ניהול זיכרון קשיח ובדיקת גבולות מערכים קפדנית (Bounds Checking) בשפות תכנות נמוכות.</p>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function populateArchiveBeginner() {
+            const tableBody = document.getElementById('archive-table-body');
+            tableBody.innerHTML = `
+                <tr class="hover:bg-galaxy-bright/20 transition-colors">
+                    <td class="p-4 text-neon-cyan font-bold">ARC-DATA-01</td>
+                    <td class="p-4 text-white">Stack Frame Overhead</td>
+                    <td class="p-4"><span class="px-2 py-0.5 bg-neon-cyan/20 text-neon-cyan text-[10px] font-bold border border-neon-cyan/30 rounded">LOW</span></td>
+                    <td class="p-4 text-neon-cyan">MONITORED</td>
+                </tr>
+            `;
+        }
+
+        function populateArchiveIntermediate() {
+            populateArchiveBeginner();
+            const tableBody = document.getElementById('archive-table-body');
+            tableBody.innerHTML += `
+                <tr class="hover:bg-galaxy-bright/20 transition-colors">
+                    <td class="p-4 text-neon-cyan font-bold">ARC-SQLI-42</td>
+                    <td class="p-4 text-white">Database String Injection Escape</td>
+                    <td class="p-4"><span class="px-2 py-0.5 bg-threat-warn/20 text-threat-warn text-[10px] font-bold border border-threat-warn/30 rounded">HIGH</span></td>
+                    <td class="p-4 text-neon-cyan">MITIGATED</td>
+                </tr>
+            `;
+        }
+
+        function populateArchiveAdvanced() {
+            populateArchiveIntermediate();
+            const tableBody = document.getElementById('archive-table-body');
+            tableBody.innerHTML += `
+                <tr class="hover:bg-galaxy-bright/20 transition-colors">
+                    <td class="p-4 text-neon-cyan font-bold">ARC-WORM-X</td>
+                    <td class="p-4 text-white">Buffer Vulnerability Memory Leak</td>
+                    <td class="p-4"><span class="px-2 py-0.5 bg-threat-crit/20 text-threat-crit text-[10px] font-bold border border-threat-crit/30 rounded">CRITICAL</span></td>
+                    <td class="p-4 text-threat-warn">CONTAINED</td>
+                </tr>
+            `;
+        }
+
+        function populateThreatClusters(clustersArray) {
+            const listContainer = document.getElementById('threat-clusters-list');
+            listContainer.innerHTML = "";
+            clustersArray.forEach(cluster => {
+                listContainer.innerHTML += `
+                    <div class="flex justify-between items-center p-2 bg-galaxy-deep/40 border border-glass-border rounded">
+                        <span class="text-neon-cyan font-bold text-[10px]">ACTIVE</span>
+                        <span class="text-text-muted text-right font-code font-bold">${cluster}</span>
+                    </div>
+                `;
+            });
+        }
+
+        // 6. SYSTEM LIVE LOG GENERATOR PIPELINE
+        const logDumpContainer = document.getElementById('master-terminal-dump');
+        const simulatedIPs = ['192.168.1.105', '10.0.0.4', '172.16.5.90'];
+
+        function runAutomatedLogStreaming() {
+            // VERIFICATION STATE GUARD: If the site status is logged out, freeze all data compilation
+            if (!systemState.isVerified || !logDumpContainer) return;
+
+            const timeStr = new Date().toTimeString().split(' ')[0] + '.' + Math.floor(Math.random() * 899 + 100);
+            const randomIP = simulatedIPs[Math.floor(Math.random() * simulatedIPs.length)];
+            
+            let rowElement = document.createElement('p');
+            rowElement.className = "text-text-muted transition-all duration-300 transform translate-y-1 opacity-0 text-left";
+
+            if (Math.random() > 0.85) {
+                rowElement.className = "text-threat-crit font-bold transition-all duration-300 transform translate-y-1 opacity-0 text-left";
+                rowElement.innerHTML = `${timeStr} <span class="bg-threat-crit text-white px-1 rounded-sm text-[10px]">WARN</span> SECURITY BOUNDARY AUDIT PASSED FOR OPERATOR PROFILE CLUSTER`;
+            } else {
+                rowElement.innerHTML = `${timeStr} <span class="text-data-stream">DB_CONN</span> Synchronizing application view data node -> <span class="text-text-main">${randomIP}</span>`;
+            }
+
+            logDumpContainer.appendChild(rowElement);
+            setTimeout(() => { rowElement.classList.remove('opacity-0', 'translate-y-1'); }, 40);
+            logDumpContainer.scrollTop = logDumpContainer.scrollHeight;
+        }
+        setInterval(runAutomatedLogStreaming, 2500);
+
+        // 7. TERMINAL UTILITY ROUTERS
+        const textInputElement = document.getElementById('terminal-input');
+        
+        function handleTerminalSubmission() {
+            if (!systemState.isVerified) return;
+
+            const rawCommand = textInputElement.value.trim();
+            if (!rawCommand) return;
+
+            const localTime = new Date().toTimeString().split(' ')[0];
+            injectCustomTerminalLog(`> ${localTime} - root# ${rawCommand}`, "text-neon-cyan font-bold mt-3");
+
+            const lowerCmd = rawCommand.toLowerCase();
+            if (lowerCmd === 'help') {
+                injectCustomTerminalLog("Available Core Commands: [help] - Commands layout | [status] - Current authentication summary | [clear] - Flush log screen", "text-text-muted italic pl-4");
+            } else if (lowerCmd === 'status') {
+                injectCustomTerminalLog(`[PROFILE] Operator: ${systemState.username} | Verified Track: פיתוח תוכנה ואבטחת מידע | Current Tier: ${systemState.userLevel.toUpperCase()}`, "text-neon-purple pl-4");
+            } else if (lowerCmd === 'clear') {
+                logDumpContainer.innerHTML = "<p class='text-text-muted'>[SYSTEM] Display buffer cleared.</p>";
+            } else {
+                injectCustomTerminalLog(`[SYSTEM] Command parsed inside secure sandbox container layer. Evaluation: OK.`, "text-text-muted italic pl-4");
+            }
+
+            textInputElement.value = '';
+            logDumpContainer.scrollTop = logDumpContainer.scrollHeight;
+        }
+
+        function injectCustomTerminalLog(textStr, classCustomStyles = "text-text-muted") {
+            if (!logDumpContainer) return;
+            let customLog = document.createElement('p');
+            customLog.className = classCustomStyles + " text-left";
+            customLog.innerText = textStr;
+            logDumpContainer.appendChild(customLog);
+            logDumpContainer.scrollTop = logDumpContainer.scrollHeight;
+        }
+
+        function triggerQuickScan() {
+            if (!systemState.isVerified) return;
+            alert(`[INTEGRITY SCAN] Scanning all 6 views... Verification Token: VALID. Learning Track: OK. Level Enforced: ${systemState.userLevel.toUpperCase()}`);
+        }
+
+        // 8. LOGOUT CONTROL MATRIX
+        function logoutSystem() {
+            systemState.isVerified = false;
+            systemState.username = "";
+            systemState.userLevel = "beginner";
+            
+            document.getElementById('master-os').classList.add('hidden');
+            
+            const gateway = document.getElementById('access-gateway');
+            gateway.style.display = 'flex';
+            gateway.classList.remove('opacity-0', 'scale-95');
+            
+            document.getElementById('login-form-container').classList.remove('hidden');
+            document.getElementById('gateway-scanning-container').classList.add('hidden');
+            document.getElementById('lock-icon').innerText = "fingerprint";
+            document.getElementById('lock-icon').classList.remove('animate-spin');
+            document.getElementById('header-track-badge').innerText = "UNVERIFIED";
+        }
+
+        textInputElement.addEventListener('keydown', function(evt) {
+            if (evt.key === 'Enter') {
+                handleTerminalSubmission();
+            }
+        });
+    </script>
+</body>
+</html>

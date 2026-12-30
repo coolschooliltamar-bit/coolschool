@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cyber_OS · סונאר מורס</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E🛡️%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="lab.css">
+<!-- התפריט והעיצוב המשותפים של אתר Cyber_OS -->
+<link rel="stylesheet" href="../assets/cyber-ui.css">
+<script src="../assets/cyber-ui.js"></script>
+<style>
+  .sonar-wrap { display: grid; grid-template-columns: 220px 1fr; gap: 1.2rem; align-items: center; }
+  .sonar {
+    position: relative; width: 200px; height: 200px; border-radius: 50%;
+    background: radial-gradient(circle, #041a10 0 30%, #02100a 31% 60%, #010805 61%);
+    border: 2px solid rgba(0, 255, 156, .5); overflow: hidden;
+    box-shadow: 0 0 30px rgba(0, 255, 156, .2), inset 0 0 30px rgba(0, 255, 156, .15);
+  }
+  .sonar::before, .sonar::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 1px solid rgba(0, 255, 156, .18); margin: 25%; }
+  .sonar::after { margin: 12%; }
+  .sweep {
+    position: absolute; inset: 0; border-radius: 50%;
+    background: conic-gradient(from 0deg, rgba(0, 255, 156, .45), transparent 22%);
+    animation: spin 3s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .blip { position: absolute; top: 50%; left: 50%; width: 22px; height: 22px; margin: -11px; border-radius: 50%; background: var(--neon); opacity: .08; transition: opacity .04s; box-shadow: 0 0 25px 8px var(--neon); }
+  .blip.on { opacity: 1; }
+  .rounds { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: .8rem; }
+  .rounds .btn[aria-pressed="true"] { background: var(--neon); color: #001a10; }
+  .morse-table { display: none; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: .3rem; font-family: var(--mono); direction: ltr; margin-top: .8rem; }
+  .morse-table.show { display: grid; }
+  .morse-table div { background: #070c17; border: 1px solid #1b2944; border-radius: 6px; padding: .2rem .4rem; text-align: center; }
+  .morse-table b { color: var(--cyan); margin-inline-end: .4rem; }
+  .tape { font-family: var(--mono); direction: ltr; text-align: left; color: var(--warn); min-height: 1.5em; letter-spacing: .15em; font-size: 1.2rem; }
+  @media (max-width: 640px) { .sonar-wrap { grid-template-columns: 1fr; justify-items: center; } }
+</style>
+</head>
+<body>
+<div id="cx-nav"></div>
+<script src="lab.js"></script>
+<script>CyberLab.header('morse');</script>
+<main>
+  <h1>📡 סונאר מורס <span class="tag">// LEVEL 1</span></h1>
+  <p class="lead">הסונאר של הצוללת קולט שידור. כל מילה מורכבת מצפצופים קצרים (נקודה <code>.</code>) וארוכים (קו <code>-</code>). הקשיבו, רשמו את הנקודות והקווים, ותרגמו לאותיות באנגלית.</p>
+
+  <section class="panel learn">
+    <h2>📚 איך עובד קוד מורס</h2>
+    <ul class="tips">
+      <li>צפצוף קצר = נקודה <code>.</code>, צפצוף ארוך (פי 3) = קו <code>-</code>.</li>
+      <li>שקט קצר בין צפצופים באותה אות, שקט ארוך יותר בין אותיות.</li>
+      <li>דוגמה: <code>... --- ...</code> = <b>SOS</b>, קריאת המצוקה המפורסמת בעולם.</li>
+      <li>טיפ: רשמו על דף תוך כדי האזנה, ואפשר להאט את המהירות.</li>
+    </ul>
+    <button class="btn ghost" type="button" id="toggle-table">📖 הצגת טבלת מורס</button>
+    <div class="morse-table" id="table"></div>
+  </section>
+
+  <section class="panel mission">
+    <div class="rounds" role="group" aria-label="שידורים">
+      <button class="btn" type="button" data-r="0" aria-pressed="true">שידור 1 · אימון</button>
+      <button class="btn" type="button" data-r="1" aria-pressed="false">שידור 2</button>
+      <button class="btn" type="button" data-r="2" aria-pressed="false">שידור 3 · מהיר</button>
+    </div>
+    <div class="sonar-wrap">
+      <div class="sonar" aria-hidden="true"><div class="sweep"></div><div class="blip" id="blip"></div></div>
+      <div>
+        <h2 id="r-title"></h2>
+        <p id="r-desc" class="muted"></p>
+        <div class="row">
+          <button class="btn alt" type="button" id="play">▶ השמעת השידור</button>
+          <label class="small muted">מהירות
+            <select id="speed"><option value="1.6">איטי</option><option value="1" selected>רגיל</option><option value="0.7">מהיר</option></select>
+          </label>
+          <label class="small muted"><input type="checkbox" id="light" checked> הבהוב אור</label>
+        </div>
+        <p class="small muted">כתבו כאן מה שאתם שומעים (למשל <code>.. -.</code>), והמפענח יתרגם:</p>
+        <input type="text" id="scratch" class="mono" dir="ltr" placeholder="... --- ..." style="width:100%">
+        <div class="tape" id="tape" aria-live="polite"></div>
+      </div>
+    </div>
+    <div id="flags"></div>
+  </section>
+
+  <div class="done-banner">🏆 שלושת השידורים פוענחו! קשר נשמר.</div>
+
+  <section class="panel learn">
+    <h2>🛡️ למה זה חשוב בסייבר?</h2>
+    <ul class="tips">
+      <li>מידע יכול לעבור בכל ערוץ: צליל, אור, תנועה ואפילו חום. האקרים מחפשים ערוצים "צדדיים" (Side Channels) שאף אחד לא חשב לשמור עליהם.</li>
+      <li>חוקרים הראו שאפשר להוציא מידע ממחשב מנותק מהרשת דרך רעש של מאוורר או הבהוב של נורת LED.</li>
+      <li>מורס הוא <b>קידוד</b>, לא הצפנה: כל מי שמכיר את הטבלה קורא אותו. כדי להגן על מידע צריך הצפנה עם מפתח.</li>
+    </ul>
+  </section>
+</main>
+<script>
+(function () {
+  var MORSE = { A: '.-', B: '-...', C: '-.-.', D: '-..', E: '.', F: '..-.', G: '--.', H: '....', I: '..', J: '.---', K: '-.-', L: '.-..', M: '--', N: '-.', O: '---', P: '.--.', Q: '--.-', R: '.-.', S: '...', T: '-', U: '..-', V: '...-', W: '.--', X: '-..-', Y: '-.--', Z: '--..', 0: '-----', 1: '.----', 2: '..---', 3: '...--', 4: '....-', 5: '.....', 6: '-....', 7: '--...', 8: '---..', 9: '----.' };
+  var REV = {}; for (var k in MORSE) REV[MORSE[k]] = k;
+
+  /* השידורים מאוחסנים כנקודות וקווים בלבד – לא כמילה */
+  var ROUNDS = [
+    { code: '... --- ...', unit: 110, title: 'שידור 1: אימון', desc: 'שידור קצר ופשוט של 3 אותיות. האור מהבהב יחד עם הצליל.', flag: { id: 'morse:r1', hash: 'sl8qiudgd0', xp: 30, hint: 'שלוש קצרות, שלוש ארוכות, שלוש קצרות. מה זה אומר בים?' } },
+    { code: '-.-. --- -.. .', unit: 95, title: 'שידור 2: הודעה מהבסיס', desc: 'מילה של 4 אותיות. הקשיבו כמה פעמים שצריך.', flag: { id: 'morse:r2', hash: '1dtg0iuwggm', xp: 40, hint: 'האות הראשונה היא -.-. (C) והאחרונה היא נקודה אחת.' } },
+    { code: '... .... .. . .-.. -..', unit: 70, title: 'שידור 3: אזעקה מהירה', desc: 'השידור מהיר יותר. נסו להאט את המהירות.', flag: { id: 'morse:r3', hash: 'ev6kqca3h4', xp: 50, hint: 'הצופן בנקודות וקווים: ... .... .. . .-.. -..' } }
+  ];
+
+  var table = document.getElementById('table');
+  Object.keys(MORSE).forEach(function (ch) { table.appendChild(CyberLab.el('div', null, '<b>' + ch + '</b>' + MORSE[ch])); });
+  document.getElementById('toggle-table').addEventListener('click', function () {
+    var on = table.classList.toggle('show');
+    this.textContent = on ? '📖 הסתרת הטבלה' : '📖 הצגת טבלת מורס';
+  });
+
+  var flagsBox = document.getElementById('flags'), cur = 0, flagEls = [];
+  ROUNDS.forEach(function (r, i) {
+    var holder = CyberLab.el('div');
+    flagsBox.appendChild(holder);
+    flagEls.push(holder);
+    CyberLab.flag(holder, { id: r.flag.id, hash: r.flag.hash, xp: r.flag.xp, hint: r.flag.hint, label: 'איזו מילה שודרה ב' + r.title.split(':')[0] + '?', placeholder: 'WORD' });
+  });
+  CyberLab.setPageFlags(ROUNDS.map(function (r) { return r.flag.id; }));
+
+  function show(i) {
+    cur = i;
+    document.querySelectorAll('.rounds .btn').forEach(function (b) { b.setAttribute('aria-pressed', +b.dataset.r === i); });
+    document.getElementById('r-title').textContent = ROUNDS[i].title;
+    document.getElementById('r-desc').textContent = ROUNDS[i].desc;
+    flagEls.forEach(function (f, j) { f.style.display = j === i ? '' : 'none'; });
+    document.getElementById('light').checked = i === 0;
+  }
+  document.querySelectorAll('.rounds .btn').forEach(function (b) { b.addEventListener('click', function () { stop(); show(+b.dataset.r); }); });
+  show(0);
+
+  var ctx = null, playing = [], blip = document.getElementById('blip');
+  function stop() { playing.forEach(clearTimeout); playing = []; blip.classList.remove('on'); }
+  document.getElementById('play').addEventListener('click', function () {
+    stop();
+    try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === 'suspended') ctx.resume(); }
+    catch (e) { CyberLab.toast('הדפדפן לא תומך בצליל. הפעילו את הבהוב האור.', true); }
+    var r = ROUNDS[cur], u = r.unit * (+document.getElementById('speed').value), t = 0.25;
+    var light = document.getElementById('light').checked;
+    r.code.split('').forEach(function (sym) {
+      if (sym === ' ') { t += u * 2 / 1000; return; }
+      var len = (sym === '.' ? u : u * 3) / 1000;
+      if (ctx) {
+        var o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'sine'; o.frequency.value = 700;
+        g.gain.setValueAtTime(0, ctx.currentTime + t);
+        g.gain.linearRampToValueAtTime(0.25, ctx.currentTime + t + 0.005);
+        g.gain.setValueAtTime(0.25, ctx.currentTime + t + len - 0.005);
+        g.gain.linearRampToValueAtTime(0, ctx.currentTime + t + len);
+        o.connect(g).connect(ctx.destination);
+        o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + len + 0.02);
+      }
+      if (light) {
+        playing.push(setTimeout(function () { blip.classList.add('on'); }, t * 1000));
+        playing.push(setTimeout(function () { blip.classList.remove('on'); }, (t + len) * 1000));
+      }
+      t += len + u / 1000;
+    });
+  });
+
+  var scratch = document.getElementById('scratch'), tape = document.getElementById('tape');
+  scratch.addEventListener('input', function () {
+    var v = scratch.value.replace(/[·•]/g, '.').replace(/[–—_]/g, '-');
+    tape.textContent = v.trim().split(/\s*\/\s*|\s{2,}/).map(function (w) {
+      return w.split(/\s+/).map(function (c) { return c ? (REV[c] || '?') : ''; }).join('');
+    }).join(' ');
+  });
+})();
+</script>
+<script>
+/* השיעור שלפני המשימה */
+CyberLab.lesson('morse', {
+  "slides": [
+    {
+      "title": "שפה של שני סימנים",
+      "html": "<p>ב-1838 פיתח סמואל מורס שיטה להעביר טקסט בחוט חשמל בעזרת שני סימנים בלבד:</p><div class=\"two\"><div class=\"big\">·<br><span class=\"small\">נקודה: צפצוף קצר</span></div><div class=\"big\">—<br><span class=\"small\">קו: צפצוף ארוך פי 3</span></div></div><p>כל אות היא צירוף אחר: <code>E = .</code> &nbsp; <code>T = -</code> &nbsp; <code>A = .-</code></p>"
+    },
+    {
+      "title": "איך מפרידים?",
+      "html": "<ul><li>בין סימנים באותה אות: שקט קצר.</li><li>בין אותיות: שקט ארוך יותר.</li><li>בין מילים: שקט ארוך במיוחד (בכתב מסמנים <code>/</code>).</li></ul><div class=\"demo mono\">... --- ...  =  S O S</div><p>לאותיות הנפוצות (E, T) יש את הקודים הקצרים ביותר, כדי לשדר מהר יותר. רעיון שמשמש עד היום בדחיסת קבצים!</p>"
+    },
+    {
+      "title": "מורס ועולם הסייבר",
+      "html": "<p class=\"big\">📡</p><p>מורס הוא <b>קידוד</b>: דרך לייצג מידע. זה לא סוד, כי הטבלה פתוחה לכולם.</p><p class=\"fact\">האקרים מחפשים \"ערוצים צדדיים\": מידע שדולף בצליל, באור או בחום. חוקרים ישראלים הראו שאפשר להוציא מידע ממחשב מנותק דרך הבהוב נורה או רעש מאוורר, ממש כמו מורס.</p>"
+    }
+  ],
+  "check": {
+    "q": "מה ההבדל בין נקודה לקו בקוד מורס?",
+    "opts": [
+      "הגובה של הצליל",
+      "האורך של הצפצוף",
+      "העוצמה של הצליל"
+    ],
+    "a": 1,
+    "why": "קו ארוך בערך פי 3 מנקודה. הגובה לא משנה."
+  }
+});
+</script>
+</body>
+</html>

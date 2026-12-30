@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cyber_OS · אקדמיית הסייבר</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E🛡️%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="lab.css">
+<!-- התפריט והעיצוב המשותפים של אתר Cyber_OS -->
+<link rel="stylesheet" href="../assets/cyber-ui.css">
+<script src="../assets/cyber-ui.js"></script>
+<style>
+  main { max-width: 1180px; }
+  .hero {
+    position: relative; overflow: hidden;
+    display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 1.5rem; align-items: center;
+    border: 1px solid var(--line); border-radius: 22px; padding: clamp(1.2rem, 3vw, 2.2rem);
+    background:
+      radial-gradient(600px 300px at 15% 0%, rgba(0, 229, 255, .16), transparent 70%),
+      radial-gradient(500px 300px at 100% 100%, rgba(255, 43, 214, .12), transparent 70%),
+      linear-gradient(180deg, rgba(10, 15, 28, .95), rgba(5, 7, 13, .95));
+  }
+  .hero::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .35;
+    background-image: linear-gradient(rgba(0, 255, 156, .07) 1px, transparent 1px), linear-gradient(90deg, rgba(0, 255, 156, .07) 1px, transparent 1px);
+    background-size: 32px 32px; -webkit-mask-image: linear-gradient(180deg, #000, transparent 85%); mask-image: linear-gradient(180deg, #000, transparent 85%);
+  }
+  .hero > * { position: relative; z-index: 1; }
+  .hero h1 { font-size: clamp(2rem, 4.5vw, 3.1rem); line-height: 1.08; margin: .3rem 0 .6rem; }
+  .hero p { font-size: 1.08rem; color: #b7cfc3; max-width: 60ch; }
+  .typing { font-family: var(--mono); color: var(--neon); direction: ltr; text-align: right; min-height: 1.4em; font-size: .92rem; }
+  .typing::after { content: "▌"; animation: blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .cta { display: flex; gap: .6rem; flex-wrap: wrap; margin-top: 1rem; }
+  .cta .btn { font-size: 1.05rem; padding: .6rem 1.3rem; text-decoration: none; display: inline-flex; align-items: center; }
+  .stat-card { display: grid; grid-template-columns: auto 1fr; gap: 1.1rem; align-items: center; background: rgba(2, 4, 10, .6); border: 1px solid #1b2944; border-radius: 18px; padding: 1.1rem; }
+  .ring { width: 132px; height: 132px; }
+  .ring circle { fill: none; stroke-width: 10; }
+  .ring .bg { stroke: #13203a; }
+  .ring .fg { stroke: url(#g); stroke-linecap: round; transition: stroke-dashoffset 1s ease; transform: rotate(-90deg); transform-origin: 50% 50%; }
+  .ring text { fill: #fff; font-family: var(--mono); font-size: 22px; font-weight: 700; text-anchor: middle; }
+  .ring text.s { fill: var(--muted); font-size: 11px; font-weight: 400; font-family: var(--sans); }
+  .kpis { display: grid; gap: .45rem; }
+  .kpi { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 1px solid #13203a; padding-bottom: .35rem; }
+  .kpi b { font-family: var(--mono); color: var(--neon); direction: ltr; }
+  .kpi span { color: var(--muted); }
+  .rank-now { color: var(--pink); font-weight: 700; font-size: 1.15rem; }
+  .next-rank { color: var(--muted); font-size: .85rem; }
+
+  .module { margin-top: 2.2rem; scroll-margin-top: 80px; }
+  .mod-head { display: grid; grid-template-columns: auto 1fr auto; gap: .9rem; align-items: center; margin-bottom: .9rem; }
+  .mod-num { width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center; font-size: 1.6rem; background: linear-gradient(135deg, rgba(0, 229, 255, .2), rgba(255, 43, 214, .15)); border: 1px solid rgba(0, 229, 255, .35); }
+  .mod-head h2 { margin: 0; color: #fff; font-size: 1.3rem; }
+  .mod-head p { margin: 0; color: var(--muted); font-size: .92rem; }
+  .mod-prog { min-width: 120px; text-align: end; font-size: .85rem; color: var(--muted); }
+  .mod-prog .bar { height: 6px; background: #13203a; border-radius: 99px; overflow: hidden; margin-top: .3rem; }
+  .mod-prog .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--neon), var(--cyan)); }
+  .path { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 1rem; }
+
+  .card {
+    position: relative; display: flex; flex-direction: column; gap: .45rem;
+    text-decoration: none; color: inherit; min-height: 100%;
+    background: linear-gradient(180deg, rgba(14, 22, 40, .95), rgba(8, 12, 22, .95));
+    border: 1px solid #1d2b47; border-radius: 18px; padding: 1.05rem 1.1rem 1rem;
+    transition: transform .18s, border-color .18s, box-shadow .18s; overflow: hidden;
+  }
+  .card:hover, .card:focus-visible { transform: translateY(-4px); border-color: var(--cyan); box-shadow: 0 10px 30px rgba(0, 229, 255, .18); outline: none; }
+  .card .top { display: flex; justify-content: space-between; align-items: flex-start; }
+  .card .icon { width: 52px; height: 52px; border-radius: 14px; display: grid; place-items: center; font-size: 1.8rem; background: #0b1425; border: 1px solid #22314d; }
+  .card .state { font-size: .78rem; border-radius: 99px; padding: .1rem .6rem; border: 1px solid #2a3a55; color: var(--muted); }
+  .card.started .state { color: var(--warn); border-color: rgba(255, 176, 32, .5); }
+  .card.done { border-color: rgba(0, 255, 156, .55); }
+  .card.done .state { color: #001a10; background: var(--neon); border-color: var(--neon); }
+  .card h3 { margin: .2rem 0 0; font-size: 1.12rem; }
+  .card p { margin: 0; color: var(--muted); font-size: .9rem; flex: 1; }
+  .card .skill { color: var(--cyan); font-size: .82rem; }
+  .card .row2 { display: flex; justify-content: space-between; align-items: center; font-size: .82rem; color: var(--muted); }
+  .card .lvl { color: var(--warn); letter-spacing: .1em; }
+  .card .steps { display: flex; gap: .3rem; }
+  .card .steps i { flex: 1; height: 5px; border-radius: 99px; background: #13203a; }
+  .card .steps i.on { background: linear-gradient(90deg, var(--neon), var(--cyan)); box-shadow: 0 0 6px rgba(0, 255, 156, .5); }
+  .card.next-up { border-color: var(--pink); box-shadow: 0 0 0 1px rgba(255, 43, 214, .35), 0 0 26px rgba(255, 43, 214, .2); }
+  .card.next-up::before { content: "▶ הבא בתור"; position: absolute; top: 0; left: 50%; transform: translateX(-50%); background: var(--pink); color: #1a0016; font-size: .72rem; font-weight: 700; padding: .05rem .7rem; border-radius: 0 0 8px 8px; }
+
+  .ethics { margin-top: 2.4rem; }
+  .module.locked .mod-num { filter: grayscale(1); opacity: .6; }
+  .card.locked { opacity: .5; filter: grayscale(.7); }
+  .lock-note { color: var(--warn); font-weight: 600; }
+  .promo { margin-top: 2.4rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+  .promo a { text-decoration: none; color: inherit; border-radius: 18px; padding: 1.2rem 1.3rem; border: 1px solid rgba(0, 229, 255, .35); background: linear-gradient(135deg, rgba(0, 229, 255, .1), rgba(255, 43, 214, .07)); transition: .18s; }
+  .promo a:hover { transform: translateY(-3px); box-shadow: 0 10px 30px rgba(0, 229, 255, .18); }
+  .promo h3 { margin: .2rem 0; font-size: 1.2rem; }
+  .promo p { margin: 0; color: var(--muted); }
+  @media (max-width: 820px) { .hero { grid-template-columns: 1fr; } .mod-head { grid-template-columns: auto 1fr; } .mod-prog { grid-column: 1 / -1; text-align: start; } }
+  @media (max-width: 420px) { .stat-card { grid-template-columns: 1fr; justify-items: center; } }
+</style>
+</head>
+<body>
+<div id="cx-nav"></div>
+<script src="lab.js"></script>
+<script>CyberLab.header();</script>
+<main>
+  <section class="hero">
+    <div>
+      <div class="typing" id="typing"></div>
+      <h1>אקדמיית הסייבר של Cyber_OS</h1>
+      <p>18 שיעורים ואתגרים, 400 שלבי אימון ותוכנית לימודים לשלוש שנים, שמלמדים איך האקרים חושבים ואיך עוצרים אותם. כל אתגר מתחיל בשיעור קצר, ממשיך במשימה מעשית ונגמר במה שלמדנו על הגנה. ככה מתחילים את הדרך ליחידות הטכנולוגיות ולחברות הסייבר.</p>
+      <div class="cta"><a class="btn" id="go" href="inspect.html">▶ להתחיל ללמוד</a><a class="btn alt" href="practice.html">🏋️ זירת האימונים</a><a class="btn ghost" href="roadmap.html">🗺️ תוכנית לימודים רב-שנתית</a></div>
+    </div>
+    <div class="stat-card">
+      <svg class="ring" viewBox="0 0 140 140" aria-hidden="true">
+        <defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#00ff9c"/><stop offset="1" stop-color="#00e5ff"/></linearGradient></defs>
+        <circle class="bg" cx="70" cy="70" r="58"/><circle class="fg" id="ring" cx="70" cy="70" r="58" stroke-dasharray="364.4" stroke-dashoffset="364.4"/>
+        <text x="70" y="72" id="ring-pct">0%</text><text class="s" x="70" y="92">מהאקדמיה</text>
+      </svg>
+      <div class="kpis">
+        <div><div class="rank-now" id="rank"></div><div class="next-rank" id="next-rank"></div></div>
+        <div class="kpi"><span>XP</span><b id="st-xp">0</b></div>
+        <div class="kpi"><span>שיעורים שהושלמו</span><b id="st-lessons">0</b></div>
+        <div class="kpi"><span>אתגרים שהושלמו</span><b id="st-done">0</b></div>
+        <div class="kpi"><span>דגלים שנלכדו</span><b id="st-flags">0</b></div>
+        <div class="kpi"><span>🔥 רצף</span><b id="st-streak">0</b></div>
+        <div class="kpi"><span>🎯 יעד יומי (XP)</span><b id="st-today">0</b></div>
+      </div>
+    </div>
+  </section>
+
+  <div id="modules"></div>
+
+  <section class="promo">
+    <a href="practice.html"><div style="font-size:2rem">🏋️</div><h3>זירת האימונים</h3><p>8 מסלולים × 50 שלבים של תרגילים שנוצרים מחדש בכל פעם: מורס, צפנים, קידודים, בסיסי ספירה, קישורים, מיילים, פורטים ולוגים. אין סוף.</p></a>
+    <a href="roadmap.html"><div style="font-size:2rem">🗺️</div><h3>תוכנית לימודים רב-שנתית</h3><p>המסלול המלא משלב המתחילים ועד רמה של תחרויות CTF והכנה ליחידות ולחברות סייבר: שלוש שנים, שלב אחרי שלב.</p></a>
+  </section>
+
+  <section class="panel learn ethics">
+    <h2>⚖️ קוד האתיקה של האקר</h2>
+    <ul class="tips">
+      <li>כל מה שכאן הוא סימולציה בתוך הדפדפן שלכם. מותר לבדוק ולפרוץ רק מערכות שקיבלתם עליהן אישור מפורש ובכתב.</li>
+      <li>האקרים "כובע לבן" מוצאים חולשות לפני הרעים ומדווחים לבעלי המערכת. חברות רבות אפילו משלמות על זה (Bug Bounty).</li>
+      <li>יחידות טכנולוגיות וחברות סייבר מחפשות סקרנות, סבלנות ויכולת לפרק בעיה לחלקים. זה בדיוק מה שמתרגלים כאן.</li>
+    </ul>
+    <button class="btn bad" id="reset" type="button">איפוס ההתקדמות באקדמיה</button>
+  </section>
+</main>
+<script>
+(function () {
+  var C = CyberLab.CHALLENGES, M = CyberLab.MODULES, box = document.getElementById('modules');
+  function esc(s) { return String(s).replace(/[<>&]/g, function (c) { return { '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]; }); }
+  function render() {
+    var s = CyberLab.load(), done = 0, lessons = 0, next = null, totalXp = 0;
+    C.forEach(function (c) { totalXp += c.xp + 10; if (s.flags['lesson:' + c.id]) lessons++; if (CyberLab.isDone(c.id)) done++; });
+    box.innerHTML = '';
+    M.forEach(function (m) {
+      var list = C.filter(function (c) { return c.module === m.n; }).sort(function (a, b) { return a.level - b.level; });
+      var mDone = list.filter(function (c) { return CyberLab.isDone(c.id); }).length;
+      var open = CyberLab.moduleUnlocked(m.n, s.xp), need = CyberLab.MODULE_RANK[m.n];
+      var sec = CyberLab.el('section', { class: 'module' + (open ? '' : ' locked'), id: 'm' + m.n });
+      sec.innerHTML =
+        '<div class="mod-head"><div class="mod-num" aria-hidden="true">' + m.icon + '</div>' +
+        '<div><h2>מודול ' + m.n + ' · ' + m.title + '</h2><p>' + m.desc + (open ? '' : ' <b class="lock-note">🔒 נפתח ב-' + need + ' XP</b>') + '</p></div>' +
+        '<div class="mod-prog">' + mDone + ' / ' + list.length + ' הושלמו<div class="bar"><i style="width:' + Math.round(mDone / list.length * 100) + '%"></i></div></div></div>' +
+        '<div class="path"></div>';
+      var path = sec.querySelector('.path');
+      list.forEach(function (c) {
+        var p = CyberLab.progressOf(c.id), lessonDone = !!s.flags['lesson:' + c.id], fin = CyberLab.isDone(c.id);
+        var started = lessonDone || p.flags > 0;
+        var isNext = open && !next && !fin;
+        if (isNext) next = c;
+        var stepsHtml = '<i class="' + (lessonDone ? 'on' : '') + '" title="שיעור"></i>';
+        for (var k = 0; k < c.flags; k++) stepsHtml += '<i class="' + (k < p.flags ? 'on' : '') + '"></i>';
+        var a = CyberLab.el('a', { class: 'card' + (fin ? ' done' : started ? ' started' : '') + (isNext ? ' next-up' : '') + (open || started ? '' : ' locked'), href: c.file });
+        a.innerHTML =
+          '<div class="top"><div class="icon" aria-hidden="true">' + c.icon + '</div><span class="state">' + (fin ? '✔ הושלם' : started ? 'בתהליך' : open ? 'חדש' : '🔒 נעול') + '</span></div>' +
+          '<h3>' + esc(c.title) + '</h3><div class="skill">' + esc(c.skill) + '</div>' +
+          '<p>' + esc(c.desc) + '</p>' +
+          '<div class="row2"><span>📖 שיעור + ' + c.flags + ' משימות</span><span class="lvl" title="רמת קושי">' + '★'.repeat(c.level) + '<span style="opacity:.3">' + '★'.repeat(3 - c.level) + '</span></span></div>' +
+          '<div class="steps" aria-label="התקדמות">' + stepsHtml + '</div>' +
+          '<div class="row2"><span>' + (p.xp + (lessonDone ? 10 : 0)) + ' / ' + (c.xp + 10) + ' XP</span></div>';
+        path.appendChild(a);
+      });
+      box.appendChild(sec);
+    });
+    var acXp = 0; for (var fk in s.flags) if (!/^roadmap:/.test(fk)) acXp += s.flags[fk].xp;
+    var r = CyberLab.rankFor(s.xp), pct = Math.min(100, Math.round(acXp / totalXp * 100));
+    document.getElementById('ring').style.strokeDashoffset = 364.4 * (1 - pct / 100);
+    document.getElementById('ring-pct').textContent = pct + '%';
+    document.getElementById('rank').textContent = 'דרגה: ' + r.name;
+    document.getElementById('next-rank').textContent = r.next ? 'עוד ' + (r.to - s.xp) + ' XP לדרגה "' + r.next.name + '"' : 'הגעתם לדרגה הגבוהה ביותר!';
+    document.getElementById('st-xp').textContent = s.xp;
+    document.getElementById('st-lessons').textContent = lessons + ' / ' + C.length;
+    document.getElementById('st-done').textContent = done + ' / ' + C.length;
+    document.getElementById('st-flags').textContent = Object.keys(s.flags).filter(function (k) { return !/^(lesson|roadmap):/.test(k); }).length;
+    var go = document.getElementById('go');
+    if (next) { go.href = next.file; go.textContent = (s.xp ? '▶ להמשיך: ' : '▶ להתחיל: ') + next.title; }
+    else if (done < C.length) { go.href = 'practice.html'; go.textContent = '▶ לזירת האימונים: צברו XP לפתיחת המודול הבא'; }
+    else { go.href = 'practice.html'; go.textContent = '🏆 סיימתם את האקדמיה! המשיכו באימונים'; }
+    var st = CyberLab.streakOf(s);
+    document.getElementById('st-streak').textContent = st.days + ' ימים';
+    document.getElementById('st-today').textContent = Math.min(st.todayXp, st.goal) + ' / ' + st.goal;
+  }
+  document.getElementById('reset').addEventListener('click', function () {
+    var b = this;
+    if (b.dataset.armed) { CyberLab.reset(); render(); b.textContent = 'איפוס ההתקדמות באקדמיה'; delete b.dataset.armed; return; }
+    b.dataset.armed = '1'; b.textContent = 'בטוחים? לחצו שוב כדי למחוק את כל ה-XP של האקדמיה';
+  });
+  window.addEventListener('cyberlab:xp', render);
+  render();
+
+  var lines = ['> connecting to cyber_os academy...', '> 5 modules · 18 missions · 400 training levels', '> welcome, agent_'], li = 0, ci = 0, t = document.getElementById('typing');
+  (function type() {
+    if (li >= lines.length) return;
+    t.textContent = lines[li].slice(0, ++ci);
+    if (ci >= lines[li].length) { li++; ci = 0; setTimeout(type, li < lines.length ? 900 : 0); }
+    else setTimeout(type, 32);
+  })();
+})();
+</script>
+</body>
+</html>

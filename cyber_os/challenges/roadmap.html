@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cyber_OS · תוכנית לימודים רב-שנתית</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ctext y=%22.9em%22 font-size=%2290%22%3E🛡️%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="lab.css">
+<!-- התפריט והעיצוב המשותפים של אתר Cyber_OS -->
+<link rel="stylesheet" href="../assets/cyber-ui.css">
+<script src="../assets/cyber-ui.js"></script>
+<style>
+  main { max-width: 1050px; }
+  .years { display: flex; gap: .5rem; flex-wrap: wrap; margin: 1rem 0; position: sticky; top: 62px; z-index: 5; background: rgba(5, 7, 13, .9); padding: .5rem 0; }
+  .years a { text-decoration: none; }
+  .year { margin-top: 2rem; scroll-margin-top: 130px; }
+  .year-head { display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: .5rem; }
+  .year-head h2 { font-size: 1.6rem; color: #fff; margin: 0; }
+  .year-head span { color: var(--muted); }
+  .timeline { position: relative; margin-top: 1rem; padding-inline-start: 28px; }
+  .timeline::before { content: ""; position: absolute; inset-inline-start: 9px; top: 6px; bottom: 6px; width: 2px; background: linear-gradient(180deg, var(--neon), var(--cyan), var(--pink)); opacity: .5; }
+  .unit { position: relative; background: var(--panel); border: 1px solid #1d2b47; border-radius: 14px; padding: .9rem 1.1rem; margin-bottom: .9rem; }
+  .unit::before { content: ""; position: absolute; inset-inline-start: -25px; top: 1.1rem; width: 14px; height: 14px; border-radius: 50%; background: var(--bg); border: 2px solid var(--cyan); }
+  .unit.done { border-color: rgba(0, 255, 156, .5); }
+  .unit.done::before { background: var(--neon); border-color: var(--neon); box-shadow: 0 0 10px var(--neon); }
+  .unit h3 { margin: 0 0 .2rem; display: flex; justify-content: space-between; gap: .6rem; flex-wrap: wrap; }
+  .unit h3 small { color: var(--warn); font-weight: 400; font-size: .85rem; }
+  .unit .topics { color: #c8dcd2; margin: .3rem 0; }
+  .unit .where { display: flex; flex-wrap: wrap; gap: .35rem; margin: .4rem 0; }
+  .chip { font-size: .8rem; border-radius: 99px; padding: .1rem .6rem; border: 1px solid #2a3a55; color: var(--muted); text-decoration: none; }
+  a.chip { color: var(--cyan); border-color: rgba(0, 229, 255, .4); }
+  .chip.out { color: var(--pink); border-color: rgba(255, 43, 214, .35); }
+  .goal { font-size: .9rem; color: var(--muted); }
+  .goal b { color: var(--neon); font-weight: 600; }
+  .tick { font-size: .88rem; display: inline-flex; gap: .4rem; align-items: center; cursor: pointer; margin-top: .3rem; }
+  .overall { display: flex; gap: 1rem; flex-wrap: wrap; }
+  .overall .box { flex: 1; min-width: 180px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: .8rem 1rem; }
+  .overall b { font-family: var(--mono); font-size: 1.4rem; color: var(--neon); display: block; }
+</style>
+</head>
+<body>
+<div id="cx-nav"></div>
+<script src="lab.js"></script>
+<script>CyberLab.header();</script>
+<main>
+  <h1>🗺️ תוכנית הלימודים <span class="tag">// 3 YEARS</span></h1>
+  <p class="lead">להיות איש סייבר טוב לוקח זמן. התוכנית הזאת בנויה לשלוש שנים של לימוד, בערך 4 שעות בשבוע. כל יחידה מפרטת מה לומדים, איפה מתרגלים באקדמיה, ומה עושים בחוץ. סמנו יחידה כשסיימתם אותה (+25 XP).</p>
+
+  <div class="overall">
+    <div class="box"><b id="o-units">0 / 0</b>יחידות שהושלמו</div>
+    <div class="box"><b id="o-year">שנה 1</b>איפה אתם עכשיו</div>
+    <div class="box"><b id="o-hours">0</b>שעות לימוד בתוכנית המלאה</div>
+  </div>
+
+  <nav class="years" aria-label="שנים">
+    <a class="btn alt" href="#y1">שנה 1 · יסודות</a>
+    <a class="btn alt" href="#y2">שנה 2 · התקפה והגנה</a>
+    <a class="btn alt" href="#y3">שנה 3 · התמחות ותחרויות</a>
+  </nav>
+  <div id="plan"></div>
+
+  <section class="panel learn">
+    <h2>🎯 טיפים לדרך ארוכה</h2>
+    <ul class="tips">
+      <li><b>קצת כל יום עדיף על הרבה פעם בחודש.</b> 20 דקות ביום בזירת האימונים שומרות על הרצף ועל הזיכרון.</li>
+      <li><b>תכתבו מחברת:</b> כל פקודה, כל טריק וכל טעות. אנשי מקצוע מחזיקים "Cheat Sheet" משלהם לכל החיים.</li>
+      <li><b>תתחרו:</b> תחרויות CTF לבני נוער מלמדות יותר מכל ספר, וזה גם מה שמראיינים אוהבים לשמוע.</li>
+      <li><b>תמיד באישור:</b> מתרגלים רק על מעבדות, אתרי תרגול ומערכות שלכם.</li>
+    </ul>
+  </section>
+</main>
+<script>
+(function () {
+  /* a = קישור לאתגר באקדמיה, t = מסלול אימון, out = תרגול מחוץ לאתר */
+  var PLAN = [
+    { y: 1, title: 'יסודות', sub: 'איך מחשבים, רשתות ואתרים עובדים', units: [
+      { id: 'y1u1', t: 'איך מחשב עובד', w: 6, topics: 'מעבד, זיכרון, קבצים, מערכות הפעלה, ביטים ובתים.', a: ['encoding'], tr: ['bases'], out: [], goal: 'להמיר מספר בין בינארי, עשרוני והקס בראש, ולהסביר מה זה בית.' },
+      { id: 'y1u2', t: 'הדפדפן מבפנים', w: 4, topics: 'HTML, CSS, JavaScript, כלי מפתחים, קוד מקור.', a: ['inspect', 'console'], tr: [], out: ['בנו דף HTML אישי משלכם'], goal: 'למצוא כל דבר נסתר בדף עם Inspect, ולהריץ פקודות בקונסולה.' },
+      { id: 'y1u3', t: 'לינוקס וטרמינל', w: 8, topics: 'ניווט, קבצים, הרשאות, משתמשים, grep, pipes, עורך טקסט.', a: ['terminal'], tr: [], out: ['OverTheWire: Bandit, שלבים 0–15'], goal: 'לעבוד שעה בטרמינל בלי עכבר.' },
+      { id: 'y1u4', t: 'רשתות 1', w: 8, topics: 'IP, פורטים, TCP/UDP, DNS, HTTP, מודל השכבות.', a: ['ports'], tr: ['ports'], out: ['התקינו Wireshark והסתכלו על התעבורה בבית'], goal: 'להסביר מה קורה מהרגע שמקלידים כתובת ועד שהדף מופיע.' },
+      { id: 'y1u5', t: 'קידוד והצפנה בסיסית', w: 6, topics: 'מורס, ASCII, צופן קיסר, Base64, ההבדל בין קידוד להצפנה.', a: ['morse', 'ascii'], tr: ['morse', 'shift', 'encoding'], out: [], goal: 'להגיע לשלב 20 במסלולי מורס, הזזה וקידודים.' },
+      { id: 'y1u6', t: 'תכנות בפייתון 1', w: 12, topics: 'משתנים, תנאים, לולאות, פונקציות, קבצים. סקריפטים קטנים שמפענחים צפנים.', a: [], tr: [], out: ['כתבו בפייתון מפענח לצופן קיסר עם Brute Force'], goal: 'לכתוב לבד תוכנית של 50 שורות.' },
+      { id: 'y1u7', t: 'הגנה אישית', w: 4, topics: 'סיסמאות, 2FA, מנהל סיסמאות, פישינג, הנדסה חברתית.', a: ['password', 'phishing', 'vishing'], tr: ['sender'], out: ['הפעילו 2FA בכל החשבונות שלכם'], goal: 'לזהות 9 מתוך 10 מיילים מזויפים.' }
+    ] },
+    { y: 2, title: 'התקפה והגנה', sub: 'חולשות, כלים וחשיבה של תוקף ומגן', units: [
+      { id: 'y2u1', t: 'אבטחת Web', w: 12, topics: 'עוגיות וסשנים, הזרקת SQL, XSS, CSRF, רשימת OWASP Top 10.', a: ['storage', 'sqli', 'xss'], tr: [], out: ['PortSwigger Web Security Academy: מעבדות המתחילים'], goal: 'להסביר ולתקן 5 מחולשות OWASP Top 10.' },
+      { id: 'y2u2', t: 'הנדסה חברתית מתקדמת', w: 4, topics: 'קישורים מזויפים, דומיינים, קבצים מתחזים, מאקרו, הונאות טלפון.', a: ['url', 'files'], tr: ['url', 'sender'], out: [], goal: 'להגיע לשלב 40 במסלולי הקישורים והשולחים.' },
+      { id: 'y2u3', t: 'קריפטוגרפיה 2', w: 8, topics: 'גיבוב, מלח, הצפנה סימטרית (AES) וא-סימטרית (RSA), תעודות HTTPS.', a: ['hashing', 'stego'], tr: ['encoding'], out: ['ממשו בפייתון גיבוב והתקפת מילון'], goal: 'להסביר איך HTTPS מגן עליכם, ולמה צריך מלח.' },
+      { id: 'y2u4', t: 'רשתות 2 וחומות אש', w: 8, topics: 'סריקות, nmap, חומות אש, VPN, Wi-Fi, ניתוח תעבורה.', a: ['ports'], tr: ['ports'], out: ['סרקו את המחשב שלכם עם nmap וסגרו שירותים מיותרים'], goal: 'לזהות 20 פורטים נפוצים בעל פה.' },
+      { id: 'y2u5', t: 'Blue Team ו-SOC', w: 10, topics: 'לוגים, SIEM, זיהוי Brute Force, ציר זמן של אירוע, דוח אירוע.', a: ['logs'], tr: ['logs'], out: ['כתבו דוח אירוע מלא על אתגר חוקר הלוגים'], goal: 'להגיע לשלב 50 במסלול חקירת הלוגים.' },
+      { id: 'y2u6', t: 'תכנות בפייתון 2', w: 12, topics: 'ספריות, בקשות HTTP, עבודה עם קבצים ולוגים, אוטומציה של כלי אבטחה.', a: [], tr: [], out: ['כתבו סורק פורטים פשוט בפייתון (רק למחשב שלכם!)'], goal: 'לבנות כלי אבטחה קטן משלכם.' },
+      { id: 'y2u7', t: 'תוכנות זדוניות', w: 6, topics: 'וירוסים, תולעים, כופרות, סוסים טרויאנים. סיפורי מקרה מפורסמים: WannaCry, Stuxnet, NotPetya.', a: ['files'], tr: [], out: ['ספריית הווירוסים של Cyber_OS'], goal: 'להסביר איך 3 מתקפות מפורסמות עבדו ואיך עצרו אותן.' }
+    ] },
+    { y: 3, title: 'התמחות ותחרויות', sub: 'עומק, פרויקטים ו-CTF', units: [
+      { id: 'y3u1', t: 'CTF: תחרויות לכידת דגל', w: 20, topics: 'קטגוריות: Web, Crypto, Forensics, Reversing, Pwn. עבודה בצוות.', a: [], tr: [], out: ['picoCTF (תחרות לתלמידי תיכון)', 'הצטרפו לצוות CTF של בית הספר או צרו אחד'], goal: 'להשתתף ב-3 תחרויות CTF.' },
+      { id: 'y3u2', t: 'הנדסה הפוכה', w: 12, topics: 'אסמבלי בסיסי, איך קוד הופך לתוכנה, כלים כמו Ghidra, ניתוח קובץ חשוד.', a: [], tr: ['bases'], out: ['crackmes למתחילים'], goal: 'לפתור 5 אתגרי Reversing קלים.' },
+      { id: 'y3u3', t: 'פורנזיקה דיגיטלית', w: 10, topics: 'ניתוח דיסק וזיכרון, מטא-דאטה, סטגנוגרפיה, שחזור קבצים.', a: ['stego', 'logs'], tr: ['logs'], out: [], goal: 'לשחזר ציר זמן של פריצה מתוך ראיות.' },
+      { id: 'y3u4', t: 'אבטחת ענן ו-DevSecOps', w: 8, topics: 'הרשאות בענן, סודות בקוד, בדיקות אבטחה אוטומטיות.', a: [], tr: [], out: [], goal: 'לבדוק פרויקט קוד אמיתי ולמצוא בו סודות שנשכחו.' },
+      { id: 'y3u5', t: 'פרויקט גמר', w: 30, topics: 'בוחרים תחום ובונים משהו אמיתי: כלי, מחקר, מעבדה או אתגר CTF משלכם.', a: [], tr: [], out: ['הציגו את הפרויקט בבית הספר או בתחרות'], goal: 'פרויקט שאפשר להראות בראיון.' },
+      { id: 'y3u6', t: 'הכנה למסלולים ולראיונות', w: 6, topics: 'תוכניות נוער בסייבר (כמו מגשימים), מבחני מיון, ראיונות טכניים, תיק עבודות ב-GitHub.', a: [], tr: [], out: ['בנו פרופיל GitHub עם הכלים והפתרונות שלכם'], goal: 'תיק עבודות מסודר ו-3 פתרונות CTF כתובים.' }
+    ] }
+  ];
+  var C = CyberLab.CHALLENGES, T = window.CyberPractice ? CyberPractice.TRACKS : [];
+  function cname(id) { var c = C.filter(function (x) { return x.id === id; })[0]; return c ? '<a class="chip" href="' + c.file + '">' + c.icon + ' ' + c.title + '</a>' : ''; }
+  var TN = { morse: '📡 מורס', shift: '🔢 צופני הזזה', encoding: '🧬 קידודים', bases: '🧮 בסיסי ספירה', url: '🔗 קישורים', sender: '✉️ שולחים', ports: '🌐 פורטים', logs: '📜 לוגים' };
+  function render() {
+    var s = CyberLab.load(), ticks = s.roadmap || {}, total = 0, done = 0, firstOpen = null;
+    var plan = document.getElementById('plan'); plan.innerHTML = '';
+    PLAN.forEach(function (Y) {
+      var sec = CyberLab.el('section', { class: 'year', id: 'y' + Y.y });
+      var hours = Y.units.reduce(function (a, u) { return a + u.w * 4; }, 0);
+      sec.innerHTML = '<div class="year-head"><h2>שנה ' + Y.y + ' · ' + Y.title + '</h2><span>' + Y.sub + ' · כ-' + hours + ' שעות</span></div><div class="timeline"></div>';
+      var tl = sec.querySelector('.timeline');
+      Y.units.forEach(function (u) {
+        total++; if (ticks[u.id]) done++; else if (!firstOpen) firstOpen = Y.y;
+        var box = CyberLab.el('div', { class: 'unit' + (ticks[u.id] ? ' done' : '') });
+        box.innerHTML = '<h3>' + u.t + '<small>כ-' + u.w + ' שבועות</small></h3>' +
+          '<div class="topics">' + u.topics + '</div>' +
+          '<div class="where">' + u.a.map(cname).join('') + u.tr.map(function (t) { return '<a class="chip" href="practice.html#' + t + '">🏋️ ' + TN[t] + '</a>'; }).join('') + u.out.map(function (o) { return '<span class="chip out">🌍 ' + o + '</span>'; }).join('') + '</div>' +
+          '<div class="goal">🎯 <b>היעד:</b> ' + u.goal + '</div>' +
+          '<label class="tick"><input type="checkbox"' + (ticks[u.id] ? ' checked' : '') + '> סיימתי את היחידה</label>';
+        box.querySelector('input').addEventListener('change', function (e) {
+          var st = CyberLab.load(); st.roadmap = st.roadmap || {};
+          if (e.target.checked) { st.roadmap[u.id] = true; CyberLab.save(st); if (!CyberLab.isSolved('roadmap:' + u.id)) CyberLab.award('roadmap:' + u.id, 25); }
+          else { delete st.roadmap[u.id]; CyberLab.save(st); }
+          render();
+        });
+        tl.appendChild(box);
+      });
+      plan.appendChild(sec);
+    });
+    document.getElementById('o-units').textContent = done + ' / ' + total;
+    document.getElementById('o-hours').textContent = '~' + PLAN.reduce(function (a, Y) { return a + Y.units.reduce(function (b, u) { return b + u.w * 4; }, 0); }, 0);
+    document.getElementById('o-year').textContent = firstOpen ? 'שנה ' + firstOpen : '🏆 סיימתם!';
+  }
+  render();
+})();
+</script>
+</body>
+</html>
