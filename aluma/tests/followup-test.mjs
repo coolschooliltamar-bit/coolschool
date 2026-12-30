@@ -178,4 +178,11 @@ ok(followUp(G, 'מה הציון שלי באנגלית') === null, 'a full questi
   ok(/מתחת ל-55/.test(A('מי נכשל במבחן')), 'teacher "מי נכשל במבחן" → under 55');
   ok(/(^מחר|אין לך שיעור עם)/.test(A('יש לי שיעור עם ז1 מחר').replace('השיעור הבא שלך עם ז׳1: ', '')), 'teacher "יש לי שיעור עם ז1 מחר" → from tomorrow');
   ok(/(\*\*\d+\*\* שיעורים|אין לך שיעורים)/.test(A('כמה שיעורים יש לי השבוע')), 'teacher "כמה שיעורים יש לי השבוע" → counted'); }
+// round 51: the soonest hand-in; homework in other words; the average of one kind; minutes until the next lesson
+{ const { answer, routeQuestion } = await import('../js/engine.js'); const { buildContext } = await import('../js/auth.js');
+  const A = q => { const ctx = buildContext('u-noa'); const r = routeQuestion(ctx, q); return answer(ctx, q, { activeStudentId: 'u-noa', intent: r.intent || undefined, routed: r.t }).text; };
+  ok(/(ההגשה הבאה|אין לך)/.test(A('מה צריך להגיש הכי מהר')), '"מה צריך להגיש הכי מהר" → the soonest');
+  ok(/(מטלה|מטלות)/.test(A('יש לי משהו לעשות בבית')), '"יש לי משהו לעשות בבית" → hand-ins, not the timetable');
+  ok(/במבחנים הוא/.test(A('מה הממוצע שלי במבחנים בלבד')), '"הממוצע שלי במבחנים בלבד" → exams only');
+  ok(/(דק|שעה|אין|נגמרו)/.test(A('כמה זמן נשאר לשיעור')) && !/מטלות/.test(A('כמה זמן נשאר לשיעור')), '"כמה זמן נשאר לשיעור" → time, not hand-ins'); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
