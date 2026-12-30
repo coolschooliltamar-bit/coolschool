@@ -10,9 +10,10 @@ process.env.ALUMA_DIR = path.join(__dirname, 'aluma');
 process.env.ALUMA_VARIANT = require('./package.json').alumaVariant || '';   // the pilot: R (drawn on the device), A or B; written by build-apps.sh
 const PORT = 47890;            // fixed, so the app's saved settings (school, theme, chats) stay between launches
 
-if (!app.requestSingleInstanceLock()) app.quit();
+const FIRST = app.requestSingleInstanceLock();   // Aluma is open already → this start only brings its window forward
+if (!FIRST) app.exit(0);                         // exit, not quit: quit still ran start() here
 let win = null;
-app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } });
 
 // "stay signed in": the login is kept ONLY encrypted by the operating system (Windows: DPAPI for this user).
 // If the system offers no real encryption (e.g. Linux without a keyring), nothing is saved at all.
@@ -114,7 +115,7 @@ const dropParked = slot => { if (SLOT_RX.test(String(slot))) { try { fs.rmSync(p
 // and only if they really are Aluma (they hold Aluma\Aluma.exe). The saved login is not in those folders, so nothing is lost.
 const verOf = name => { const m = String(name).match(/^aluma-windows(?:[_ -]v?(\d+(?:\.\d+)*))?(?: ?\(\d+\))?$/i); return m ? (m[1] || '0').split('.').map(Number) : null; };
 const older = (a, b) => { for (let i = 0; i < Math.max(a.length, b.length); i++) { const x = a[i] || 0, y = b[i] || 0; if (x !== y) return x < y; } return false; };
-function removeOldCopies() {
+async function removeOldCopies() {
   if (!app.isPackaged) return [];
   const appDir = path.dirname(process.execPath), mine = path.dirname(appDir), where = path.dirname(mine);
   const me = app.getVersion().split('.').map(Number), removed = [];
@@ -123,13 +124,18 @@ function removeOldCopies() {
     const dir = path.join(where, n), v = verOf(n);
     if (!v || path.resolve(dir) === path.resolve(mine) || !older(v, me)) continue;
     if (!fs.existsSync(path.join(dir, 'Aluma', 'Aluma.exe'))) continue;       // not an Aluma copy – never touched
-    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 2 }); removed.push(n); } catch { /* in use – next time */ }
+    try { await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 2 }); removed.push(n); } catch { /* in use – next time */ }
   }
   return removed;
 }
 
 async function start() {
-  try { const r = removeOldCopies(); if (r.length) console.log('removed older Aluma copies:', r.join(', ')); } catch { /* never block the start */ }
+  // the window first (30.12: "I double-click and nothing opens") – then the server and the page; old copies are deleted later, never before the window
+  Menu.setApplicationMenu(null);
+  win = new BrowserWindow({ width: 1280, height: 860, minWidth: 380, title: 'אלומה', icon: path.join(__dirname, 'icon.png'), backgroundColor: '#0F1117',
+    autoHideMenuBar: true, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(__dirname, 'preload.cjs') } });
+  win.on('closed', () => { win = null; });
+  setTimeout(() => removeOldCopies().then(r => { if (r.length) console.log('removed older Aluma copies:', r.join(', ')); }).catch(() => {}), 20000);
   // tests on Linux only (no keyring there): allow Chromium's basic encryption. Never set on Windows.
   if (process.platform === 'linux' && process.env.ALUMA_TEST_ALLOW_BASIC === '1' && safeStorage.setUsePlainTextEncryption) safeStorage.setUsePlainTextEncryption(true);
   const { createApp, adoptSession } = await import(pathToFileURL(path.join(__dirname, 'integrations', 'mashov', 'src', 'server.js')).href);
@@ -191,14 +197,11 @@ async function start() {
   ipcMain.handle('mashov:unpark', (e, slot) => { if (!fromUs(e)) return false; try { return unparkSession(slot); } catch { return false; } });
   ipcMain.handle('mashov:dropParked', (e, slot) => (fromUs(e) ? dropParked(slot) : false));
   ipcMain.handle('mashov:forget', async e => { if (fromUs(e)) { dropSession(); await session.fromPartition(PARTITION).clearStorageData(); } return true; });
-  Menu.setApplicationMenu(null);
-  win = new BrowserWindow({ width: 1280, height: 860, minWidth: 380, title: 'אלומה', icon: path.join(__dirname, 'icon.png'), backgroundColor: '#0F1117',
-    autoHideMenuBar: true, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(__dirname, 'preload.cjs') } });
+  if (!win) return;                                    // closed before the page was ready
   win.loadURL(`${base}/aluma-mashov/`);
   // links to other sites open in the normal browser, never inside the app
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith(base + '/')) { e.preventDefault(); if (/^https?:/.test(url)) shell.openExternal(url); } });
-  win.on('closed', () => { win = null; });
 }
-app.whenReady().then(start).catch(e => { dialog.showErrorBox('אלומה לא הצליחה להיפתח', String(e && e.message || e)); app.quit(); });
+if (FIRST) app.whenReady().then(start).catch(e => { dialog.showErrorBox('אלומה לא הצליחה להיפתח', String(e && e.message || e)); app.quit(); });
 app.on('window-all-closed', () => app.quit());

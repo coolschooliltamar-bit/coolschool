@@ -65,9 +65,10 @@ export function createApp(state, { mock = false, geminiProxy = GEMINI_PROXY } = 
     if (req.path.startsWith('/api/')) res.set('Cache-Control', 'no-store');
     next();
   });
+  // limit: a photo / scanned PDF of up to 14 MB goes in the request (studio.js MAX_INLINE_MB; the worker takes 20 MB). It was 2 MB: photos failed on a PC.
   // Gemini, only if the user turned it on in Aluma: the page calls /gemini/v1beta/… here and this server forwards it to
   // Aluma's Gemini proxy (the API key stays there). Only the two Gemini calls Aluma uses are let through.
-  app.use('/gemini', express.raw({ type: '*/*', limit: '2mb' }), async (req, res) => {
+  app.use('/gemini', express.raw({ type: '*/*', limit: '21mb' }), async (req, res) => {
     const path = req.path;
     const ok = (req.method === 'GET' && path === '/v1beta/models') || (req.method === 'POST' && /^\/v1beta\/models\/gemini-[\w.-]+:generateContent$/.test(path))
       || (req.method === 'POST' && /^\/(roles\/me|admin\/(login|roles|set))$/.test(path))   // developer/admin roles (Aluma's admin panel)
@@ -89,6 +90,7 @@ export function createApp(state, { mock = false, geminiProxy = GEMINI_PROXY } = 
     res.type('html').set('Cache-Control', 'no-store').send(alumaMashovPage());
   });
   app.use('/aluma', express.static(ALUMA_DIR, { index: false }));
+  app.use('/vendor', express.static(join(ALUMA_DIR, '..', 'vendor'), { index: false }));   // the PDF / Word readers (studio.js VENDOR)
   app.use('/bridge', express.static(join(HERE, '..', 'public')));
 
   const need = () => { if (!state.auth) throw new MashovError('לא מחוברים למשוב', { status: 401 }); return state.auth; };

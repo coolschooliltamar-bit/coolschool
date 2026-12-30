@@ -34,6 +34,7 @@ android() {
   rm -rf "$A/www" && mkdir -p "$A/www/integrations/mashov"
   ALUMA_VERSION="$V" node "$HERE/android/make-index.mjs" "$A/www/index.html" >/dev/null          # the app's own start page (Mashov on)
   cp -r "$REPO/aluma" "$A/www/aluma" && rm -rf "$A/www/aluma/"{tests,server,gemini-proxy,tools}
+  mkdir -p "$A/www/vendor" && cp "$REPO/vendor/"{pdf.min.js,pdf.worker.min.js,mammoth.browser.min.js} "$A/www/vendor/"   # the PDF / Word readers (aluma/js/studio.js)
   cp -r "$REPO/integrations/mashov/src" "$A/www/integrations/mashov/src" && rm -f "$A/www/integrations/mashov/src/"{server.js,whatsapp.js}
   mkdir -p "$A/www/integrations/shahaf" && cp -r "$REPO/integrations/shahaf/src" "$A/www/integrations/shahaf/src" && rm -f "$A/www/integrations/shahaf/src/server.js"   # Shahaf from the Mashov login (src/shahaf-link.js)
   sed -i -E "s/versionCode [0-9]+/versionCode $VC/; s/versionName \"[^\"]+\"/versionName \"$V\"/" "$G"
@@ -53,6 +54,7 @@ windows() {
   echo "▸ Windows $V"
   rm -rf "$W/app/aluma" "$W/app/integrations/mashov" "$W/app/integrations/shahaf"
   cp -r "$REPO/aluma" "$W/app/aluma" && rm -rf "$W/app/aluma/"{tests,server,gemini-proxy,tools}
+  rm -rf "$W/app/vendor" && mkdir -p "$W/app/vendor" && cp "$REPO/vendor/"{pdf.min.js,pdf.worker.min.js,mammoth.browser.min.js} "$W/app/vendor/"   # the PDF / Word readers
   mkdir -p "$W/app/integrations/mashov"
   cp -r "$REPO/integrations/mashov/src" "$REPO/integrations/mashov/public" "$W/app/integrations/mashov/"
   echo '{ "type": "module", "private": true }' > "$W/app/integrations/mashov/package.json"
@@ -67,6 +69,7 @@ windows() {
   rm -f "$OUT"/Aluma-Windows${S}_*.zip
   ( cd "$W/dist" && zip -qr "$OUT/Aluma-Windows${S}_$V.zip" Aluma )
   echo "✓ $OUT/Aluma-Windows${S}_$V.zip"
+  bash "$HERE/windows/make-exe.sh" "$W/dist/Aluma" "$V" "$OUT/Aluma$S.exe" "$W/build/icon.ico" || die "Aluma.exe was not made"
 }
 
 case "$WHAT" in

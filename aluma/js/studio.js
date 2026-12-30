@@ -17,7 +17,7 @@ import { metric } from './cloud.js';
 
 const VENDOR = '../vendor/';
 const loaded = {};
-const loadScript = src => loaded[src] || (loaded[src] = new Promise((ok, bad) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => bad(new Error('טעינת הספרייה נכשלה')); document.head.appendChild(s); }));
+const loadScript = src => loaded[src] || (loaded[src] = new Promise((ok, bad) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { delete loaded[src]; s.remove(); bad(new Error('לא הצלחתי לטעון את הכלי שקורא קבצים כאלה. אפשר לנסות שוב.')); }; document.head.appendChild(s); }));
 
 // ---------- uploaded files → plain text (stays in the browser) ----------
 export const MAX_FILE_MB = 50;      // a document whose text Aluma reads (PDF / Word / text)

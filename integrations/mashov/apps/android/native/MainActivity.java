@@ -11,6 +11,7 @@ import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
     private AlertDialog exitAsk;
+    private boolean wasAway = false;   // Aluma was in the background (home screen / another app) until now
 
     /** AssistActivity (the assistant's floating window) is this same screen, see-through */
     protected boolean floating() { return false; }
@@ -25,12 +26,18 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        passAssist(intent, false);
+        // 30.12 (the user): called while Aluma was only in the background, the whole app came up behind the window → back it goes.
+        // Aluma was on the screen → it stays there, with the window over it.
+        passAssist(intent, wasAway);
     }
+
+    @Override
+    public void onStop() { super.onStop(); wasAway = true; }
 
     @Override
     public void onResume() {
         super.onResume();
+        wasAway = false;
         // the floating window may have added to the conversations while it was over this screen (app.js fromFloat)
         WebView web = !floating() && getBridge() != null ? getBridge().getWebView() : null;
         if (web != null) web.evaluateJavascript("window.alumaResume && window.alumaResume(); 0", null);
