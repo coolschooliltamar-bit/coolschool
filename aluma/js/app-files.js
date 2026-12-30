@@ -35,7 +35,9 @@ export async function upload({ file, version, notes }, onProgress = () => {}) {
     }
   }
   onProgress(1);
-  await Roles.admin('/admin/app/finish', { id });
+  for (let go = 1; ; go++) {                                // 503: the storage does not see every part yet
+    try { await Roles.admin('/admin/app/finish', { id }); break; } catch (e) { if (e.status !== 503 || go === 5) throw e; await new Promise(r => setTimeout(r, 5000 * go)); }
+  }
   await load(); markSeen();
 }
 async function putPart(id, n, body) {

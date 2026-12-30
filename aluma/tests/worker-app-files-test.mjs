@@ -1,5 +1,6 @@
 // The app versions on the server (aluma/server/app-files.js). Usage: node --no-warnings aluma/tests/worker-app-files-test.mjs
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { fakeServer } from './fake-server.mjs';
 const { worker, env, kv, sql } = await fakeServer();
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
@@ -10,7 +11,7 @@ const list = async () => (await (await req('GET', '/app/versions', { origin: '' 
 const sha = b => createHash('sha256').update(b).digest('hex');
 const make = (n, magic) => { const b = Buffer.alloc(n); for (let i = 0; i < n; i += 997) b[i] = i % 251; Buffer.from(magic).copy(b); return b; };
 const A = (await post('/admin/login', { secret: 'open-sesame-123' })).j.token;
-const apk = make(50000, [0x50, 0x4b, 3, 4]), exe = make(2 * PART + 12345, 'MZ');
+const apk = readFileSync(new URL('../../app/Aluma.apk', import.meta.url)), exe = make(2 * PART + 12345, 'MZ');
 const start = (app, version, f, admin = A, o) => post('/admin/app/start', { app, version, notes: 'מה חדש', size: f.length, sha256: sha(f) }, admin, o);
 const put = async (id, n, f, admin = A) => (await req('PUT', `/admin/app/part/${id}/${n}`, { body: f.subarray(n * PART, (n + 1) * PART), admin })).status;
 const publish = async (app, version, f) => { const { j } = await start(app, version, f); for (let n = 0; n < j.parts; n++) await put(j.id, n, f); return { id: j.id, ...(await post('/admin/app/finish', { id: j.id }, A)) }; };
@@ -38,6 +39,11 @@ const l = await list(); ok(l.length === 1 && l[0].version === '2026.1230.1518' &
 const x = (await start('android', '1.1', exe)).j; ok(await put(x.id, 0, exe) === 400, 'an EXE sent as an APK is refused');
 ok((await start('windows', '2026.1230.1518', exe)).s === 409, 'the same version cannot be published twice');
 
+const forged = async (f, m) => { const r = await publish('android', '9.9', f); ok(r.s === 400 && /לא חתום/.test(r.j.error.message) && !(await list()).some(v => v.app === 'android') && !kv.has(`app/${r.id}/0`), m); };
+await forged(make(50000, [0x50, 0x4b, 3, 4]), 'an unsigned APK is not published, and its file is deleted');
+const other = Buffer.from(apk), at = other.lastIndexOf('APK Sig Block 42'), cert = other.lastIndexOf(Buffer.from([0x30, 0x82]), at); ok(at > 0 && cert > 0, 'the real APK on the site has a signing block');
+for (let i = other.indexOf(Buffer.from([0x30, 0x82]), at - 20000 > 0 ? at - 20000 : 0); i > 0 && i < at; i = other.indexOf(Buffer.from([0x30, 0x82]), i + 1)) other[i + 40] ^= 1;
+await forged(other, 'an APK signed with another certificate is not published');
 const ids = []; for (const v of ['1.1', '1.2', '1.3', '1.4']) ids.push((await publish('android', v, apk)).id);
 const an = (await list()).filter(v => v.app === 'android');
 ok(an.map(v => v.version).join() === '1.4,1.3,1.2' && !kv.has(`app/${ids[0]}/0`), 'the newest is first; only three are kept and the oldest file is deleted');

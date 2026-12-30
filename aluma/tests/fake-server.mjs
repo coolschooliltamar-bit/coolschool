@@ -7,7 +7,7 @@ export async function fakeServer() {
     bind(...a) { args = a; return o; }, async first() { return st.get(...args) ?? null; }, async all() { return { results: st.all(...args) }; },
     async run() { const r = /^\s*SELECT/i.test(q) ? st.all(...args) : st.run(...args); return { meta: { changes: r.changes ?? 0 } }; } }; return o; };
   const kv = new Map();
-  const FILES = { async put(k, v) { if (v.byteLength > 25 * 1024 * 1024) throw new Error('KV: value too big'); kv.set(k, new Uint8Array(v)); }, async get(k) { return kv.has(k) ? new Blob([kv.get(k)]).stream() : null; }, async delete(k) { kv.delete(k); } };
+  const FILES = { async put(k, v) { if (v.byteLength > 25 * 1024 * 1024) throw new Error('KV: value too big'); kv.set(k, new Uint8Array(v)); }, async get(k, type) { return !kv.has(k) ? null : type === 'arrayBuffer' ? kv.get(k).slice().buffer : new Blob([kv.get(k)]).stream(); }, async delete(k) { kv.delete(k); } };
   const env = { DB: { prepare: stmt, async batch(l) { for (const s of l) await s.run(); } }, FILES, GEMINI_API_KEY: 'k', ADMIN_PASSWORD: 'open-sesame-123' };
   return { worker: (await import(W + 'worker.js')).default, env, kv, sql };
 }

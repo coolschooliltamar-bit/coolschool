@@ -26,7 +26,7 @@ const BASE = 'http://localhost:8765/aluma/', shot = n => process.env.SHOT && pro
   const token = (await (await worker.fetch(new Request('https://w/admin/login', { method: 'POST', headers: { Origin: 'http://localhost:8765' }, body: '{"secret":"open-sesame-123"}' }), env)).json());
   await adm.evaluate(t => sessionStorage.setItem('aluma-admin', JSON.stringify(t)), token); await page(adm);
   ok(await adm.locator('#verform').isVisible(), 'an admin sees the upload form');
-  const apk = Buffer.alloc(60000, 7); Buffer.from([0x50, 0x4b, 3, 4]).copy(apk);
+  const apk = readFileSync(require('node:path').join(__dirname, '../../app/Aluma.apk'));
   await adm.setInputFiles('#verfile', { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('x') }); await adm.click('#vergo');
   ok(/APK או EXE/.test(await adm.textContent('#vermsg')), 'another kind of file is refused');
   await adm.setInputFiles('#verfile', { name: 'Aluma.apk', mimeType: 'application/octet-stream', buffer: apk });

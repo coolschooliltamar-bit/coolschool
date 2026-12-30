@@ -1193,7 +1193,8 @@ const sGroup = (label, rows) => rows.filter(Boolean).length ? `<h3 class="sgl">$
 const APP_NAMES = { android: 'אנדרואיד', windows: 'Windows' };
 const mb = n => `${Math.max(1, Math.round(n / 1e6))}MB`;
 function updatesPageHTML() {
-  const adm = canAdmin() && !!Roles.token();
+  const inApp = !!(globalThis.Capacitor || globalThis.ALUMA_MASHOV);      // publishing is on the site only (the apps send requests another way)
+  const adm = canAdmin() && !!Roles.token() && !inApp;
   const row = (v, top) => `<div class="srow appver"><span class="st"><b><bdi dir="ltr">${esc(v.version)}</bdi></b><small>${fmtDate(v.at)} · ${mb(v.size)}</small>${v.notes ? `<small class="appver-n">${esc(v.notes)}</small>` : ''}</span>
     ${adm ? `<button class="btn link" type="button" data-verdel="${esc(v.id)}" data-vername="${esc(APP_NAMES[v.app])} ${esc(v.version)}">מחיקה</button>` : ''}<a class="btn ${top ? 'primary' : ''}" href="${esc(AppFiles.link(v))}" download>הורדה</a></div>`;
   const app = k => {
@@ -1210,7 +1211,7 @@ function updatesPageHTML() {
       <label for="vernotes">מה חדש?</label><textarea id="vernotes" rows="3" maxlength="1000"></textarea>
       <button class="btn primary" id="vergo">פרסום לכולם</button></form>
     <p class="hint">הגרסה תופיע לכולם מיד. שלוש הגרסאות האחרונות נשמרות, ומחיקת גרסה מחזירה את הקודמת.</p>`
-    : canAdmin() ? '<div class="btns"><button class="btn" type="button" data-go="admin">כניסת מנהל, לפרסום גרסה חדשה</button></div>' : ''}
+    : canAdmin() && inApp ? '<p class="hint">גרסה חדשה מפרסמים מהאתר של אלומה, מהמחשב.</p>' : canAdmin() ? '<div class="btns"><button class="btn" type="button" data-go="admin">כניסת מנהל, לפרסום גרסה חדשה</button></div>' : ''}
     <div id="vermsg" role="status"></div>`;
 }
 let verBusy = false;
