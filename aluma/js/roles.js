@@ -2,7 +2,8 @@
 // - My role: Google accounts are identified by the server from the Google token (their e-mail);
 //   demo accounts send d:<user id>, Mashov accounts m:<ID number>. dev/admin turn on the developer view.
 // - Admin panel: typing ADMIN_PASSWORD (or a personal admin code) in the custom Gemini key field gives
-//   a 12-hour admin token, kept in this tab only (sessionStorage).
+//   a 12-hour admin token, kept in this tab only (sessionStorage). A developer's own code opens the page too, but not
+//   changing roles / publishing versions (the server checks; isAdmin() only hides what would be refused).
 import { GEMINI_PROXY_URL } from './config.js';
 import * as G from './google.js';
 import * as AI from './gemini.js';
@@ -36,20 +37,21 @@ export async function myRole(ctx) {
 export function token() {
   try { const t = JSON.parse(sessionStorage.getItem(TOKEN) || 'null'); return t && t.exp > Date.now() ? t : null; } catch { return null; }
 }
+export const isAdmin = () => { const t = token(); return !!t && t.role !== 'dev'; };
 export function leave() { try { sessionStorage.removeItem(TOKEN); } catch { /* ignore */ } }
 // true = admin, false = not a password/code
 export async function login(secret) {
   const d = await call('/admin/login', { secret });
   if (!d.admin) return false;
-  try { sessionStorage.setItem(TOKEN, JSON.stringify({ token: d.token, exp: d.exp, master: d.master })); } catch { /* ignore */ }
+  try { sessionStorage.setItem(TOKEN, JSON.stringify({ token: d.token, exp: d.exp, master: d.master, role: d.role || 'admin' })); } catch { /* ignore */ }
   return true;
 }
-// a Google account that is an admin: straight in (the server checks the account itself)
+// a Google account that is an admin / a developer: straight in (the server checks the account itself)
 export async function auto() {
   try {
     const d = await call('/admin/auto', {});
     if (!d.admin) return false;
-    try { sessionStorage.setItem(TOKEN, JSON.stringify({ token: d.token, exp: d.exp, master: false })); } catch { /* ignore */ }
+    try { sessionStorage.setItem(TOKEN, JSON.stringify({ token: d.token, exp: d.exp, master: false, role: d.role || 'admin' })); } catch { /* ignore */ }
     return true;
   } catch { return false; }
 }

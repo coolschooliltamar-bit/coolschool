@@ -49,7 +49,7 @@ export default {
     if (!ALLOWED_ORIGINS.includes(origin)) return json({ error: { message: 'Forbidden origin' } }, 403);
     if (url.pathname.startsWith('/admin/app/')) {
       if (!env.ADMIN_PASSWORD) return json({ error: { message: 'הניהול עוד לא הוגדר בשרת (חסר ADMIN_PASSWORD).' } }, 503);
-      try { await rolesReady(env); return await adminFiles(url, req, env, json, await adminOf(req, env), audit); }
+      try { await rolesReady(env); return await adminFiles(url, req, env, json, await adminOf(req, env, true), audit); }
       catch { return json({ error: { message: 'שגיאת שרת.' } }, 500); }
     }
     if (url.pathname.startsWith('/auth/')) {
@@ -501,7 +501,9 @@ async function metricsReady(env) {
 // hint for the admin list. Identifiers: g:<Google e-mail> (checked by the server from the Google token, cannot be faked),
 // d:<demo user id>, m:<Israeli ID, 9 digits> (Mashov – the server cannot check these two, so they only unlock the
 // developer view, which is not a security boundary). Changing roles needs an admin token: the ADMIN_PASSWORD secret, or
-// a personal admin code that is created when someone is made an admin (shown once, stored only as an HMAC).
+// a personal code that is created when someone is made an admin or a developer (shown once, stored only as an HMAC).
+// 30.12 (the user's choice): a developer gets into the admin page too, the same way (code / Google account) – never by the
+// claimed account alone. Three things stay for admins (ADMIN_ONLY + adminOf's `strict`): roles, app versions, the trainer's key.
 const ROLE_SET = new Set(['dev', 'admin', 'user']);
 const ADMIN_HOURS = 12;
 let rolesTable = false;
@@ -653,12 +655,13 @@ function sameText(a, b) {                          // constant-time compare
   const x = new TextEncoder().encode(String(a)), y = new TextEncoder().encode(String(b));
   let d = x.length ^ y.length; for (let i = 0; i < Math.max(x.length, y.length); i++) d |= (x[i] || 0) ^ (y[i] || 0); return d === 0;
 }
-async function adminOf(req, env) {                  // → { by: 'master' | idh } or null
+const ADMIN_ONLY = new Set(['/admin/set', '/admin/trainer/pair']);
+async function adminOf(req, env, strict = false) {  // → { by: 'master' | idh, role: 'admin' | 'dev' } or null; strict = admins only
   const t = req.headers.get('X-Aluma-Admin') || '', [exp, by, sig] = t.split('.');
   if (!exp || !by || !sig || +exp < Date.now() || !sameText(sig, await adminSig(env, `${exp}.${by}`))) return null;
-  if (by === 'master') return { by };
-  const row = await env.DB.prepare("SELECT idh FROM roles WHERE idh = ? AND role = 'admin'").bind(by).first();
-  return row ? { by } : null;
+  if (by === 'master') return { by, role: 'admin' };
+  const row = await env.DB.prepare("SELECT role FROM roles WHERE idh = ? AND role IN ('admin', 'dev')").bind(by).first();   // the role NOW, not at the login
+  return row && (!strict || row.role === 'admin') ? { by, role: row.role } : null;
 }
 function newCode() {
   const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', r = crypto.getRandomValues(new Uint8Array(12));
@@ -766,33 +769,34 @@ async function rolesRoute(url, req, env, json, who) {
     return json({ teachers, classes: classes.map(c => ({ semel: c.semel, cls: c.cls, clsName: c.cls_name, name: c.name, by: c.by_kind, byHint: c.by_hint, byIdh: c.by_idh, at: c.at,
       lessons: (JSON.parse(c.plan).lessons || []).length })) });
   }
-  // a Google account that was made an admin gets into the admin page without a code: the server itself read its
+  // a Google account that was made an admin / a developer gets into the admin page without a code: the server itself read its
   // e-mail from the Google token. (Demo and Mashov accounts cannot be checked by the server, so they need their code.)
   if (url.pathname === '/admin/auto') {
     if (!who || !who.email) return json({ admin: false });
     const idh = await idHash(env, 'g:' + who.email);
-    const row = await env.DB.prepare("SELECT idh FROM roles WHERE idh = ? AND role = 'admin'").bind(idh).first();
+    const row = await env.DB.prepare("SELECT role FROM roles WHERE idh = ? AND role IN ('admin', 'dev')").bind(idh).first();
     if (!row) return json({ admin: false });
     const exp = Date.now() + ADMIN_HOURS * 3600e3;
-    return json({ admin: true, master: false, token: `${exp}.${idh}.${await adminSig(env, `${exp}.${idh}`)}`, exp });
+    return json({ admin: true, master: false, role: row.role, token: `${exp}.${idh}.${await adminSig(env, `${exp}.${idh}`)}`, exp });
   }
   if (url.pathname === '/admin/login') {
     if (!(await take(env, `adm:${ip}`, 30))) return json({ error: { message: 'יותר מדי ניסיונות היום.' } }, 429);
     const secret = String(b.secret || '');
-    let by = null;
+    let by = null, role = 'admin';
     if (secret && sameText(secret, env.ADMIN_PASSWORD)) by = 'master';
     else if (secret.length >= 8) {
-      // an admin's personal code (as given), or the personal password the admin set in the admin page
-      const row = await env.DB.prepare("SELECT idh FROM roles WHERE code_h IN (?, ?) AND role = 'admin'").bind(await hmac(env, 'code|' + secret.toUpperCase()), await hmac(env, 'pw|' + secret)).first();
-      if (row) by = row.idh;
+      // an admin's / a developer's personal code (as given), or the personal password the admin set in the admin page
+      const row = await env.DB.prepare("SELECT idh, role FROM roles WHERE code_h IN (?, ?) AND role IN ('admin', 'dev')").bind(await hmac(env, 'code|' + secret.toUpperCase()), await hmac(env, 'pw|' + secret)).first();
+      if (row) { by = row.idh; role = row.role; }
     }
     if (!by) return json({ admin: false });
     const exp = Date.now() + ADMIN_HOURS * 3600e3;
     await audit(env, 'admin:' + by.slice(0, 16), 'admin_login');
-    return json({ admin: true, master: by === 'master', token: `${exp}.${by}.${await adminSig(env, `${exp}.${by}`)}`, exp });
+    return json({ admin: true, master: by === 'master', role, token: `${exp}.${by}.${await adminSig(env, `${exp}.${by}`)}`, exp });
   }
   const adm = await adminOf(req, env);
   if (!adm) return json({ error: { message: 'צריך להיכנס שוב לפאנל הניהול.' } }, 401);
+  if (adm.role !== 'admin' && ADMIN_ONLY.has(url.pathname)) return json({ error: { message: 'את זה יכול לעשות רק מנהל.' } }, 403);
   // the trainer's key: made here once (a new one replaces the old one), handed to the trainer, kept only as a hash
   if (url.pathname === '/admin/trainer/pair') {
     await trainerReady(env);
@@ -864,7 +868,7 @@ async function rolesRoute(url, req, env, json, who) {
   }
   if (url.pathname === '/admin/roles') {
     const rows = (await env.DB.prepare('SELECT idh, kind, hint, role, updated_at FROM roles ORDER BY updated_at DESC LIMIT 500').all()).results || [];
-    return json({ roles: rows.map(r => ({ ...r, me: r.idh === adm.by })), master: adm.by === 'master' });
+    return json({ roles: rows.map(r => ({ ...r, me: r.idh === adm.by })), master: adm.by === 'master', canSet: adm.role === 'admin' });
   }
   // an admin sets a personal password (instead of the code they were given). The main password is the ADMIN_PASSWORD secret.
   if (url.pathname === '/admin/password') {
@@ -872,7 +876,7 @@ async function rolesRoute(url, req, env, json, who) {
     const pw = String(b.password || '');
     if (pw.length < 8 || pw.length > 100) return json({ error: { message: 'הסיסמה צריכה להיות באורך 8 תווים לפחות.' } }, 400);
     if (sameText(pw, env.ADMIN_PASSWORD)) return json({ error: { message: 'בחרו סיסמה אחרת.' } }, 400);
-    await env.DB.prepare("UPDATE roles SET code_h = ?, updated_at = ? WHERE idh = ? AND role = 'admin'").bind(await hmac(env, 'pw|' + pw), new Date().toISOString(), adm.by).run();
+    await env.DB.prepare("UPDATE roles SET code_h = ?, updated_at = ? WHERE idh = ? AND role IN ('admin', 'dev')").bind(await hmac(env, 'pw|' + pw), new Date().toISOString(), adm.by).run();
     await audit(env, 'admin:' + adm.by.slice(0, 16), 'admin_password_set');
     return json({ ok: true });
   }
@@ -933,8 +937,7 @@ async function rolesRoute(url, req, env, json, who) {
     const old = await env.DB.prepare('SELECT * FROM roles WHERE idh = ?').bind(idh).first();
     if (!old && !id) return json({ error: { message: 'לא נמצא.' } }, 404);
     let code = null, codeH = old ? old.code_h : null;
-    if (role === 'admin' && (!codeH || b.newCode)) { code = newCode(); codeH = await hmac(env, 'code|' + code); }
-    if (role !== 'admin') codeH = null;
+    if (!codeH || b.newCode) { code = newCode(); codeH = await hmac(env, 'code|' + code); }
     await env.DB.prepare(`INSERT INTO roles (idh, kind, hint, role, code_h, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(idh) DO UPDATE SET role = excluded.role, code_h = excluded.code_h, updated_at = excluded.updated_at, updated_by = excluded.updated_by`)
       .bind(idh, old ? old.kind : id.slice(0, 1), old ? old.hint : hintOf(id), role, codeH, now, by).run();

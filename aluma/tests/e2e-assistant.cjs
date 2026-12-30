@@ -2,7 +2,7 @@
 // Usage: node aluma/tests/e2e-assistant.cjs <screenshot dir> (needs python3 -m http.server 8765)
 const { chromium, devices } = require('playwright');
 const { execFileSync } = require('child_process'), path = require('path'), fs = require('fs'), os = require('os');
-const idx = path.join(os.tmpdir(), `aluma-index-${process.pid}.html`); execFileSync('node', [path.join(__dirname, '../../integrations/mashov/apps/android/make-index.mjs'), idx]);
+const idx = path.join(os.tmpdir(), `aluma-index-${process.pid}.html`); execFileSync('node', [path.join(__dirname, '../../integrations/mashov/apps/android/make-index.mjs'), idx], { env: { ...process.env, ALUMA_VERSION: '2026.1230.1200' } });
 const FLOAT_HEAD = (fs.readFileSync(idx, 'utf8').match(/<script>if \(\/\[\?&\]assist=1.*?<\/script>/) || [''])[0]; fs.unlinkSync(idx);
 const OUT = process.argv[2] || '.';
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };

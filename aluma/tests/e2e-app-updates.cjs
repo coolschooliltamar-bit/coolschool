@@ -42,6 +42,17 @@ const BASE = 'http://localhost:8765/aluma/', shot = n => process.env.SHOT && pro
   const [d] = await Promise.all([noa.waitForEvent('download', { timeout: 8000 }), noa.click('#appvers a.btn.primary')]);
   ok(d.suggestedFilename() === 'Aluma.apk' && readFileSync(await d.path()).equals(apk), 'and downloads the same file');
 
+  // inside an app: the installed version against the newest one
+  const stat = async (info, cap = true) => { const q = await open('u-noa'); await q.evaluate(([a, c]) => { if (c) window.Capacitor = {}; else window.ALUMA_MASHOV = true; if (a) window.ALUMA_APP = a; }, [info, cap]);
+    await q.evaluate(() => document.querySelector('[data-acct="settings"]').click()); await q.waitForTimeout(500); const badge = (await q.textContent('#verbadge')).trim(); await q.click('[data-spage="updates"]'); await q.waitForFunction(() => !/בודק/.test(document.querySelector('.verstat').textContent)); return { q, badge, t: await q.innerText('.verstat') }; };
+  let s = await stat({ app: 'android', version: '2026.1230.1750' });
+  ok(/יש גרסה חדשה/.test(s.t) && /2026\.1230\.1750/.test(s.t) && /2026\.1231\.900/.test(s.t) && s.badge === 'חדש' && /Aluma\.apk$/.test(await s.q.locator('.verstat a').getAttribute('href')), 'an older app: "a new version", both numbers, a download button, a badge in the settings'); if (shot(3)) await s.q.screenshot({ path: shot(3) });
+  s = await stat({ app: 'android', version: '2026.1231.900' }); ok(/הכי חדשה/.test(s.t) && s.badge === '' && !(await s.q.locator('.verstat a').count()), 'the same version: "yours is the newest", no badge'); if (shot(4)) await s.q.screenshot({ path: shot(4) });
+  s = await stat({ app: 'android', version: '2026.1231.1000' }); ok(/הכי חדשה/.test(s.t), '1000 is newer than 900 (numbers, not letters)');
+  down = true; await s.q.click('[data-vercheck]'); await s.q.waitForFunction(() => /לא הצלחנו/.test(document.querySelector('.verstat').textContent), null, { timeout: 5000 }).catch(() => {}); ok(/לא הצלחנו/.test(await s.q.innerText('.verstat')), 'no connection: says it could not check, never "the newest"'); down = false;
+  s = await stat(null); ok(/לא יודעת את מספר הגרסה/.test(s.t), 'an app from before this change: offered the last version');
+  s = await stat({ app: 'windows', version: '2026.1230.1750' }, false); ok(/עוד לא פורסמה/.test(s.t) && /^Windows/.test((await s.q.locator('#appvers h3').first().innerText())), 'Windows looks only at Windows versions, and they come first');
+  ok(!(await noa.locator('.verstat').count()), 'on the site there is no installed version to show');
   // the login screen's "התחברות עם משוב" window offers the newest version too
   const c = await noa.context().newPage(); await c.goto(BASE); await c.evaluate(() => { sessionStorage.clear(); for (const k of Object.keys(localStorage)) if (/session/.test(k)) localStorage.removeItem(k); }); await c.reload(); await c.waitForSelector('#mashovbtn'); await c.waitForTimeout(500); await c.click('#mashovbtn');
   ok(/\/app\/file\/[0-9a-f]{24}\/Aluma\.apk$/.test(await c.locator('a.appicon.android').getAttribute('href')) && (await c.locator('[data-split="windows"]').count()) === 1, 'the icons on the login screen lead to the newest version (Windows: still the site’s)');

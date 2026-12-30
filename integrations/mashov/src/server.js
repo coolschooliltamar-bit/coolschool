@@ -22,12 +22,15 @@ export const ALUMA_DIR = resolve(process.env.ALUMA_DIR || join(HERE, '..', '..',
 // the pilot's two versions (js/pilot.js): 'A' / 'B' from the build; anything else = not a pilot build
 const pilotVariant = (v = process.env.ALUMA_VARIANT) => (/^[ABR]$/.test(v || '') ? ` window.ALUMA_VARIANT = '${v}';` : '');
 
+// the Windows app's own version (main.cjs), for settings → עדכונים; not set = a PC browser, no version
+const appVersion = (v = process.env.ALUMA_VERSION) => (/^\d{4}\.\d{4}\.\d{4}$/.test(v || '') ? ` window.ALUMA_APP = { app: 'windows', version: '${v}' };` : '');
+
 // aluma/index.html with the files read from /aluma/ and the Mashov switches on (no Google, no AI)
 export function alumaMashovPage(dir = ALUMA_DIR) {
   const html = readFileSync(join(dir, 'index.html'), 'utf8');
   const head = '<meta charset="UTF-8">';
   if (!html.includes(head)) throw new Error('aluma/index.html: <meta charset> not found');
-  return html.replace(head, `${head}\n<base href="/aluma/">\n<script>window.ALUMA_NO_GOOGLE = true; window.ALUMA_MASHOV = true;${pilotVariant()}</script>`)
+  return html.replace(head, `${head}\n<base href="/aluma/">\n<script>window.ALUMA_NO_GOOGLE = true; window.ALUMA_MASHOV = true;${appVersion()}${pilotVariant()}</script>`)
     .replace(/<title>[^<]*<\/title>/, '<title>אלומה · משוב</title>')
     .replace("var K = 'aluma-ver';", "var K = 'aluma-ver-mashov';")
     .replace(/<div class="proto-banner">[^<]*<\/div>/, '<div class="proto-banner">אלומה עם משוב · רצה רק על המחשב הזה · הסיסמה לא נשמרת</div>');
@@ -147,6 +150,13 @@ export function createApp(state, { mock = false, geminiProxy = GEMINI_PROXY } = 
   app.get('/api/tools', (req, res) => res.json({ anthropic: anthropicTools, openai: openaiTools, gemini: geminiTools }[req.query.format || 'anthropic'] || anthropicTools));
   app.post('/api/tools/:name', wrap(req => runTool(need(), req.params.name, (req.body && req.body.input) || {})));
   app.post('/api/login', wrap(async () => { const a = need(); a.client.logout(); await a.ensure(); return a.status(); }));
+  // a request that arrived damaged (e.g. security software on the PC changed it) never reaches a route: Express would answer
+  // an HTML page. Say so in JSON, with the kind of damage only – never the body (it may hold a password) (30.12, "שגיאה 400")
+  app.use((err, req, res, next) => {
+    if (res.headersSent) return next(err);
+    const status = err.status >= 400 && err.status < 500 ? err.status : 500, kind = /^[a-z.]{3,40}$/.test(err.type || '') ? err.type : 'unknown';
+    res.status(status).json({ error: status === 500 ? 'שגיאה באלומה עצמה' : `הבקשה הגיעה פגומה (${kind})`, damaged: status === 400, kind });
+  });
   return app;
 }
 

@@ -462,10 +462,11 @@ async function applyRole() {
   const before = `${canAdmin()}`;
   ctx.serverRole = role; ctx.whatsapp = Roles.access.whatsapp || { readOnly: true, groups: [], testGroups: [], personal: true };   // { readOnly, groups } from an admin, else personal: every account may pick its own groups (read only, on its own device; nothing goes to AI)
   WA.watch(ctx, waNews);   // WhatsApp updates (Windows app, approved groups only)
-  if (role === 'admin' && ctx.live && !Roles.token()) await Roles.auto();
+  const staff = role === 'admin' || role === 'dev';   // 30.12: developers have the admin page too
+  if (staff && ctx.live && !Roles.token()) await Roles.auto();
   trainerReminder(role === 'admin');
   setTimeout(takeShared, 0);                         // shared before the login: now there is an account to add it to
-  if (role !== 'admin' && Roles.token() && !Roles.token().master && ctx.live) Roles.leave();
+  if (!staff && Roles.token() && !Roles.token().master && ctx.live) Roles.leave();
   if (before !== `${canAdmin()}` && ctx === c) { if (busy) { const sd = document.getElementById('side'); if (sd) { sd.innerHTML = sidebar(); bindSide(); } } else render(); }   // never redraw the chat mid-answer
 }
 
@@ -2187,7 +2188,7 @@ async function bindWhatsAppSettings(v) {
 // (typing ADMIN_PASSWORD there opens the admin panel)
 const isSysAdmin = () => !!ctx && !ctx.live && ctx.userId === 'u-admin';
 // "דף ניהול" in the account menu: admins, and whoever is in the admin page now (e.g. the demo school admin after the password)
-const canAdmin = () => !!Roles.token() || (ctx && ctx.serverRole === 'admin');
+const canAdmin = () => !!Roles.token() || (ctx && ['admin', 'dev'].includes(ctx.serverRole));
 // admin page: who may connect WhatsApp (read only) and to which groups
 function bindWhatsApp(v) {
   const kind = v.querySelector('#wkind'), idIn = v.querySelector('#wid'), demo = v.querySelector('#wdemo'), msg = v.querySelector('#wamsg'); if (!kind) return;
@@ -2245,9 +2246,9 @@ function renderAdmin() {
     <div class="al-card">
       <div class="al-icon" aria-hidden="true">${icon('shield', 30)}</div>
       <h2>דף ניהול</h2>
-      <p class="hint">כאן קובעים מי מנהל ומי מפתח באלומה. הקלידו את הסיסמה שלכם או את קוד המנהל שקיבלתם.</p>
+      <p class="hint">למנהלים ולמפתחים של אלומה. הקלידו את הסיסמה שלכם או את הקוד האישי שקיבלתם. אין לכם קוד? מנהל יוצר אותו כאן, ליד השם שלכם.</p>
       <form id="adminlogin" autocomplete="off">
-        <label for="apw">סיסמה או קוד מנהל</label>
+        <label for="apw">סיסמה או קוד אישי</label>
         <div class="al-field"><input type="password" id="apw" autocomplete="current-password" required>
           <button type="button" class="al-eye" id="apweye" aria-label="הצגת הסיסמה" aria-pressed="false">${icon('eye', 18)}</button></div>
         <button class="btn primary al-go" id="ago">כניסה</button>
@@ -2301,10 +2302,23 @@ const sToggle = (id, ic, title, sub, on) => `<label class="srow"><span class="si
 const sGroup = (label, rows) => rows.filter(Boolean).length ? `<h3 class="sgl">${label}</h3><div class="sgroup">${rows.filter(Boolean).join('')}</div>` : '';
 // ---------- settings → "עדכונים": the app versions on Aluma's server; an admin publishes new ones ----------
 const APP_NAMES = { android: 'אנדרואיד', windows: 'Windows' };
+// in an app: the installed version, and whether it is the newest one
+function verStatusHTML(wait = !verChecked) {
+  const s = AppFiles.status(); if (!s) return '';
+  const num = v => `<bdi dir="ltr">${esc(v)}</bdi>`, again = '<button class="btn" type="button" data-vercheck>בדיקה שוב</button>';
+  const [cls, title, text, btn] = wait ? ['', 'בודק אם יש גרסה חדשה…', '', '']
+    : s.state === 'new' ? ['new', 'יש גרסה חדשה', `הגרסה החדשה: ${num(s.latest.version)}`, `<a class="btn primary" href="${esc(AppFiles.link(s.latest))}" download>הורדת העדכון</a>`]
+    : s.state === 'ok' ? ['ok', '✓ הגרסה שלך הכי חדשה', '', again]
+    : s.state === 'old-app' ? ['new', 'כדאי להתקין את הגרסה האחרונה', `האפליקציה שלך ישנה ולא יודעת את מספר הגרסה שלה. הגרסה האחרונה: ${num(s.latest.version)}`, `<a class="btn primary" href="${esc(AppFiles.link(s.latest))}" download>הורדת העדכון</a>`]
+    : s.state === 'none' ? ['', 'עוד לא פורסמה גרסה בשרת', '', again]
+    : ['', 'לא הצלחנו לבדוק אם יש גרסה חדשה', 'בדקו את החיבור לאינטרנט ונסו שוב.', again];
+  return `<div class="verstat ${cls}" role="status"><span class="st"><b>${title}</b>${s.me.version ? `<small>מותקן אצלך: ${num(s.me.version)}</small>` : ''}${text ? `<small>${text}</small>` : ''}</span>${btn}</div>`;
+}
+let verChecked = false;
 const mb = n => `${Math.max(1, Math.round(n / 1e6))}MB`;
 function updatesPageHTML() {
-  const inApp = !!(globalThis.Capacitor || globalThis.ALUMA_MASHOV);      // publishing is on the site only (the apps send requests another way)
-  const adm = canAdmin() && !!Roles.token() && !inApp;
+  const inApp = AppFiles.inApp(), mine = AppFiles.installed();            // publishing is on the site only (the apps send requests another way)
+  const boss = Roles.token() ? Roles.isAdmin() : canAdmin() && ctx.serverRole !== 'dev', adm = Roles.isAdmin() && !inApp;   // publishing: admins only, not developers
   const row = (v, top) => `<div class="srow appver"><span class="st"><b><bdi dir="ltr">${esc(v.version)}</bdi></b><small>${fmtDate(v.at)} · ${mb(v.size)}</small>${v.notes ? `<small class="appver-n">${esc(v.notes)}</small>` : ''}</span>
     ${adm ? `<button class="btn link" type="button" data-verdel="${esc(v.id)}" data-vername="${esc(APP_NAMES[v.app])} ${esc(v.version)}">מחיקה</button>` : ''}<a class="btn ${top ? 'primary' : ''}" href="${esc(AppFiles.link(v))}" download>הורדה</a></div>`;
   const app = k => {
@@ -2313,7 +2327,7 @@ function updatesPageHTML() {
       : MASHOV_APP[k] ? `<div class="sgroup"><div class="srow"><span class="st"><b>הגרסה שבאתר</b></span><button class="btn primary" type="button" data-sitever="${k}">הורדה</button></div></div>` : '<p class="hint">עוד אין גרסה להורדה.</p>'}`;
   };
   const d = new Date(), p = n => String(n).padStart(2, '0');
-  return `<div id="appvers">${app('android')}${app('windows')}</div>
+  return `<div id="appvers">${verStatusHTML()}${(mine && mine.app === 'windows' ? ['windows', 'android'] : ['android', 'windows']).map(app).join('')}</div>
     <p class="hint">מתקינים את הגרסה החדשה מעל הקיימת, בלי למחוק את אלומה. באייפון האתר מתעדכן לבד.</p>
     ${adm ? `<h3>פרסום גרסה חדשה</h3>
     <form class="verform" id="verform"><label for="verfile">קובץ (APK או EXE)</label><input type="file" id="verfile" accept=".apk,.exe" required>
@@ -2321,14 +2335,16 @@ function updatesPageHTML() {
       <label for="vernotes">מה חדש?</label><textarea id="vernotes" rows="3" maxlength="1000"></textarea>
       <button class="btn primary" id="vergo">פרסום לכולם</button></form>
     <p class="hint">הגרסה תופיע לכולם מיד. שלוש הגרסאות האחרונות נשמרות, ומחיקת גרסה מחזירה את הקודמת.</p>`
-    : canAdmin() && inApp ? '<p class="hint">גרסה חדשה מפרסמים מהאתר של אלומה, מהמחשב.</p>' : canAdmin() ? '<div class="btns"><button class="btn" type="button" data-go="admin">כניסת מנהל, לפרסום גרסה חדשה</button></div>' : ''}
+    : boss && inApp ? '<p class="hint">גרסה חדשה מפרסמים מהאתר של אלומה, מהמחשב.</p>' : boss ? '<div class="btns"><button class="btn" type="button" data-go="admin">כניסת מנהל, לפרסום גרסה חדשה</button></div>' : ''}
     <div id="vermsg" role="status"></div>`;
 }
+const VER_BADGE = '<span class="sbadge">חדש</span>';
 let verBusy = false;
 function bindUpdatesPage(v) {
   const msg = v.querySelector('#vermsg'), say = (t, err) => { msg.innerHTML = t ? `<p class="${err ? 'err' : 'hint'}">${esc(t)}</p>` : ''; };
   const draw = () => { const box = document.getElementById('appvers'); if (!box) return; const t = document.createElement('div'); t.innerHTML = updatesPageHTML(); box.replaceWith(t.querySelector('#appvers')); bindList(); AppFiles.markSeen(); };
   const bindList = () => {
+    const again = v.querySelector('[data-vercheck]'); if (again) again.onclick = check;
     v.querySelectorAll('[data-verdel]').forEach(b => b.onclick = async () => {
       if (!confirm(`למחוק את ${b.dataset.vername}? אף אחד לא יוכל להוריד אותה יותר.`)) return;
       b.disabled = true; try { await AppFiles.remove(b.dataset.verdel); draw(); say('הגרסה נמחקה.'); } catch (e) { b.disabled = false; say(e.message, true); }
@@ -2343,7 +2359,8 @@ function bindUpdatesPage(v) {
       b.disabled = false; b.textContent = 'הורדה';
     });
   };
-  bindList(); AppFiles.load().then(draw);
+  const check = () => { verChecked = false; draw(); AppFiles.load().then(() => { verChecked = true; draw(); }); };
+  bindList(); check();
   const goAdmin = v.querySelector('[data-go="admin"]'); if (goAdmin) goAdmin.onclick = () => go('admin');
   const f = v.querySelector('#verform'); if (!f) return;
   f.onsubmit = async e => {
@@ -2401,7 +2418,7 @@ function renderSettings() {
   if (devOn() || isSysAdmin()) {
     pages.ai = { title: 'מנוע ה-AI', html: `${AI.viaServer() ? `<p class="hint"><b>Gemini דרך השרת של אלומה</b> – לא צריך מפתח. בודקים עם מפתח משלכם? הדביקו אותו כאן (בדפדפן הזה בלבד).</p>` : ''}
     <p class="hint">${AI.enabled() ? `עונה <b>Gemini</b>${AI.currentModel() ? ` (${esc(AI.currentModel())})` : ''}. ההרשאות נבדקות בכלים.` : 'כרגע עונה מנוע מקומי פשוט.'}</p>
-    ${ctx.serverRole === 'admin' && !Roles.token() ? '<p class="hint">יש לך הרשאת מנהל: הקלידו כאן את קוד המנהל כדי לפתוח את פאנל הניהול.</p>' : ''}
+    ${canAdmin() && !Roles.token() ? '<p class="hint">יש לך גישה לדף הניהול: הקלידו כאן את הקוד האישי כדי לפתוח אותו.</p>' : ''}
     <form class="formrow" id="aiform"><label for="gkey">מפתח Gemini API</label><input type="password" id="gkey" autocomplete="off" placeholder="${AI.getKey() ? '•••••••• (שמור בדפדפן הזה)' : 'AIza…'}" style="flex:1;min-width:200px">
       <button class="btn primary">שמירה ובדיקה</button>${AI.getKey() ? '<button class="btn link" type="button" id="gkeydel">מחיקת המפתח</button>' : ''}</form><div id="aimsg"></div>
     <p class="hint">בשכבה החינמית של Gemini, Google עשויה להשתמש בתוכן – לא להשתמש בה עם נתונים אמיתיים של תלמידים.${sharedSize() ? ` המנוע המהיר מכיר ${sharedSize()} מילים מהלמידה המשותפת.` : ''}</p>` };
@@ -2491,7 +2508,8 @@ function renderSettings() {
   rows.more.push(sRow('bug', '🐞', 'דיווח על באג', 'משהו לא עבד? ספרו לנו'));
   rows.priv.push(`<button class="srow sdel" type="button" id="clearhist"><span class="sic" aria-hidden="true">🗑️</span><span class="st"><b>מחיקת כל השיחות</b></span></button>`);
   pages.updates = { title: 'עדכונים', html: updatesPageHTML() };
-  rows.more.unshift(sRow('updates', '⬇️', 'עדכונים', 'הגרסאות של אפליקציית אלומה להורדה', '', AppFiles.isNew() ? '<span class="sbadge">חדש</span>' : ''));
+  rows.more.unshift(sRow('updates', '⬇️', 'עדכונים', 'הגרסאות של אפליקציית אלומה להורדה', '', `<span id="verbadge">${AppFiles.isNew() ? VER_BADGE : ''}</span>`));
+  if (!setPage) AppFiles.load().then(() => { const b = document.getElementById('verbadge'); if (b) b.innerHTML = AppFiles.isNew() ? VER_BADGE : ''; });
   if (setPage && !pages[setPage]) setPage = null;
   const html = setPage ? `<section class="spage" id="${setPage === 'wa' ? 'waset' : 'sp-' + setPage}"><div class="sp-h"><button class="iconbtn ghost" type="button" id="spback" aria-label="חזרה להגדרות">›</button><h2>${pages[setPage].title}</h2></div>${pages[setPage].html}</section>`
     : `<section class="slist"><h2 class="sl-h">הגדרות</h2>
@@ -2677,11 +2695,11 @@ async function loadTeacherControl(v) {
   });
 }
 function adminPanelHTML() {
-  const t = Roles.token();
+  const t = Roles.token(), boss = Roles.isAdmin();
   const demo = [...STUDENTS, ...PARENTS, ...TEACHERS, ...ADMINS];
   return `<section class="panel admin-panel" id="adminpanel"><h2>פאנל ניהול</h2>
-    <p class="hint">${t.master ? 'נכנסת עם סיסמת הניהול הראשית.' : 'נכנסת כמנהל/ת.'} <b>מפתח</b> יכול להשתמש בכלים. <b>מנהל</b> יכול גם להשתמש בכלים, וגם לקבוע מנהלים ומפתחים מהדף הזה. חשבון Google שהוגדר כמנהל רואה "דף ניהול" בתפריט החשבון ונכנס בלי קוד; חשבון דמו או משוב מקליד את הקוד האישי שלו. הכניסה לפאנל תקפה עד ${fmtTime(t.exp)} ובלשונית הזו בלבד.</p>
-    <form class="admin-add" id="roleform">
+    <p class="hint">${t.master ? 'נכנסת עם סיסמת הניהול הראשית.' : boss ? 'נכנסת כמנהל/ת.' : 'נכנסת כמפתח/ת.'} <b>מפתח</b> רואה את הדף הזה ומשתמש בו. רק <b>מנהל</b> קובע תפקידים ומפרסם גרסאות. חשבון Google שהוגדר כמנהל או כמפתח רואה "דף ניהול" בתפריט החשבון ונכנס בלי קוד; חשבון דמו או משוב מקליד את הקוד האישי שלו. הכניסה לפאנל תקפה עד ${fmtTime(t.exp)} ובלשונית הזו בלבד.</p>
+    <form class="admin-add" id="roleform" ${boss ? '' : 'hidden'}>
       <label>סוג חשבון<select id="rkind"><option value="d">משתמש דמו</option><option value="g">מייל Google</option><option value="m">תעודת זהות (משוב)</option></select></label>
       <label id="ridwrap">מי<select id="rdemo">${demo.map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select><input id="rid" type="text" hidden autocomplete="off" dir="ltr"></label>
       <label>תפקיד<select id="rrole"><option value="dev">מפתח</option><option value="admin">מנהל</option><option value="user">רגיל (הסרת הרשאה)</option></select></label>
@@ -2689,7 +2707,7 @@ function adminPanelHTML() {
     </form>
     <div id="rolemsg"></div>
     <div id="rolelist"><p class="hint">טוענת…</p></div>
-    <p class="hint">בשרת נשמר רק גיבוב (hash) של המזהה ותווית מוסתרת – לא המייל ולא מספר תעודת הזהות. בחשבון Google השרת בודק את המייל בעצמו. בחשבונות דמו ומשוב התפקיד פותח רק את תצוגת המפתח; לפאנל הזה תמיד צריך סיסמה או קוד מנהל.</p>
+    <p class="hint">בשרת נשמר רק גיבוב (hash) של המזהה ותווית מוסתרת – לא המייל ולא מספר תעודת הזהות. בחשבון Google השרת בודק את המייל בעצמו. בחשבונות דמו ומשוב התפקיד פותח רק את תצוגת המפתח; לפאנל הזה תמיד צריך סיסמה או קוד אישי.</p>
     </section>
     <section class="panel admin-panel" id="ttpanel"><h2>בקרת מורים – מערכות לכיתות</h2>
     <p class="hint">מורים (כפי שמשוב מזהה אותם באפליקציה), מפתחים ומנהלים יכולים להעלות מערכת שעות לכיתה בבית הספר שלהם, והיא הופכת לברירת המחדל של כל מי שבכיתה. השרת לא יכול לוודא שמי שהאפליקציה מזהה כמורה באמת מורה, ולכן כאן רואים כל מי שהעלה, ואפשר לחסום מורה ולמחוק מערכת.</p>
@@ -2727,15 +2745,15 @@ function bindAdminPanel(v) {
   const kind = v.querySelector('#rkind'), demoSel = v.querySelector('#rdemo'), idIn = v.querySelector('#rid'), msg = v.querySelector('#rolemsg');
   kind.onchange = () => { const d = kind.value === 'd'; demoSel.hidden = !d; idIn.hidden = d; idIn.value = '';
     idIn.placeholder = kind.value === 'g' ? 'name@gmail.com' : '9 ספרות'; idIn.inputMode = kind.value === 'm' ? 'numeric' : 'email'; };
-  const showCode = (code, who) => { if (code) msg.innerHTML = `<div class="admin-code"><b>קוד המנהל של ${esc(who)}:</b> <code dir="ltr">${esc(code)}</code><small>חשבון Google לא צריך את הקוד – הוא נכנס מ"דף ניהול" בתפריט. לחשבון דמו או משוב: הקוד מופיע פעם אחת בלבד, ונותנים אותו רק לאותו אדם – הוא מקליד אותו בדף הניהול.</small></div>`; };
+  const showCode = (code, who) => { if (code) msg.innerHTML = `<div class="admin-code"><b>הקוד האישי של ${esc(who)}:</b> <code dir="ltr">${esc(code)}</code><small>חשבון Google לא צריך את הקוד – הוא נכנס מ"דף ניהול" בתפריט. לחשבון דמו או משוב: הקוד מופיע פעם אחת בלבד, ונותנים אותו רק לאותו אדם – הוא מקליד אותו בדף הניהול.</small></div>`; };
   const load = async () => {
     const box = v.querySelector('#rolelist'); if (!box) return;
     try {
-      const { roles } = await Roles.list();
+      const { roles } = await Roles.list(), boss = Roles.isAdmin();
       box.innerHTML = roles.length ? `<table class="t"><thead><tr><th>מי</th><th>סוג</th><th>תפקיד</th><th>עודכן</th><th></th></tr></thead><tbody>${roles.map(r => `<tr>
         <td dir="auto">${esc(r.kind === 'd' ? nameOf(r.hint) : r.hint)}${r.me ? ' <span class="tag">את/ה</span>' : ''}</td><td>${KIND_LABEL[r.kind] || ''}</td>
-        <td><select data-rrole="${r.idh}" ${r.me ? 'disabled' : ''}>${['dev', 'admin', 'user'].map(x => `<option value="${x}" ${x === r.role ? 'selected' : ''}>${ROLE_LABEL[x]}</option>`).join('')}</select></td>
-        <td>${fmtDate(r.updated_at)}</td><td>${r.role === 'admin' ? `<button class="btn link" data-rcode="${r.idh}" data-rwho="${esc(r.kind === 'd' ? nameOf(r.hint) : r.hint)}">קוד חדש</button>` : ''}</td></tr>`).join('')}</tbody></table>`
+        <td><select data-rrole="${r.idh}" ${r.me || !boss ? 'disabled' : ''}>${['dev', 'admin', 'user'].map(x => `<option value="${x}" ${x === r.role ? 'selected' : ''}>${ROLE_LABEL[x]}</option>`).join('')}</select></td>
+        <td>${fmtDate(r.updated_at)}</td><td>${boss ? `<button class="btn link" data-rcode="${r.idh}" data-rrl="${r.role}" data-rwho="${esc(r.kind === 'd' ? nameOf(r.hint) : r.hint)}">קוד חדש</button>` : ''}</td></tr>`).join('')}</tbody></table>`
         : '<p class="hint">עוד אין מפתחים או מנהלים.</p>';
       box.querySelectorAll('[data-rrole]').forEach(sel => sel.onchange = async () => {
         if (sel.value === 'user' && !confirm('להסיר את ההרשאה?')) { load(); return; }
@@ -2744,7 +2762,7 @@ function bindAdminPanel(v) {
       });
       box.querySelectorAll('[data-rcode]').forEach(b => b.onclick = async () => {
         if (!confirm('ליצור קוד חדש? הקוד הקודם יפסיק לעבוד.')) return;
-        try { const d = await Roles.set({ idh: b.dataset.rcode, role: 'admin', newCode: true }); showCode(d.code, b.dataset.rwho); }
+        try { const d = await Roles.set({ idh: b.dataset.rcode, role: b.dataset.rrl, newCode: true }); showCode(d.code, b.dataset.rwho); }
         catch (e) { msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
       });
     } catch (e) { box.innerHTML = `<p class="err">${esc(e.message)}</p>`; if (e.status === 401) setTimeout(renderAdmin, 1500); }
