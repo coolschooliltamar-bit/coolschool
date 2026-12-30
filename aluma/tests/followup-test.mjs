@@ -202,4 +202,8 @@ ok(followUp(G, 'מה הציון שלי באנגלית') === null, 'a full questi
   const [, b1] = A('מה השיעור הבא'); ok(/אמונה/.test(b1) && !/חדר/.test(b1), 'a file timetable: the next lesson, no "חדר ." when there is no room: ' + b1);
   const [i4, b2] = A('מתי יש לי גמרא מחר'); ok(i4 === 'schedule' && /גמרא/.test(b2) && /מחר/.test(b2) && !/לא מצאתי/.test(b2), 'a lesson Aluma\'s list does not know: ' + b2);
   for (const k of Object.keys(LIVE)) delete LIVE[k]; Object.assign(LIVE, keep); }
+// 30.12 (the trainer's review): "טרם" = "עוד לא" – it listed what was already handed in
+{ const { answer, routeQuestion } = await import('../js/engine.js'); const { buildContext } = await import('../js/auth.js'); const ctx = buildContext('u-noa');
+  for (const q of ['איזה מטלות שטרם הגשתי', 'איזה משימות טרם הגשתי', 'יש עבודות שטרם הוגשו']) { const r = routeQuestion(ctx, q), x = answer(ctx, q, { activeStudentId: 'u-noa', intent: r.intent || undefined, routed: r.t }).text;
+    ok(r.intent === 'assignments' && !/^הגשת /.test(x), q + ' → ' + x); } }
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
