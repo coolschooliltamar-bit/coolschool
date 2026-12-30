@@ -136,4 +136,11 @@ ok(followUp(G, 'מה הציון שלי באנגלית') === null, 'a full questi
   ok(!/קיבלת/.test(A('כמה זמן נשאר למבחן במתמטיקה')), '"כמה זמן נשאר למבחן" → not a past grade');
   ok(/^יש לך \d+ ציונים במתמטיקה/.test(A('כמה ציונים יש לי במתמטיקה')), '"כמה ציונים יש לי במתמטיקה" → counted');
   ok(!/ממוצע/.test(A('באיזה מקצוע יש לי הכי הרבה ציונים')), '"הכי הרבה ציונים" → counted, not the best average'); }
+// round 45: a teacher's first / last lesson of a day; "האם … איחרה / חיסר"
+{ const { answer, routeQuestion } = await import('../js/engine.js'); const { buildContext } = await import('../js/auth.js');
+  const A = (u, q, sid) => { const ctx = buildContext(u); const r = routeQuestion(ctx, q); return answer(ctx, q, { activeStudentId: sid || u, intent: r.intent || undefined, routed: r.t }).text; };
+  const day = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי'][new Date().getDay() === 0 ? 1 : 0];   // a school day that is not today
+  ok(/(נגמר ב-|אין לך שיעורים|אין לימודים)/.test(A('u-rina', `מתי אני מסיימת ביום ${day}`)), 'teacher "מתי אני מסיימת ביום …" → the last lesson');
+  ok(/(מתחיל ב-|אין לך שיעורים|אין לימודים)/.test(A('u-rina', 'מתי אני מתחילה מחר')), 'teacher "מתי אני מתחילה מחר" → the first lesson');
+  ok(/איחור/.test(A('u-avi', 'האם דנה איחרה', 'u-dana')), '"האם דנה איחרה" → attendance'); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
