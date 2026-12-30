@@ -19,6 +19,40 @@ const defaults = () => ({
   stats: { questions: 0 },
 });
 
+// ---------- two windows of Aluma at once (30.12: the assistant's floating window over the app; also two browser tabs) ----------
+// Each keeps its own copy in memory, so the older one used to write over what the newer one had saved. Every write leaves a
+// mark (REV); a window that finds another window's mark first takes in what is saved: conversations and memories are joined
+// (the longer copy of a conversation wins), everything else is taken as saved.
+const REV = KEY + '.rev', ME = Math.random().toString(36).slice(2);
+const rev = () => { try { return localStorage.getItem(REV); } catch { return null; } };
+let seen = rev(), writes = 0;
+const mark = () => { seen = `${ME}:${++writes}`; localStorage.setItem(REV, seen); };
+const foreign = () => { const r = rev(); return !!r && r !== seen; };
+const size = x => (x && x.messages ? x.messages.length : 0);
+function join(mine = {}, saved = {}) {   // { key: [{ id, … }] } – in place: an answer being written holds its conversation
+  for (const [k, list] of Object.entries(saved)) {
+    if (!Array.isArray(list)) continue;
+    if (!Array.isArray(mine[k])) { mine[k] = list; continue; }
+    let added = false;
+    for (const x of list) { const m = mine[k].find(y => y.id === x.id); if (!m) { mine[k].push(x); added = true; } else if (size(x) > size(m)) Object.assign(m, x); }
+    if (added && list.some(x => x.messages)) mine[k].sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+  }
+  return mine;
+}
+function takeIn(txt) {
+  let d = null; try { d = JSON.parse(txt || 'null'); } catch { d = null; }
+  if (d) Object.assign(state, d, { convs: join(state.convs, d.convs), memories: join(state.memories, d.memories) });
+}
+async function takeSealed() {
+  while (foreign()) { const r = rev(); let txt = null; try { txt = await sealer.open(localStorage.getItem(SEALED)); } catch { txt = null; } takeIn(txt); seen = r; }
+}
+// back on screen: what another window saved meanwhile → true when there was something
+export async function sync() {
+  if (locked || !foreign()) return false;
+  if (sealer) await (sealRun = sealRun.then(takeSealed)); else { const r = rev(); takeIn(localStorage.getItem(KEY)); seen = r; }
+  return true;
+}
+
 let state;
 try { state = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY) || '{}')); }
 catch { state = defaults(); }
@@ -42,6 +76,7 @@ async function doUnlock(getSealer, { timeoutMs = 8000 } = {}) {
   try { s = await Promise.race([getSealer(hasSealed()), new Promise(r => setTimeout(() => r('timeout'), timeoutMs))]); } catch { s = null; }
   if (s === 'timeout' || !s) { if (hasSealed()) { locked = true; state = defaults(); } return sealedState(); }   // no vault: plain as before; a sealed copy we cannot open: never overwrite it
   if (hasSealed()) {
+    seen = rev();
     let txt = null; try { txt = await s.open(localStorage.getItem(SEALED)); } catch { txt = null; }
     if (txt == null) { locked = true; state = defaults(); return sealedState(); }   // the key does not open it (should not happen): keep it, write nothing
     try { state = Object.assign(defaults(), JSON.parse(txt)); } catch { locked = true; state = defaults(); return sealedState(); }
@@ -55,8 +90,9 @@ async function writeSealed() {
   if (!sealer) return;
   const run = sealRun.then(async () => {
     try {
-      const box = await sealer.seal(JSON.stringify(state));
-      localStorage.setItem(SEALED, box);
+      let box;
+      do { await takeSealed(); box = await sealer.seal(JSON.stringify(state)); } while (foreign());   // another window saved meanwhile
+      localStorage.setItem(SEALED, box); mark();
       localStorage.removeItem(KEY);                                     // only after the encrypted copy is in place
     } catch { /* storage full / no crypto: the last good encrypted copy stays */ }
   });
@@ -68,7 +104,7 @@ export const db = () => state;
 export function save() {
   if (locked) return;                                                   // never overwrite an encrypted history we could not open
   if (sealer) { clearTimeout(sealTimer); sealTimer = setTimeout(writeSealed, 300); return; }
-  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* storage unavailable: demo keeps working in memory */ }
+  try { if (foreign()) takeIn(localStorage.getItem(KEY)); localStorage.setItem(KEY, JSON.stringify(state)); mark(); } catch { /* storage unavailable: demo keeps working in memory */ }
 }
 export function resetAll() { state = defaults(); save(); }
 

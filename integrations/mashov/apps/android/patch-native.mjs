@@ -1,7 +1,7 @@
 // Adds what the native code needs to the Capacitor project's own files (idempotent – run on every build by build-apps.sh):
 // the Gradle dependencies and the AndroidManifest entries listed in native/manifest-additions.xml.
 // Usage: node patch-native.mjs <the Capacitor project's android/app folder>
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 const app = process.argv[2]; if (!app) { console.error('usage: patch-native.mjs <android/app>'); process.exit(1); }
 const gradle = `${app}/build.gradle`, manifest = `${app}/src/main/AndroidManifest.xml`;
 
@@ -39,10 +39,33 @@ if (!m.includes('android.intent.action.SEND')) {
             <intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="aluma" android:host="groups" /></intent-filter>`);
   if (m === was) { console.error('AndroidManifest.xml changed – the share entry was not added'); process.exit(1); }
 }
-// the phone's assistant (AssistPlugin): MainActivity answers the assistant gesture, so Android offers Aluma as the
-// "digital assistant app" (next to Gemini); VOICE_COMMAND = the long press on a headset's button
-if (!m.includes('android.intent.action.ASSIST"')) m = m.replace(/(\n[ \t]*)(<intent-filter>\s*<action android:name="android\.intent\.action\.MAIN" \/>[\s\S]*?<\/intent-filter>)/,
-  '$1$2$1<intent-filter><action android:name="android.intent.action.ASSIST" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>$1<intent-filter><action android:name="android.intent.action.VOICE_COMMAND" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>');
-if (!m.includes('android.intent.action.ASSIST"')) { console.error('no MainActivity intent-filter – the assistant was not added'); process.exit(1); }
+// the phone's assistant: AssistActivity (the floating window) answers the assistant gesture, so Android offers Aluma as the
+// "digital assistant app" (next to Gemini); VOICE_COMMAND = the long press on a headset's button. Until 30.12 MainActivity
+// answered them – a project patched before loses those entries.
+m = m.replace(/\n[ \t]*<intent-filter><action android:name="android\.intent\.action\.(ASSIST|VOICE_COMMAND)" \/><category android:name="android\.intent\.category\.DEFAULT" \/><\/intent-filter>/g, '');
+if (!m.includes('android:name=".AssistActivity"')) m = m.replace(/(\n[ \t]*)<\/application>/, `$1    <activity android:name=".AssistActivity" android:exported="true" android:theme="@style/AlumaFloating" android:launchMode="singleTask" android:taskAffinity="il.aluma.app.assist" android:excludeFromRecents="true" android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density">
+            <intent-filter><!-- floating --><action android:name="android.intent.action.ASSIST" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
+            <intent-filter><!-- floating --><action android:name="android.intent.action.VOICE_COMMAND" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
+        </activity>$1</application>`);
+if ((m.match(/android\.intent\.action\.ASSIST"/g) || []).length !== 1 || !m.includes('.AssistActivity"')) { console.error('AndroidManifest.xml changed – the assistant was not added'); process.exit(1); }
+const styles = `${app}/src/main/res/values/aluma_floating.xml`;
+writeFileSync(styles, `<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AlumaFloating" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:colorBackgroundCacheHint">@null</item>
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.35</item>
+        <item name="android:windowAnimationStyle">@android:style/Animation.Dialog</item>
+    </style>
+</resources>
+`);
+// the window's own Capacitor config = the app's, with another start page
+const cfg = JSON.parse(readFileSync(`${app}/src/main/assets/capacitor.config.json`, 'utf8'));
+mkdirSync(`${app}/src/main/assets/assist`, { recursive: true });
+writeFileSync(`${app}/src/main/assets/assist/capacitor.config.json`, JSON.stringify({ ...cfg, server: { ...cfg.server, appStartPath: '/index.html?assist=1' } }));
 writeFileSync(manifest, m);
 console.log('native entries ok');

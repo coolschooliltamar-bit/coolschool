@@ -1367,4 +1367,22 @@ button.appicon { background: none; border: 0; font: inherit; cursor: pointer; }
 @keyframes aspulse { 50% { box-shadow: 0 0 0 10px rgba(122,92,255,.22); } }
 @media (prefers-reduced-motion: reduce) { .assist[data-state=listen] .as-mic { animation: none; } }
 body.assisting #chat { padding-bottom: 130px; }
+/* the assistant's floating window (AssistActivity): the page is see-through, only the card shows */
+html.floating, html.floating body { background: transparent !important; height: 100%; overflow: hidden; }
+html.floating :is(.proto-banner, #app) { display: none !important; }
+.assist.as-float { display: flex; flex-direction: column; align-items: stretch; gap: 10px; min-height: 0; max-height: calc(100% - 20px); padding: 14px; box-shadow: 0 8px 40px rgba(0,0,0,.3); }
+.as-float header { display: flex; align-items: center; gap: 8px; }
+.as-float header img { border-radius: 8px; }
+.as-float .as-name { flex: 1; font-size: 16px; }
+.as-float .as-enter { min-height: 40px; }
+.as-float .as-q { margin: 0; color: var(--ink2); font-size: 16px; line-height: 1.35; max-height: 4.1em; overflow: auto; flex: none; }
+.as-float .as-answer { overflow: auto; overscroll-behavior: contain; max-height: 52vh; min-height: 0; }
+.as-float .as-answer .msg { margin: 0; animation: none; } .as-float .as-answer :is(.ai-av, .ai-name) { display: none; }
+.as-float :is(.as-q, .as-answer, .as-state):empty { display: none; }
+.as-float .as-state { font-size: 15px; }
+.as-float form { display: flex; align-items: center; gap: 10px; }
+.as-float input { flex: 1; min-width: 0; height: 48px; padding: 0 16px; border: 1px solid var(--line); border-radius: 24px; background: var(--bg); color: var(--ink); font: inherit; font-size: 16px; }
+.assist.as-float .as-mic { width: 52px; height: 52px; }
+.assist[data-state=off] form { display: none; }
+html.floating .lockscreen { inset: auto 10px 10px; border: 1px solid var(--line); border-radius: 26px; }
 .as-steps { padding-inline-start: 22px; line-height: 1.8; }

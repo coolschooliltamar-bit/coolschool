@@ -20,7 +20,7 @@ import java.util.Locale;
 
 /**
  * Aluma as the phone's digital assistant (aluma/js/assistant.js), in the place of Gemini / Google Assistant.
- * MainActivity answers ACTION_ASSIST (added by patch-native.mjs), so Android lists Aluma under "Digital assistant app";
+ * AssistActivity (the floating window) answers ACTION_ASSIST (added by patch-native.mjs), so Android lists Aluma under "Digital assistant app";
  * once the user picks it there, the assistant gesture (holding the power / home button, a swipe from the corner) opens
  * Aluma and she listens. Only the user can pick it: Android does not let an app ask for this role.
  *
@@ -44,18 +44,18 @@ public class AssistPlugin extends Plugin implements TextToSpeech.OnInitListener 
 
     @Override
     public void load() {
-        if (freshStart && isAssist(getActivity().getIntent())) pending = true;
+        if (freshStart && getActivity() instanceof AssistActivity && isAssist(getActivity().getIntent())) pending = true;
     }
 
     @Override
     protected void handleOnNewIntent(Intent intent) {
         super.handleOnNewIntent(intent);
-        if (!isAssist(intent)) return;
+        if (!isAssist(intent) || !(getActivity() instanceof AssistActivity)) return;   // MainActivity passes it on to the window
         pending = true;
         notifyListeners("assist", new JSObject());
     }
 
-    private static boolean isAssist(Intent i) {
+    static boolean isAssist(Intent i) {
         if (i == null || (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return false;
         return Intent.ACTION_ASSIST.equals(i.getAction()) || Intent.ACTION_VOICE_COMMAND.equals(i.getAction());
     }
@@ -64,6 +64,25 @@ public class AssistPlugin extends Plugin implements TextToSpeech.OnInitListener 
     @PluginMethod
     public void take(PluginCall call) {
         JSObject r = new JSObject(); r.put("assist", pending); pending = false; call.resolve(r);
+    }
+
+    /** the floating window goes away */
+    @PluginMethod
+    public void close(PluginCall call) {
+        call.resolve();
+        main.post(() -> { if (getActivity() instanceof AssistActivity) getActivity().finishAndRemoveTask(); });
+    }
+
+    /** from the floating window into Aluma itself */
+    @PluginMethod
+    public void openApp(PluginCall call) {
+        main.post(() -> {
+            try {
+                getActivity().startActivity(new Intent(getContext(), MainActivity.class).setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                call.resolve();
+                if (getActivity() instanceof AssistActivity) getActivity().finishAndRemoveTask();
+            } catch (Exception e) { call.reject("open-failed"); }
+        });
     }
 
     /** is Aluma the phone's assistant now? */
