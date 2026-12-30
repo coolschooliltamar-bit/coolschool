@@ -66,7 +66,7 @@ const langOf = t => (/[א-ת]/.test(t) || !/[a-z]/i.test(t) ? 'he-IL' : 'en-US')
 // ---------- the conversation ----------
 // app: { ready() – signed in, unlocked, not answering · open() – the chat screen, any other recording stopped ·
 //        ask(text) → the answer { text, cards } or null · answerEl(answer) · blocked() – why there is no conversation (not signed in…)
-//        leave(conversation too?) – everything saved before the floating window goes · subject(key) · eventNote(event) · micHelp(message, kind) · icon(name, size) }
+//        newChat() – the next question starts a new conversation · leave(conversation too?) – everything saved before the floating window goes · subject(key) · eventNote(event) · micHelp(message, kind) · icon(name, size) }
 let app = null, entering = false, trouble = '', asked = '', run = 0, stopListen = null, el = null, waiting = false;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const WAIT_MS = 20e3;                     // signing in / loading: longer than this and she no longer starts to listen by herself
@@ -95,6 +95,7 @@ async function begin() {
     }
   } finally { waiting = false; }
   if (document.visibilityState === 'hidden') return;
+  if (floating) { run++; hush(); app.newChat(); asked = ''; draw(null); }   // every time she is called: a new chat (30.12, the user)
   app.open(); panel(); talk();
 }
 // one round after another; a newer round (or closing) makes the older one stop

@@ -1471,6 +1471,7 @@ Assist.init({
   blocked: () => (document.querySelector('.login') ? 'קודם מתחברים באלומה עצמה, עם סימון של "להישאר מחובר"' : ctx && ctx.role === 'school_admin' ? 'השיחה הקולית לא זמינה לחשבון הזה'
     : ctx && ctx.role === 'parent' && !activeStudentId ? 'קודם מקשרים ילד/ה באלומה עצמה' : document.querySelector('.offline-screen') ? 'אין חיבור לאינטרנט, ואין במכשיר מידע שמור' : ''),
   answerEl: res => aiMsg(res, false),
+  newChat: () => { if (activeConvId) { activeConvId = null; go('chat'); } },
   leave: async withConv => {
     try { const c = withConv && ctx && currentConv(false); if (c) localStorage.setItem(FLOAT_CONV, JSON.stringify({ id: c.id, user: ctx.userId, at: Date.now() })); } catch { /* ignore */ }
     try { await Promise.race([flushStore(), sleep(2000)]); } catch { /* ignore */ }
