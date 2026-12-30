@@ -1,0 +1,21 @@
+// Names from a screenshot (wa-screen.js) – the rules, without a browser. The reading itself: integrations/mashov/test/whatsapp-screen.e2e.cjs
+import { layout, fixHebrew, cleanTitle, hasSender, isGroupsFilter, knownName, pickGroups } from '../js/wa-screen.js';
+import { isScreenRequest } from '../js/wa-groups.js';
+let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
+const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), `${m} ${JSON.stringify(a)}`);
+eq(['הורי טי2', "הורי ט'2", 'ועד תשפיז', "ביולוגיה יח'יל", 'הקבצה בי', 'טיול יא', 'שירי'].map(fixHebrew), ['הורי ט׳2', 'הורי ט׳2', 'ועד תשפ״ז', 'ביולוגיה יח״ל', 'הקבצה ב׳', 'טיול יא', 'שירי'], 'geresh / gershayim');
+eq(cleanTitle('» הורי כיתה ט׳2 | …'), 'הורי כיתה ט׳2', 'noise around a name');
+ok(['רותי: מחר טיול', '~ Dana: test', '+972 50-000-0000: היי', 'בוקר טוב לכולם Noa: ~'].every(hasSender), 'a group: who wrote it');
+ok(!['פעולה ב-17:00', 'תקני חלב', '✓✓ סבבה', 'נפגש ב 8:30 ליד הים'].some(hasSender), 'an hour is not a sender');
+ok(isGroupsFilter('קבוצות 7') && isGroupsFilter('Groups') && !isGroupsFilter('הכול'), 'the filter');
+eq(knownName('מתמטיקה ט2 - המוזרה דנה', ['מתמטיקה ט2 – המורה דנה']), 'מתמטיקה ט2 – המורה דנה', 'read almost right → the exact known name'); eq(knownName('הורי כיתה ט3', ['הורי כיתה ט׳2']), null, 'never another class');
+const r = pickGroups([{ name: 'הורי ט2', last: 'רותי: היי' }, { name: 'אמא', last: 'חלב' }, { name: 'ביולוגיה 5', last: 'שלחתי' }, { name: 'הורי ט2', last: 'רותי: היי' }, { name: '§', last: '' }]);
+eq(r, { groups: ['הורי ט2'], maybe: ['ביולוגיה 5'], people: 1 }, 'people are only counted, never named');
+eq(pickGroups([{ name: 'כדורגל', last: '' }], { filter: true }).groups, ['כדורגל'], 'with the filter every row is a group');
+const img = (w, h, f) => { const data = new Uint8ClampedArray(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) data.set(f(x, y) ? [120, 60, 90, 255] : [255, 255, 255, 255], (y * w + x) * 4); return { width: w, height: h, data }; };
+const circles = (cx, skip = -1) => img(400, 700, (x, y) => [0, 1, 2, 3, 4, 5].some(i => i !== skip && (x - cx) ** 2 + (y - 180 - i * 74) ** 2 < 625));
+const L = layout(circles(360)), M = layout(circles(40, 2));
+ok(L.rtl && L.rows.length === 6 && !M.rtl && M.rows.length === 6 && Math.abs(M.rows[2] - 328) < 4, 'rows from the pictures, on both sides; a missing one is filled in');
+ok(layout(img(400, 700, () => false)) === null && layout(img(400, 700, (x, y) => (x * 7 + y * 13) % 5 < 2)) === null, 'not a chat list → null');
+ok(['תוסיפי את כולם', 'תצרפי את כל הקבוצות'].every(isScreenRequest) && !['תסביר לי את התמונה', 'תוסיפי את האירוע ליומן', 'מה זה קבוצת המספרים?'].some(isScreenRequest), 'the request with a picture');
+console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

@@ -3,6 +3,7 @@
 // The rules are in wa-groups.js, the storage and the phone in whatsapp-live.js. A group is added only when the user confirms.
 import * as WA from './whatsapp-live.js';
 import * as WG from './wa-groups.js';
+import { readScreen, stop } from './wa-screen.js';
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const count = n => (n === 1 ? 'קבוצה אחת' : `${n} קבוצות`);
@@ -19,20 +20,45 @@ export function resultText(r) {
   return out.join(' ');
 }
 
+// ---------- screenshots of WhatsApp's home screen → what to confirm (read on this device only, wa-screen.js) ----------
+// → { found, note } ; found.rows carry read: true (the name can be corrected) and maybe: true (not sure it is a group)
+export async function fromScreens(ctx, files, onStep = () => {}) {
+  const known = await WA.joined(ctx), groups = [], maybe = []; let people = 0, lists = 0, filter = true, broken = 0;
+  const add = (l, n) => { if (![...groups, ...(l === maybe ? maybe : [])].some(x => WG.norm(x) === WG.norm(n))) l.push(n); };
+  try {
+    for (const [i, f] of files.slice(0, 8).entries()) {
+      let r = null; try { r = await limited(readScreen(f, { known, onStep: (a, b) => onStep(files.length > 1 ? `צילום ${i + 1} מתוך ${files.length}: שורה ${a + 1} מתוך ${b}` : `קוראת שורה ${a + 1} מתוך ${b}`) }), 90e3); } catch (e) { console.warn('screenshot', e && e.message); broken++; continue; }
+      if (!r) continue; lists++; people += r.people; filter = filter && r.filter; r.groups.forEach(g => add(groups, g)); r.maybe.forEach(g => add(maybe, g));
+    }
+  } finally { stop(); }
+  const unsure = maybe.filter(m => !groups.some(g => WG.norm(g) === WG.norm(m)));
+  const a = await WA.lookUp(ctx, { names: groups }), b = await WA.lookUp(ctx, { names: unsure });
+  const found = { dead: 0, rows: [...a.rows.map(r => ({ ...r, read: true })), ...b.rows.map(r => ({ ...r, read: true, maybe: true }))] };
+  const tip = ' בוואטסאפ, בחרו למעלה את הסינון "קבוצות" וצלמו שוב – אז אדע בוודאות שהכול קבוצות.';
+  const note = !lists ? (broken ? 'לא הצלחתי לקרוא את התמונה במכשיר הזה. אפשר לכתוב את השמות.' : 'לא זיהיתי בתמונה את רשימת הצ\'אטים של וואטסאפ. צלמו את מסך הבית של וואטסאפ, בלי לחתוך את הצדדים.')
+    : !found.rows.length ? `לא מצאתי קבוצות בצילום.${tip}`
+    : `קראתי את הצילום כאן במכשיר – הוא לא נשלח לשום מקום ולא נשמר.${people ? ` ${people === 1 ? "צ'אט אחד לא נראה כמו קבוצה" : `${people} צ'אטים לא נראים כמו קבוצות`}, אז דילגתי.${tip}` : ''}`;
+  return { found, note };
+}
+const limited = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
+
 // ---------- the box: rows to confirm + a field for a name or a link ----------
 // found: from WA.lookUp ({ rows, dead }). browse: also show the groups this device knows. onDone(result) after adding.
 export function mountAdd(root, ctx, { found = { rows: [], dead: 0 }, browse = false, onDone, onCancel, title = '' } = {}) {
   const rows = []; let dead = 0, note = '';
-  const take = f => { dead += f.dead; for (const r of f.rows) if (!rows.some(x => WG.norm(x.want) === WG.norm(r.want))) rows.push({ ...r, on: new Set(r.state === 'similar' ? r.options.slice(0, 1) : r.state === 'already' ? [] : [r.name]) }); };
+  const take = f => { dead += f.dead; for (const r of f.rows) if (!rows.some(x => WG.norm(x.want) === WG.norm(r.want))) rows.push({ ...r, on: new Set(r.maybe ? [] : r.state === 'similar' ? r.options.slice(0, 1) : r.state === 'already' ? [] : [r.name]) }); };
   take(found);
   const rowHTML = (r, i) => r.state === 'already' ? `<p class="hint">✓ <b dir="auto">${esc(r.want)}</b> כבר ברשימה</p>`
     : r.state === 'similar' ? `<div class="wadd-q"><p class="hint">לא מצאתי בדיוק "<b dir="auto">${esc(r.want)}</b>". התכוונת ל:</p><div class="wa-pick" data-row="${i}">${r.options.map(o => pickRow(o, r.on.has(o))).join('')}${pickRow(r.want, r.on.has(r.want), 'בדיוק כך')}</div></div>`
+    : r.read && r.state === 'new' ? `<div class="wa-pick" data-row="${i}"><span class="pick inline wa-read"><input type="checkbox" value="${esc(r.name)}" aria-label="להוסיף את ${esc(r.name)}" ${r.on.has(r.name) ? 'checked' : ''}><input type="text" dir="auto" maxlength="${WG.MAX_NAME}" value="${esc(r.name)}" aria-label="שם הקבוצה – אפשר לתקן"></span></div>`
     : `<div class="wa-pick" data-row="${i}">${pickRow(r.name, r.on.has(r.name), r.state === 'new' && WA.mode() === 'notifications' ? WAITS : '')}</div>`;
   const draw = async () => {
     const mine = WA.chosen(ctx), listed = rows.flatMap(r => [r.want, r.name, ...r.options]).map(WG.norm);
     const more = browse ? WG.schoolFirst((await WA.joined(ctx)).filter(g => !mine.some(m => WG.norm(m) === WG.norm(g)) && !listed.includes(WG.norm(g)))).slice(0, 12) : [];
     root.innerHTML = `<div class="wadd">${title ? `<b class="wadd-t">${esc(title)}</b>` : ''}
-      ${rows.map(rowHTML).join('')}
+      ${rows.some(r => r.read && r.state === 'new' && !r.maybe) ? '<p class="hint">בדקו את השמות, במיוחד את מספר הכיתה. אפשר לתקן כאן – השם צריך להיות כמו בוואטסאפ.</p>' : ''}
+      ${rows.map((r, i) => (r.maybe ? '' : rowHTML(r, i))).join('')}
+      ${rows.some(r => r.maybe) ? `<p class="hint">לא בטוחה שאלה קבוצות. סמנו רק את מה שכן:</p>${rows.map((r, i) => (r.maybe ? rowHTML(r, i) : '')).join('')}` : ''}
       ${dead ? `<p class="err">${dead === 1 ? 'לא הצלחתי לקרוא מהקישור את שם הקבוצה' : `לא הצלחתי לקרוא את השם מ־${dead} קישורים`} – אולי הקישור בוטל או שאין אינטרנט. אפשר לכתוב כאן את השם:</p>` : ''}
       ${more.length ? `<p class="hint">קבוצות שאני מכירה מהמכשיר הזה:</p><div class="wa-pick" data-more>${more.map(g => pickRow(g, false)).join('')}</div>` : ''}
       ${WA.limit(ctx).length ? '' : `<form class="formrow wadd-f"><input type="text" dir="auto" aria-label="שם קבוצה או קישור" placeholder="עוד קבוצה: שם (בערך) או קישור" autocomplete="off"><button class="btn" type="submit">חיפוש</button></form>`}
@@ -41,7 +67,10 @@ export function mountAdd(root, ctx, { found = { rows: [], dead: 0 }, browse = fa
     note = '';
     const go = root.querySelector('[data-wadd]'), picks = () => [...root.querySelectorAll('.wa-pick input:checked')].map(i => i.value);
     const sync = () => { const n = picks().length; go.disabled = !n; go.textContent = n > 1 ? `הוספת ${count(n)}` : 'הוספה'; };
-    root.querySelectorAll('.wa-pick input').forEach(i => i.onchange = () => { const b = i.closest('[data-row]'); if (b) { const on = rows[+b.dataset.row].on; if (i.checked) on.add(i.value); else on.delete(i.value); } sync(); });
+    root.querySelectorAll('.wa-read input[type=text]').forEach(t => t.oninput = () => {   // a corrected name
+      const box = t.previousElementSibling, r = rows[+t.closest('[data-row]').dataset.row], n = WG.cleanName(t.value);
+      box.checked = !!n; box.value = r.name = n; r.on = new Set(n ? [n] : []); sync(); });
+    root.querySelectorAll('.wa-pick input[type=checkbox]').forEach(i => i.onchange = () => { const b = i.closest('[data-row]'); if (b) { const on = rows[+b.dataset.row].on; if (i.checked) on.add(i.value); else on.delete(i.value); } sync(); });
     sync();
     const f = root.querySelector('.wadd-f');
     if (f) f.onsubmit = async e => {

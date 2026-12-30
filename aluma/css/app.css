@@ -1368,3 +1368,8 @@ button.appicon { background: none; border: 0; font: inherit; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .assist[data-state=listen] .as-mic { animation: none; } }
 body.assisting #chat { padding-bottom: 130px; }
 .as-steps { padding-inline-start: 22px; line-height: 1.8; }
+
+/* names read from a screenshot: can be corrected in place */
+.wa-pick .pick.wa-read { flex: 1 1 100%; flex-wrap: nowrap; border-radius: 14px; }
+.wa-pick .pick.wa-read input[type=text] { flex: 1; min-width: 0; width: auto; height: auto; border: 0; background: none; color: inherit; font: inherit; padding: 6px 4px; }
+.wa-shot { cursor: pointer; }

@@ -1294,7 +1294,9 @@ function renderChat() {
   if (qf) qf.onchange = async () => {
     const f = qf.files[0]; qf.value = ''; if (!f) return;
     const box = document.getElementById('attach'); box.innerHTML = `<span class="att">קוראת את ${esc(f.name)}…</span>`;
-    try { attachment = await S.readAttachment(f, { ai: AI.enabled() }); showAttachment(); q.focus(); }
+    // raw: a screenshot of the WhatsApp groups is read here, on the device (waShotAnswer) – also without Gemini
+    const pic = /^image\//.test(f.type || '');
+    try { attachment = pic && !AI.enabled() && WA.available(ctx) ? { name: f.name || 'תמונה', text: '', local: true } : await S.readAttachment(f, { ai: AI.enabled() }); if (pic) attachment.raw = f; showAttachment(); q.focus(); }
     catch (err) { attachment = null; box.innerHTML = `<span class="att err">${esc(err.message)}</span>`; }
   };
   bindMic(q, grow);
@@ -1489,11 +1491,12 @@ async function ask(text, { full = false } = {}) {
   const file = attachment; attachment = null; showAttachment();
   // a tool chosen in Tools: the message is for it (and only once)
   const tool = !quick && activeTool ? activeTool : null; if (activeTool) { activeTool = null; const tc = document.getElementById('toolchip'); if (tc) tc.innerHTML = ''; const qq = document.getElementById('q'); if (qq) qq.placeholder = 'שאלו את אלומה…'; }
+  const waShot = !quick && !tool && !!file && !!file.raw && WG.isScreenRequest(text);   // a screenshot of the groups + "תוסיפי את כולם": never sent to Gemini
   const waAdd = !quick && !file && !tool ? WG.addRequest(text) : null;   // "תוסיפי את הקבוצה …" / an invite link – before the English check: a link alone looks like English
-  if (waAdd) { mine.wa = true; save(); }                       // the name stays on the device: gemini.js / bugs.js skip this message
+  if (waAdd || waShot) { mine.wa = true; save(); }                       // the name stays on the device: gemini.js / bugs.js skip this message
   const toolKind = { path: 'מסלול', tpaths: 'מסלול', cards: 'כרטיסיות', tcards: 'כרטיסיות' }[tool];
   const wantChart = !waAdd && !quick && !tool && !file && ['student', 'parent'].includes(ctx.role) && !!(activeStudentId || ctx.role === 'student') && Charts.isChartRequest(text);
-  const createReq = wantChart || waAdd ? null : toolKind ? S.parseCreate(ctx, `תבני ${toolKind} ${text}`) : !quick && !tool && ['student', 'teacher'].includes(ctx.role) ? S.parseCreate(ctx, text) : null;
+  const createReq = wantChart || waAdd || waShot ? null : toolKind ? S.parseCreate(ctx, `תבני ${toolKind} ${text}`) : !quick && !tool && ['student', 'teacher'].includes(ctx.role) ? S.parseCreate(ctx, text) : null;
   const create = toolsOn() ? createReq : null;
   const lockedCreate = !create && !!createReq;   // "תיצרי לי מסלול" while the Tools are locked → "coming soon", nothing is built
   // English: with Gemini → Gemini answers in English; without → simple questions become the Hebrew the fast engine knows
@@ -1523,6 +1526,11 @@ async function ask(text, { full = false } = {}) {
     res = await shahafAnswer();
   } else if (english && !AI.enabled() && !enHe) {
     res = { text: EN.NOT_UNDERSTOOD, cards: [], chips: ['my grades', 'homework due tomorrow', 'my schedule tomorrow'] };
+  } else if (waShot) {
+    const box = st.querySelector('.steps'); box.innerHTML = '<div class="step run"><span class="dot"></span><span>קוראת את הצילום במכשיר</span></div>';
+    res = { ...await waShotAnswer(file.raw, t => { box.querySelector('.step').lastElementChild.textContent = t; }), waFrom: 0 };
+  } else if (file && file.local) {
+    res = { text: 'כדי להבין תמונה אני צריכה את Gemini, והוא כבוי עכשיו. צילום מסך של **רשימת הקבוצות בוואטסאפ** אני יכולה לקרוא גם בלעדיו – צרפו אותו וכתבו "תוסיפי את כל הקבוצות".', cards: [], chips: [] };
   } else if (waAdd) {
     res = { ...await waAddAnswer(waAdd), waFrom: 0 };
   } else if (waq) {   // waFrom: from where the text is WhatsApp content – it is never sent to Gemini (also not as chat history)
@@ -1695,6 +1703,13 @@ async function waAddAnswer(req) {
     : n && found.rows.some(r => r.state === 'similar') ? (n === 1 ? 'מצאתי קבוצה בשם דומה. לזו התכוונת?' : 'בדקו שאלה הקבוצות הנכונות:')
     : n ? `${n === 1 ? 'זו הקבוצה' : 'אלה הקבוצות'} שאוסיף. לאשר?` : found.dead ? 'לא הצלחתי לקרוא את שם הקבוצה מהקישור. אפשר לכתוב את השם:' : 'אילו קבוצות להוסיף? אפשר לסמן, לכתוב שם (גם בערך) או להדביק קישור של קבוצה.';
   return { text: text + off, cards: [{ type: 'wagroups', id: 'wg' + Date.now().toString(36), found, browse: !n && !found.dead }], chips: [] };
+}
+// a screenshot of WhatsApp's home screen in the chat: only the groups' names, to confirm
+async function waShotAnswer(file, onStep) {
+  if (!WA.available(ctx)) return waAddAnswer({});
+  const { found, note } = await WAdd.fromScreens(ctx, [file], onStep), sure = found.rows.filter(r => !r.maybe && r.state !== 'already').length;
+  if (!found.rows.length) return { text: note, cards: [], chips: [] };
+  return { text: `${sure ? `מצאתי ${sure === 1 ? 'קבוצה אחת' : `${sure} קבוצות`} בצילום. בדקו ואשרו:` : 'זה מה שמצאתי בצילום:'}\n\n${note}`, cards: [{ type: 'wagroups', id: 'wg' + Date.now().toString(36), found }], chips: [] };
 }
 function bindWaCard(el, c) {
   if (!c || c.done || !WA.available(ctx)) return;
@@ -1941,7 +1956,7 @@ async function bindWhatsAppSettings(v) {
     const school = all.filter(WG.schoolish), other = all.filter(g => !WG.schoolish(g)), box = (list, t) => (list.length ? `${t ? `<p class="hint wa-sub">${t}</p>` : ''}<div class="wa-pick">${list.map(g => WAdd.pickRow(g, isOn(g))).join('')}</div>` : '');
     const both = school.length && other.length;
     return `<h3>הקבוצות שאלומה קוראת</h3>${limitNote}
-      ${WA.limit(ctx).length && all.length < 6 ? '' : `<form class="formrow" id="waaddf"><input id="waadd" type="text" dir="auto" autocomplete="off" aria-label="חיפוש או הוספה: שם קבוצה או קישור" placeholder="חיפוש, שם קבוצה (גם בערך) או קישור" style="flex:1;min-width:160px">${WA.limit(ctx).length ? '' : '<button class="btn" id="waaddb" type="submit">הוספה</button>'}</form><div id="waaddbox"></div>`}
+      ${WA.limit(ctx).length && all.length < 6 ? '' : `<form class="formrow" id="waaddf"><input id="waadd" type="text" dir="auto" autocomplete="off" aria-label="חיפוש או הוספה: שם קבוצה או קישור" placeholder="חיפוש, שם קבוצה (גם בערך) או קישור" style="flex:1;min-width:160px">${WA.limit(ctx).length ? '' : '<button class="btn" id="waaddb" type="submit">הוספה</button>'}</form>${WA.limit(ctx).length ? '' : '<div class="btns"><label class="btn wa-shot">📷 מצילום מסך<input type="file" id="washot" class="file-in" accept="image/*" multiple></label></div>'}<div id="waaddbox"></div>`}
       <div id="walists">${all.length ? box(school, both ? 'נראות קשורות לבית הספר' : '') + box(other, both ? 'כל השאר' : '')
         : `<p class="hint">${phone ? 'עוד לא הגיעו התראות מקבוצות. אפשר לחכות להודעה הבאה, או להוסיף כאן למעלה לפי שם או קישור.' : 'לא נמצאו קבוצות בוואטסאפ הזה.'}</p>`}</div>
       <p class="hint" id="wanone" hidden>אין קבוצה כזאת ברשימה. "הוספה" תחפש שם דומה או תוסיף אותה.</p>
@@ -1960,6 +1975,17 @@ async function bindWhatsAppSettings(v) {
       body.querySelector('#wanone').hidden = !(t && names.length && !keep.size); sync(); };
     boxes().forEach(i => i.onchange = sync); sync();
     if (inp) inp.oninput = filter;
+    const shot = body.querySelector('#washot');
+    if (shot) shot.onchange = async () => {
+      const files = [...shot.files]; shot.value = ''; if (!files.length) return;
+      const close = t => { top.className = ''; top.innerHTML = t ? `<p class="sent">${esc(t)}</p>` : ''; };
+      top.className = 'shahaf-ask'; top.innerHTML = '<p class="hint" aria-live="polite">קוראת את הצילום במכשיר…</p>'; top.scrollIntoView({ block: 'nearest' });
+      const { found, note: about } = await WAdd.fromScreens(ctx, files, t => { const h = top.querySelector('.hint'); if (h) h.textContent = t; });
+      if (!top.isConnected) return;
+      if (!found.rows.length) { top.innerHTML = `<p class="err">${esc(about)}</p>`; return; }
+      top.innerHTML = `<p class="hint">${esc(about)}</p><div></div>`;
+      WAdd.mountAdd(top.lastElementChild, ctx, { found, title: 'קבוצות מהצילום', onCancel: () => close(''), onDone: r => { close(WAdd.resultText(r)); draw(); } });
+    };
     if (all) all.onclick = () => { const list = shown(), on = !list.every(i => i.checked); list.forEach(i => { i.checked = on; }); sync(); };
     // the group found goes into the list, ticked; "שמירת הבחירה" keeps it like every other tick
     const tick = g => { let i = boxes().find(x => WA.sameGroup(x.value, g)); if (!i) { let b = body.querySelector('#walists .wa-pick'); if (!b) { b = document.createElement('div'); b.className = 'wa-pick'; body.querySelector('#walists').replaceChildren(b); } b.insertAdjacentHTML('beforeend', WAdd.pickRow(g, true)); i = b.lastElementChild.querySelector('input'); i.onchange = sync; } i.checked = true; };
