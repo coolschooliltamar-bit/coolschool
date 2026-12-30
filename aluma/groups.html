@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>קבוצות לאלומה</title>
+<link rel="icon" href="img/favicon-32.png">
+<style>
+  :root { color-scheme: light dark; --bg: #f7f6f2; --card: #fff; --ink: #1c1e26; --ink2: #555b69; --line: #dcdad2; --go: #3b57c4; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #13151d; --card: #1d202b; --ink: #f1f1f4; --ink2: #b2b7c5; --line: #343847; --go: #5f7bea; } }
+  * { box-sizing: border-box; } body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.55 system-ui, "Segoe UI", Arial, sans-serif; }
+  main { max-width: 460px; margin: 0 auto; padding: 32px 16px 48px; } img { width: 56px; height: 56px; }
+  h1 { font-size: 1.5rem; line-height: 1.25; margin: 12px 0 6px; } p { margin: 0 0 14px; color: var(--ink2); }
+  ul { list-style: none; margin: 0 0 18px; padding: 4px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+  li { padding: 10px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; } li:first-child { border: 0; }
+  a.go, button { display: block; width: 100%; padding: 14px; border-radius: 12px; font: inherit; font-weight: 600; text-align: center; cursor: pointer; margin-bottom: 10px; }
+  a.go[hidden] { display: none; } a.go { background: var(--go); color: #fff; text-decoration: none; } button { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  small { color: var(--ink2); }
+</style>
+</head>
+<body>
+<main>
+  <img src="img/app-192.png" alt="">
+  <h1 id="t">קבוצות וואטסאפ לאלומה</h1>
+  <p id="p">טוענת…</p>
+  <ul id="l" hidden></ul>
+  <div id="b" hidden>
+    <a class="go" id="open">פתיחה באלומה</a>
+    <button id="copy" type="button">העתקת הקישור (לאלומה במחשב)</button>
+    <small id="m" aria-live="polite">באלומה תראו את הרשימה ותאשרו מה להוסיף. עוברים רק שמות הקבוצות, והם לא נשלחים לאתר הזה. עוד אין אלומה בטלפון? <a href="../app/Aluma.apk">הורדה לאנדרואיד</a></small>
+  </div>
+</main>
+<script type="module">
+  import { sharedNames } from './js/wa-groups.js';
+  const $ = id => document.getElementById(id), names = sharedNames(location.href);
+  if (!names) $('p').textContent = 'הקישור לא שלם. בקשו ממי ששלח לכם לשלוח אותו שוב.';
+  else {
+    $('p').textContent = names.length === 1 ? 'שיתפו איתך קבוצה אחת:' : `שיתפו איתך ${names.length} קבוצות:`;
+    for (const n of names) { const li = document.createElement('li'); li.dir = 'auto'; li.textContent = n; $('l').append(li); }
+    const d = location.hash.slice(1);
+    $('open').href = /Android/.test(navigator.userAgent) ? `intent://groups?${d}#Intent;scheme=aluma;package=il.aluma.app;end` : `aluma://groups?${d}`;
+    if (!/Android/.test(navigator.userAgent)) $('open').hidden = true;   // the app that opens links is the Android one
+    $('l').hidden = $('b').hidden = false;
+    $('copy').onclick = async () => { try { await navigator.clipboard.writeText(location.href); $('m').textContent = 'הועתק ✓ באלומה במחשב: הגדרות ← וואטסאפ ← מדביקים בשדה של שם הקבוצה.'; } catch { $('m').textContent = 'העתיקו את הכתובת משורת הכתובת של הדפדפן.'; } };
+  }
+</script>
+</body>
+</html>
