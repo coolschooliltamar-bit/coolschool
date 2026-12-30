@@ -1654,7 +1654,7 @@ async function ask(text, { full = false, from = '' } = {}) {
   // a day's timetable in the answer ("מה יש לי מחר/מחרתיים?") → what was written about that day in the WhatsApp groups, below it
   if (!waq && WA.available(ctx)) { const dc = (res.cards || []).find(c => (c.type === 'events' || c.type === 'schedule') && c.date); const n = dc ? WA.dayNote(dc.date) : ''; if (n && !res.text.includes(n)) res = { ...res, text: `${res.text}\n\n${n}`, waFrom: res.waFrom ?? res.text.length }; }
   if (!create && tool !== 'planner') Cloud.metric(fastIntent || res.fallback ? 'question_fast' : 'question_ai');
-  if (ctx.mashov) Pilot.question({ from, topic: fastIntent || '', gemini: usedAI, warm: !!res.warm, unknown: !!res.unknown });   // numbers only, never the text
+  if (ctx && ctx.mashov) Pilot.question({ from, topic: fastIntent || '', gemini: usedAI, warm: !!res.warm, unknown: !!res.unknown });   // numbers only, never the text
   const el = aiMsg({ ...res, text: '', cards: [] }, false); chat.appendChild(el);
   const out = el.querySelector('.ai-text'); out.classList.add('typing');
   for (let i = 0; i <= res.text.length; i += 3) { out.innerHTML = md(res.text.slice(0, i)); await sleep(7); }
