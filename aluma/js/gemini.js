@@ -4,7 +4,7 @@
 // Key: stored only in this browser (never in the public code), or a proxy URL in config.js.
 import { fixForeign } from './script-fix.js';
 import { GEMINI_PROXY_URL, GEMINI_MODEL } from './config.js';
-import { SUBJECTS, STUDENTS, CLASSES, NOW, subjectName } from './data.js';
+import { SUBJECTS, STUDENTS, CLASSES, NOW, subjectName, lessonState } from './data.js';
 import * as T from './tools.js';
 import * as G from './google.js';
 import { db, save, audit } from './store.js';
@@ -242,8 +242,8 @@ async function runToolInner(ctx, name, args, sid) {
       return { result: { source: r.source, count: r.data.length, assignments: r.data.slice(0, 25).map(a => ({ course: subjectName(a.subject), title: a.title, due: a.due || 'ללא תאריך הגשה', status: a.status })) }, cards: r.data.slice(0, 8).map(a => ({ type: 'assignment', ...a })) }; }
     case 'get_schedule': { const r = T.getSchedule(ctx, { studentId: sid, dayOffsetN: args.day_offset || 0 });
       if (r.notConnected) return { result: { error: 'מערכת השעות לא מחוברת לחשבון הזה.' }, cards: [] };
-      if (r.calendar) return { result: { date: r.date, source: 'Google Calendar', events: r.events }, cards: r.events.length ? [{ type: 'events', date: r.date, events: r.events }] : [] };
-      return { result: { date: r.date, weekend: !!r.weekend, source: r.source, lessons: r.data.map(l => ({ start: l.start, end: l.end, subject: subjectName(l.subject), room: l.room, change: l.change ? l.change.note : null })) },
+      if (r.calendar) return { result: { date: r.date, source: r.source, events: withStatus(r.events.map(({ start, end, ...e }) => ({ ...e, from: e.allDay ? null : start, to: end, off: /– בוטל/.test(e.title || ''), start: e.allDay ? null : clock(start), end: e.allDay || !end ? null : clock(end) }))) }, cards: r.events.length ? [{ type: 'events', date: r.date, events: r.events }] : [] };
+      return { result: { date: r.date, weekend: !!r.weekend, source: r.source, lessons: withStatus(r.data.map(l => ({ from: atHM(r.date, l.start), to: atHM(r.date, l.end), off: !!(l.change && l.change.kind === 'cancelled'), start: l.start, end: l.end, subject: subjectName(l.subject), room: l.room, change: l.change ? l.change.note : null }))) },
         cards: r.data.length ? [{ type: 'schedule', date: r.date, lessons: r.data, source: r.source, fetchedAt: r.fetchedAt }] : [] }; }
     case 'get_attendance': { const r = T.getAttendance(ctx, { studentId: sid, days: args.days || 0 });
       if (r.notConnected) return { result: { error: 'הנוכחות לא מחוברת לחשבון הזה.' }, cards: [] };
@@ -295,7 +295,7 @@ ${Tone.instruction(ctx)}
 שפה: עני בשפה שבה נכתבה השאלה. שאלה באנגלית → תשובה באנגלית טבעית, תקינה ופשוטה (כולל שמות המקצועות באנגלית). אחרת – עברית.
 עברית: עברית תקינה, טבעית ועכשווית, כמו ישראלית שמדברת עם תלמיד/ה או הורה. התאמה מלאה של מין ומספר (פנייה לתלמידה בלשון נקבה, לתלמיד בלשון זכר; כשלא ידוע – רבים). בלי תרגום מילולי מאנגלית, בלי מילים גבוהות או מליצות, מספרים וימים כמו שאומרים בעברית ("יום חמישי", "מחר בבוקר"). שגיאות כתיב או סלנג בשאלה – הביני אותם, אבל עני בעברית תקינה. תלמיד ששואל על לשון או דקדוק – הסבירי בקצרה עם דוגמה.
 המשתמש: ${u.name} (${{ student: 'תלמיד/ה', parent: 'הורה', teacher: 'מורה' }[ctx.role]}). ${u.gender === 'f' ? 'פני אליה בלשון נקבה.' : u.gender === 'm' ? 'פני אליו בלשון זכר.' : 'המגדר של המשתמש לא ידוע: פני בלשון רבים (אתם, שלכם), בלי "/ה" ובלי לערבב זכר ונקבה.'}${kids ? ` ילדים מקושרים: ${kids}. הילד/ה שנבחר/ה כרגע: ${STUDENTS.find(s => s.id === activeStudentId)?.name || ''}.` : ''}
-היום: ${NOW.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'numeric', year: 'numeric' })}.
+היום: ${NOW.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'numeric', year: 'numeric' })}. השעה עכשיו: ${clock(NOW)}. "עכשיו", "הבא" ו"כמה זמן נשאר" – לפי השעה הזאת ולפי status במערכת השעות (past = כבר היה, now = עכשיו, next = השיעור הבא); אם אין היום next – השיעור הבא הוא ביום הלימודים הבא (day_offset הבא).
 ${prefs ? `העדפות שהמשתמש ביקש: ${prefs}.` : ''}
 כללים מחייבים:
 1. כל ציון, תאריך, מספר או שם בתשובה חייב להגיע מתוצאת כלי בשיחה הזאת. אם אין נתון – אמרי שאין. לעולם אל תנחשי.
@@ -321,9 +321,20 @@ ${prefs ? `העדפות שהמשתמש ביקש: ${prefs}.` : ''}
 // The check is for the user's school data, so a general-knowledge answer is not checked: no tool data this turn AND
 // no school-data word in the answer (grades, tests, homework, absences, lessons, times, rooms…). "קיבלת 87" is still checked.
 const SCHOOL_CUE = /(ציון|ציונים|ממוצע|קיבלת|קיבלתם|קיבלתי|מבחן|מבחנים|בוחן|בחינה|עבודה|מטל|שיעורי בית|הגשה|להגיש|היעדרו|חיסור|איחור|נוכחות|שיעור|השיעור|מערכת שעות|בשעה|שעה|חדר|כיתה|מורה|XP|נקודות|הצדק|grade|test|exam|homework|lesson|absen|room|score)/i;
+const clock = d => { d = new Date(d); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+// every lesson says if it is over, now or the next one (30.12: Gemini did not know the time and gave the day's first lesson
+// as the next one), and the hours are Israel's hours as the phone shows them, not ISO / UTC
+function withStatus(rows) {
+  let seen = false;
+  return rows.map(({ from, to, off, ...r }) => { const s = lessonState(from, to, NOW); let status = s === 'cur' ? 'now' : s;
+    if (!s && !off && !seen && from && new Date(from) > NOW && new Date(from).toDateString() === NOW.toDateString()) { seen = true; status = 'next'; }
+    return status ? { ...r, status } : r; });
+}
+const atHM = (d, t) => { if (!t) return null; const x = new Date(d), [h, m] = t.split(':').map(Number); x.setHours(h, m, 0, 0); return x; };
 export function grounded(text, toolJson, question, seen = '') {
   if (!toolJson && !SCHOOL_CUE.test(String(text || ''))) return true;
   const hay = toolJson + ' ' + question + ' ' + seen + ' ' + NOW.toISOString().slice(0, 10) + ' 1201 105 100 101';   // the date only – the full time's seconds / ms let random numbers through
+  text = String(text).split(clock(NOW)).join(' ');        // the time now, only as a whole ("14:55" must not let a made-up 14 or 55 through)
   return (text.match(/\d{2,}/g) || []).every(n => Number(n) <= 10 || hay.includes(n));
 }
 

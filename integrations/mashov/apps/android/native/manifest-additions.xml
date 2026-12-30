@@ -34,6 +34,9 @@
 <!-- Aluma in Android's share sheet + the class-code page (WaPlugin.take): inside MainActivity, after its MAIN / LAUNCHER intent-filter -->
 <intent-filter><action android:name="android.intent.action.SEND" /><category android:name="android.intent.category.DEFAULT" /><data android:mimeType="text/plain" /></intent-filter>
 <intent-filter><action android:name="android.intent.action.VIEW" /><category android:name="android.intent.category.DEFAULT" /><category android:name="android.intent.category.BROWSABLE" /><data android:scheme="aluma" android:host="groups" /></intent-filter>
-<!-- Aluma as the phone's assistant (AssistPlugin): inside MainActivity's <activity>, after the MAIN/LAUNCHER filter -->
-<intent-filter><action android:name="android.intent.action.ASSIST" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
-<intent-filter><action android:name="android.intent.action.VOICE_COMMAND" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
+<!-- Aluma as the phone's assistant: AssistActivity, a floating window (AssistPlugin); its theme (values/aluma_floating.xml) and
+     its config (assets/assist/capacitor.config.json) are written by patch-native.mjs; the same activity also answers VOICE_COMMAND -->
+<activity android:name=".AssistActivity" android:exported="true" android:theme="@style/AlumaFloating" android:launchMode="singleTask" android:taskAffinity="il.aluma.app.assist" android:excludeFromRecents="true">
+    <intent-filter><action android:name="android.intent.action.ASSIST" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
+    <intent-filter><action android:name="android.intent.action.VOICE_COMMAND" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>
+</activity>

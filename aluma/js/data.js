@@ -5,6 +5,15 @@
 const DAY = 864e5;
 export const NOW = new Date();
 const today0 = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate());
+// 30.12 (the user: "the next lesson" was the morning's first one): NOW stayed at the moment the app was opened. The app calls
+// this before every question and every 30 s, so "now", "next" and "today" follow the real clock. Tests set NOW themselves.
+export function tick(at = Date.now()) { NOW.setTime(at); today0.setTime(new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate()).getTime()); }
+// is a lesson over / going on now? Only for today – another day is not marked ('' = nothing to mark). start, end = Date / ISO
+export function lessonState(start, end, now = new Date()) {
+  const s = new Date(start), e = end ? new Date(end) : null;
+  if (!start || !e || isNaN(s) || isNaN(e) || s.toDateString() !== now.toDateString()) return '';
+  return e <= now ? 'past' : s <= now ? 'cur' : '';
+}
 export const dayOffset = n => new Date(today0.getTime() + n * DAY);
 const iso = d => d.toISOString();
 

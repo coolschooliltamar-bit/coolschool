@@ -3,10 +3,14 @@
 // Aluma and she listens: one sentence → the usual ask() of the chat → the answer is read aloud → she listens again;
 // silence ends it. The question and the answer stay in the chat like any other question, with the same rules.
 // Native part: AssistPlugin.java (the gesture, the settings page, reading aloud). The fingerprint lock comes first.
+// 30.12 (the user: "like Gemini – a floating window, not the app"): the gesture opens AssistActivity, a see-through screen over
+// whatever is open, with this same page in it (`floating`): only the card at the bottom shows – question, answer, a line to
+// type in, and "פתיחת אלומה" that goes into the app on the same conversation.
 import * as Voice from './voice.js';
 
 const QUIET = 'aluma-assist-quiet';     // '1' = the answers are only shown, not read aloud
 const plugin = () => { const C = globalThis.Capacitor; return C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.AlumaAssist; };
+export const floating = typeof document !== 'undefined' && document.documentElement.classList.contains('floating');
 export const supported = () => !!plugin();
 export const aloud = () => { try { return localStorage.getItem(QUIET) !== '1'; } catch { return true; } };
 export const setAloud = on => { try { on ? localStorage.removeItem(QUIET) : localStorage.setItem(QUIET, '1'); } catch { /* ignore */ } };
@@ -61,8 +65,9 @@ const langOf = t => (/[א-ת]/.test(t) || !/[a-z]/i.test(t) ? 'he-IL' : 'en-US')
 
 // ---------- the conversation ----------
 // app: { ready() – signed in, unlocked, not answering · open() – the chat screen, any other recording stopped ·
-//        ask(text) → the answer { text, cards } or null · subject(key) · eventNote(event) · micHelp(message, kind) · icon(name, size) }
-let app = null, run = 0, stopListen = null, el = null, waiting = false;
+//        ask(text) → the answer { text, cards } or null · answerEl(answer) · blocked() – why there is no conversation (not signed in…)
+//        newChat() – the next question starts a new conversation · leave(conversation too?) – everything saved before the floating window goes · subject(key) · eventNote(event) · micHelp(message, kind) · icon(name, size) }
+let app = null, entering = false, trouble = '', asked = '', run = 0, stopListen = null, el = null, waiting = false;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const WAIT_MS = 20e3;                     // signing in / loading: longer than this and she no longer starts to listen by herself
 export const active = () => !!el;
@@ -72,20 +77,25 @@ export function init(a) {
   app = a;
   const check = async () => { try { if ((await P.take()).assist) begin(); } catch { /* ignore */ } };
   P.addListener('assist', check); check();
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') close(); });   // never listens or talks in the background
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && !(floating && locked())) close(); });   // never listens or talks in the background (the phone's own code screen, while unlocking, is not "leaving")
+  if (!floating) return;
+  panel(); show('load', 'רגע…', '');
+  document.addEventListener('click', e => { if (e.target === document.body || e.target === document.documentElement) close(); });   // a tap outside the card
 }
 const locked = () => document.body.classList.contains('locked');
 async function begin() {
-  if (waiting || (el && ['listen', 'think'].includes(el.dataset.state))) return;   // already listening / answering
+  if (waiting || entering || (el && ['listen', 'think'].includes(el.dataset.state))) return;   // already listening / answering
   waiting = true;
   try {
     await sleep(400);                      // coming back from the background: the fingerprint lock shows itself first
     for (let ms = 0; !app.ready(); ms += 200) {
-      if (ms > WAIT_MS) return;
+      const why = floating && !locked() && app.blocked(); if (why) { show('off', why, ''); return; }
+      if (ms > WAIT_MS) { show('idle', 'אלומה עוד לא מוכנה. אפשר לנסות שוב', ''); return; }
       await sleep(200); if (locked()) ms = 0;   // however long the unlocking takes
     }
   } finally { waiting = false; }
   if (document.visibilityState === 'hidden') return;
+  if (floating) { run++; hush(); app.newChat(); asked = ''; draw(null); }   // every time she is called: a new chat (30.12, the user)
   app.open(); panel(); talk();
 }
 // one round after another; a newer round (or closing) makes the older one stop
@@ -93,18 +103,17 @@ async function talk() {
   const me = ++run, on = () => me === run && !!el;
   hush();
   while (on()) {
-    show('listen', 'מקשיבה…', '');
+    show('listen', 'מקשיבה…', asked);   // floating: the question stays above its answer
     const said = await listen(t => { if (on()) show('listen', 'מקשיבה…', t); });
     if (!on()) return;
-    if (said === null) { close(); return; }                    // an error – already shown
-    if (!said) { close(); return; }                            // 30.12 (the user): silence ends the conversation – before, the panel stayed open
+    if (said === null) { if (floating) show('idle', trouble, ''); else close(); return; }                    // an error – already shown
+    if (!said) { rest(); return; }                             // 30.12 (the user): silence ends the conversation – before, the panel stayed open
     if (/^(תודה|תודה רבה|זהו|זהו זה|ביי|יאללה ביי|סיימתי|עצרי|די|מספיק|לא צריך|stop|thanks|thank you|bye)[.! ]*$/i.test(clean(said))) { close(); return; }
-    show('think', 'חושבת…', said);
-    const res = await app.ask(clean(said));
+    const res = await answer(clean(said), said);
     if (!on()) return;
     if (locked()) { close(); return; }
     if (!res) { show('idle', 'לא הצלחתי לענות. אפשר לנסות שוב', said); return; }
-    if (!aloud()) { close(); return; }                         // the answer is in the chat
+    if (!aloud()) { rest(); return; }                          // the answer is in the chat
     show('speak', 'עונה…', said);
     const text = spoken(res, { subject: app.subject, eventNote: app.eventNote });
     let r; try { r = await plugin().speak({ text, lang: langOf(text) }); } catch { r = { ok: false }; }
@@ -112,6 +121,29 @@ async function talk() {
     if (!r || r.ok === false) { show('idle', r && r.why === 'no-voice' ? 'אין בטלפון קול בעברית. מוסיפים אותו בהגדרות הטלפון ← המרת טקסט לדיבור' : 'ההקראה לא עבדה. התשובה כתובה בצ׳אט', ''); return; }
   }
 }
+async function answer(q, shown) {
+  show('think', 'חושבת…', shown); draw(null); if (floating) asked = shown;
+  const res = await app.ask(q);
+  if (entering) { goIn(); return null; }
+  if (el && res && !locked()) draw(res);
+  return res;
+}
+// the conversation is over: the floating window stays while there is an answer to read (like Gemini), otherwise it closes
+function rest() { if (floating && el && el.querySelector('.as-answer').childElementCount) show('idle', '', el.querySelector('[data-a=words]').textContent); else close(); }
+async function typed(q) {
+  if (!q || !app.ready()) return;
+  const me = ++run; hush();
+  const res = await answer(q, q);
+  if (me === run && el) show('idle', res ? '' : 'לא הצלחתי לענות. אפשר לנסות שוב', q);   // typed → answered in writing only
+}
+// into Aluma itself, on this conversation; in the middle of an answer – as soon as it is ready (else it would be lost)
+export function enter() {
+  if (!floating) return;
+  if (el && el.dataset.state === 'think') { entering = true; const b = el.querySelector('[data-a=enter]'); b.disabled = true; b.textContent = 'נכנסת…'; return; }
+  goIn();
+}
+async function goIn() { entering = true; run++; hush(); await app.leave(true); Promise.resolve(plugin().openApp()).catch(() => { entering = false; show('idle', 'לא הצלחתי לפתוח את אלומה', ''); }); }
+
 // The phone's recognizer often ignores the silence length it is given and goes on listening, so Aluma stops it herself:
 // nothing said for 7 s → the conversation ends; words, then 2 s with no new word → the sentence is over.
 export const QUIET_MS = 7000, PAUSE_MS = 2000;
@@ -123,7 +155,7 @@ const listen = onWords => new Promise(done => {
   stopListen = Voice.start({ once: true,
     onText: t => { if (t && t !== text) arm(PAUSE_MS); text = t; onWords(t); },
     onEnd: end,
-    onError: (m, kind) => { failed = true; app.micHelp(m, kind); } });
+    onError: (m, kind) => { failed = true; trouble = m; if (!floating) app.micHelp(m, kind); } });
   arm(QUIET_MS);
 });
 // what is heard, before the question goes to the usual ask(): her name and polite openings are not part of the question
@@ -131,23 +163,49 @@ export const clean = said => said.replace(/[?!.,]+$/g, '').replace(/^(היי |ה
   .replace(/^(את יכולה|תוכלי|אפשר)( בבקשה)? (להגיד|לומר|לספר) לי /, '').replace(/^(תגידי|תגיד|תגידו|תספרי|תספר)( לי)? /, '')
   .replace(/^((אממ+|אמ+|אה+|אוקיי|אוקי|טוב|כן|אז|יאללה)[, ]+)+/, '').replace(/ בבקשה$/, '').trim() || said;
 function hush() { if (stopListen) { try { stopListen(); } catch { /* ignore */ } stopListen = null; } const P = plugin(); if (P) Promise.resolve(P.stopSpeaking()).catch(() => {}); }
-export function close() { if (!el) return; run++; hush(); el.remove(); el = null; document.body.classList.remove('assisting'); }
+export function close() {
+  if (!el || entering) return;
+  if (floating) { entering = true; run++; hush(); app.leave(false).finally(() => plugin().close()); return; }   // the whole window goes
+  run++; hush(); el.remove(); el = null; document.body.classList.remove('assisting');
+}
 
 function panel() {
   if (el) return;
   el = document.createElement('section'); el.className = 'assist'; el.id = 'assist'; el.setAttribute('aria-label', 'שיחה קולית עם אלומה');
+  if (floating) { floatPanel(); return; }
   el.innerHTML = `<button type="button" class="iconbtn ghost" data-a="close" aria-label="סגירת השיחה הקולית">✕</button>
     <div class="as-t"><b data-a="state" role="status"></b><span data-a="words" dir="auto"></span></div>
     <button type="button" class="as-mic" data-a="mic"></button>`;
+  bind();
+}
+function bind() {
   el.querySelector('[data-a=close]').onclick = close;
-  el.querySelector('[data-a=mic]').onclick = () => { const s = el.dataset.state; if (s === 'listen') { if (stopListen) stopListen(); } else if (s !== 'think') talk(); };
+  el.querySelector('[data-a=mic]').onclick = () => { const s = el.dataset.state; if (s === 'listen') { if (stopListen) stopListen(); } else if (s !== 'think' && (!floating || app.ready())) talk(); };
   document.body.append(el); document.body.classList.add('assisting');
+}
+function floatPanel() {
+  el.classList.add('as-float');
+  el.innerHTML = `<header><img src="img/favicon-32.png?v=5" alt="" width="28" height="28"><b class="as-name">אלומה</b>
+      <button type="button" class="btn as-enter" data-a="enter">פתיחת אלומה</button><button type="button" class="iconbtn ghost" data-a="close" aria-label="סגירת החלון">✕</button></header>
+    <p class="as-q" data-a="words" dir="auto"></p><div class="as-answer" aria-live="polite"></div>
+    <b class="as-state" data-a="state" role="status"></b>
+    <form><input type="text" enterkeyhint="send" autocomplete="off" placeholder="אפשר גם לכתוב…" aria-label="שאלה לאלומה"><button type="button" class="as-mic" data-a="mic"></button></form>`;
+  bind();
+  el.querySelector('[data-a=enter]').onclick = enter;
+  const inp = el.querySelector('input');
+  inp.onfocus = () => { if (el.dataset.state === 'listen' || el.dataset.state === 'speak') { run++; hush(); show('idle', '', asked); } };   // writing: she stops listening / talking
+  el.querySelector('form').onsubmit = e => { e.preventDefault(); const q = inp.value.trim(); if (!q || el.dataset.state === 'think' || !app.ready()) return; inp.value = ''; inp.blur(); typed(q); };
+}
+function draw(res) {   // the answer itself, with its cards, as in the chat
+  const box = el && el.querySelector('.as-answer'); if (!box) return;
+  box.replaceChildren(...(res ? [app.answerEl(res)] : [])); box.scrollTop = 0;
 }
 function show(state, label, words) {
   if (!el) return;
   el.dataset.state = state;
   const s = el.querySelector('[data-a=state]'); if (s.textContent !== label) s.textContent = label;
   el.querySelector('[data-a=words]').textContent = words;
-  const m = el.querySelector('[data-a=mic]'); m.innerHTML = app.icon(state === 'listen' ? 'stop' : 'mic', 22); m.disabled = state === 'think';
+  const m = el.querySelector('[data-a=mic]'); m.innerHTML = app.icon(state === 'listen' ? 'stop' : 'mic', 22); m.disabled = ['think', 'load', 'off'].includes(state);
+  if (floating) el.querySelector('input').disabled = m.disabled;
   m.setAttribute('aria-label', state === 'listen' ? 'סיימתי לדבר' : state === 'speak' ? 'לעצור ולשאול שוב' : 'לדבר עם אלומה');
 }

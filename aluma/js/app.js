@@ -1,9 +1,9 @@
 // Aluma prototype – UI. Roles: student, parent, teacher, school admin (specs 06–09).
-import { STUDENTS, TEACHERS, PARENTS, ADMINS, CLASSES, SCHOOL, NOW, subjectName } from './data.js';
-import { db, save, audit, getSession, setSession, resetAll, unlock as unlockStore } from './store.js';
+import { STUDENTS, TEACHERS, PARENTS, ADMINS, CLASSES, SCHOOL, NOW, subjectName, tick, lessonState as lessonMark } from './data.js';
+import { db, save, audit, getSession, setSession, resetAll, unlock as unlockStore, sync as syncStore, flush as flushStore } from './store.js';
 import { buildContext, findUser, ROLE_NAMES, activeLinks, g } from './auth.js';
 import * as T from './tools.js';
-import { answer, welcome, routeQuestion, followUp, rememberMiss, rememberHit, learnFromModel, keywordIntent, canonical, setSharedVocab, setLearnSink, sharedSize, setTools as engineTools, TOOLS_SOON, TOOL_CHIP } from './engine.js';
+import { answer, welcome, routeQuestion, followUp, rememberMiss, rememberHit, learnFromModel, keywordIntent, canonical, setSharedVocab, setLearnSink, sharedSize, setTools as engineTools, setChangeOf, TOOLS_SOON, TOOL_CHIP } from './engine.js';
 import * as L from './learn.js';
 import { icon, mark } from './icons.js';
 import * as G from './google.js';
@@ -52,6 +52,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 let showAllConvs = false;
 const navStack = [];   // the screens visited, for the phone's back button (declared up here: renderLogin uses it at start-up)
 let navBacking = false;
+const FLOAT = Assist.floating, FLOAT_LOGIN = 'aluma-float-login', FLOAT_FRESH_MS = 10 * 60e3;   // the assistant's floating window (see Assist.init)
 let ctx = null, view = 'chat', activeStudentId = null, busy = false, activeConvId = null, toolSubject = null, lessonState = null;
 let pathTab = 'basic', toolDeck = null, attachment = null, openPathId = null, activeTool = null;   // activeTool: the tool chosen in Tools – the next question is for it   // attachment: { name, text } for the next question
 V.init({ ctx: () => ctx, sid: () => activeStudentId, go: v => go(v), render: () => render(), ask: q => ask(q), live: t => { live.textContent = t; },
@@ -109,8 +110,8 @@ function boot2() {
   if (ctx.role === 'parent') activeStudentId = ctx.allowedStudentIds.includes(s.activeStudentId) ? s.activeStudentId : ctx.allowedStudentIds[0] || null;
   else if (ctx.role === 'student') activeStudentId = ctx.userId;
   view = s.view === 'lesson' ? 'path' : (s.view || (ctx.role === 'school_admin' ? 'dash' : 'chat'));
-  activeConvId = s.convId || null;
-  render(); startReminders(); Cloud.metric('visit'); applyRole();
+  activeConvId = FLOAT ? null : s.convId || null;
+  render(); startReminders(); Cloud.metric('visit'); applyRole(); fromFloat();
 }
 
 // staying signed in with Google: the saved session gives a new token, then the data is loaded again
@@ -134,13 +135,14 @@ async function resumeMashov() {
   if (!saved && !MashovLive.officialAvailable()) return renderLogin();
   // open at once with the saved copy (if there is a recent one) and update from Mashov in the background
   let snap = null; try { snap = await MashovLive.useSnap(); } catch { snap = null; }
-  if (snap && snap.profile) { syncing = true; await startLive(snap.profile); syncNow(); return; }
+  if (snap && snap.profile) { syncing = true; await startLive(snap.profile); if (!(FLOAT && Date.now() - Date.parse(snap.savedAt) < FLOAT_FRESH_MS)) syncNow(); return; }
   try {
     const prof = await MashovLive.reconnect();
     return prof ? await startLive(prof) : renderLogin();         // nothing kept on this device → the login screen
   } catch (e) {
     // only when Mashov itself said no is the saved login deleted; no internet keeps it (the app opens with its saved copy)
     if (!MashovLive.isAuthError(e)) return goOffline(e);
+    if (FLOAT) return renderLogin();                            // the app itself deals with a refused login
     if (saved) { await MashovLive.forget(); mashovNote = `ההתחברות השמורה לא הצליחה (${e.message}). התחברו שוב.`; } else mashovNote = e.message;
     return renderLogin();
   }
@@ -166,8 +168,11 @@ async function syncNow() {
   try {
     const prof = await MashovLive.reconnect();
     if (!prof) throw new Error('אין התחברות שמורה');
-    syncing = false; AI.setOffline(false); freshData(prof); sendQueued();
+    syncing = false; AI.setOffline(false); freshData(prof);
+    if (FLOAT) { try { localStorage.setItem(FLOAT_LOGIN, '1'); } catch { /* ignore */ } } else sendQueued();
+    offerShahaf();                                               // opened from the saved copy: Shahaf is connected only now, else its changes are missing until the next start
   } catch (e) {
+    if (FLOAT && MashovLive.isAuthError(e)) return;               // the saved copy is enough here; only the app itself deletes a refused login
     syncing = false;
     if (MashovLive.isAuthError(e)) { await MashovLive.logout(); ctx = null; mashovNote = 'משוב לא קיבל את ההתחברות השמורה – התחברו שוב.'; return renderLogin(); }
     AI.setOffline(true); watchNet(); updateBar();
@@ -179,7 +184,7 @@ function freshData(prof) {
   if (!ctx || !ctx.mashov) return startLive(prof);
   const v = view, conv = activeConvId, sp = setPage;
   ctx = liveContext(prof); activeStudentId = ctx.userId; view = v; activeConvId = conv; setPage = sp;
-  pushMorning(); checkGrades();
+  if (!FLOAT) { pushMorning(); checkGrades(); }
   if (busy) { updateBar(); applyRole(); return; }
   const q = document.getElementById('q'), typed = q ? q.value : '', focused = q && document.activeElement === q;   // what the user started typing stays
   render();
@@ -194,7 +199,7 @@ function updateBar() {   // the banner only, without redrawing the page
 function watchNet() { if (netTimer) return; netTimer = setInterval(tryReconnect, 30e3); window.addEventListener('online', tryReconnect); }
 function stopNet() { clearInterval(netTimer); netTimer = null; window.removeEventListener('online', tryReconnect); }
 async function tryReconnect() {
-  if (reconnecting || busy || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+  if (FLOAT || reconnecting || busy || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
   reconnecting = true;
   try {
     const prof = await MashovLive.reconnect();
@@ -216,7 +221,8 @@ function offBarHTML() {
 async function startLive(prof) {
   ctx = liveContext(prof); activeStudentId = ctx.userId; activeConvId = null; view = 'chat';
   await Cloud.pull(ctx.userId);
-  audit(ctx.userId, 'login', {}); render(); startReminders(); Cloud.metric('visit'); applyRole();
+  if (!FLOAT) audit(ctx.userId, 'login', {}); render(); startReminders(); fromFloat(); Cloud.metric('visit'); applyRole();
+  if (FLOAT) return;                                            // a short visit: no refresh timer, grade check or morning settings
   if (ctx.mashov) { lastFresh = Date.now(); keepFresh(); if (!MashovLive.offline && !syncing) { sendQueued(); checkGrades(); } await Morning.useAccount(ctx.userId); pushMorning(); offerShahaf(); }
 }
 // ---------- Shahaf: after the Mashov login, one question – connect the school's Shahaf timetable with the same details? ----------
@@ -352,7 +358,7 @@ let refreshTimer = null, refreshing = false, lastFresh = 0;
 function keepFresh() { clearInterval(refreshTimer); refreshTimer = setInterval(() => refreshMashov(), REFRESH_MS); }
 function stopFresh() { clearInterval(refreshTimer); refreshTimer = null; }
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && ctx && ctx.mashov && Date.now() - lastFresh >= BACK_MS) refreshMashov();
+  if (document.visibilityState === 'visible' && !FLOAT && ctx && ctx.mashov && Date.now() - lastFresh >= BACK_MS) refreshMashov();
   if (document.visibilityState === 'visible' && ctx && view === 'settings' && ['battery', 'assist'].includes(setPage)) renderSettings();   // back from the phone's battery / assistant page
 });
 async function refreshMashov() {
@@ -422,6 +428,7 @@ function waOffer() {
 // ready to confirm. Before the login it waits; anything that is not a group gets a short explanation.
 let sharedText = '', waIncoming = null;
 async function takeShared() {
+  if (FLOAT) return;                                            // what was shared waits for the app itself
   const t = await WA.takeShared(); if (t) sharedText = t;
   if (sharedText && busy) { setTimeout(takeShared, 1500); return; }   // never mid-answer
   if (!sharedText || !ctx || !WA.available(ctx)) return;
@@ -803,7 +810,7 @@ function liveContext(profile) {
   return Tone.applyGender({ userId: id, role: 'student', live: true, mashov: MashovLive.ON && String(profile.sub).startsWith('mashov-'), mashovId: MashovLive.ON && String(profile.sub).startsWith('mashov-') ? MashovLive.lastId : null, user: { id, name: profile.name, email: profile.email, gender: null }, allowedStudentIds: [id], classIds: [],
     scopes: { grades: true, assignments: true, schedule: true, attendance: true, messages: true, send: true } });
 }
-function go(v) { if (ctx && !toolsOn() && TOOL_VIEWS.includes(v)) { toolsSoon(); return; } if (!navBacking && ctx && v !== view) { navStack.push(view); if (navStack.length > 30) navStack.shift(); } if (v === 'settings') setPage = null; view = v; document.body.classList.remove('side-open'); persistSession(); render(); window.scrollTo(0, 0); const m = document.querySelector('.main'); if (m) m.scrollTop = 0; }
+function go(v) { if (FLOAT && v !== 'chat') { Assist.enter(); return; } if (ctx && !toolsOn() && TOOL_VIEWS.includes(v)) { toolsSoon(); return; } if (!navBacking && ctx && v !== view) { navStack.push(view); if (navStack.length > 30) navStack.shift(); } if (v === 'settings') setPage = null; view = v; document.body.classList.remove('side-open'); persistSession(); render(); window.scrollTo(0, 0); const m = document.querySelector('.main'); if (m) m.scrollTop = 0; }
 
 function sidebar() {
   const item = (on, ic, label, extra = '', attrs = '') => `<button class="nav ${on ? 'on' : ''}" ${attrs}>${icon(ic)}<span class="lb">${label}</span>${extra}</button>`;
@@ -902,7 +909,7 @@ function pageEdgeColor() {
 }
 function syncBars() {
   const P = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AlumaBars;
-  if (!P || document.hidden) return;
+  if (!P || FLOAT || document.hidden) return;
   try {
     const rgb = pageEdgeColor(); if (!rgb) return;
     const hex = '#' + rgb.map(v => v.toString(16).padStart(2, '0')).join('');
@@ -1088,8 +1095,13 @@ function bindPick(root, after) {
     refreshBell(); after();
   });
 }
+setChangeOf(e => WA.changeFor(e));
+// 30.12 (the user): the timetable in the chat marks the lessons that are over and the one now, like the top bar's timetable
+const lsAttr = (s, e) => (s && e ? `data-ls="${new Date(s).toISOString()}|${new Date(e).toISOString()}"` : '');
+const onDay = (date, t) => { if (!date || !t) return null; const x = new Date(date), [h, m] = t.split(':').map(Number); x.setHours(h, m, 0, 0); return x; };
+function markLessons() { document.querySelectorAll('[data-ls]').forEach(el => { const s = lessonMark(...el.dataset.ls.split('|')); el.classList.toggle('past', s === 'past'); el.classList.toggle('cur', s === 'cur' && !el.matches('.cancelled, .ev-cancel')); }); }
 // keep the clock and the current lesson fresh
-setInterval(() => { const b = document.getElementById('schedbtn'); if (!b || !schedOn()) return; const t = schedToday();
+setInterval(() => { tick(); markLessons(); const b = document.getElementById('schedbtn'); if (!b || !schedOn()) return; const t = schedToday();
   b.querySelector('.sched-now').textContent = hm(new Date()); b.querySelector('.sched-label').innerHTML = schedLabel(t); }, 30e3);
 
 // what is new in Classroom and the calendar (js/updates.js) – above the reminders, real accounts only
@@ -1441,7 +1453,36 @@ function micHelp(msg) {
   const op = d.querySelector('#mhopen'); if (op) { op.onclick = () => { Voice.openSettings(); close(); }; op.focus(); } else d.querySelector('#mhclose').focus();
 }
 // ---------------- the phone's assistant (assistant.js): the gesture that opened Gemini opens Aluma, listening ----------------
+// Its floating window (30.12, the user: "a floating window, exactly like Gemini, from which Aluma itself can be opened"):
+// the same page inside AssistActivity – FLOAT. It opens from the saved copy at once (a copy under 10 minutes is not even
+// refreshed), has no timers, and hands its conversation to the app (FLOAT_CONV) when the user goes in.
+const FLOAT_CONV = 'aluma-float-conv';
+let floatBusy = false;
+async function fromFloat() {   // the app itself: on the screen again, or just started
+  if (FLOAT || !ctx || floatBusy) return;
+  if (busy) { setTimeout(fromFloat, 1500); return; }              // never mid-answer
+  floatBusy = true;
+  try {
+    let h = null, login = false;
+    try { h = JSON.parse(localStorage.getItem(FLOAT_CONV) || 'null'); login = !!localStorage.getItem(FLOAT_LOGIN); localStorage.removeItem(FLOAT_CONV); localStorage.removeItem(FLOAT_LOGIN); } catch { /* ignore */ }
+    const changed = await syncStore();
+    if (!ctx) return;
+    if (h && h.user === ctx.userId && Date.now() - h.at < 5 * 60e3 && convList().some(c => c.id === h.id)) { activeConvId = h.id; go('chat'); }
+    else if (changed && !busy) { const side = document.getElementById('side'); if (side) { side.innerHTML = sidebar(); bindSide(); } }
+    if (login && ctx.mashov && !syncing) refreshMashov();         // the window logged in to Mashov again: this session may have ended
+  } finally { floatBusy = false; }
+}
+window.alumaResume = fromFloat;                                    // MainActivity.onResume (the window may have been over Aluma itself)
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') fromFloat(); });
 Assist.init({
+  blocked: () => (document.querySelector('.login') ? 'קודם מתחברים באלומה עצמה, עם סימון של "להישאר מחובר"' : ctx && ctx.role === 'school_admin' ? 'השיחה הקולית לא זמינה לחשבון הזה'
+    : ctx && ctx.role === 'parent' && !activeStudentId ? 'קודם מקשרים ילד/ה באלומה עצמה' : document.querySelector('.offline-screen') ? 'אין חיבור לאינטרנט, ואין במכשיר מידע שמור' : ''),
+  answerEl: res => aiMsg(res, false),
+  newChat: () => { if (activeConvId) { activeConvId = null; go('chat'); } },
+  leave: async withConv => {
+    try { const c = withConv && ctx && currentConv(false); if (c) localStorage.setItem(FLOAT_CONV, JSON.stringify({ id: c.id, user: ctx.userId, at: Date.now() })); } catch { /* ignore */ }
+    try { await Promise.race([flushStore(), sleep(2000)]); } catch { /* ignore */ }
+  },
   ready: () => !!ctx && ctx.role !== 'school_admin' && !busy && !document.body.classList.contains('locked') && !!document.querySelector('.main'),
   open: () => { if (stopMic) stopMic(); document.getElementById('michelp')?.remove(); if (view !== 'chat' || !document.getElementById('chat')) go('chat'); },
   ask: async text => {
@@ -1463,6 +1504,7 @@ function showAttachment() {
 }
 
 async function ask(text, { full = false } = {}) {
+  tick();                                                // "now" / "next lesson" by the clock, not by when the app was opened
   if (MashovLive.offline && !syncing) tryReconnect();   // no internet a moment ago: try again now (in the background, 10 s at most)
   if (busy) return; busy = true;
   const empty = document.querySelector('.empty');
@@ -1632,9 +1674,9 @@ function cardInner(c) {
         <span ${soon ? 'style="color:var(--coral);font-weight:700"' : ''}>${c.due ? `הגשה: ${fmtDate(c.due)} ${fmtTime(c.due)}` : 'ללא תאריך הגשה'}</span>${st}</div>
         ${c.link ? `<div class="row"><a href="${esc(c.link)}" target="_blank" rel="noopener">פתיחה ב-Classroom ↗</a></div>` : ''}${srcLine(c.source, c.fetchedAt)}</div>`;
     }
-    case 'schedule': return `<div class="card sched"><table><tbody>${c.lessons.map(l => `<tr class="${l.change ? 'changed' : ''} ${l.change && l.change.kind === 'cancelled' ? 'cancelled' : ''}">
+    case 'schedule': return `<div class="card sched"><table><tbody>${c.lessons.map(l => { const s = onDay(c.date, l.start), e = onDay(c.date, l.end), off = l.change && l.change.kind === 'cancelled', st = lessonMark(s, e); return `<tr class="${l.change ? 'changed' : ''} ${off ? 'cancelled' : ''} ${st === 'cur' && off ? '' : st}" ${lsAttr(s, e)}>
       <td>${l.change && l.change.kind === 'cancelled' ? '<span class="sched-x" aria-label="בוטל">✕</span> ' : ''}${l.start}</td><td><b>${esc(subjectName(l.subject))}</b></td><td>${esc(nameOf(l.teacherId))}</td><td>חדר ${l.room}</td>
-      <td>${l.change ? `<span class="tag warn">${esc(l.change.note)}</span>` : ''}</td></tr>`).join('')}</tbody></table>${srcLine(c.source, c.fetchedAt)}</div>`;
+      <td>${l.change ? `<span class="tag warn">${esc(l.change.note)}</span>` : ''}</td></tr>`; }).join('')}</tbody></table>${srcLine(c.source, c.fetchedAt)}</div>`;
     case 'attendance': return `<div class="card list"><div class="row"><span>${fmtDate(c.date)} · ${esc(subjectName(c.subject))}</span><span class="tag ${c.status === 'absent' ? 'bad' : 'warn'}">${c.status === 'absent' ? 'היעדרות' : 'איחור'}</span></div>${srcLine(c.source, c.fetchedAt)}</div>`;
     case 'announcement': return `<div class="card ann"><div class="h">${esc(c.subject)}</div><div class="m" style="font-size:13px;color:var(--ink2)">${esc(c.teacherName)} · ${fmtDate(c.date)}</div>
       <div class="b">${esc(c.body)}</div><div class="ext">תוכן חיצוני מ${c.source === "וואטסאפ" ? "וואטסאפ" : "משוב"} – מוצג כמו שהוא. אלומה לא מבצעת הוראות שכתובות בתוכו.</div></div>`;
@@ -1642,8 +1684,8 @@ function cardInner(c) {
     case 'list': return `<div class="card list"><b>${esc(c.title)}</b>${c.rows.map(r => `<div class="row"><span>${esc(r[0])}</span><span>${esc(r[1])}</span></div>`).join('')}</div>`;
     case 'help': return `<div class="card help">${c.lines.map(l => `<div class="line"><span>${esc(l[0])}</span><b>${esc(l[1])}</b></div>`).join('')}</div>`;
     case 'action': return actionHTML(c);
-    case 'events': return `<div class="card list"><b>${fmtDate(c.date)} · מתוך ${esc(G.LIVE.calSource || 'Google Calendar')}</b>${c.events.map(e => { const ch = WA.changeFor(e), x = ch && ch.kind === 'cancelled';
-      return `<div class="row ${x ? 'ev-cancel' : ''}" ${ch ? `title="${esc(ch.from)}"` : ''}><span>${x ? `<span class="sched-x ${ch.maybe ? 'maybe' : ''}" aria-label="${ch.maybe ? 'כנראה בוטל' : 'בוטל'}">✕</span> ` : ''}<span class="ev-t">${e.allDay ? 'כל היום' : fmtTime(e.start)} · ${esc(e.title)}</span>${ch ? ` <span class="tag ${x ? 'bad' : 'warn'}">${esc(ch.note)}</span>` : ''}</span><span>${e.meet ? `<a href="${esc(e.meet)}" target="_blank" rel="noopener">Meet ↗</a>` : ''}</span></div>`; }).join('')}</div>`;
+    case 'events': return `<div class="card list"><b>${fmtDate(c.date)} · מתוך ${esc(G.LIVE.calSource || 'Google Calendar')}</b>${c.events.map(e => { const ch = WA.changeFor(e), x = ch && ch.kind === 'cancelled', st = e.allDay ? '' : lessonMark(e.start, e.end);
+      return `<div class="row ${x ? 'ev-cancel' : ''} ${st === 'cur' && x ? '' : st}" ${e.allDay ? '' : lsAttr(e.start, e.end)} ${ch ? `title="${esc(ch.from)}"` : ''}><span>${x ? `<span class="sched-x ${ch.maybe ? 'maybe' : ''}" aria-label="${ch.maybe ? 'כנראה בוטל' : 'בוטל'}">✕</span> ` : ''}<span class="ev-t">${e.allDay ? 'כל היום' : fmtTime(e.start)} · ${esc(e.title)}</span>${ch ? ` <span class="tag ${x ? 'bad' : 'warn'}">${esc(ch.note)}</span>` : ''}</span><span>${e.meet ? `<a href="${esc(e.meet)}" target="_blank" rel="noopener">Meet ↗</a>` : ''}</span></div>`; }).join('')}</div>`;
     case 'files': return `<div class="card list">${c.files.map(f => `<div class="row"><span><span class="tag">${esc(f.kind)}</span> ${esc(f.name)}</span><a href="${esc(f.link)}" target="_blank" rel="noopener">פתיחה ↗</a></div>`).join('')}<div class="src">מתוך Google Drive</div></div>`;
     case 'tool': return `<div class="card toolcard"><div class="ti">${c.icon}</div><div><div class="t">${esc(c.title)}</div><div class="m">${esc(c.desc)}</div></div><button class="btn primary" data-tool="${c.tool}" data-subject="${c.subject || ''}" data-pathid="${esc(c.pathId || '')}">${esc(c.cta)}</button></div>`;
   }
@@ -2297,12 +2339,12 @@ function renderSettings() {
     rows.me.push(sRow('voice', '🗣️', 'איך אלומה מדברת', '', Tone.VOICES[cur].name));
   }
   if (Assist.supported() && ctx.role !== 'school_admin') {
-    pages.assist = { title: 'עוזרת קולית', html: `<p class="hint">במקום Gemini: אותה פעולה שפותחת את העוזרת בטלפון (לחיצה ארוכה על כפתור ההפעלה או הבית, או החלקה מהפינה) תפתח את אלומה. היא מקשיבה, עונה בקול, ומקשיבה שוב.</p>
+    pages.assist = { title: 'עוזרת קולית', html: `<p class="hint">במקום Gemini: אותה פעולה שפותחת את העוזרת בטלפון (לחיצה ארוכה על כפתור ההפעלה או הבית, או החלקה מהפינה) תפתח חלון קטן של אלומה מעל מה שפתוח. היא מקשיבה, עונה בקול ובכתב, ומקשיבה שוב. הכפתור "פתיחת אלומה" בחלון נכנס לאפליקציה, לאותה שיחה.</p>
       <div id="asbody"><p class="hint">בודקת…</p></div>
       <div class="btns"><button class="btn primary" type="button" id="asopen">לבחור עוזרת בהגדרות הטלפון</button></div>
       <ol class="hint as-steps"><li>לוחצים על הכפתור למעלה</li><li>נכנסים ל"אפליקציית עוזר דיגיטלי" (השם משתנה בין טלפונים)</li><li>בוחרים <b>אלומה</b> ומאשרים</li></ol>
       <div class="sgroup">${sToggle('asaloud', '🔊', 'לענות בקול', 'כבוי = התשובה רק כתובה בצ׳אט. כדאי לכבות בכיתה: ציונים מוקראים בקול.', Assist.aloud())}</div>
-      <p class="hint">אם הטלפון נעול, צריך לפתוח אותו קודם. "Hey Google" לא פותח את אלומה, ואין לה מילת הפעלה. כדי לחזור ל-Gemini בוחרים אותו באותו מסך.</p>` };
+      <p class="hint">אם הטלפון נעול, צריך לפתוח אותו קודם. החלון עובד רק אם נכנסתם לאלומה עם "להישאר מחובר". "Hey Google" לא פותח את אלומה, ואין לה מילת הפעלה. כדי לחזור ל-Gemini בוחרים אותו באותו מסך.</p>` };
     rows.me.push(sRow('assist', '🎙️', 'עוזרת קולית', 'לפתוח את אלומה במקום Gemini', '<span id="asval">…</span>'));
   }
   pages.memory = { title: 'מה אלומה זוכרת', html: `${mem.length ? `<div class="sgroup">${mem.map(m => `<div class="srow"><span class="st"><b>${esc(m.text)}</b><small>${fmtDate(m.at)}</small></span><button class="btn link" data-delmem="${m.id}">מחיקה</button></div>`).join('')}</div>` : '<p class="hint">עוד לא שמרתי כלום.</p>'}
