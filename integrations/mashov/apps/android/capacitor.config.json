@@ -1,0 +1,10 @@
+{
+  "appId": "il.aluma.app",
+  "appName": "אלומה",
+  "webDir": "www",
+  "server": { "androidScheme": "https" },
+  "plugins": {
+    "CapacitorHttp": { "enabled": true },
+    "CapacitorCookies": { "enabled": true }
+  }
+}

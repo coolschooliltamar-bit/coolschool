@@ -15,6 +15,9 @@ export const WARM_PHRASING = true;
 // Booth demo: a clear "התנתקות" button in the top bar (next to the theme button).
 // true = shown. Set to false to go back to logout only from the account menu.
 export const DEMO_LOGOUT_BUTTON = true;
+// Bug reports (js/bugs.js, settings → "דיווח על באג"): the address of the Google Apps Script web app on the owner's
+// "אלומה – דיווחי באגים" sheet (integrations/bugs/README.md). Empty = the settings page says it is not set up yet.
+export const BUG_REPORT_URL = 'https://script.google.com/macros/s/AKfycbzL5IQs_8IL_uh0A07P_nnlir61WZ_hDOGHu1Evul6PpUboJa21IHkgY0v4DWiqIqd2/exec';
 // "התחברות עם משוב" on the login screen. Mashov does not accept requests from other websites, so the login itself
 // works only in Aluma's app; the button explains that and leads to the download. No password is ever typed on the site.
 // The addresses to download the app from (https). Empty = its icon is gray and says "בקרוב".

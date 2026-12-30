@@ -1,10 +1,12 @@
 // Sync of a real Google account's conversations and memories with Aluma's server (D1).
 // Demo accounts never leave the browser. Failures are silent: the browser copy still works.
-import { GEMINI_PROXY_URL } from './config.js';
+import { GEMINI_PROXY_URL as URL_ } from './config.js';
+// aluma-mashov (real Mashov data on the user's computer): no call to Aluma's server at all
+const GEMINI_PROXY_URL = globalThis.ALUMA_MASHOV ? '' : URL_;
 import * as G from './google.js';
 import { db, save } from './store.js';
 
-const on = () => !!(GEMINI_PROXY_URL && G.accessToken());
+const on = () => !globalThis.ALUMA_MASHOV && !!(GEMINI_PROXY_URL && G.accessToken());   // Mashov mode: nothing leaves this computer
 async function req(method, path, body) {
   const r = await fetch(`${GEMINI_PROXY_URL}/db/${path}`, { method, headers: { Authorization: `Bearer ${G.accessToken()}`, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   if (!r.ok) throw new Error(String(r.status));
@@ -93,7 +95,7 @@ export function routerVote(payload) {
 // ---------- pilot metrics: one anonymous counter per event (no text, no names) ----------
 const METRIC_OK = new Set(['visit', 'question_fast', 'question_ai', 'lesson_done', 'path_created', 'tool_used', 'reminders_opened']);
 export function metric(e) {
-  if (!GEMINI_PROXY_URL || !METRIC_OK.has(e) || (typeof navigator !== 'undefined' && navigator.webdriver)) return;
+  if (globalThis.ALUMA_MASHOV || !GEMINI_PROXY_URL || !METRIC_OK.has(e) || (typeof navigator !== 'undefined' && navigator.webdriver)) return;
   try { fetch(`${GEMINI_PROXY_URL}/metrics/event`, { method: 'POST', headers: { ...authHeader(), 'Content-Type': 'application/json' }, body: JSON.stringify({ e }), keepalive: true }).catch(() => {}); } catch { /* ignore */ }
 }
 export async function metrics(days = 30) {

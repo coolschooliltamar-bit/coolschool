@@ -23,8 +23,53 @@ let state;
 try { state = Object.assign(defaults(), JSON.parse(localStorage.getItem(KEY) || '{}')); }
 catch { state = defaults(); }
 
+// ---------- the chat history encrypted on the device (28.12, the user's choice) ----------
+// In the apps (Android / Windows) everything here (conversations, memories, settings…) is kept ENCRYPTED (AES-GCM) under
+// SEALED; the key is only in the device's vault (mashov-live.js chatSealer – Android Keystore / Windows DPAPI). A browser /
+// an app without a vault keeps the plain copy as before. Rules that keep the history safe:
+//  - the first time, the plain copy is converted, and deleted only AFTER the encrypted copy was written;
+//  - 'locked' (the vault did not answer, or its key cannot open the copy): nothing is written to the device this session,
+//    so the encrypted history is never overwritten by an empty one – the next start tries again.
+const SEALED = KEY + '.sealed';
+let sealer = null, locked = false, sealTimer = null, sealRun = Promise.resolve();
+export const sealedState = () => (sealer ? 'sealed' : locked ? 'locked' : 'plain');   // for tests / the settings page
+const hasSealed = () => { try { return !!localStorage.getItem(SEALED); } catch { return false; } };
+// s: { seal(text) → Promise<box>, open(box) → Promise<text|null> } or null (no vault). Call ONCE, before anything reads db().
+let unlocked = null;
+export function unlock(getSealer, opts) { return (unlocked = unlocked || doUnlock(getSealer, opts)); }   // once: a second call must never reload over newer changes
+async function doUnlock(getSealer, { timeoutMs = 8000 } = {}) {
+  let s = null;
+  try { s = await Promise.race([getSealer(hasSealed()), new Promise(r => setTimeout(() => r('timeout'), timeoutMs))]); } catch { s = null; }
+  if (s === 'timeout' || !s) { if (hasSealed()) { locked = true; state = defaults(); } return sealedState(); }   // no vault: plain as before; a sealed copy we cannot open: never overwrite it
+  if (hasSealed()) {
+    let txt = null; try { txt = await s.open(localStorage.getItem(SEALED)); } catch { txt = null; }
+    if (txt == null) { locked = true; state = defaults(); return sealedState(); }   // the key does not open it (should not happen): keep it, write nothing
+    try { state = Object.assign(defaults(), JSON.parse(txt)); } catch { locked = true; state = defaults(); return sealedState(); }
+  }
+  sealer = s;
+  await writeSealed();                                                  // the first time: plain → encrypted (then the plain copy goes)
+  try { if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); }); } catch { /* ignore */ }
+  return sealedState();
+}
+async function writeSealed() {
+  if (!sealer) return;
+  const run = sealRun.then(async () => {
+    try {
+      const box = await sealer.seal(JSON.stringify(state));
+      localStorage.setItem(SEALED, box);
+      localStorage.removeItem(KEY);                                     // only after the encrypted copy is in place
+    } catch { /* storage full / no crypto: the last good encrypted copy stays */ }
+  });
+  sealRun = run; return run;
+}
+export function flush() { clearTimeout(sealTimer); sealTimer = null; return writeSealed(); }
+
 export const db = () => state;
-export function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* storage unavailable: demo keeps working in memory */ } }
+export function save() {
+  if (locked) return;                                                   // never overwrite an encrypted history we could not open
+  if (sealer) { clearTimeout(sealTimer); sealTimer = setTimeout(writeSealed, 300); return; }
+  try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* storage unavailable: demo keeps working in memory */ }
+}
 export function resetAll() { state = defaults(); save(); }
 
 export function audit(actor, action, details = {}) {

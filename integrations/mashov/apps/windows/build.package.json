@@ -1,0 +1,48 @@
+{
+  "name": "aluma-desktop-build",
+  "private": true,
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "il.aluma.desktop",
+    "productName": "Aluma",
+    "directories": {
+      "app": "app",
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "asar": false,
+    "win": {
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "signExecutable": false
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "אלומה",
+      "artifactName": "Aluma-Setup-${version}.exe"
+    },
+    "electronLanguages": [
+      "he",
+      "en-US"
+    ],
+    "linux": {
+      "target": [
+        "dir"
+      ],
+      "category": "Education"
+    }
+  }
+}

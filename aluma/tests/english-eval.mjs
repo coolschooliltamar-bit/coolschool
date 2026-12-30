@@ -15,6 +15,9 @@ const SET = {
     ['what is my schedule tomorrow', 'schedule'], ['what classes do I have on Sunday', 'schedule'], ['what do I have today', 'schedule'],
     ['who is my math teacher', 'teachers'], ['who teaches English', 'teachers'],
     ['any new messages?', 'announcements'], ['hi', 'hello'], ['thanks!', 'thanks'],
+    // round 41
+    ['whats my next class', 'schedule'], ['do i have school tomorrow', 'schedule'], ['what did i get on my last test', 'grades'],
+    ['is anything overdue', 'assignments'], ['how am i doing in english', 'subject'], ['any new grades', 'grades'],
     ['can you explain photosynthesis', null], ['write my essay for me', null], ['why did my grade drop', null],
   ],
   'u-avi': [['what are Dana\'s grades', 'grades'], ['how many absences does Yoav have', 'attendance'], ['what is due tomorrow', 'assignments']],

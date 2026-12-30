@@ -17,16 +17,20 @@ function requireStudent(ctx, studentId) {
 function requireScope(ctx, scope) { if (!ctx.scopes[scope]) throw new Forbidden('המידע הזה לא זמין לחשבון שלך.'); }
 const logView = (ctx, studentId, kind) => audit(ctx.userId, 'view', { subjectStudent: studentId, kind });
 
+// A grade of 0 is treated as a MISSING grade (not handed in / not checked yet): it is shown as "חסר ציון"
+// and left out of every average, lowest-grade and ranking.
+export const markMissing = g => (g && Number(g.score) === 0 && g.score !== '' && g.score !== null ? { ...g, score: null, missing: true } : g);
+export const graded = list => list.filter(g => !g.missing && g.score != null && g.score !== '' && !isNaN(Number(g.score)));
 export function getGrades(ctx, { studentId, subject, limit, quiet } = {}) {
-  if (ctx.live) { requireStudent(ctx, studentId); let r = LIVE.grades.filter(g => !subject || g.subject === subject).sort((a, b) => new Date(b.date) - new Date(a.date)); return { data: limit ? r.slice(0, limit) : r, source: 'Google Classroom', fetchedAt: LIVE.fetchedAt }; }
+  if (ctx.live) { requireStudent(ctx, studentId); let r = LIVE.grades.filter(g => !subject || g.subject === subject).sort((a, b) => new Date(b.date) - new Date(a.date)); r = r.map(markMissing); return { data: limit ? r.slice(0, limit) : r, source: (LIVE.source || 'Google Classroom'), fetchedAt: LIVE.fetchedAt }; }
   requireScope(ctx, 'grades'); requireStudent(ctx, studentId); if (!quiet) logView(ctx, studentId, 'grades');
   let r = GRADES.filter(g => g.studentId === studentId && (!subject || g.subject === subject));
   r.sort((a, b) => new Date(b.date) - new Date(a.date));
-  return { data: limit ? r.slice(0, limit) : r, source: 'משוב', fetchedAt: r[0] ? r[0].fetchedAt : NOW.toISOString() };
+  r = r.map(markMissing); return { data: limit ? r.slice(0, limit) : r, source: 'משוב', fetchedAt: r[0] ? r[0].fetchedAt : NOW.toISOString() };
 }
 
 export function getAssignments(ctx, { studentId, status, subject, dueWithinDays, title, quiet } = {}) {
-  if (ctx.live) { requireStudent(ctx, studentId); let r = LIVE.assignments.filter(a => (!subject || a.subject === subject) && (!title || a.title.includes(title))); if (status === 'pending') r = r.filter(a => a.status !== 'submitted'); if (dueWithinDays != null) r = r.filter(a => a.due && new Date(a.due) - NOW < dueWithinDays * 864e5 && new Date(a.due) > NOW); r.sort((a, b) => (a.due ? new Date(a.due) : Infinity) - (b.due ? new Date(b.due) : Infinity)); /* no due date: kept, sorted last */ return { data: r, source: 'Google Classroom', fetchedAt: LIVE.fetchedAt }; }
+  if (ctx.live) { requireStudent(ctx, studentId); let r = LIVE.assignments.filter(a => (!subject || a.subject === subject) && (!title || a.title.includes(title))); if (status === 'pending') r = r.filter(a => a.status !== 'submitted'); if (dueWithinDays != null) r = r.filter(a => a.due && new Date(a.due) - NOW < dueWithinDays * 864e5 && new Date(a.due) > NOW); r.sort((a, b) => (a.due ? new Date(a.due) : Infinity) - (b.due ? new Date(b.due) : Infinity)); /* no due date: kept, sorted last */ return { data: r, source: (LIVE.source || 'Google Classroom'), fetchedAt: LIVE.fetchedAt }; }
   requireScope(ctx, 'assignments'); requireStudent(ctx, studentId); if (!quiet) logView(ctx, studentId, 'assignments');
   const s = student(studentId);
   let r = ASSIGNMENTS.filter(a => a.classId === s.classId && (!subject || a.subject === subject))
@@ -42,9 +46,9 @@ const TEST_RE = /מבחן|בוחן|בחינה|מבדק|\b(test|exam|quiz)\b/i;
 export function getUpcomingTests(ctx, { studentId, days = 7 } = {}) {
   const soon = d => d && new Date(d) > NOW && new Date(d) - NOW < days * 864e5;
   if (ctx.live) {
-    const a = (LIVE.assignments || []).filter(x => TEST_RE.test(x.title || '') && soon(x.due)).map(x => ({ subject: x.subject, title: x.title, date: x.due, source: 'Google Classroom' }));
-    const e = (LIVE.events || []).filter(x => TEST_RE.test(x.title || x.summary || '') && soon(x.start)).map(x => ({ subject: '', title: x.title || x.summary, date: x.start, source: 'Google Calendar' }));
-    return { data: [...a, ...e].sort((p, q) => new Date(p.date) - new Date(q.date)), source: 'Google Classroom' };
+    const a = (LIVE.assignments || []).filter(x => TEST_RE.test(x.title || '') && soon(x.due)).map(x => ({ subject: x.subject, title: x.title, date: x.due, source: (LIVE.source || 'Google Classroom') }));
+    const e = (LIVE.events || []).filter(x => TEST_RE.test(x.title || x.summary || '') && soon(x.start)).map(x => ({ subject: '', title: x.title || x.summary, date: x.start, source: (LIVE.calSource || 'Google Calendar') }));
+    return { data: [...a, ...e].sort((p, q) => new Date(p.date) - new Date(q.date)), source: (LIVE.source || 'Google Classroom') };
   }
   requireScope(ctx, 'schedule'); requireStudent(ctx, studentId);
   const s = student(studentId);
@@ -60,9 +64,9 @@ export function scheduleChanges(ctx, { studentId, dayOffsetN = 1 } = {}) {
 export function getSchedule(ctx, { studentId, dayOffsetN = 0 } = {}) {
   if (ctx.live) {
     const date = dayOffset(dayOffsetN);
-    if (!LIVE.events) return { ...liveOnly(ctx, 'Google Calendar'), date };
+    if (!LIVE.events) return { ...liveOnly(ctx, (LIVE.calSource || 'Google Calendar')), date };
     const evs = LIVE.events.filter(e => new Date(e.start).toDateString() === date.toDateString());
-    return { data: [], events: evs, date, calendar: true, source: 'Google Calendar', fetchedAt: LIVE.fetchedAt };
+    return { data: [], events: evs, date, calendar: true, source: (LIVE.calSource || 'Google Calendar'), fetchedAt: LIVE.fetchedAt };
   }
   requireScope(ctx, 'schedule'); requireStudent(ctx, studentId);
   const s = student(studentId);
@@ -78,7 +82,12 @@ export function getSchedule(ctx, { studentId, dayOffsetN = 0 } = {}) {
 }
 
 export function getAttendance(ctx, { studentId, days = 0 } = {}) {   // days 0 = all the time
-  if (ctx.live) return { ...liveOnly(ctx, 'משוב'), days };
+  if (ctx.live) {
+    if (!Array.isArray(LIVE.attendance)) return { ...liveOnly(ctx, 'משוב'), days };   // Google has no attendance; Mashov does
+    requireStudent(ctx, studentId);
+    const from = days ? new Date(NOW.getTime() - days * 864e5) : new Date(0);
+    return { data: LIVE.attendance.filter(a => new Date(a.date) >= from), days, source: LIVE.source || 'משוב', fetchedAt: LIVE.fetchedAt };
+  }
   requireScope(ctx, 'attendance'); requireStudent(ctx, studentId); logView(ctx, studentId, 'attendance');
   const from = days ? dayOffset(-days) : new Date(0);
   const r = ATTENDANCE.filter(a => a.studentId === studentId && new Date(a.date) >= from).sort((a, b) => new Date(b.date) - new Date(a.date));
@@ -87,7 +96,7 @@ export function getAttendance(ctx, { studentId, days = 0 } = {}) {   // days 0 =
 
 // Announcements contain FREE TEXT from outside – marked as external content (spec 02, T5)
 export function getAnnouncements(ctx, { studentId } = {}) {
-  if (ctx.live) { requireStudent(ctx, studentId); return { data: LIVE.announcements.slice().sort((a, b) => new Date(b.date) - new Date(a.date)), source: 'Google Classroom' }; }
+  if (ctx.live) { requireStudent(ctx, studentId); return { data: LIVE.announcements.slice().sort((a, b) => new Date(b.date) - new Date(a.date)), source: (LIVE.source || 'Google Classroom') }; }
   if (!(ctx.scopes.messages || ctx.scopes.announcements)) throw new Forbidden();
   requireStudent(ctx, studentId);
   const s = student(studentId);
@@ -97,6 +106,7 @@ export function getAnnouncements(ctx, { studentId } = {}) {
 
 // Allowed recipients = the student's own teachers (+ homeroom). Never free-text addresses.
 export function listMyTeachers(ctx, { studentId } = {}) {
+  if (ctx.live && !LIVE.teachers.length && ctx.mashov) return mashovTeachers();
   if (ctx.live) return LIVE.teachers.slice();
   requireScope(ctx, 'send'); requireStudent(ctx, studentId);
   const s = student(studentId);
@@ -105,8 +115,19 @@ export function listMyTeachers(ctx, { studentId } = {}) {
     .map(t => ({ id: t.id, name: t.name, gender: t.gender, subjects: t.subjects.map(subjectName), subjectIds: t.subjects, homeroom: t.homeroom === s.classId }));
 }
 
+// a Mashov account: the teachers named in the timetable and the grades (for "מי המורה שלי ל…"; no e-mail addresses)
+function mashovTeachers() {
+  const by = new Map();
+  const add = (name, subject) => { name = String(name || '').trim(); if (!name) return; const t = by.get(name) || { id: 'mt-' + by.size, name, gender: null, subjects: [], subjectIds: [], homeroom: false, mashov: true };
+    if (subject && !t.subjects.includes(subject)) { t.subjects.push(subject); t.subjectIds.push(subject); } by.set(name, t); };
+  (LIVE.events || []).forEach(e => add(e.teacher, e.title));
+  (LIVE.grades || []).forEach(x => add(x.teacher, x.subject));
+  return [...by.values()];
+}
+
 // Creates a DRAFT only. There is no tool that confirms – only the user's click does (spec 01/04).
 export function draftMessage(ctx, { studentId, teacherId, subject, body, fromExternal = false }) {
+  if (ctx.mashov) throw new Error('מחשבון משוב שולחים הודעות למורים ב"הודעות" במשוב עצמו.');
   const allowed = listMyTeachers(ctx, { studentId });
   if (!allowed.some(t => t.id === teacherId)) throw new Forbidden('אפשר לשלוח הודעות רק למורים שלך.');
   const id = 'act_' + crypto.randomUUID().slice(0, 8);
@@ -174,6 +195,23 @@ export function tagFor(body) {
 
 // ----- teacher tools -----
 const teacherSubjectsIn = (ctx, classId) => ctx.homeroom === classId ? null : ctx.subjects; // null = all subjects
+// a teacher's OWN lessons on a day (training 28.12: "מה יש לי מחר" from a teacher was not understood) – only lessons
+// whose teacher is this user, in the teacher's own classes; no student data
+export function teacherSchedule(ctx, { dayOffsetN = 0 } = {}) {
+  if (ctx.role !== 'teacher' || ctx.live) throw new Forbidden();
+  const date = dayOffset(dayOffsetN), wd = date.getDay();
+  if (wd > 4) return { data: [], date, weekend: true };
+  const data = [];
+  for (const classId of ctx.classIds || []) {
+    const cls = CLASSES.find(c => c.id === classId), plan = SCHEDULE[classId]; if (!plan) continue;
+    const changes = SCHEDULE_CHANGES.filter(c => c.classId === classId && new Date(c.date).toDateString() === date.toDateString());
+    for (const l of plan[wd]) if (l.teacherId === ctx.userId) data.push({ ...l, classId, className: cls ? cls.name : classId, change: changes.find(c => c.subject === l.subject) || null });
+  }
+  data.sort((a, b) => a.start.localeCompare(b.start));
+  audit(ctx.userId, 'teacher_schedule', {});
+  return { data, date };
+}
+
 export function classSummary(ctx, { classId, subject }) {
   requireScope(ctx, 'classSummary');
   if (!ctx.classIds.includes(classId)) throw new Forbidden('זו לא כיתה שלך.');
@@ -185,7 +223,7 @@ export function classSummary(ctx, { classId, subject }) {
   const missing = asg ? studs.filter(s => SUBMISSIONS[`${asg.id}|${s.id}`] !== 'submitted') : [];
   const lastExam = GRADES.filter(g => g.subject === sub && studs.some(s => s.id === g.studentId)).sort((a, b) => new Date(b.date) - new Date(a.date))[0];
   const exams = lastExam ? GRADES.filter(g => g.subject === sub && g.title === lastExam.title && studs.some(s => s.id === g.studentId)) : [];
-  const scores = exams.map(e => e.score);
+  const scores = exams.map(e => e.score).filter(s => s > 0);   // 0 = missing grade
   audit(ctx.userId, 'class_summary', { classId, subject: sub });
   return {
     className: CLASSES.find(c => c.id === classId).name, subject: sub, assignment: asg, total: studs.length,
@@ -193,6 +231,25 @@ export function classSummary(ctx, { classId, subject }) {
     exam: lastExam ? { title: lastExam.title, avg: Math.round(scores.reduce((a, b) => a + b, 0) / scores.length), min: Math.min(...scores), max: Math.max(...scores), n: scores.length } : null,
     source: 'משוב + Google Classroom',
   };
+}
+
+// The teacher's own subject in their own class (same checks as classSummary): every student's score on the last exam,
+// and the class's upcoming exams. Training 28.12: "מי קיבל מתחת ל-70" / "מה הציון של נועה" / "מתי המבחן הבא" had no
+// answer (or a wrong one – the class average). Demo data only (Mashov accounts are students).
+export function classExamScores(ctx, { classId, subject }) {
+  requireScope(ctx, 'classSummary');
+  if (!ctx.classIds.includes(classId)) throw new Forbidden('זו לא כיתה שלך.');
+  const allowedSubs = teacherSubjectsIn(ctx, classId), sub = subject || ctx.subjects[0];
+  if (allowedSubs && !allowedSubs.includes(sub)) throw new Forbidden(`אין לך הרשאה לנתוני ${subjectName(sub)} בכיתה הזו.`);
+  const studs = STUDENTS.filter(s => s.classId === classId);
+  const last = GRADES.filter(g => g.subject === sub && studs.some(s => s.id === g.studentId)).sort((a, b) => new Date(b.date) - new Date(a.date))[0];
+  const rows = last ? GRADES.filter(g => g.subject === sub && g.title === last.title && studs.some(s => s.id === g.studentId) && g.score > 0)
+    .map(g => ({ name: studs.find(s => s.id === g.studentId).name, studentId: g.studentId, score: g.score })).sort((a, b) => a.score - b.score) : [];
+  const upcoming = EXAMS.filter(x => x.classId === classId && (!allowedSubs || allowedSubs.includes(x.subject)) && new Date(x.date) >= dayOffset(0)).sort((a, b) => new Date(a.date) - new Date(b.date));
+  audit(ctx.userId, 'class_exam_scores', { classId, subject: sub });
+  const avgs = {};   // each student's simple average in this subject (all their grades in it)
+  for (const st of studs) { const gs = GRADES.filter(g => g.studentId === st.id && g.subject === sub && g.score > 0); if (gs.length) avgs[st.id] = { avg: Math.round(gs.reduce((a, b) => a + b.score / (b.max || 100) * 100, 0) / gs.length), n: gs.length }; }
+  return { className: CLASSES.find(c => c.id === classId).name, subject: sub, title: last ? last.title : null, date: last ? last.date : null, rows, avgs, students: studs.map(s => s.name), upcoming };
 }
 
 export function classAttendance(ctx, { classId, days = 0, threshold = 3, status = 'absent', date = null }) {
@@ -214,7 +271,7 @@ export function classLevel(ctx, { studentId, subject }) {
   if (ctx.live) return null;
   const s = student(studentId); if (!s) return null;
   const mates = STUDENTS.filter(x => x.classId === s.classId).map(x => x.id);
-  const rows = GRADES.filter(g => mates.includes(g.studentId) && g.subject === subject);
+  const rows = GRADES.filter(g => mates.includes(g.studentId) && g.subject === subject && g.score > 0);
   if (new Set(rows.map(r => r.studentId)).size < 5) return null;
   return { avg: Math.round(rows.reduce((a, b) => a + b.score / b.max * 100, 0) / rows.length), n: new Set(rows.map(r => r.studentId)).size, className: CLASSES.find(c => c.id === s.classId).name };
 }
