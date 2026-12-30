@@ -30,6 +30,7 @@ public class SpeechPlugin extends Plugin {
     private String said = "";      // what was already recognised in this session (Android ends a segment after a pause)
     private boolean wanted = false;
     private String lang = "he-IL";
+    private boolean once = false;  // the assistant: one sentence, ends by itself at the first pause
 
     @PluginMethod
     public void available(PluginCall call) {
@@ -48,7 +49,7 @@ public class SpeechPlugin extends Plugin {
     }
 
     private void begin(PluginCall call) {
-        lang = call.getString("lang", "he-IL"); said = ""; wanted = true;
+        lang = call.getString("lang", "he-IL"); said = ""; wanted = true; once = Boolean.TRUE.equals(call.getBoolean("once", false));
         getActivity().runOnUiThread(() -> { listen(); call.resolve(); });
     }
 
@@ -60,11 +61,11 @@ public class SpeechPlugin extends Plugin {
             @Override public void onResults(Bundle b) {
                 String t = best(b); if (!t.isEmpty()) said = join(t);
                 emit("partial", said);
-                if (wanted) listen(); else finish();       // keep listening after a short pause, until the user presses stop
+                if (wanted && !once) listen(); else finish();       // keep listening after a short pause, until the user presses stop
             }
             @Override public void onError(int code) {
                 // no speech / timeout while the user still wants to talk → listen again; other errors end it
-                if (wanted && (code == SpeechRecognizer.ERROR_NO_MATCH || code == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) { listen(); return; }
+                if (wanted && (code == SpeechRecognizer.ERROR_NO_MATCH || code == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)) { if (once) finish(); else listen(); return; }
                 if (wanted) { JSObject o = new JSObject(); o.put("code", code); notifyListeners("error", o); }
                 finish();
             }
@@ -80,7 +81,7 @@ public class SpeechPlugin extends Plugin {
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang);
         i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
         i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
-        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500);
+        i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, once ? 1500 : 2500);
         sr.startListening(i);
     }
 

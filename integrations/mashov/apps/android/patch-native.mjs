@@ -31,5 +31,10 @@ for (const p of PERMS) if (!m.includes(`"${p}"`)) m = m.replace(/(\n[ \t]*)<uses
 if (!m.includes('android.speech.RecognitionService')) m = m.replace(/\n<\/manifest>/, '\n    <queries><intent><action android:name="android.speech.RecognitionService" /></intent><package android:name="com.whatsapp" /><package android:name="com.whatsapp.w4b" /></queries>\n</manifest>');
 // Android 11+: the text-to-speech engine must be visible to the app (reading the morning summary aloud)
 if (!m.includes('android.intent.action.TTS_SERVICE')) m = m.replace(/<queries>/, '<queries><intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>');
+// the phone's assistant (AssistPlugin): MainActivity answers the assistant gesture, so Android offers Aluma as the
+// "digital assistant app" (next to Gemini); VOICE_COMMAND = the long press on a headset's button
+if (!m.includes('android.intent.action.ASSIST"')) m = m.replace(/(\n[ \t]*)(<intent-filter>\s*<action android:name="android\.intent\.action\.MAIN" \/>[\s\S]*?<\/intent-filter>)/,
+  '$1$2$1<intent-filter><action android:name="android.intent.action.ASSIST" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>$1<intent-filter><action android:name="android.intent.action.VOICE_COMMAND" /><category android:name="android.intent.category.DEFAULT" /></intent-filter>');
+if (!m.includes('android.intent.action.ASSIST"')) { console.error('no MainActivity intent-filter – the assistant was not added'); process.exit(1); }
 writeFileSync(manifest, m);
 console.log('native entries ok');
