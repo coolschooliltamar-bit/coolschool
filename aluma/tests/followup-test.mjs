@@ -75,7 +75,7 @@ ok(followUp(G, 'מה הציון שלי באנגלית') === null, 'a full questi
   const A = q => { const r = routeQuestion(ctx, q); return answer(ctx, q, { activeStudentId: 'u-noa', intent: r.intent || undefined, routed: r.t }).text; };
   const x = A('מה יש לי מחר ויש לי מבחן'); ok(/שיעורים/.test(x) && /(מבחן|בוחן)/.test(x), '"מה יש לי מחר ויש לי מבחן" → the timetable AND the exams');
   const y = A('מה הציונים והממוצע שלי'); ok(/הציונים/.test(y) && /הממוצע/.test(y), '"מה הציונים והממוצע שלי" → both');
-  ok(!/\n\n/.test(A('מה הציונים שלי במתמטיקה ובאנגלית')), 'two subjects of one topic → not split'); }
+  ok(/במתמטיקה[\s\S]*\n\n[\s\S]*באנגלית/.test(A('מה הציונים שלי במתמטיקה ובאנגלית')), 'two subjects of one topic → both answered (round 55; before, only the first)'); }
 // round 32–33: short typos; a teacher's own timetable (only the teacher's lessons)
 { const { answer, routeQuestion } = await import('../js/engine.js'); const { buildContext } = await import('../js/auth.js');
   const A = (u, q) => { const ctx = buildContext(u); const r = routeQuestion(ctx, q); return answer(ctx, q, { activeStudentId: u === 'u-noa' ? 'u-noa' : undefined, intent: r.intent || undefined, routed: r.t }).text; };
@@ -215,5 +215,11 @@ ok(followUp(G, 'מה הציון שלי באנגלית') === null, 'a full questi
   check('u-noa', 'יש לי שני מבחנים באותו יום?', /^(כן|לא|אין)/); check('u-noa', 'מה הממוצע שלי בהיסטוריה ובמתמטיקה', /היסטוריה \*\*\d+\*\* · מתמטיקה \*\*\d+\*\*/); check('u-noa', 'מי המורה בשיעור הראשון ביום שני', /המורה למקצוע/);
   check('u-noa', 'כמה מטלות הגשתי באיחור', /(באיחור)/); check('u-noa', 'במה אני חלש', /הממוצע הכי נמוך/); check('u-avi', 'במה יואב חלש', /הממוצע הכי נמוך של יואב/); check('u-avi', 'מתי יואב חוזר הביתה ביום שני', /ליואב הלימודים נגמרים/);
   check('u-rina', 'כמה תלמידים נכשלו', /(מתחת ל-55)/); check('u-rina', 'כמה תלמידים יש בכיתה', /תלמידים\./); check('u-rina', 'מי הצטיין במבחן האחרון', /הציון הכי גבוה/); check('u-rina', 'מה הציון של דנה במבחן', /לא מצאתי תלמיד/);
+  // rounds 54–56
+  check('u-noa', 'מה יש לי ביום ראשון וביום שני', /ביום ראשון|היום/); check('u-noa', 'מה הציון האחרון שלי באנגלית ובמתמטיקה', /באנגלית.*במתמטיקה/); check('u-noa', 'מי המורה לאנגלית ולתנך', /לאנגלית.*לתנ/); check('u-noa', 'הממוצע שלי מעל 10?', /^כן\./); check('u-noa', 'הממוצע שלי מעל 99?', /^לא\./);
+  check('u-noa', 'הגשתי הכל?', /^(כן|עוד לא)/); check('u-noa', 'כמה מטלות יש לי לשבוע הבא', /שבוע הבא/); check('u-noa', 'איזה מקצוע מוריד לי את הממוצע', /הכי נמוך/); check('u-noa', 'מתי אני מתחיל כל יום', /יום ראשון \d\d:/); check('u-noa', 'באיזה יום אני מסיים הכי מוקדם', /נגמרים: יום/);
+  { const E = await import('../js/engine.js'); E.setSharedVocab({ grades: { 'תעודה': 1 }, common: { 'בתעודה': 1, 'סמסטר': 1 } }); }   // as the live vocabulary has them
+  check('u-noa', 'מה בתעודה שלי', /אין לי בנתונים/); check('u-noa', 'מתי מתחיל הסמסטר', /אין לי בנתונים/); check('u-noa', 'איזה ציון קיבלתי אתמול', /^אתמול/); check('u-noa', 'השיעור של מתמטיקה בוטל?', /(במתמטיקה|שינוי)/);
+  { const ctx = buildContext('u-noa'); ok(!routeQuestion(ctx, 'אני חולה מחר').intent, 'I am ill tomorrow → not the timetable'); }
   check('u-rina', 'כמה פעמים נועה איחרה', /לנועה לוי/); check('u-rina', 'נועה הגישה את העבודה?', /^נועה לוי/); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
