@@ -206,4 +206,14 @@ ok(followUp(G, 'מה הציון שלי באנגלית') === null, 'a full questi
 { const { answer, routeQuestion } = await import('../js/engine.js'); const { buildContext } = await import('../js/auth.js'); const ctx = buildContext('u-noa');
   for (const q of ['איזה מטלות שטרם הגשתי', 'איזה משימות טרם הגשתי', 'יש עבודות שטרם הוגשו']) { const r = routeQuestion(ctx, q), x = answer(ctx, q, { activeStudentId: 'u-noa', intent: r.intent || undefined, routed: r.t }).text;
     ok(r.intent === 'assignments' && !/^הגשת /.test(x), q + ' → ' + x); } }
+// 30.12, rounds 52–53: questions that were answered with something else (the whole day / the whole class / one subject of two)
+{ const { answer, routeQuestion } = await import('../js/engine.js'); const { buildContext } = await import('../js/auth.js');
+  const check = (uid, q, want, not) => { const ctx = buildContext(uid), r = routeQuestion(ctx, q), x = answer(ctx, q, { activeStudentId: ctx.role === 'parent' ? ctx.allowedStudentIds[0] : uid, intent: r.intent || undefined, routed: r.t }).text.replace(/\s+/g, ' ');
+    ok(want.test(x) && !(not && not.test(x)), `${uid} ${q} → ${x.slice(0, 110)}`); };
+  check('u-noa', 'אני חופשי ביום שני אחרי 23', /אין לך שיעורים אחרי 23:00/); check('u-noa', 'מה יש לי ביום שני בשעה 9', /ב-09:00 יש לך|השיעור הבא אחרי זה/); check('u-noa', 'מה יש לי ביום שני בשעה 21', /כבר אין לך שיעורים/);
+  check('u-noa', 'כמה שיעורים נשארו לי היום', /(נשאר|עכשיו|אין לימודים|אין לך|היום)/, /יש לך \d+ שיעורים, /); check('u-noa', 'מה להביא ביום שני', /אין לי בנתונים/); check('u-noa', 'איזה יום הכי עמוס השבוע', /שיעורים ב-\d ימים/);
+  check('u-noa', 'יש לי שני מבחנים באותו יום?', /^(כן|לא|אין)/); check('u-noa', 'מה הממוצע שלי בהיסטוריה ובמתמטיקה', /היסטוריה \*\*\d+\*\* · מתמטיקה \*\*\d+\*\*/); check('u-noa', 'מי המורה בשיעור הראשון ביום שני', /המורה למקצוע/);
+  check('u-noa', 'כמה מטלות הגשתי באיחור', /(באיחור)/); check('u-noa', 'במה אני חלש', /הממוצע הכי נמוך/); check('u-avi', 'במה יואב חלש', /הממוצע הכי נמוך של יואב/); check('u-avi', 'מתי יואב חוזר הביתה ביום שני', /ליואב הלימודים נגמרים/);
+  check('u-rina', 'כמה תלמידים נכשלו', /(מתחת ל-55)/); check('u-rina', 'כמה תלמידים יש בכיתה', /תלמידים\./); check('u-rina', 'מי הצטיין במבחן האחרון', /הציון הכי גבוה/); check('u-rina', 'מה הציון של דנה במבחן', /לא מצאתי תלמיד/);
+  check('u-rina', 'כמה פעמים נועה איחרה', /לנועה לוי/); check('u-rina', 'נועה הגישה את העבודה?', /^נועה לוי/); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
