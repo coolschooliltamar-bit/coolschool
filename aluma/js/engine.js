@@ -599,6 +599,12 @@ function classAnswer(ctx, t) {
 function teacherScheduleAnswer(ctx, t) {
   const line = l => `${l.start}–${l.end} ${subjectName(l.subject)} · ${l.className}${l.room ? ` (חדר ${l.room})` : ''}${l.change ? ` – ${l.change.type || 'שינוי'}` : ''}`;
   const cls = findClass(t);
+  // round 50: "כמה שיעורים יש לי השבוע" → the next 7 days, counted per day
+  if (!cls && /(השבוע|בשבוע)/.test(t) && findDay(t) == null) {
+    const days = []; for (let d = 0; d < 7; d++) { const r = T.teacherSchedule(ctx, { dayOffsetN: d }); if (!r.weekend && r.data.length) days.push([d, r]); }
+    const n = days.reduce((a, [, r]) => a + r.data.length, 0);
+    return reply(n ? `ב-7 הימים הקרובים יש לך **${n}** שיעורים ב-${days.length} ימים: ${days.map(([d, r]) => `${d === 0 ? 'היום' : d === 1 ? 'מחר' : `יום ${dayName(r.date)}`} ${r.data.length}`).join(', ')}.` : 'ב-7 הימים הקרובים אין לך שיעורים.');
+  }
   // round 45: "מתי אני מסיימת היום" / "מתי אני מתחילה מחר" / "יש לי שיעור ראשון מחר" → the day's last / first lesson
   const edge = !cls && (/(מסיים|מסיימת|גומר|גומרת|שיעור אחרון|בשעה האחרונה)/.test(t) ? 'end' : /(מתחיל|מתחילה|שיעור ראשון|בשעה הראשונה)/.test(t) ? 'start' : '');
   if (edge) {
@@ -609,11 +615,13 @@ function teacherScheduleAnswer(ctx, t) {
     return reply(edge === 'end' ? `${label} השיעור האחרון שלך נגמר ב-**${l.end}**: ${line(l)}.` : `${label} השיעור הראשון שלך מתחיל ב-**${l.start}**: ${line(l)}.`);
   }
   if (cls || /(הבא|מתי)/.test(t) && findDay(t) == null) {   // the next lesson (with that class)
-    const nowM = nowHM();
-    for (let d = 0; d < 14; d++) {
+    const nowM = nowHM(), from = Math.max(0, findDay(t) ?? 0);   // round 50: from the day asked ("יש לי שיעור עם ז1 מחר")
+    for (let d = from; d < from + 14; d++) {
       const r = T.teacherSchedule(ctx, { dayOffsetN: d });
       const l = r.data.find(x => (!cls || x.classId === cls) && (d > 0 || x.end > nowM));
-      if (l) { const when = d === 0 ? 'היום' : d === 1 ? 'מחר' : `ביום ${dayName(r.date)} (${fmtDate(r.date)})`; return reply(`השיעור הבא שלך${cls ? ` עם ${l.className}` : ''}: ${when} ${line(l)}.`); }
+      if (l) { const when = d === 0 ? 'היום' : d === 1 ? 'מחר' : `ביום ${dayName(r.date)} (${fmtDate(r.date)})`;
+        const asked = findDay(t), an = asked === 0 ? 'היום' : asked === 1 ? 'מחר' : asked != null ? `ביום ${dayName(dayOffset(asked))}` : '';   // round 50: "יש לי שיעור עם ט2 מחר" and none that day → say so first
+        return reply(`${asked != null && asked !== d ? `${an} אין לך שיעור${cls ? ` עם ${l.className}` : ''}. ` : ''}השיעור הבא שלך${cls ? ` עם ${l.className}` : ''}: ${when} ${line(l)}.`); }
     }
     return reply(cls ? 'לא מצאתי שיעור שלך עם הכיתה הזאת בשבועיים הקרובים.' : 'לא מצאתי שיעורים שלך בשבועיים הקרובים.');
   }
@@ -1152,7 +1160,14 @@ function teacherRoute(ctx, t, intent) {
     if (/ממוצע/.test(t)) return reply(av ? `הממוצע של ${named.name} ב${subjectName(r.subject)}: **${av.avg}** (${av.n} ציונים).` : `ל${named.name} עוד אין ציונים ב${subjectName(r.subject)}.`);
     return reply(row ? `${named.name} ${g(named, 'קיבל', 'קיבלה')} **${row.score}** במבחן האחרון ב${subjectName(r.subject)} ("${r.title}", ${fmtDate(r.date)}).` : `ל${named.name} אין ציון במבחן האחרון ב${subjectName(r.subject)}${r.title ? ` ("${r.title}")` : ''}.`);
   }
-  const cut = t.match(/(מתחת ל|פחות מ|נמוך מ|מעל|יותר מ|גבוה מ)[- ]?(\d{1,3})/);
+  // round 50: "מי קיבל הכי נמוך / הכי גבוה (במבחן)" → the name(s) with that score in the last exam (it gave only the number or the fallback);
+  // "מי נכשל במבחן" → under 55
+  if (/(^| )מי( |$)/.test(t) && /(קיבל|קיבלה|קיבלו|הוציא)/.test(t) && /(הכי נמוך|הנמוך ביותר|הכי גבוה|הגבוה ביותר)/.test(t)) {
+    const r = T.classExamScores(ctx, { classId, subject }); if (!r.rows.length) return reply('אין מבחנים במערכת.');
+    const low = /נמוך/.test(t), v = low ? Math.min(...r.rows.map(x => x.score)) : Math.max(...r.rows.map(x => x.score)), hit = r.rows.filter(x => x.score === v);
+    return reply(`במבחן האחרון ב${subjectName(r.subject)} ב${r.className}${r.title ? ` ("${r.title}")` : ''} הציון הכי ${low ? 'נמוך' : 'גבוה'} הוא **${v}**: ${hit.map(x => `**${x.name}**`).join(', ')}.`);
+  }
+  const cut = t.match(/(מתחת ל|פחות מ|נמוך מ|מעל|יותר מ|גבוה מ)[- ]?(\d{1,3})/) || (/(^| )מי (נכשל|נכשלו|נכשלה)( |$)/.test(t) ? [null, 'מתחת ל', '55'] : null);
   if (cut && /(^| )(מי|כמה|איזה|אילו)( |$)/.test(t)) {
     const r = T.classExamScores(ctx, { classId, subject }), n = +cut[2], below = /(מתחת|פחות|נמוך)/.test(cut[1]);
     const hit = r.rows.filter(x => (below ? x.score < n : x.score > n));
@@ -1567,7 +1582,7 @@ export function keywordIntent(ctx, t) {
     // the class: named in the question, or the homeroom; a teacher of several classes without one is asked which
     const cls = findClass(t) || ctx.homeroom || (ctx.classIds || []).length > 0;
     // the teacher's own timetable (training 28.12): "מה יש לי מחר", "מתי אני מלמדת", "מתי יש לי שיעור עם ט2", "השיעור הבא שלי"
-    if (!ctx.live && !/(ציון|ממוצע|מבחן|היעדר|חיסור|חיסר|נעדר|איחור|איחר|הגיש|מטל|עבודה|הודע|תלמיד)/.test(t) && (/^(מה|כמה שיעורים|איזה שיעורים) יש לי (היום|מחר|מחרתיים|ביום [^ ]+)( בבוקר)?$/.test(t) || /(מתי|באיזה שעה|איפה|באיזה חדר|באיזה כיתה) (אני )?(מלמד|מלמדת)/.test(t) || /^(כמה|איזה) שיעורים (אני )?(מלמד|מלמדת)( היום| מחר| מחרתיים| ביום [^ ]+)?$/.test(t) || /^(מתי|באיזה שעה) (אני )?(מסיים|מסיימת|גומר|גומרת|מתחיל|מתחילה)( את היום| את הלימודים| ללמד)?( היום| מחר| מחרתיים| ביום [^ ]+)?$/.test(t) || /^(יש לי|האם יש לי) שיעור (ראשון|אחרון|בשעה הראשונה|בשעה האחרונה)( היום| מחר| מחרתיים| ביום [^ ]+)?$/.test(t) || /(מתי|איזה יום|באיזה יום) יש לי שיעור (עם|ב)/.test(t) || /^(מה )?(ה)?(מערכת|השיעור הבא|שיעור הבא) (שלי|שלי היום|שלי מחר)/.test(t) || /^מה המערכת שלי/.test(t) || /^(מתי|איפה|באיזה שעה|באיזה חדר) (ה)?שיעור הבא( שלי)?( |$)/.test(t) || /^(יש לי|האם יש לי|כמה) שיעור(ים)? (היום|מחר|מחרתיים|ביום [^ ]+)( בבוקר| אחרי הצהריים| בצהריים)?$/.test(t))) return 'schedule';   // round 42: "מתי השיעור הבא שלי עם ט2", "יש לי שיעור מחר בבוקר"
+    if (!ctx.live && !/(ציון|ממוצע|מבחן|היעדר|חיסור|חיסר|נעדר|איחור|איחר|הגיש|מטל|עבודה|הודע|תלמיד)/.test(t) && (/^(מה|כמה שיעורים|איזה שיעורים) יש לי (היום|מחר|מחרתיים|ביום [^ ]+)( בבוקר)?$/.test(t) || /(מתי|באיזה שעה|איפה|באיזה חדר|באיזה כיתה) (אני )?(מלמד|מלמדת)/.test(t) || /^(כמה|איזה) שיעורים (אני )?(מלמד|מלמדת)( היום| מחר| מחרתיים| ביום [^ ]+)?$/.test(t) || /^(מתי|באיזה שעה) (אני )?(מסיים|מסיימת|גומר|גומרת|מתחיל|מתחילה)( את היום| את הלימודים| ללמד)?( היום| מחר| מחרתיים| ביום [^ ]+)?$/.test(t) || /^(יש לי|האם יש לי) שיעור (ראשון|אחרון|בשעה הראשונה|בשעה האחרונה)( היום| מחר| מחרתיים| ביום [^ ]+)?$/.test(t) || /^(יש לי|האם יש לי) שיעור עם [^ ]+( היום| מחר| מחרתיים| ביום [^ ]+)?$/.test(t) || /^כמה שיעורים (יש לי|אני מלמד|אני מלמדת) (השבוע|בשבוע)$/.test(t) || /(מתי|איזה יום|באיזה יום) יש לי שיעור (עם|ב)/.test(t) || /^(מה )?(ה)?(מערכת|השיעור הבא|שיעור הבא) (שלי|שלי היום|שלי מחר)/.test(t) || /^מה המערכת שלי/.test(t) || /^(מתי|איפה|באיזה שעה|באיזה חדר) (ה)?שיעור הבא( שלי)?( |$)/.test(t) || /^(יש לי|האם יש לי|כמה) שיעור(ים)? (היום|מחר|מחרתיים|ביום [^ ]+)( בבוקר| אחרי הצהריים| בצהריים)?$/.test(t))) return 'schedule';   // round 42: "מתי השיעור הבא שלי עם ט2", "יש לי שיעור מחר בבוקר"
     if ((/(הודעות|תיבה|פניות)/.test(t) || /(^| )(כתבו|שלחו) לי( |$)/.test(t)) && !/(מי|ממוצע)/.test(t)) return 'inbox';
     if (/(היעדר|נוכחות|חיסור|חיסר|נעדר|מאחר|איחור|איחר|מחסר)/.test(t) && cls) return 'class_attendance';
     if (/(ממוצע|מבחן)/.test(t) && cls) return 'class_exam';

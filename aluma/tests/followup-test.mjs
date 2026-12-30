@@ -171,4 +171,11 @@ ok(followUp(G, 'מה הציון שלי באנגלית') === null, 'a full questi
   ok(/^קיבלת/.test(A('מתי המבחן האחרון שהיה לי')), '"מתי המבחן האחרון שהיה לי" → the newest grade, not upcoming exams');
   ok(/100/.test(A('קיבלתי 100 פעם?')) && !/על איזה מקצוע/.test(A('קיבלתי 100 פעם?')), '"קיבלתי 100 פעם?" → counted');
   ok(!/המהפכה הצרפתית" בהיסטוריה \(24/.test(A('מה הציון בעבודה בהיסטוריה')) || /עוד אין ציון בעבודה/.test(A('מה הציון בעבודה בהיסטוריה')), '"מה הציון בעבודה בהיסטוריה" → a work grade, or says there is none'); }
+// round 50 (teacher): who got the lowest / highest; "מי נכשל"; a class lesson on a named day; the week's count
+{ const { answer, routeQuestion } = await import('../js/engine.js'); const { buildContext } = await import('../js/auth.js');
+  const A = q => { const ctx = buildContext('u-rina'); const r = routeQuestion(ctx, q); return answer(ctx, q, { intent: r.intent || undefined, routed: r.t }).text; };
+  ok(/הציון הכי נמוך הוא \*\*\d+\*\*: \*\*/.test(A('מי קיבל הכי נמוך')), 'teacher "מי קיבל הכי נמוך" → the name');
+  ok(/מתחת ל-55/.test(A('מי נכשל במבחן')), 'teacher "מי נכשל במבחן" → under 55');
+  ok(/(^מחר|אין לך שיעור עם)/.test(A('יש לי שיעור עם ז1 מחר').replace('השיעור הבא שלך עם ז׳1: ', '')), 'teacher "יש לי שיעור עם ז1 מחר" → from tomorrow');
+  ok(/(\*\*\d+\*\* שיעורים|אין לך שיעורים)/.test(A('כמה שיעורים יש לי השבוע')), 'teacher "כמה שיעורים יש לי השבוע" → counted'); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
