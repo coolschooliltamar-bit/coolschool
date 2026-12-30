@@ -40,9 +40,8 @@ const { chromium, devices } = require('playwright');
   ok(await p.locator('.tchip').count() === 2, 'adding another keeps the first (nothing is retyped)');
   await p.click('[data-rmt="דני"]'); await p.waitForTimeout(800);
   ok(await p.locator('.tchip').count() === 1 && await p.locator('.tchip', { hasText: 'מירב צבירי' }).count() === 1, '✕ removes only that one');
-  await p.click('#wagadd'); await p.waitForSelector('[data-gadd]');
-  ok(await p.locator('[data-gadd]').count() === 1 && /הורי ט2/.test(await p.locator('#wagaddbox').innerText()), '"+ הוספת קבוצה" offers only the groups not chosen yet');
-  await p.click('[data-gadd]'); await p.waitForTimeout(900);
+  // 30.12: one list instead of adding one by one – tick and save (whatsapp-add.e2e.cjs)
+  await p.locator('.wa-pick .pick', { hasText: 'הורי ט2' }).locator('input').check(); await p.click('#wasave'); await p.waitForTimeout(1500);
   ok(await p.locator('.wa-trust > li').count() === 2 && await p.locator('.tchip', { hasText: 'מירב צבירי' }).count() === 1, 'the group is added next to the chosen one; the trusted list stays');
   ok(await p.locator('.wa-pick input:checked').count() === 2, 'the picker shows both chosen (a name with invisible marks still counts as chosen)');
   ok(JSON.stringify(await p.evaluate(() => window.__trust)) === JSON.stringify({ 'עדכוני מערכת ט2': ['מירב צבירי'] }), 'the trusted list goes to the phone service too');

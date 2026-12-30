@@ -24,6 +24,34 @@ import com.getcapacitor.annotation.ActivityCallback;
 public class WaPlugin extends Plugin {
     private boolean enabled() { return NotificationManagerCompat.getEnabledListenerPackages(getContext()).contains(getContext().getPackageName()); }
 
+    // ---------- "share → Aluma" (30.12): a WhatsApp group's invite link from Android's share sheet, or the class-code page ----------
+    // Only the text is taken, handed to the page once, and the page asks before it adds a group. Nothing is kept or sent.
+    private static String shared = null;
+    @Override public void load() { take(getActivity() == null ? null : getActivity().getIntent()); }
+    @Override protected void handleOnNewIntent(Intent intent) { super.handleOnNewIntent(intent); take(intent); }
+    private void take(Intent i) {
+        if (i == null || i.getAction() == null || i.getBooleanExtra("alumaTaken", false) || (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return;
+        String text = null;
+        try {
+            if (Intent.ACTION_SEND.equals(i.getAction())) { CharSequence t = i.getCharSequenceExtra(Intent.EXTRA_TEXT); text = t == null ? "" : t.toString(); }
+            else if (Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null && "aluma".equals(i.getData().getScheme()) && "groups".equals(i.getData().getHost())) text = i.getDataString();
+        } catch (Exception ignored) { }
+        if (text == null) return;
+        i.putExtra("alumaTaken", true);                            // the same intent comes again when the screen is rebuilt
+        shared = text.length() > 20000 ? text.substring(0, 20000) : text.isEmpty() ? " " : text;
+        notifyListeners("shared", new JSObject());
+    }
+    @PluginMethod
+    public void takeShared(PluginCall call) { JSObject r = new JSObject(); r.put("text", shared == null ? "" : shared); shared = null; call.resolve(r); }
+    /** Android's share sheet with the class code (the user picks where it goes) */
+    @PluginMethod
+    public void shareText(PluginCall call) {
+        try {
+            Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, call.getString("text", ""));
+            getActivity().startActivity(Intent.createChooser(i, null)); call.resolve();
+        } catch (Exception e) { call.reject("לא נפתח חלון השיתוף בטלפון הזה."); }
+    }
+
     @PluginMethod
     public void status(PluginCall call) {
         JSObject r = new JSObject(); r.put("enabled", enabled());

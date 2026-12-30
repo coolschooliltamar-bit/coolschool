@@ -23,7 +23,7 @@ export function mask(s) {
 // the last messages of the conversation, as plain lines ("אני: …" / "אלומה: …")
 export function chatLines(messages, n = MAX_CHAT) {
   return (messages || []).slice(-n).map(m => {
-    if (m.who === 'me') return 'אני: ' + mask(m.text).slice(0, 400);
+    if (m.who === 'me') return 'אני: ' + mask(m.wa ? '[בקשה להוסיף קבוצת וואטסאפ – השם לא נשלח]' : m.text).slice(0, 400);
     const r = m.res || {};
     // WhatsApp content never leaves the phone (the same rule as gemini.js): keep only the part before it
     const t = r.waFrom != null ? (String(r.text || '').slice(0, r.waFrom).trim() || '[תשובה על וואטסאפ – התוכן לא נשלח]') : String(r.text || '');

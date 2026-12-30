@@ -6,6 +6,7 @@
 // (ctx.whatsapp.testGroups) are reported to the admin page (Roles.reportTest; kept 48 hours on the server).
 import { LIVE } from './google.js';
 import * as Roles from './roles.js';
+import * as WG from './wa-groups.js';
 import { understand, homework as hwOf, ymd, sameSubject, signatureSubject, wordSubject } from './wa-understand.js';
 
 // the phone app: Android notification access (WaNotificationService / WaPlugin) – no connection to WhatsApp at all
@@ -33,6 +34,7 @@ const androidAdapter = P => ({
   shahafNotes: async () => (P.shahafNotes ? await P.shahafNotes() : null),
   setShahafNotes: async on => (P.setShahafNotes ? await P.setShahafNotes({ on }) : null),
   openSettings: () => P.openSettings(),
+  invite: async code => { const H = globalThis.Capacitor.Plugins.CapacitorHttp; const r = await H.get({ url: `https://chat.whatsapp.com/${code}`, headers: { Accept: 'text/html', 'Accept-Language': 'he,en' }, responseType: 'text', connectTimeout: 8000, readTimeout: 8000 }); return r.status === 200 ? String(r.data || '') : ''; },
 });
 const W = () => (phone() ? androidAdapter(phone()) : globalThis.alumaWhatsApp);
 export const available = ctx => !!(ctx && ctx.whatsapp && W());
@@ -86,7 +88,7 @@ export function chosen(ctx) {
   return L.length ? c.filter(g => L.includes(nrm(g))) : c;
 }
 export async function setChosen(ctx, groups) {
-  const clean = [...new Set(groups.map(g => String(g).trim()).filter(Boolean))].slice(0, 30);
+  const clean = [...new Set(groups.map(g => String(g).trim()).filter(Boolean))].slice(0, WG.MAX_GROUPS);
   own(ctx);
   try { localStorage.setItem(KEY(ctx), JSON.stringify(clean)); } catch { /* ignore */ }
   try { const w = W(); if (w.saveChosen) await w.saveChosen([OWNER + ctx.userId, ...clean]); } catch { /* ignore */ }   // the phone keeps it too (an update), marked with the account
@@ -109,7 +111,7 @@ export async function restore(ctx) {
 // logging out: the phone KEEPS reading that account's groups (the user's choice) and saving the messages, so they are
 // there at the next login. Only this page forgets them. Another account logging in switches the phone to ITS groups
 // (restore) – and the phone hands out only the messages of the groups it is reading now.
-export async function signOut() { owner = null; LIVE.whatsapp = []; LIVE.waAlerts = []; }
+export async function signOut() { owner = null; LIVE.waOffer = null; askedAt = 0; LIVE.whatsapp = []; LIVE.waAlerts = []; }
 // ---------- trusted senders: per group, whose updates count (empty = everyone in the group) ----------
 // WhatsApp shows a sender who is not in the contacts as "~ name" – the "~" and spaces don't matter
 const OLD_TRUST = 'aluma-wa-trust';   // old: one list for the whole device
@@ -299,6 +301,63 @@ export async function joined(ctx) {
   const all = [...new Set([...g, ...chosen(ctx), ...L])];
   return L.length ? all.filter(x => L.map(nrm).includes(nrm(x))) : all;
 }
+// ---------- adding groups (30.12): by a near name, an invite link, a class code, from the chat, or offered (wa-groups.js) ----------
+// adds to the groups already chosen (never replaces them) → what happened to each name
+export async function addGroups(ctx, names) {
+  const mine = chosen(ctx), L = limit(ctx).map(nrm), out = { added: [], already: [], blocked: [], full: [] };
+  for (const raw of names) {
+    const g = phone() ? WG.phoneName(raw) : WG.cleanName(raw); if (!g || g.length > WG.MAX_NAME) continue;
+    if ([...mine, ...out.added].some(m => nrm(m) === nrm(g))) out.already.push(g);
+    else if (L.length && !L.includes(nrm(g))) out.blocked.push(g);
+    else if (mine.length + out.added.length >= WG.MAX_GROUPS) out.full.push(g);
+    else out.added.push(g);
+  }
+  if (out.added.length) { await setChosen(ctx, [...mine, ...out.added]); await suggest(ctx, true); }
+  return out;
+}
+// the name of the group behind an invite link: its public invite page, asked straight from this device. Aluma does not join.
+export async function inviteName(code) {
+  const w = W(); if (!w || !w.invite) return null;
+  try { return WG.inviteTitle(await Promise.race([w.invite(code), new Promise((_, no) => setTimeout(() => no(new Error('slow')), 10000))])); } catch { return null; }
+}
+// what was typed / shared / asked → one row for each group. { rows: [matchNames…], dead: how many links gave no name }
+export async function lookUp(ctx, { codes = [], names = [] }) {
+  const found = await Promise.all(codes.map(inviteName)), known = await joined(ctx);
+  const fix = n => (phone() ? WG.phoneName(n) : n);
+  return { rows: WG.matchNames([...new Set([...found.filter(Boolean), ...names].map(fix))], known, chosen(ctx)), dead: found.filter(x => !x).length };
+}
+// offers: a chosen name that is not one of this device's groups but looks like one ("is this it?"), and school groups that
+// were not chosen yet. Each is offered until answered; "no" is remembered per account.
+const NOPE = ctx => `aluma-wa-nope|${ctx.userId}`;
+let askedAt = 0;
+export async function suggest(ctx, now = false) {
+  if (!available(ctx)) { LIVE.waOffer = null; return null; }
+  if (!now && Date.now() - askedAt < (phone() ? 50e3 : 30 * 60e3)) return LIVE.waOffer || null;   // the PC asks WhatsApp for the list: rarely
+  askedAt = Date.now();
+  let seen = []; try { seen = (await W().groups()) || []; } catch { seen = []; }
+  const L = limit(ctx).map(nrm), nope = read(NOPE(ctx)) || [], mine = chosen(ctx), known = seen.map(nrm);
+  const free = seen.filter(g => !mine.some(m => nrm(m) === nrm(g)) && !isTest(ctx, g) && (!L.length || L.includes(nrm(g))));
+  const match = seen.length ? mine.filter(m => !known.includes(nrm(m))).map(want => ({ want, found: WG.similar(want, free).find(f => !nope.includes(`${nrm(want)}>${nrm(f)}`)) })).filter(x => x.found) : [];
+  const fresh = free.filter(g => WG.schoolish(g) && !nope.includes(nrm(g)) && !match.some(x => nrm(x.found) === nrm(g))).slice(0, 8);
+  LIVE.waOffer = match.length || fresh.length ? { match, fresh, id: ctx.userId } : null;
+  return LIVE.waOffer;
+}
+export const offer = ctx => (LIVE.waOffer && ctx && LIVE.waOffer.id === ctx.userId ? LIVE.waOffer : null);
+export async function refuse(ctx, keys) {
+  try { localStorage.setItem(NOPE(ctx), JSON.stringify([...new Set([...(read(NOPE(ctx)) || []), ...keys.map(k => (Array.isArray(k) ? `${nrm(k[0])}>${nrm(k[1])}` : nrm(k)))])].slice(-300))); } catch { /* ignore */ }
+  return suggest(ctx, true);
+}
+// "yes, this is the group": the real name takes the place of the typed one, with its trusted senders
+export async function replaceGroup(ctx, want, found) {
+  const t = trustOf(want); if (t.length && !trustOf(found).length) { await setTrust(found, t); await setTrust(want, []); }
+  await setChosen(ctx, chosen(ctx).map(g => (nrm(g) === nrm(want) ? found : g))); return suggest(ctx, true);
+}
+// what another app shared to Aluma (Android's share sheet / the class-code page) – given once
+export async function takeShared() { const P = phone(); if (!P || !P.takeShared) return ''; try { return String((await P.takeShared()).text || ''); } catch { return ''; } }
+export function onShared(fn) { const P = phone(); try { if (P && P.addListener) P.addListener('shared', fn); } catch { /* ignore */ } }
+export const canShare = () => { const P = phone(); return !!(P && P.shareText); };
+export const shareText = text => phone().shareText({ text });
+
 // 05X… → 9725X… (WhatsApp wants the international number)
 export const intl = p => { const d = String(p || '').replace(/\D/g, ''); return d.startsWith('0') ? '972' + d.slice(1) : d; };
 export async function status() { try { return W() ? await W().status() : { state: 'off' }; } catch { return { state: 'off' }; } }
@@ -401,9 +460,9 @@ export function changes(days = 7) {
 let timer = null;
 export function watch(ctx, onNew) {
   clearInterval(timer); if (!available(ctx)) return;
-  let last = 0, first = true;
+  let last = 0, first = true, offered = '';
   const tick = async () => {
-    if (first) { first = false; await restore(ctx); if (mode() === 'notifications') { await setDismiss(dismissOn()); await setDismissAll(dismissAllOn()); await setAlerts(alertsOn()); await setHwAlerts(hwAlertsOn()); try { const w = W(); if (w && w.saveTrust) await w.saveTrust(trust()); if (w && w.saveHints) await w.saveHints(read(HINTS) || {}); } catch { /* ignore */ } } } const s = await status(); if (s.state !== 'connected') return; const l = await refresh(ctx); if (l.length !== last) { last = l.length; onNew && onNew(l); } };
+    if (first) { first = false; await restore(ctx); if (mode() === 'notifications') { await setDismiss(dismissOn()); await setDismissAll(dismissAllOn()); await setAlerts(alertsOn()); await setHwAlerts(hwAlertsOn()); try { const w = W(); if (w && w.saveTrust) await w.saveTrust(trust()); if (w && w.saveHints) await w.saveHints(read(HINTS) || {}); } catch { /* ignore */ } } } const s = await status(); if (s.state !== 'connected') return; const l = await refresh(ctx), o = JSON.stringify((await suggest(ctx)) || ''); if (l.length !== last || o !== offered) { last = l.length; offered = o; onNew && onNew(l); } };
   tick(); timer = setInterval(tick, 60000);
 }
 

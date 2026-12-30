@@ -71,7 +71,7 @@ async function settings(p) { await p.click('#burger').catch(() => {}); await p.c
   ok(/יש לי גישה לוואטסאפ/.test(a) && !/עוד אין לי גישה/.test(a), 'no admin permission: personal access – the chat says it has access ' + JSON.stringify(a.slice(0, 160)));
   await settings(p1);
   const s1 = await p1.locator('#waset').innerText();
-  ok(/הקבוצות שאלומה קוראת/.test(s1) && /הוספת קבוצה/.test(s1) && !/הרשאה לוואטסאפ/.test(s1), 'no admin permission: Settings lets the user pick and add groups');
+  ok(/הקבוצות שאלומה קוראת/.test(s1) && await p1.locator('#waaddb').count() === 1 && !/הרשאה לוואטסאפ/.test(s1), 'no admin permission: Settings lets the user pick and add groups');
   await p1.locator('#waset').screenshot({ path: OUT + '/wa-diag.png' });
   ok(!e1.length, 'no page errors ' + e1.join(' | '));
   await b.close(); console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

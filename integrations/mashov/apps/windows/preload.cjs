@@ -24,6 +24,7 @@ contextBridge.exposeInMainWorld('alumaWhatsApp', {
   start: (phone, groups) => ipcRenderer.invoke('wa:start', { phone: String(phone || ''), groups: Array.isArray(groups) ? groups.map(String) : [] }),
   status: () => ipcRenderer.invoke('wa:status'),
   groups: () => ipcRenderer.invoke('wa:groups'),
+  invite: code => ipcRenderer.invoke('wa:invite', String(code || '')),
   setGroups: groups => ipcRenderer.invoke('wa:setGroups', Array.isArray(groups) ? groups.map(String) : []),
   list: groups => ipcRenderer.invoke('wa:list', Array.isArray(groups) ? groups.map(String) : []),
   logout: () => ipcRenderer.invoke('wa:logout'),

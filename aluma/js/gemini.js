@@ -347,7 +347,7 @@ export async function geminiAnswer(ctx, question, { activeStudentId, history = [
   const until = Date.now() + deadlineMs;
   let model = await pickModel();
   const contents = [];
-  for (const m of history.slice(-10)) contents.push({ role: m.who === 'me' ? 'user' : 'model', parts: [{ text: m.who === 'me' ? m.text : m.res.waFrom != null ? (m.res.text.slice(0, m.res.waFrom).trim() || '[תשובה מקומית של אלומה על וואטסאפ – התוכן לא מועבר]') : m.res.text }] });   // WhatsApp content never goes to Gemini
+  for (const m of history.slice(-10)) contents.push({ role: m.who === 'me' ? 'user' : 'model', parts: [{ text: m.who === 'me' ? (m.wa ? '[בקשה להוסיף קבוצת וואטסאפ – השם לא מועבר]' : m.text) : m.res.waFrom != null ? (m.res.text.slice(0, m.res.waFrom).trim() || '[תשובה מקומית של אלומה על וואטסאפ – התוכן לא מועבר]') : m.res.text }] });   // WhatsApp content never goes to Gemini
   contents.push({ role: 'user', parts: [...fileParts, { text: question }] });   // fileParts: a photo / scanned PDF the user attached
   // numbers already shown in this conversation (for grounded – stays on the device)
   const seen = history.slice(-20).map(m => (m.who === 'me' ? m.text : `${(m.res && m.res.text) || ''} ${JSON.stringify((m.res && m.res.cards) || [])}`)).join(' ');

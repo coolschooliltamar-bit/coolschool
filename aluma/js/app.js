@@ -25,6 +25,8 @@ import * as Upd from './updates.js';
 import * as Roles from './roles.js';
 import * as J from './justify.js';
 import * as WA from './whatsapp-live.js';
+import * as WG from './wa-groups.js';
+import * as WAdd from './wa-add.js';
 import * as EN from './english.js';
 import * as Voice from './voice.js';
 import * as Lock from './lock.js';
@@ -408,20 +410,45 @@ const ROLE_DEV = 'aluma-dev-by-role';        // old: the developer view used to 
 // permissions change on the server (an admin added WhatsApp access or a test group): check again every 5 minutes
 let roleTimer = null;
 function keepRoleFresh() { clearInterval(roleTimer); roleTimer = setInterval(() => { if (ctx && !busy) applyRole(); }, 5 * 60e3); }
+const waNews = () => { refreshBell(); if (view === 'homework') renderHomework(); waOffer(); };
+// ---------- adding WhatsApp groups (30.12): offers above the conversation, and what was shared to Aluma from WhatsApp ----------
+function waOffer() {
+  const slot = document.getElementById('waofferslot'); if (!slot || !ctx) return;
+  if (slot.querySelector('.wa-offer') && slot.dataset.o === JSON.stringify(WA.offer(ctx))) return;   // already on screen: ticks stay
+  slot.dataset.o = JSON.stringify(WA.offer(ctx));
+  WAdd.mountOffer(slot, ctx, t => { if (t) toast(t); waOffer(); });
+}
+// "share → אלומה" on a group's invite link, or the class-code page: straight to the settings' WhatsApp page, with the group
+// ready to confirm. Before the login it waits; anything that is not a group gets a short explanation.
+let sharedText = '', waIncoming = null;
+async function takeShared() {
+  const t = await WA.takeShared(); if (t) sharedText = t;
+  if (sharedText && busy) { setTimeout(takeShared, 1500); return; }   // never mid-answer
+  if (!sharedText || !ctx || !WA.available(ctx)) return;
+  const text = sharedText.trim(), r = WG.readInput(text); sharedText = '';
+  const plain = !r.codes.length && !r.shared;
+  if (plain && (!r.names.length || r.names.length > 1 || text.length > 60 || /https?:/.test(text))) { toast('לא מצאתי כאן קבוצת וואטסאפ. בוואטסאפ: פרטי הקבוצה ← הזמנה באמצעות קישור ← שיתוף הקישור ← אלומה.', 'err'); return; }
+  waIncoming = { id: ctx.userId, input: r };
+  setPage = 'wa'; go('settings'); setPage = 'wa'; renderSettings(); window.scrollTo(0, 0);
+}
+WA.onShared(() => takeShared());
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') takeShared(); });
 async function applyRole() {
   if (!roleTimer) keepRoleFresh();
   try { if (localStorage.getItem(ROLE_DEV) === '1') { localStorage.removeItem(ROLE_DEV); setDev(false); } } catch { /* ignore */ }
   const c = ctx; if (!c) return;
   const role = await Roles.myRole(c); if (ctx !== c) return;
   if (!role) {                                       // the server can't be reached (no internet): the last access known on this device
-    if (!ctx.whatsapp) { ctx.whatsapp = Roles.access.whatsapp || { readOnly: true, groups: [], testGroups: [], personal: true }; WA.watch(ctx, () => { refreshBell(); if (view === 'homework') renderHomework(); }); }
+    if (!ctx.whatsapp) { ctx.whatsapp = Roles.access.whatsapp || { readOnly: true, groups: [], testGroups: [], personal: true }; WA.watch(ctx, waNews); }
+    takeShared();
     return;
   }
   const before = `${canAdmin()}`;
   ctx.serverRole = role; ctx.whatsapp = Roles.access.whatsapp || { readOnly: true, groups: [], testGroups: [], personal: true };   // { readOnly, groups } from an admin, else personal: every account may pick its own groups (read only, on its own device; nothing goes to AI)
-  WA.watch(ctx, () => { refreshBell(); if (view === 'homework') renderHomework(); });   // WhatsApp updates (Windows app, approved groups only)
+  WA.watch(ctx, waNews);   // WhatsApp updates (Windows app, approved groups only)
   if (role === 'admin' && ctx.live && !Roles.token()) await Roles.auto();
   trainerReminder(role === 'admin');
+  setTimeout(takeShared, 0);                         // shared before the login: now there is an account to add it to
   if (role !== 'admin' && Roles.token() && !Roles.token().master && ctx.live) Roles.leave();
   if (before !== `${canAdmin()}` && ctx === c) { if (busy) { const sd = document.getElementById('side'); if (sd) { sd.innerHTML = sidebar(); bindSide(); } } else render(); }   // never redraw the chat mid-answer
 }
@@ -1250,12 +1277,13 @@ function renderChat() {
       ${noKids ? '' : `<div class="suggest">${sugs.map(([q, d, i]) => `<button class="sug" data-q="${esc(q)}" title="${esc(d)}">${icon(i)}<span><b>${esc(q)}</b><small>${esc(d)}</small></span></button>`).join('')}</div>`}
       ${rems.length ? `<div class="rem-strip" role="status"><b>${icon('bell', 15)} לפני שתשאלו</b><div class="rem-row">${rems.map(x => `<div class="rem ${x.level}"><small>${REM_KIND[x.kind] || 'תזכורת'}</small><span>${esc(x.kind === 'late' ? x.text.replace('באיחור: ', '') : x.text)}</span></div>`).join('')}</div></div>` : ''}
     </section>`}
-    <div id="shahafslot"></div>
+    <div id="shahafslot"></div><div id="waofferslot"></div>
     <section class="chat" id="chat" aria-label="שיחה עם אלומה"></section>
     ${composer}
   </div>`;
   const chat = document.getElementById('chat');
   if (shahafAsk && shahafAsk.id === ctx.userId) shahafCard(shahafAsk.o, shahafAsk.opts);   // the Shahaf question stays until answered (in the page, never over it)
+  waOffer();
   tr.forEach((m, i) => chat.appendChild(m.who === 'me' ? userMsg(m.text) : aiMsg(m.res, i === tr.length - 1)));
   v.querySelectorAll('.sug').forEach(b => b.onclick = () => ask(b.dataset.q));
   const q = document.getElementById('q');
@@ -1303,6 +1331,7 @@ function aiMsg(res, withChips) {
   d.querySelectorAll('[data-full]').forEach(b => b.onclick = () => { rememberMiss(ctx, res.q); ask(res.q, { full: true }); });
   d.querySelectorAll('[data-action]').forEach(el => bindAction(el));
   d.querySelectorAll('[data-jcard]').forEach(el => bindJustify(el));
+  d.querySelectorAll('[data-wacard]').forEach(el => bindWaCard(el, res.cards.find(c => c.id === el.dataset.wacard)));
   d.querySelectorAll('[data-mreq]').forEach(el => bindMreq(el));
   d.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => {
     if (!toolsOn()) return toolsSoon();
@@ -1439,9 +1468,9 @@ async function ask(text, { full = false } = {}) {
   const chat = document.getElementById('chat');
   chat.querySelectorAll('.chips').forEach(c => c.remove());
   const conv = currentConv(true);
-  if (!conv.messages.length) { conv.title = text.slice(0, 40); conv.at = new Date().toISOString(); }
-  const shownText = attachment ? `${text}\n📎 ${attachment.name}` : text;
-  conv.messages.push({ who: 'me', text: shownText }); save();
+  if (!conv.messages.length) { conv.title = WG.hideLinks(text).slice(0, 40); conv.at = new Date().toISOString(); }
+  const shownText = WG.hideLinks(attachment ? `${text}\n📎 ${attachment.name}` : text);   // an invite link lets anyone join: it is not kept in the history
+  const mine = { who: 'me', text: shownText }; conv.messages.push(mine); save();
   const side = document.getElementById('side'); if (side) { side.innerHTML = sidebar(); bindSide(); }
   const tt = document.querySelector('.top-title'); if (tt) tt.textContent = conv.title;
   chat.appendChild(userMsg(shownText));
@@ -1460,17 +1489,19 @@ async function ask(text, { full = false } = {}) {
   const file = attachment; attachment = null; showAttachment();
   // a tool chosen in Tools: the message is for it (and only once)
   const tool = !quick && activeTool ? activeTool : null; if (activeTool) { activeTool = null; const tc = document.getElementById('toolchip'); if (tc) tc.innerHTML = ''; const qq = document.getElementById('q'); if (qq) qq.placeholder = 'שאלו את אלומה…'; }
+  const waAdd = !quick && !file && !tool ? WG.addRequest(text) : null;   // "תוסיפי את הקבוצה …" / an invite link – before the English check: a link alone looks like English
+  if (waAdd) { mine.wa = true; save(); }                       // the name stays on the device: gemini.js / bugs.js skip this message
   const toolKind = { path: 'מסלול', tpaths: 'מסלול', cards: 'כרטיסיות', tcards: 'כרטיסיות' }[tool];
-  const wantChart = !quick && !tool && !file && ['student', 'parent'].includes(ctx.role) && !!(activeStudentId || ctx.role === 'student') && Charts.isChartRequest(text);
-  const createReq = wantChart ? null : toolKind ? S.parseCreate(ctx, `תבני ${toolKind} ${text}`) : !quick && !tool && ['student', 'teacher'].includes(ctx.role) ? S.parseCreate(ctx, text) : null;
+  const wantChart = !waAdd && !quick && !tool && !file && ['student', 'parent'].includes(ctx.role) && !!(activeStudentId || ctx.role === 'student') && Charts.isChartRequest(text);
+  const createReq = wantChart || waAdd ? null : toolKind ? S.parseCreate(ctx, `תבני ${toolKind} ${text}`) : !quick && !tool && ['student', 'teacher'].includes(ctx.role) ? S.parseCreate(ctx, text) : null;
   const create = toolsOn() ? createReq : null;
   const lockedCreate = !create && !!createReq;   // "תיצרי לי מסלול" while the Tools are locked → "coming soon", nothing is built
   // English: with Gemini → Gemini answers in English; without → simple questions become the Hebrew the fast engine knows
-  const english = !wantChart && !quick && !file && !tool && EN.isEnglish(text);
+  const english = !waAdd && !wantChart && !quick && !file && !tool && EN.isEnglish(text);
   const enHe = english && !AI.enabled() ? EN.toHebrew(text) : null;
   // "תדברי רשמי", "תעני לי יותר קצר" – a short request about HOW Aluma talks (not a question with it)
-  const voiceReq = !quick && !file && !tool && text.length <= 60 && !/(מה |מתי|כמה|איזה|איפה|למה|\?)/.test(text) ? Tone.parseVoiceRequest(text) : null;
-  const waq = !voiceReq && !wantChart && !quick && !file && !tool && WA.isQuestion(text);   // WhatsApp: the exact answer (access, groups, messages) – never "I have no access" from Gemini
+  const voiceReq = !waAdd && !quick && !file && !tool && text.length <= 60 && !/(מה |מתי|כמה|איזה|איפה|למה|\?)/.test(text) ? Tone.parseVoiceRequest(text) : null;
+  const waq = !!waAdd || !voiceReq && !wantChart && !quick && !file && !tool && WA.isQuestion(text);   // WhatsApp: the exact answer (access, groups, messages) – never "I have no access" from Gemini
   const shq = !voiceReq && !waq && !wantChart && !quick && !file && !tool && isShahafQuestion(text);   // 23.12: Shahaf's connection – the real state, never Gemini's guess
   const just = !voiceReq && !waq && !shq && !wantChart && !quick && !file && !tool && J.isJustifyRequest(ctx, text);
   const mreq = !voiceReq && !wantChart && !quick && !file && !tool && !just ? (J.isCatalog(ctx, text) ? 'catalog' : J.requestKind(ctx, text)) : null;   // other requests in Mashov
@@ -1492,6 +1523,8 @@ async function ask(text, { full = false } = {}) {
     res = await shahafAnswer();
   } else if (english && !AI.enabled() && !enHe) {
     res = { text: EN.NOT_UNDERSTOOD, cards: [], chips: ['my grades', 'homework due tomorrow', 'my schedule tomorrow'] };
+  } else if (waAdd) {
+    res = { ...await waAddAnswer(waAdd), waFrom: 0 };
   } else if (waq) {   // waFrom: from where the text is WhatsApp content – it is never sent to Gemini (also not as chat history)
     res = { ...(WA.available(ctx) && WA.isHomeworkQuestion(text) ? { text: WA.homeworkAnswer(ctx), cards: [], chips: [] } : await WA.answer(ctx, text)), waFrom: 0 };
   } else if (just) {
@@ -1580,6 +1613,7 @@ function cardInner(c) {
   switch (c.type) {
     case 'chart': return Charts.chartHTML(c);
     case 'justify': return justifyHTML(c);
+    case 'wagroups': return `<div class="card wa-card" data-wacard="${esc(c.id)}">${c.done ? `<p class="sent">${esc(c.done)}</p>` : ''}</div>`;
     case 'mreq': return mreqHTML(c);
     case 'grade': return `<div class="card grade"><div class="score ${c.missing ? 'miss' : c.score < 60 ? 'low' : ''}" ${c.missing ? 'title="חסר ציון"' : ''}>${c.missing ? '—' : c.score}</div><div><div class="t">${esc(subjectName(c.subject))} · ${esc(c.title)}</div>
       <div class="m">${{ exam: 'מבחן', quiz: 'בוחן', assignment: 'עבודה' }[c.gtype] || ''} · ${fmtDate(c.date)} · ${c.missing ? '<b>חסר ציון</b>' : `מתוך ${c.max}`}</div>${srcLine(c.source, c.fetchedAt)}</div></div>`;
@@ -1652,6 +1686,20 @@ function bindAction(el) {
   };
 }
 // ---- justification request card (justify.js) ----
+// "תוסיפי את הקבוצה …" in the chat: the groups found, to confirm in the answer itself
+async function waAddAnswer(req) {
+  if (!WA.available(ctx)) return { text: 'להוסיף קבוצות וואטסאפ אפשר רק **באפליקציה של אלומה** – בטלפון אנדרואיד או במחשב Windows. באתר בדפדפן אין לי גישה לוואטסאפ.', cards: [], chips: [] };
+  const found = await WA.lookUp(ctx, req), st = await WA.status(), n = found.rows.length;
+  const off = st.state === 'connected' ? '' : `\n\n${WA.mode() === 'notifications' ? 'שימו לב: "גישה להתראות" עוד כבויה, אז אתחיל לקרוא רק אחרי שתדליקו אותה בהגדרות ← וואטסאפ.' : 'שימו לב: המחשב עוד לא מחובר לוואטסאפ. מחברים בהגדרות ← וואטסאפ.'}`;
+  const text = found.rows.length && found.rows.every(r => r.state === 'already') ? (n === 1 ? 'הקבוצה הזאת כבר ברשימה ✓' : 'הקבוצות האלה כבר ברשימה ✓')
+    : n && found.rows.some(r => r.state === 'similar') ? (n === 1 ? 'מצאתי קבוצה בשם דומה. לזו התכוונת?' : 'בדקו שאלה הקבוצות הנכונות:')
+    : n ? `${n === 1 ? 'זו הקבוצה' : 'אלה הקבוצות'} שאוסיף. לאשר?` : found.dead ? 'לא הצלחתי לקרוא את שם הקבוצה מהקישור. אפשר לכתוב את השם:' : 'אילו קבוצות להוסיף? אפשר לסמן, לכתוב שם (גם בערך) או להדביק קישור של קבוצה.';
+  return { text: text + off, cards: [{ type: 'wagroups', id: 'wg' + Date.now().toString(36), found, browse: !n && !found.dead }], chips: [] };
+}
+function bindWaCard(el, c) {
+  if (!c || c.done || !WA.available(ctx)) return;
+  WAdd.mountAdd(el, ctx, { found: c.found, browse: c.browse, onDone: r => { c.done = WAdd.resultText(r); c.found = null; save(); el.innerHTML = `<p class="sent">${esc(c.done)}</p>`; live.textContent = c.done; waOffer(); } });
+}
 function justifyHTML(c) {
   const sel = c.reason || '';
   return `<div class="card justify" data-jcard="${esc(JSON.stringify(c))}">
@@ -1874,25 +1922,64 @@ async function bindWhatsAppSettings(v) {
     body.querySelector('#wacheck').onclick = async () => { body.innerHTML = '<p class="hint">בודקת…</p>'; await applyRole(); renderSettings(); };
     return;
   }
+  // a group that was shared to Aluma (from WhatsApp / the class-code page): on top, ready to confirm – also before the reading is turned on
+  const top = document.createElement('div'); top.id = 'waincoming'; body.before(top);
+  const offers = () => WAdd.mountOffer(top, ctx, t => { if (t) toast(t); draw(); }, { fresh: false });
+  const incoming = waIncoming && waIncoming.id === ctx.userId ? waIncoming : null; waIncoming = null;
+  if (incoming) {
+    top.className = 'shahaf-ask'; top.innerHTML = '<p class="hint">בודקת את הקבוצה…</p>';
+    const close = t => { top.className = ''; top.innerHTML = t ? `<p class="sent">${esc(t)}</p>` : ''; };
+    WA.lookUp(ctx, incoming.input).then(found => WAdd.mountAdd(top, ctx, { found, title: incoming.input.shared ? 'קבוצות ששיתפו איתך' : 'הוספת קבוצה מוואטסאפ', onCancel: () => close(''), onDone: r => { close(WAdd.resultText(r)); draw(); } }));
+  }
   const testNote = () => WA.testGroups(ctx).length ? `<p class="hint">קבוצות בדיקה של המנהל (נקראות תמיד, וההודעות שלהן נשלחות לדף הניהול לבדיקה): ${tags(WA.testGroups(ctx))}</p>` : '';
   const picked = () => WA.chosen(ctx), tags = list => list.length ? list.map(g => `<span class="tag">${esc(g)}</span>`).join(' ') : '<span class="hint">עוד לא נבחרו קבוצות</span>';
   const limitNote = WA.limit(ctx).length ? `<p class="hint">מנהל הגביל את הבחירה לקבוצות: ${tags(WA.limit(ctx))}</p>` : '';
-  // the picker: tick the groups; on the phone also type a name (a group appears in the list after its first notification)
+  // the picker: tick several groups and save once. The field filters the list, and adds: a name (about right is enough) or an
+  // invite link. On the phone a group is known after its first notification; a name typed before that waits for it.
   const picker = async () => {
-    const all = await WA.joined(ctx), mine = picked();
+    const all = await WA.joined(ctx), mine = picked(), isOn = g => mine.some(m => WA.sameGroup(m, g));
+    const school = all.filter(WG.schoolish), other = all.filter(g => !WG.schoolish(g)), box = (list, t) => (list.length ? `${t ? `<p class="hint wa-sub">${t}</p>` : ''}<div class="wa-pick">${list.map(g => WAdd.pickRow(g, isOn(g))).join('')}</div>` : '');
+    const both = school.length && other.length;
     return `<h3>הקבוצות שאלומה קוראת</h3>${limitNote}
-      ${all.length ? `<div class="wa-pick">${all.map(g => `<label class="pick inline"><input type="checkbox" value="${esc(g)}" ${mine.some(m => WA.sameGroup(m, g)) ? 'checked' : ''}> <span>${esc(g)}</span></label>`).join('')}</div>`
-        : `<p class="hint">${phone ? 'עוד לא הגיעו התראות מקבוצות. אפשר לחכות להודעה הבאה בקבוצה, או להקליד את שם הקבוצה בדיוק כמו בוואטסאפ:' : 'לא נמצאו קבוצות בוואטסאפ הזה.'}</p>`}
-      ${phone && !WA.limit(ctx).length ? '<div class="formrow"><input id="waadd" type="text" placeholder="שם קבוצה (למשל: הורי ט׳2)" style="flex:1;min-width:160px"><button class="btn" id="waaddb" type="button">הוספה</button></div>' : ''}
-      <div class="btns"><button class="btn primary" id="wasave">שמירת הבחירה</button></div><div id="wapmsg" aria-live="polite"></div>`;
+      ${WA.limit(ctx).length && all.length < 6 ? '' : `<form class="formrow" id="waaddf"><input id="waadd" type="text" dir="auto" autocomplete="off" aria-label="חיפוש או הוספה: שם קבוצה או קישור" placeholder="חיפוש, שם קבוצה (גם בערך) או קישור" style="flex:1;min-width:160px">${WA.limit(ctx).length ? '' : '<button class="btn" id="waaddb" type="submit">הוספה</button>'}</form><div id="waaddbox"></div>`}
+      <div id="walists">${all.length ? box(school, both ? 'נראות קשורות לבית הספר' : '') + box(other, both ? 'כל השאר' : '')
+        : `<p class="hint">${phone ? 'עוד לא הגיעו התראות מקבוצות. אפשר לחכות להודעה הבאה, או להוסיף כאן למעלה לפי שם או קישור.' : 'לא נמצאו קבוצות בוואטסאפ הזה.'}</p>`}</div>
+      <p class="hint" id="wanone" hidden>אין קבוצה כזאת ברשימה. "הוספה" תחפש שם דומה או תוסיף אותה.</p>
+      <div class="btns"><button class="btn primary" id="wasave">שמירת הבחירה</button>${all.length > 1 ? '<button class="btn link" type="button" id="waall">סימון הכול</button>' : ''}</div><div id="wapmsg" aria-live="polite"></div>`;
   };
   const bindPicker = () => {
-    const add = body.querySelector('#waaddb');
-    if (add) add.onclick = () => { const n = body.querySelector('#waadd').value.trim(); if (!n) return; let box = body.querySelector('.wa-pick'); if (!box) { box = document.createElement('div'); box.className = 'wa-pick'; add.closest('.formrow').before(box); } box.insertAdjacentHTML('beforeend', `<label class="pick inline"><input type="checkbox" value="${esc(n)}" checked> <span>${esc(n)}</span></label>`); body.querySelector('#waadd').value = ''; };
-    body.querySelector('#wasave').onclick = async () => {
-      const sel = [...body.querySelectorAll('.wa-pick input:checked')].map(i => i.value);
-      await WA.setChosen(ctx, sel);
-      body.querySelector('#wapmsg').innerHTML = `<p class="sent">${sel.length ? `נשמר ✓ אלומה קוראת עכשיו ${sel.length === 1 ? 'קבוצה אחת' : `${sel.length} קבוצות`}.` : 'נשמר – אלומה לא קוראת אף קבוצה.'}</p>`;
+    const boxes = () => [...body.querySelectorAll('#walists .wa-pick input')], sel = () => boxes().filter(i => i.checked).map(i => i.value);
+    const save = body.querySelector('#wasave'), all = body.querySelector('#waall'), inp = body.querySelector('#waadd'), note = body.querySelector('#wapmsg');
+    const shown = () => boxes().filter(i => !i.closest('.pick').hidden);
+    const sync = () => { const n = sel().length; save.textContent = n ? `שמירת הבחירה (${n})` : 'שמירת הבחירה'; save.disabled = n > WG.MAX_GROUPS;
+      if (n > WG.MAX_GROUPS) note.innerHTML = `<p class="err">אפשר לבחור עד ${WG.MAX_GROUPS} קבוצות – סימנת ${n}.</p>`; else if (note.querySelector('.err')) note.innerHTML = '';
+      if (all) all.textContent = shown().length && shown().every(i => i.checked) ? 'ביטול הסימון' : inp && inp.value.trim() ? 'סימון כל מה שמוצג' : 'סימון הכול'; };
+    const filter = () => { const t = inp ? inp.value.trim() : '', names = boxes().map(i => i.value), keep = new Set(/chat\.whatsapp|groups\.html/.test(t) ? names : WG.filterNames(t, names));
+      boxes().forEach(i => { i.closest('.pick').hidden = !keep.has(i.value); });
+      body.querySelectorAll('#walists .wa-pick').forEach(b => { const none = ![...b.querySelectorAll('.pick')].some(x => !x.hidden); b.hidden = none; const h = b.previousElementSibling; if (h && h.classList.contains('wa-sub')) h.hidden = none; });
+      body.querySelector('#wanone').hidden = !(t && names.length && !keep.size); sync(); };
+    boxes().forEach(i => i.onchange = sync); sync();
+    if (inp) inp.oninput = filter;
+    if (all) all.onclick = () => { const list = shown(), on = !list.every(i => i.checked); list.forEach(i => { i.checked = on; }); sync(); };
+    // the group found goes into the list, ticked; "שמירת הבחירה" keeps it like every other tick
+    const tick = g => { let i = boxes().find(x => WA.sameGroup(x.value, g)); if (!i) { let b = body.querySelector('#walists .wa-pick'); if (!b) { b = document.createElement('div'); b.className = 'wa-pick'; body.querySelector('#walists').replaceChildren(b); } b.insertAdjacentHTML('beforeend', WAdd.pickRow(g, true)); i = b.lastElementChild.querySelector('input'); i.onchange = sync; } i.checked = true; };
+    const f = body.querySelector('#waaddf');
+    if (f) f.onsubmit = async e => {
+      e.preventDefault(); const t = inp.value.trim(), box = body.querySelector('#waaddbox'), b = body.querySelector('#waaddb'); if (!t || !b) return;
+      b.disabled = true; b.textContent = 'בודקת…';
+      const found = await WA.lookUp(ctx, WG.readInput(t)); b.disabled = false; b.textContent = 'הוספה'; box.innerHTML = '';
+      const sure = found.rows.filter(r => r.state !== 'similar'); sure.forEach(r => tick(r.name));
+      const ask = found.rows.filter(r => r.state === 'similar');
+      if (sure.length || ask.length) inp.value = ''; filter();
+      const say = (sure.length ? `<p class="hint">✓ ${sure.map(r => `<b dir="auto">${esc(r.name)}</b>`).join(', ')} – סומן. עכשיו "שמירת הבחירה".${phone && sure.some(r => r.state === 'new') ? ' קבוצה שעוד לא ראיתי: אתחיל לקרוא כשתגיע ממנה הודעה, ואם השם שונה קצת – אשאל אם זו הקבוצה.' : ''}</p>` : '')
+        + (found.dead ? '<p class="err">לא הצלחתי לקרוא את שם הקבוצה מהקישור – אולי הוא בוטל או שאין אינטרנט. אפשר לכתוב את השם.</p>' : '');
+      box.innerHTML = say + ask.map((r, i) => `<div class="wadd-q" data-a="${i}"><p class="hint">לא מצאתי בדיוק "<b dir="auto">${esc(r.want)}</b>". התכוונת ל:</p><div class="tchips">${[...r.options, r.want].map((o, k) => `<button class="btn chip" type="button" data-g="${esc(o)}">${k === r.options.length ? 'בדיוק מה שכתבתי' : esc(o)}</button>`).join(' ')}</div></div>`).join('');
+      box.querySelectorAll('[data-g]').forEach(x => x.onclick = () => { tick(x.dataset.g); x.closest('.wadd-q').innerHTML = `<p class="hint">✓ <b dir="auto">${esc(x.dataset.g)}</b> – סומן. עכשיו "שמירת הבחירה".</p>`; sync(); });
+    };
+    save.onclick = async () => {
+      const list = sel(); save.disabled = true;
+      await WA.setChosen(ctx, list); await WA.suggest(ctx, true);
+      note.innerHTML = `<p class="sent">${list.length ? `נשמר ✓ אלומה קוראת עכשיו ${list.length === 1 ? 'קבוצה אחת' : `${list.length} קבוצות`}.` : 'נשמר – אלומה לא קוראת אף קבוצה.'}</p>`;
       setTimeout(draw, 900);
     };
   };
@@ -1909,7 +1996,7 @@ async function bindWhatsAppSettings(v) {
     const groups = WA.reading(ctx), chip = (n, g) => `<span class="tchip">${esc(n)}<button type="button" class="tchip-x" data-rmt="${esc(n)}" aria-label="הסרת ${esc(n)} מהאמינים" title="הסרה">✕</button></span>`;
     return `<h3>שולחים אמינים</h3>${groups.length ? `<ul class="sgroup wa-trust">${groups.map(g => { const t = WA.trustOf(g); return `<li data-g="${esc(g)}"><div class="srow"><span class="st"><b>${esc(g)}</b><span class="tchips">${t.length ? t.map(n => chip(n, g)).join('') : '<small>כולם אמינים</small>'}</span></span><button class="btn link" type="button" data-tadd>+ הוספה</button></div><div class="wa-trust-ed" hidden></div></li>`; }).join('')}</ul>
       <p class="hint">בקבוצה שגם תלמידים כותבים בה – רק מה שהאמינים כותבים ייחשב לשינוי.</p>` : '<p class="hint">עוד לא נבחרו קבוצות.</p>'}
-      ${WA.limit(ctx).length ? '' : `<div class="btns"><button class="btn" type="button" id="wagadd">+ הוספת קבוצה</button></div><div class="wa-gadd" id="wagaddbox" hidden></div>`}`;
+      `;
   };
   const bindTrust = () => {
     const al = body.querySelector('#waalerts');
@@ -1930,18 +2017,6 @@ async function bindWhatsAppSettings(v) {
       const inp = ed.querySelector('input'); ed.querySelector('[data-addtyped]').onclick = () => add(inp.value); inp.onkeydown = e => { if (e.key === 'Enter') add(inp.value); };
       const all = ed.querySelector('[data-all]'); if (all) all.onclick = async () => { if (confirm(`לבטל את רשימת האמינים של "${g}"? כל מי שכותב בקבוצה ייחשב.`)) { await WA.setTrust(g, []); draw(); } };
     });
-    // add a group to read – the groups already chosen stay
-    const gb = body.querySelector('#wagadd');
-    if (gb) gb.onclick = async () => {
-      const box = body.querySelector('#wagaddbox'); if (!box.hidden) { box.hidden = true; return; }
-      const mine = picked(), more = (await WA.joined(ctx)).filter(g => !mine.some(m => WA.sameGroup(m, g)));
-      box.hidden = false;
-      box.innerHTML = `${more.length ? `<p class="hint">קבוצות שהטלפון ראה – לחיצה מוסיפה:</p><div class="tchips">${more.map(g => `<button class="btn chip" type="button" data-gadd="${esc(g)}">+ ${esc(g)}</button>`).join(' ')}</div>` : `<p class="hint">${phone ? 'כל הקבוצות שהטלפון ראה כבר נבחרו. קבוצה חדשה מופיעה כאן אחרי ההודעה הראשונה שלה – או הקלידו את השם:' : 'כל הקבוצות כבר נבחרו.'}</p>`}
-        ${phone ? '<div class="formrow"><input type="text" dir="auto" placeholder="שם קבוצה בדיוק כמו בוואטסאפ" style="flex:1;min-width:150px"><button class="btn primary" type="button" data-gtyped>הוספה</button></div>' : ''}`;
-      const addG = async g => { g = String(g || '').trim(); if (!g) return; const cur = picked(); if (!cur.some(m => WA.sameGroup(m, g))) await WA.setChosen(ctx, [...cur, g]); draw(); };
-      box.querySelectorAll('[data-gadd]').forEach(x => x.onclick = () => addG(x.dataset.gadd));
-      const ti = box.querySelector('input'); if (ti) { box.querySelector('[data-gtyped]').onclick = () => addG(ti.value); ti.onkeydown = e => { if (e.key === 'Enter') addG(ti.value); }; }
-    };
   };
   const step2 = () => {
     let done = false; try { done = localStorage.getItem(WA_STEP2) === '1'; localStorage.setItem(WA_STEP2, '1'); } catch { /* ignore */ }
@@ -1955,6 +2030,7 @@ async function bindWhatsAppSettings(v) {
     if (st.state === 'connected') {
       await WA.refresh(ctx); const n = (G.LIVE.whatsapp || []).length;
       const probs = phone ? await WA.checkSetup(ctx) : [];
+      if (!incoming) { await WA.suggest(ctx, true); offers(); }
       body.innerHTML = `${waSetupHTML(probs)}
         <div class="sgroup"><div class="srow"><span class="st"><b>${phone ? 'פעיל' : 'מחובר'} – קריאה בלבד</b><small>${n === 1 ? 'נקראה הודעה אחת' : n ? `נקראו ${n} הודעות` : 'עוד לא נקראו הודעות'}</small></span><span class="tag ok">${phone ? 'פעיל' : 'מחובר'}</span></div></div>
         ${await picker()}
@@ -1964,6 +2040,9 @@ async function bindWhatsAppSettings(v) {
           ${phone ? sToggle('wadis', '🧹', 'לנקות התראות שנקראו', 'ההודעות נשארות בוואטסאפ, לא מסומנות כנקראו', WA.dismissOn()) : ''}
           ${phone ? sToggle('wadisall', '🧽', 'לנקות את כל ההתראות של וואטסאפ', 'גם צ׳אטים פרטיים וקבוצות שלא נבחרו – אלומה רק מסירה אותן, לא קוראת ולא שומרת. ההודעות נשארות בוואטסאפ. שיחות לא נמחקות.', WA.dismissAllOn()) : ''}</div>
         ${trustHTML()}
+        <h3>שיתוף הקבוצות</h3>
+        <p class="hint">לכיתה: אחד בוחר, וכולם מוסיפים בלחיצה. או מהמחשב לטלפון, בסריקת ברקוד.</p>
+        <div class="btns"><button class="btn" type="button" id="washare" aria-expanded="false">שיתוף / העברה לטלפון</button></div><div class="wa-gadd" id="washarebox" hidden></div>
         <h3>גיבוי ההגדרות</h3>
         <p class="hint">שומרים לקובץ את הקבוצות שבחרת ואת השולחים המהימנים (בלי אף הודעה), ומשחזרים ממנו בטלפון חדש או אחרי התקנה מחדש. הקובץ נשמר איפה שתבחרו – אלומה לא שולחת אותו לשום מקום. יש בו שמות של קבוצות ושל שולחים, אז לא לשתף אותו.</p>
         <div class="btns"><button class="btn" type="button" id="wabak">שמירת גיבוי לקובץ</button><button class="btn" type="button" id="wares">שחזור מקובץ</button>
@@ -1971,7 +2050,8 @@ async function bindWhatsAppSettings(v) {
         ${phone ? quiet : ''}
         <p class="slock">🔒 קריאה בלבד: רק הקבוצות שבחרת. לא שולחת, לא מסמנת כנקרא, לא עובר ל-AI.${phone ? ' קבוצה מושתקת – אלומה לא רואה אותה.' : ''}</p>
         <div class="sgroup sdanger"><button class="srow" type="button" id="waoff"><span class="st"><b>${phone ? 'כיבוי ומחיקת ההודעות' : 'ניתוק וואטסאפ'}</b></span></button></div>`;
-      bindPicker(); bindTrust(); bindWaSetup(body); bindWaBackup(body, draw);
+      bindPicker(); bindTrust();
+      const sh = body.querySelector('#washare'), shb = body.querySelector('#washarebox'); sh.onclick = async () => { shb.hidden = !shb.hidden; sh.setAttribute('aria-expanded', String(!shb.hidden)); if (!shb.hidden) await WAdd.mountShare(shb, ctx); }; bindWaSetup(body); bindWaBackup(body, draw);
       const dis = body.querySelector('#wadis'); if (dis) dis.onchange = () => WA.setDismiss(dis.checked);
       const disAll = body.querySelector('#wadisall'); if (disAll) disAll.onchange = () => { WA.setDismissAll(disAll.checked); live.textContent = disAll.checked ? 'כל ההתראות של וואטסאפ יימחקו מהמגירה' : 'רק ההתראות שאלומה קוראת יימחקו'; };
       body.querySelector('#waoff').onclick = async () => { if (!confirm(phone ? 'לכבות? ההודעות שנשמרו יימחקו, ובהגדרות שייפתחו מכבים את "גישה להתראות" לאלומה.' : 'לנתק את וואטסאפ? ההודעות שנשמרו יימחקו מהמחשב.')) return; await WA.logout(); draw(); };
