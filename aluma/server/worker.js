@@ -7,6 +7,8 @@
 //  - demo visitors (no Google sign-in): Gemini only, with a small per-IP daily limit, no storage.
 // Only requests from the Aluma site are accepted (CORS + Origin check).
 
+import { publicFiles, adminFiles } from './app-files.js';     // the app versions (settings → עדכונים)
+
 const ALLOWED_ORIGINS = ['https://coolschooliltamar-bit.github.io', 'http://localhost:8765'];
 const GOOGLE_CLIENT_ID = '1054746371715-vpsff7knc52n61rmhgrgotf0ag3t90u2.apps.googleusercontent.com';
 const LIMITS = { user: 400, demoIp: 600, total: 8000 };     // Gemini calls per day (a whole school shares one IP behind NAT, so the demo limit per IP is high)
@@ -42,7 +44,13 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
     const url = new URL(req.url);
     if (url.pathname === '/health') return json({ ok: true, gemini: !!env.GEMINI_API_KEY, db: !!env.DB, stay: !!env.GOOGLE_CLIENT_SECRET, admin: !!env.ADMIN_PASSWORD });
+    const file = await publicFiles(url, req, env); if (file) return file;   // the app versions and their downloads: for everyone
     if (!ALLOWED_ORIGINS.includes(origin)) return json({ error: { message: 'Forbidden origin' } }, 403);
+    if (url.pathname.startsWith('/admin/app/')) {
+      if (!env.ADMIN_PASSWORD) return json({ error: { message: 'הניהול עוד לא הוגדר בשרת (חסר ADMIN_PASSWORD).' } }, 503);
+      try { await rolesReady(env); return await adminFiles(url, req, env, json, await adminOf(req, env), audit); }
+      catch { return json({ error: { message: 'שגיאת שרת.' } }, 500); }
+    }
     if (url.pathname.startsWith('/auth/')) {
       try { return await authRoute(url, req, env, json); }
       catch (e) { return json({ error: { message: e.status ? e.message : 'שגיאת שרת.' } }, e.status || 500); }

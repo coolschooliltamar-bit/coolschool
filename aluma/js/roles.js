@@ -49,6 +49,7 @@ const withToken = async (path, body) => {
   const t = token(); if (!t) { const e = new Error('צריך להיכנס שוב לפאנל הניהול.'); e.status = 401; throw e; }
   try { return await call(path, body, t.token); } catch (e) { if (e.status === 401) leave(); throw e; }
 };
+export const admin = withToken;   // other admin requests (app-files.js)
 export const list = () => withToken('/admin/roles');
 export const set = body => withToken('/admin/set', body);
 export const setPassword = password => withToken('/admin/password', { password });
