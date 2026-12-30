@@ -151,4 +151,10 @@ ok(followUp(G, 'מה הציון שלי באנגלית') === null, 'a full questi
   ok(/^מחר/.test(A('אני מאחר מחר מתי מתחיל')), '"אני מאחר מחר מתי מתחיל" → tomorrow');
   ok(!/(^| )1 (מבחן|הגשה)/.test(A('מה יש לי השבוע')), 'the week says "מבחן אחד", not "1 מבחן"');
   ok(EN.toHebrew('when do i finish today') === 'מתי אני מסיים היום' && EN.toHebrew('how many grades do i have in math') === 'כמה ציונים יש לי במתמטיקה', 'English: finish today / how many grades'); }
+// round 47: the highest / lowest grade in one subject; the next lesson's teacher
+{ const { answer, routeQuestion } = await import('../js/engine.js'); const { buildContext } = await import('../js/auth.js'); const T = await import('../js/tools.js');
+  const A = q => { const ctx = buildContext('u-noa'); const r = routeQuestion(ctx, q); return answer(ctx, q, { activeStudentId: 'u-noa', intent: r.intent || undefined, routed: r.t }).text; };
+  const math = T.graded(T.getGrades(buildContext('u-noa'), { studentId: 'u-noa', subject: 'math' }).data), top = Math.max(...math.map(x => x.score));
+  ok(new RegExp(`\\*\\*${top}\\*\\*`).test(A('מה הציון הכי גבוה שלי במתמטיקה')), '"הציון הכי גבוה שלי במתמטיקה" → the highest math grade');
+  ok(!/^המורים שלך/.test(A('מי המורה בשיעור הבא')), '"מי המורה בשיעור הבא" → one teacher, not the list'); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

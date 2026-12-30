@@ -325,6 +325,17 @@ function teachersAnswer(ctx, sid, t, sub) {
   if (!list.length) return reply(ctx.mashov ? 'לא מצאתי שמות מורים בנתונים של משוב.' : ctx.live ? 'כדי לראות את המורים צריך לחבר את Gmail בהגדרות.' : 'לא מצאתי מורים.');
   const whose = ctx.role === 'parent' ? `של ${nameOf(sid)}` : 'שלך';
   if (/מחנ[כך]/.test(t)) { const h = list.find(x => x.homeroom); return h ? reply(`${g(h, 'המחנך', 'המחנכת')} ${whose} ${g(h, 'הוא', 'היא')} **${h.name}**.`, { chips: [ctx.role === 'parent' ? 'תכתוב למחנכת ש' : 'תנסחי למחנכת ש'] }) : reply('לא מצאתי מחנך/ת לכיתה.'); }
+  // round 47: "מי המורה בשיעור הבא" (it listed every teacher) → the next lesson's subject, then its teacher
+  if (!sub && /(^| )(ב|של |ל)?(ה)?שיעור (ה)?(הבא|הקרוב)( |$)/.test(t)) {
+    for (let d = 0; d < 8 && !sub; d++) {
+      const r = T.getSchedule(ctx, { studentId: sid, dayOffsetN: d });
+      if (r.calendar || r.notConnected) break;
+      const l = (r.data || []).find(x => !(x.change && /בוטל/.test(x.change.type || x.change.note || '')) && (d > 0 || x.start > nowHM()));
+      if (l) { const tt = list.filter(x => (x.subjectIds || []).includes(l.subject) || (x.subjects || []).includes(l.subject) || (x.subjects || []).includes(subjectName(l.subject)));
+        const when = d === 0 ? 'היום' : d === 1 ? 'מחר' : `ביום ${dayName(r.date)}`;
+        return reply(tt.length ? `השיעור הבא ${whose}: ${subjectName(l.subject)} ${when} ב-${l.start} – ${tt.length > 1 ? 'מלמדים' : g(tt[0], 'המורה', 'המורה')}: **${tt.map(x => x.name).join(', ')}**.` : `השיעור הבא ${whose}: ${subjectName(l.subject)} ${when} ב-${l.start}. לא מצאתי בנתונים מי מלמד אותו.`); }
+    }
+  }
   if (sub) { const tt = list.filter(x => (x.subjectIds || []).includes(sub) || (x.subjects || []).includes(sub)); if (tt.length) return reply(`${tt.length > 1 ? 'מלמדים' : g(tt[0], 'המורה', 'המורה')} ל${subjectName(sub)} ${whose}: **${tt.map(x => x.name).join(', ')}**.`); return reply(`לא מצאתי מורה ל${subjectName(sub)} ${whose}.`); }
   return reply(`המורים ${whose}:`, { cards: [{ type: 'list', title: 'מורים', rows: list.map(x => [x.name, (x.homeroom ? g(x, 'מחנך · ', 'מחנכת · ') : '') + (x.subjects || []).join(', ')]) }] });
 }
@@ -349,14 +360,14 @@ function rankAnswer(ctx, sid, t) {   // best / weakest subject, by the simple av
   const who = ctx.role === 'parent' ? `של ${nameOf(sid)}` : 'שלך';
   return reply(`המקצוע עם הממוצע ${worst ? 'הכי נמוך' : 'הכי גבוה'} ${who}: **${subjectName(sub)}** (${avg}).`, { cards: [{ type: 'list', title: 'ממוצע לפי מקצוע', rows: rows.map(([s2, a]) => [subjectName(s2), String(a)]) }] });
 }
-function extremeGrade(ctx, sid, t) {
-  const r = T.getGrades(ctx, { studentId: sid });
-  if (!r.data.length) return reply('עוד אין ציונים במערכת.');
+function extremeGrade(ctx, sid, t, sub) {   // round 47: also in one subject ("הציון הכי גבוה שלי במתמטיקה" gave the last grade)
+  const r = T.getGrades(ctx, { studentId: sid, subject: sub || undefined });
+  if (!r.data.length) return reply(sub ? `עוד אין ציונים ב${subjectName(sub)} במערכת.` : 'עוד אין ציונים במערכת.');
   const low = /(נמוך|גרוע|רע|הכי פחות)/.test(t);
   const real = T.graded(r.data); if (!real.length) return reply('עוד אין ציונים עם מספר – רק ציונים חסרים.');
   const g0 = real.slice().sort((a, b) => (low ? pctOf(a) - pctOf(b) : pctOf(b) - pctOf(a)))[0];
   const who = ctx.role === 'parent' ? `של ${nameOf(sid)}` : 'שלך';
-  return reply(`הציון ${low ? 'הכי נמוך' : 'הכי גבוה'} ${who}: **${g0.score}** ב${typeName(g0.type)} "${g0.title}" ב${subjectName(g0.subject)} (${fmtDate(g0.date)}).`, { cards: [{ ...g0, gtype: g0.type, type: 'grade' }] });
+  return reply(`הציון ${low ? 'הכי נמוך' : 'הכי גבוה'} ${who}${sub ? ` ב${subjectName(sub)}` : ''}: **${g0.score}** ב${typeName(g0.type)} "${g0.title}"${sub ? '' : ` ב${subjectName(g0.subject)}`} (${fmtDate(g0.date)}).`, { cards: [{ ...g0, gtype: g0.type, type: 'grade' }] });
 }
 const nowHM = () => `${String(NOW.getHours()).padStart(2, '0')}:${String(NOW.getMinutes()).padStart(2, '0')}`;
 const scheduleChangesCard = found => ({ type: 'list', title: 'שינויים במערכת', rows: found.map(([d, date, l]) => [`${d === 0 ? 'היום' : d === 1 ? 'מחר' : 'יום ' + dayName(date)} · ${l.start} · ${subjectName(l.subject)}`, l.change.note]) });
@@ -515,7 +526,7 @@ function subjectOverview(ctx, sid, sub) {
 }
 const DISPATCH = {
   subject: (ctx, sid, t, sub) => subjectOverview(ctx, sid, sub),
-  grades: (ctx, sid, t, sub) => EXTREME.test(t) && !sub ? (/מקצוע/.test(t) ? rankAnswer(ctx, sid, t) : extremeGrade(ctx, sid, t)) : gradesAnswer(ctx, sid, sub, /(ציונים|כל ה)/.test(t), t),
+  grades: (ctx, sid, t, sub) => EXTREME.test(t) && !sub ? (/מקצוע/.test(t) ? rankAnswer(ctx, sid, t) : extremeGrade(ctx, sid, t)) : EXTREME.test(t) && sub && /(ציון|ציונים)/.test(t) && !/(מקצוע|ממוצע|מבחן האחרון|האחרון)/.test(t) ? extremeGrade(ctx, sid, t, sub) : gradesAnswer(ctx, sid, sub, /(ציונים|כל ה)/.test(t), t),
   average: (ctx, sid, t, sub) => EXTREME.test(t) || (/באיזה מקצוע/.test(t) && !sub) ? rankAnswer(ctx, sid, t) : averageAnswer(ctx, sid, sub, t),
   assignments: (ctx, sid, t, sub) => /(הכי (דחופ|קרוב|קרובה|דחוף)|הבאה להגשה|הבאה שצריך)/.test(t) ? urgentAnswer(ctx, sid, sub) : assignmentsAnswer(ctx, sid, sub, t),
   attendance: (ctx, sid, t) => attendanceAnswer(ctx, sid, t),
