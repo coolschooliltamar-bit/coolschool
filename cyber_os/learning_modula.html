@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+
+<html class="dark" dir="rtl" lang="he"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script src="assets/cyber-theme.js"></script>
+    <link rel="stylesheet" href="assets/cyber-ui.css"/>
+    <script src="assets/cyber-ui.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+
+
+<style>
+        body {
+            font-family: 'Space Grotesk', 'Noto Sans Hebrew', sans-serif;
+        }
+        .code-gradient {
+            background: linear-gradient(135deg, rgba(37, 209, 244, 0.1) 0%, rgba(168, 85, 247, 0.1) 100%);
+        }
+    </style>
+    <script>
+    // בדיקה מיידית - האם הסוכן מאומת?
+    (function() {
+        const agentActive = localStorage.getItem('cyber_agent_name');
+        
+        if (!agentActive) {
+            // אם אין שם סוכן ב-Storage, שלח אותו חזרה לדף הכניסה
+            // וודא שהנתיב ל-index.html נכון
+            window.location.href = 'index.html'; 
+        }
+    })();
+</script>
+<script>
+    // ... פונקציות קיימות (log, checkSession) ...
+
+    // --- 1. פונקציית עדכון הסטטיסטיקות (כאן!) ---
+    function refreshAgentStats() {
+        const xp = parseInt(localStorage.getItem('cyber_agent_xp')) || 0;
+        const agentClass = localStorage.getItem('cyber_agent_class') || 'Agent';
+        
+        // חישוב רמה
+        const level = Math.floor(Math.sqrt(xp / 100)) || 1;
+
+        // עדכון ב-Nav Bar
+        const navLevel = document.getElementById('nav-user-level');
+        if (navLevel) navLevel.innerText = `LEVEL ${level}_${agentClass.toUpperCase()}`;
+
+        // עדכון ב-index (הדרגה שליד ה-Global Rank)
+        const dashLevel = document.getElementById('index-user-level'); 
+        if (dashLevel) dashLevel.innerText = `RANK: LVL ${level}`;
+    }
+
+    // --- 2. פונקציית הוספת XP (בונוס - כדי שתוכל להשתמש בה) ---
+    function addXP(amount) {
+        let currentXP = parseInt(localStorage.getItem('cyber_agent_xp')) || 0;
+        localStorage.setItem('cyber_agent_xp', currentXP + amount);
+        refreshAgentStats(); // עדכון ויזואלי מיידי
+    }
+
+    // --- 3. הפעלה בטעינת הדף ---
+    window.onload = function() {
+        const savedName = localStorage.getItem('cyber_agent_name');
+        const isSessionValid = checkSession();
+
+        if (savedName && isSessionValid) {
+            const overlay = document.getElementById('auth-overlay');
+            if (overlay) overlay.remove();
+            document.body.classList.remove('locked');
+
+            // קריאה לפונקציית העדכון מיד עם העלייה
+            refreshAgentStats(); 
+            
+            // שאר עדכוני ה-UI...
+            document.getElementById('nav-user-name').innerText = savedName;
+            document.getElementById('nav-user-avatar').src = `https://api.dicebear.com/7.x/avataaars/svg?seed=${savedName}`;
+            localStorage.setItem('cyber_auth_time', new Date().getTime());
+        }
+    }
+</script>
+</head>
+<body class="bg-background-light dark:bg-background-dark text-slate-900 dark:text-slate-100 min-h-screen">
+<div id="cx-nav"></div>
+<div class="relative flex lg:h-[calc(100vh-64px)] w-full flex-col lg:overflow-hidden">
+<!-- Top Navigation -->
+<section class="cx-pagehead cx-pagehead--flush">
+  <div class="cx-pagehead__ic"><span class="material-symbols-outlined" aria-hidden="true">menu_book</span></div>
+  <div class="cx-pagehead__txt">
+    <p class="cx-crumbs"><a href="index.html">Cyber_OS</a> / ראשי</p>
+    <h1>מרכז למידה</h1>
+    <p>שיעור, דוגמת קוד ותרגול קצר. בחר נושא מהרשימה והתקדם צעד אחר צעד.</p>
+  </div>
+  <div class="cx-pagehead__stats"><div class="cx-stat cx-stat--accent"><small>ה-XP שלך</small><b data-cx-bind="xp">0</b></div><div class="cx-stat "><small>רמה</small><b data-cx-bind="lvl">1</b></div></div>
+</section>
+<main class="flex flex-col lg:flex-row flex-1 lg:overflow-hidden">
+<!-- Left Sidebar: Navigation & Info -->
+<aside class="w-full lg:w-64 shrink-0 border-b lg:border-b-0 lg:border-l border-white/5 bg-surface-dark/30 p-6 flex flex-col gap-6 overflow-y-auto">
+<div>
+<h3 class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-4">נושאי לימוד</h3>
+<ul class="space-y-2">
+<li class="flex items-center gap-3 p-2 rounded-lg bg-primary/10 text-primary">
+<span class="material-symbols-outlined text-sm">check_circle</span>
+<span class="text-sm font-medium">מה זה Async?</span>
+</li>
+<li class="flex items-center gap-3 p-2 rounded-lg text-slate-300 hover:bg-white/5">
+<span class="material-symbols-outlined text-sm">play_circle</span>
+<span class="text-sm font-medium">Promises לעומק</span>
+</li>
+<li class="flex items-center gap-3 p-2 rounded-lg text-slate-500 italic">
+<span class="material-symbols-outlined text-sm">lock</span>
+<span class="text-sm font-medium">Async / Await</span>
+</li>
+</ul>
+</div>
+<div class="mt-auto p-4 rounded-xl bg-gradient-to-br from-secondary/20 to-primary/20 border border-white/10">
+<p class="text-xs text-slate-300 mb-2">הישג הבא:</p>
+<div class="flex items-center gap-3">
+<span class="material-symbols-outlined text-secondary text-3xl">military_tech</span>
+<div>
+<p class="text-sm font-bold">אשף הלולאות</p>
+<p class="text-[10px] text-slate-400">עוד 250 XP לדרגה הבאה</p>
+</div>
+</div>
+</div>
+</aside>
+<!-- Center Content: Lesson Description & Code -->
+<section class="flex-1 overflow-y-auto p-5 md:p-10 flex flex-col gap-8">
+<div class="max-w-3xl">
+<div class="flex items-center gap-2 mb-2">
+<span class="bg-primary/20 text-primary text-[10px] font-bold px-2 py-0.5 rounded uppercase">שיעור 4</span>
+<span class="text-slate-500 text-xs">• 15 דקות קריאה</span>
+</div>
+<h1 class="text-4xl font-bold mb-6">תכנות אסינכרוני ב-JavaScript</h1>
+<div class="prose prose-invert max-w-none text-slate-300 leading-relaxed space-y-4">
+<p>
+                            בעולם של פיתוח ווב, אנחנו לא רוצים שהדפדפן "ייקפא" בזמן שהוא מחכה לנתונים מהשרת. כאן נכנס לתמונה ה-Event Loop.
+                        </p>
+<p>
+                            תכנות אסינכרוני מאפשר לנו להריץ פעולות כבדות ברקע ולהמשיך להגיב למשתמש. בוא נראה איך זה נראה בקוד:
+                        </p>
+</div>
+</div>
+<div class="rounded-xl overflow-hidden border border-white/10 bg-[#0d1117] shadow-2xl">
+<div class="flex items-center justify-between px-4 py-2 bg-white/5 border-b border-white/5">
+<div class="flex gap-1.5">
+<div class="w-3 h-3 rounded-full bg-red-500/50"></div>
+<div class="w-3 h-3 rounded-full bg-yellow-500/50"></div>
+<div class="w-3 h-3 rounded-full bg-green-500/50"></div>
+</div>
+<span class="text-[10px] font-mono text-slate-500 tracking-wider">example.js</span>
+</div>
+<div class="p-6 font-mono text-sm leading-relaxed">
+<p class="text-purple-400">const <span class="text-blue-400">fetchData</span> = <span class="text-yellow-400">async</span> () =&gt; {</p>
+<p class="pl-4 text-slate-300"> <span class="text-purple-400">try</span> {</p>
+<p class="pl-8 text-slate-300"> <span class="text-purple-400">const</span> response = <span class="text-yellow-400">await</span> <span class="text-blue-400">fetch</span>(<span class="text-green-400">'https://api.techedu.com/v1/lessons'</span>);</p>
+<p class="pl-8 text-slate-300"> <span class="text-purple-400">const</span> data = <span class="text-yellow-400">await</span> response.<span class="text-blue-400">json</span>();</p>
+<p class="pl-8 text-slate-400">// הדפסת הנתונים שחזרו</p>
+<p class="pl-8 text-slate-300"> console.<span class="text-blue-400">log</span>(data);</p>
+<p class="pl-4 text-slate-300"> } <span class="text-purple-400">catch</span> (error) {</p>
+<p class="pl-8 text-slate-300"> console.<span class="text-blue-400">error</span>(<span class="text-green-400">'Oops!'</span>, error);</p>
+<p class="pl-4 text-slate-300"> }</p>
+<p class="text-slate-300">};</p>
+</div>
+</div>
+<div class="flex items-center justify-between mt-auto pt-8 border-t border-white/5">
+<button class="flex items-center gap-2 px-6 py-3 rounded-lg border border-white/10 hover:bg-white/5 transition-all text-slate-400">
+<span class="material-symbols-outlined">arrow_forward</span>
+                        חזור
+                    </button>
+<button class="flex items-center gap-2 px-10 py-3 rounded-lg bg-primary text-background-dark font-bold hover:scale-105 active:scale-95 transition-all shadow-lg shadow-primary/20">
+                        המשך לתרגול
+                        <span class="material-symbols-outlined">arrow_back</span>
+</button>
+</div>
+</section>
+<!-- Right Sidebar: Interactive Game/Quiz -->
+<aside class="w-full lg:w-[400px] xl:w-[450px] shrink-0 border-t lg:border-t-0 lg:border-r border-white/5 bg-surface-dark/40 p-8 flex flex-col">
+<div class="flex items-center justify-between mb-8">
+<h2 class="text-xl font-bold flex items-center gap-2">
+<span class="material-symbols-outlined text-secondary">extension</span>
+                        אתגר המהירות
+                    </h2>
+<div class="flex items-center gap-1 text-yellow-500 font-bold">
+<span class="material-symbols-outlined text-sm">stars</span>
+<span>+500 XP</span>
+</div>
+</div>
+<div class="flex-1 flex flex-col gap-6">
+<div class="relative aspect-video rounded-xl overflow-hidden border border-white/10 code-gradient group cursor-pointer">
+<div class="absolute inset-0 flex flex-col items-center justify-center bg-black/40 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity">
+<span class="material-symbols-outlined text-5xl text-white mb-2">play_arrow</span>
+<span class="text-xs font-bold uppercase tracking-widest text-white">הפעל סימולציה</span>
+</div>
+<div class="p-6 h-full flex flex-col justify-between">
+<div class="flex justify-between items-start">
+<div class="bg-white/10 p-2 rounded-lg">
+<span class="material-symbols-outlined text-primary">dns</span>
+</div>
+<div class="text-right">
+<p class="text-[10px] text-slate-400 uppercase">מצב שרת</p>
+<p class="text-xs font-bold text-green-400">פעיל</p>
+</div>
+</div>
+<div class="space-y-2">
+<div class="h-1.5 w-full bg-white/5 rounded-full">
+<div class="h-full w-2/3 bg-primary rounded-full shadow-[0_0_8px_rgba(37,209,244,0.5)]"></div>
+</div>
+<div class="h-1.5 w-full bg-white/5 rounded-full">
+<div class="h-full w-1/2 bg-secondary rounded-full shadow-[0_0_8px_rgba(168,85,247,0.5)]"></div>
+</div>
+</div>
+</div>
+<img alt="Abstract Tech Pattern" class="absolute inset-0 -z-10 object-cover opacity-20" data-alt="Abstract glowing network circuitry background" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCOwlOUj1IpIMBWqt4uQt13FaURGAqXvbXXfvN1bFflmJ95Jk-q4b00ueOGgWjMazdNysDfpuhaXWz3FoMdEWS8MTCXxHSa9Nrx0Ky4Kq7WzleSl7B8srPwytG2p65qoH7ovIUCcKWe_c3VM9BPq883uiaIAjhfvYDwFq0DE6n94vOqM9q6xoit_p0QLtbGwtPPpDBiK1U-tYkCa0E2SzJDnWssbv73y0eIPlm5VyTT5nG-dMkmjRCr30bmhC_dUiq0xphNHh8JU-R3"/>
+</div>
+<div class="space-y-4">
+<p class="text-sm font-medium text-slate-300">סדר את הפעולות לפי סדר הביצוע הנכון ב-Event Loop:</p>
+<div class="space-y-2">
+<div class="flex items-center gap-3 p-4 rounded-xl bg-white/5 border border-white/10 hover:border-primary/50 transition-colors cursor-move">
+<span class="material-symbols-outlined text-slate-600">drag_indicator</span>
+<span class="text-sm">ביצוע קריאת API</span>
+<span class="mr-auto text-[10px] font-bold text-slate-500 px-2 py-1 bg-white/5 rounded">Call Stack</span>
+</div>
+<div class="flex items-center gap-3 p-4 rounded-xl bg-white/5 border border-white/10 hover:border-primary/50 transition-colors cursor-move">
+<span class="material-symbols-outlined text-slate-600">drag_indicator</span>
+<span class="text-sm">העברת ה-Callback לתור המשימות</span>
+<span class="mr-auto text-[10px] font-bold text-slate-500 px-2 py-1 bg-white/5 rounded">Task Queue</span>
+</div>
+<div class="flex items-center gap-3 p-4 rounded-xl bg-white/5 border border-white/10 hover:border-primary/50 transition-colors cursor-move border-dashed">
+<span class="material-symbols-outlined text-slate-600">drag_indicator</span>
+<span class="text-sm">ריקון ה-Stack וחזרה ללולאה</span>
+<span class="mr-auto text-[10px] font-bold text-slate-500 px-2 py-1 bg-white/5 rounded">Event Loop</span>
+</div>
+</div>
+</div>
+</div>
+<div class="mt-8 p-6 rounded-2xl bg-gradient-to-br from-background-dark to-surface-dark border border-white/5 relative overflow-hidden">
+<div class="absolute -right-4 -top-4 w-24 h-24 bg-primary/5 rounded-full blur-3xl"></div>
+<div class="relative z-10">
+<div class="flex items-center gap-4 mb-4">
+<div class="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-3xl">emoji_events</span>
+</div>
+<div>
+<h4 class="font-bold">דירוג חברים</h4>
+<p class="text-xs text-slate-400">אתה במקום ה-4 השבוע</p>
+</div>
+</div>
+<div class="flex -space-x-2 space-x-reverse mb-4">
+<img alt="Student 1" class="w-8 h-8 rounded-full border-2 border-background-dark" data-alt="Small round student avatar" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBnVvB-q-R2oDM7ulNU7cxtEzUqtxdrKZ_9YQ2uHw2PoodK4nK68raLDu8vk2Ws3BMdPbgvdcxdlzCDtFvidFNSOC-pzyLBr1uMTOGs982WWciLHHl5PP2nnej8A74XFrnKQ9g-bMIQ2OTUZlg7tduJDldKAY5Bdolxyo1IFd1BMRVTJpU3ybGNaaAmCVHM8-UCVqsrbzGuzcTvX0vUHHL1gBSTW5iIfU8qYzvo7dwPh4oP2UY03NRWevJxFfAx_B7A7_rrVfGvQ5Tk"/>
+<img alt="Student 2" class="w-8 h-8 rounded-full border-2 border-background-dark" data-alt="Small round student avatar" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDt-F98rqsmtPaS5cSxJ-0GB-kiaAfQ21PSfetVJ1TNQgmP5Krgltx8osVqr9rmwwi7Ooi_i6zYJAaFyrJVvKxzdTspWNV8FmO7HiIki1N857dWALlS63DO8mt3foML6xwwVQGl47fFe9F_kBSJBcO5dWECxrCS76FlTSPdBzdnj_dJ_qTtr-d8yIoVdHzhh0ASL0loChAOBgTEo4kPlefWzrM7irT-ocRFiCMHJbtVDGsXo-9gRtS71L0K1Jf3naqphQaItQv2rGdG"/>
+<img alt="Student 3" class="w-8 h-8 rounded-full border-2 border-background-dark" data-alt="Small round student avatar" src="https://lh3.googleusercontent.com/aida-public/AB6AXuA4ve4_bi6KFpvYmZiT_2A7b7rx_j2j4Nz9RD6prB-GQe00UxuDxLi673p9dsq5jjbFGfGfXtyY4qSBiice4BxCZ2KhhCLbnvOVZPhsAn8MCRHHCvAGVkAARxohPGRG6qO_kUUqejcbTy9c81vnDCUg41D3yf-4aRY3s4JcivbfVtzmPiLm0H8rC4GDrE9-GdalDR0ez6sZl1vC76--_SQ2EFDdKOmnvlfiNQ-YSjqZK2_Xnp-tq4xlb89rd2tMeHjLHIvvM3VvAc76"/>
+<div class="w-8 h-8 rounded-full border-2 border-background-dark bg-surface-dark flex items-center justify-center text-[10px] font-bold text-slate-400">+12</div>
+</div>
+<button class="w-full py-2 text-xs font-bold text-primary hover:text-white transition-colors">צפה בטבלה המלאה</button>
+</div>
+</div>
+</aside>
+</main>
+</div>
+</body></html>

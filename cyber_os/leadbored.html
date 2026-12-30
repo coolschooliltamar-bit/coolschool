@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+
+<html class="dark" dir="rtl" lang="he"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script src="assets/cyber-theme.js"></script>
+    <link rel="stylesheet" href="assets/cyber-ui.css"/>
+    <script src="assets/cyber-ui.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+
+
+<style>
+        body {
+            font-family: 'Space Grotesk', sans-serif;
+        }
+        .radar-grid {
+            clip-path: polygon(50% 0%, 100% 38%, 82% 100%, 18% 100%, 0% 38%);
+        }
+    </style>
+    <script>
+    // בדיקה מיידית - האם הסוכן מאומת?
+    (function() {
+        const agentActive = localStorage.getItem('cyber_agent_name');
+        
+        if (!agentActive) {
+            // אם אין שם סוכן ב-Storage, שלח אותו חזרה לדף הכניסה
+            // וודא שהנתיב ל-index.html נכון
+            window.location.href = 'index.html'; 
+        }
+    })();
+</script>
+<script>
+    // ... פונקציות קיימות (log, checkSession) ...
+
+    // --- 1. פונקציית עדכון הסטטיסטיקות (כאן!) ---
+    function refreshAgentStats() {
+        const xp = parseInt(localStorage.getItem('cyber_agent_xp')) || 0;
+        const agentClass = localStorage.getItem('cyber_agent_class') || 'Agent';
+        
+        // חישוב רמה
+        const level = Math.floor(Math.sqrt(xp / 100)) || 1;
+
+        // עדכון ב-Nav Bar
+        const navLevel = document.getElementById('nav-user-level');
+        if (navLevel) navLevel.innerText = `LEVEL ${level}_${agentClass.toUpperCase()}`;
+
+        // עדכון ב-index (הדרגה שליד ה-Global Rank)
+        const dashLevel = document.getElementById('index-user-level'); 
+        if (dashLevel) dashLevel.innerText = `RANK: LVL ${level}`;
+    }
+
+    // --- 2. פונקציית הוספת XP (בונוס - כדי שתוכל להשתמש בה) ---
+    function addXP(amount) {
+        let currentXP = parseInt(localStorage.getItem('cyber_agent_xp')) || 0;
+        localStorage.setItem('cyber_agent_xp', currentXP + amount);
+        refreshAgentStats(); // עדכון ויזואלי מיידי
+    }
+
+    // --- 3. הפעלה בטעינת הדף ---
+    window.onload = function() {
+        const savedName = localStorage.getItem('cyber_agent_name');
+        const isSessionValid = checkSession();
+
+        if (savedName && isSessionValid) {
+            const overlay = document.getElementById('auth-overlay');
+            if (overlay) overlay.remove();
+            document.body.classList.remove('locked');
+
+            // קריאה לפונקציית העדכון מיד עם העלייה
+            refreshAgentStats(); 
+            
+            // שאר עדכוני ה-UI...
+            document.getElementById('nav-user-name').innerText = savedName;
+            document.getElementById('nav-user-avatar').src = `https://api.dicebear.com/7.x/avataaars/svg?seed=${savedName}`;
+            localStorage.setItem('cyber_auth_time', new Date().getTime());
+        }
+    }
+</script>
+</head>
+<body class="bg-background-light dark:bg-background-dark text-slate-900 dark:text-slate-100 min-h-screen">
+<div id="cx-nav"></div>
+<div class="relative flex min-h-screen w-full flex-col overflow-x-hidden">
+<section class="cx-pagehead " style="--cx-accent:#fbbf24">
+  <div class="cx-pagehead__ic"><span class="material-symbols-outlined" aria-hidden="true">leaderboard</span></div>
+  <div class="cx-pagehead__txt">
+    <p class="cx-crumbs"><a href="index.html">Cyber_OS</a> / קהילה ודירוג</p>
+    <h1>דירוגים</h1>
+    <p>איפה אתה עומד מול שאר הסוכנים. הדירוג מתעדכן לפי ה-XP האמיתי שלך.</p>
+  </div>
+  <div class="cx-pagehead__stats"><div class="cx-stat cx-stat--accent"><small>ה-XP שלך</small><b data-cx-bind="xp">0</b></div><div class="cx-stat cx-stat--purple"><small>המקום שלך</small><b id="cx-lb-rank2">#–</b></div></div>
+</section>
+<main class="flex-1 max-w-7xl mx-auto w-full p-4 md:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+<section class="lg:col-span-5 flex flex-col gap-6">
+<div class="flex items-center justify-between">
+<h2 class="text-2xl font-bold flex items-center gap-2">
+<span class="material-symbols-outlined text-primary">leaderboard</span>
+                        טופ 10 גלובלי
+                    </h2>
+<span class="text-xs text-slate-500">כולל אותך, לפי ה-XP האמיתי</span>
+</div>
+<div class="bg-card-dark/50 rounded-xl border border-slate-800 overflow-hidden">
+<table class="w-full text-right border-collapse">
+<thead>
+<tr class="bg-slate-800/50 text-slate-400 text-xs uppercase tracking-wider">
+<th class="px-4 py-4 font-semibold">דירוג</th>
+<th class="px-4 py-4 font-semibold">משתמש</th>
+<th class="px-4 py-4 font-semibold text-left">XP</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-slate-800">
+<tr class="hover:bg-primary/5 transition-colors group">
+<td class="px-4 py-4">
+<span class="flex items-center justify-center size-7 bg-yellow-500/20 text-yellow-500 rounded-full font-bold text-sm">1</span>
+</td>
+<td class="px-4 py-4">
+<div class="flex items-center gap-3">
+<img alt="Avatar" class="size-8 rounded-full border border-slate-700" data-alt="User avatar rank 1" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCG3Ml6NL0vXSAYSHOmD4v5sx0u9oi8c1YN8x5kwSOlkNZ9nbEdDXIoAGS9m2zIYOnEHUWFuRnqnDY_Ha6408WSE59upUNGvPJ60GAkJrFrD4UhZZp2C-_uVpZx9vDEZwpRPh-8HWTFCgqdrjMScYwdmOzQspkYefyB3XaaH7UUpwPs2LwO0XB2Qj0JReU8OIAZ2dZ1uSK2zSVeEEQ2riRIbxg8GtP1C7C9JyIJQsPQvSt6ZNhNBRGpqgFF8OJ4oPEvCgpuZ8BGNyTX"/>
+<span class="font-medium">יוסי כהן</span>
+</div>
+</td>
+<td class="px-4 py-4 text-left font-mono text-primary">15,420</td>
+</tr>
+<tr class="hover:bg-primary/5 transition-colors group">
+<td class="px-4 py-4 text-slate-400 font-bold">2</td>
+<td class="px-4 py-4">
+<div class="flex items-center gap-3">
+<img alt="Avatar" class="size-8 rounded-full border border-slate-700" data-alt="User avatar rank 2" src="https://lh3.googleusercontent.com/aida-public/AB6AXuA5cHM9SsiLb8mXYbYR5lxF3wcOfQun1IiKKJBT2HuhX_9W3y2WPKhDhH2uvM3wHeAQm--fWOOjpgYb3nWndWAlYt-HhaBFXsSOD9dzNe-b8So_wtfJc9AjTY4QSNN7tNt7jhazIW1FA5lEd6Rjh7XCgdgwT-a_nmfkMUN8J8FH0_tymYpYVWn8NXS-74-C2OM4K48HIhCSl46FcqAxTf2TZKA8Lbmdm4iLgkRpkpKvcBKM7TG-ItRHZRwn1n0V80RMvug1j1Y68mbL"/>
+<span class="font-medium">מיכל לוי</span>
+</div>
+</td>
+<td class="px-4 py-4 text-left font-mono text-primary">14,850</td>
+</tr>
+<tr class="hover:bg-primary/5 transition-colors group">
+<td class="px-4 py-4 text-slate-400 font-bold">3</td>
+<td class="px-4 py-4">
+<div class="flex items-center gap-3">
+<img alt="Avatar" class="size-8 rounded-full border border-slate-700" data-alt="User avatar rank 3" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCmoFWzkKciSY7R18EJH48kukw6599Eu_WwlV8dWMvPZh4y0ZvO-AyKPcqNFb2iRMDxNFQ25NZS4_aNQIEQc0X-FoYu6GXQhHMzyRREIvXtErxxBCxlZIeGHE-i5HgUSVIoVjy3NgpY6cAGE31RkFNqbTdgTtNgqdQQeAzO9IYsc3tY5XCrpwSjLPwKM9DXdcFz92L1HfIDA5tG_IJQDyxunp-6q56Sdvh8_s6GcD3k-jtotW7UpONO7u5Sxt4RwxNSeeeVxL4mEXF2"/>
+<span class="font-medium">דניאל אברהם</span>
+</div>
+</td>
+<td class="px-4 py-4 text-left font-mono text-primary">13,200</td>
+</tr>
+<tr class="hover:bg-primary/5 transition-colors group">
+<td class="px-4 py-4 text-slate-400 font-bold">4</td>
+<td class="px-4 py-4">
+<div class="flex items-center gap-3">
+<img alt="Avatar" class="size-8 rounded-full border border-slate-700" data-alt="User avatar rank 4" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAKa5dR3NNlcXNLq2XOX4A5Ih9moOstK32-YC_Cxc4DJ05UvtadtUaaK-rgPdBgkZSqyeidOBT57qU2p-3kYT8aeQ15nIzJSR6pCD_MVyotg8FZBureZMhLb2fJYDtp2fcBMnmDg0Jnm1IYBIvChQ2GefJJyibrdgEGsGWbIUzboajZrbcJF-NbEew89KXgGXcmQhUA6W19H3BVIlKO4I7Bzz9EdjCCFpgcimLy86GQTXzOUkdA6bSqXdwtSr3Z7fGJD7sQ5ru4Vmg7"/>
+<span class="font-medium">שרה ישראלי</span>
+</div>
+</td>
+<td class="px-4 py-4 text-left font-mono text-primary">12,900</td>
+</tr>
+<tr class="hover:bg-primary/5 transition-colors group">
+<td class="px-4 py-4 text-slate-400 font-bold">5</td>
+<td class="px-4 py-4">
+<div class="flex items-center gap-3">
+<img alt="Avatar" class="size-8 rounded-full border border-slate-700" data-alt="User avatar rank 5" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCOzGWGdeLwxUMMTkj6kE6bZvYViCoyp80pQ5gHQYwKVxyuIBtAuTwW_AgrPSui0ikyKrYQeoiqBowrKwfWFaiAaTOF72rXsW8LttlrYUKmpWtYrN0o5yHouYjNTTLlkR4RY4UMuAR5cK3tSE-gJP3QO8hc-3NNVNAEE7GqefoJLA0d4y219Y0wH6UpdjRGCBh57iv2BP6HGNqJK5K4L78vwwOHxDA1jhlRG4iFjvIaBYN0Ywvf2PBf7lNsefYhdaumvm7IJYMRPaJj"/>
+<span class="font-medium">איתי מאיר</span>
+</div>
+</td>
+<td class="px-4 py-4 text-left font-mono text-primary">11,150</td>
+</tr>
+<tr class="hover:bg-primary/5 transition-colors group">
+<td class="px-4 py-4 text-slate-400 font-bold">6</td>
+<td class="px-4 py-4">
+<div class="flex items-center gap-3">
+<img alt="Avatar" class="size-8 rounded-full border border-slate-700" data-alt="User avatar rank 6" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDc3LXzT0MZrPUF-3BRH-4AWruncBQUnBAn_Jq42mIAWtvYYEDkaqcwUWnnZOvGguztKmFUyV0Pe04ykg8EmzqZo7OQuFXW8M07k8TIeoU05HVZKoCXcHsLwHcQSdYQ1KwA3iX3VDEI-kpsu4fLAlkcQwQMgi1wBHbxXRjOcnuOXWIOumDdjdIUHiXkk2NZ_qEdOTPklwweKAaKbk6-mU2v-p-dv-erAzVjqNTyjJijaTAziezJWGSeU9ZBfKgRlPcFb6cOk8nISgkf"/>
+<span class="font-medium">נועה קירל</span>
+</div>
+</td>
+<td class="px-4 py-4 text-left font-mono text-primary">10,800</td>
+</tr>
+<tr class="hover:bg-primary/5 transition-colors group">
+<td class="px-4 py-4 text-slate-400 font-bold">7</td>
+<td class="px-4 py-4">
+<div class="flex items-center gap-3">
+<img alt="Avatar" class="size-8 rounded-full border border-slate-700" data-alt="User avatar rank 7" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBHmGo6nW4cOuz7AL9TJcAkZB7gJAU0G0_u8eHLLIjjUHaTppaYQ7AoFPZnyRt49ngDvrIU7Ws1JEnZbVnEMOQDWxZpkGawPypTpajyWCqpDEZ3D6ndTzrH68UpBZgfiEAb4wPuHCIo1LHGLFlz7XJWhgSlWDJOGDF8W1sjAZa8L3RJiCOSIO83fRVa8YqR7qjHmGa9OgaqV8Sn4_2Nxtr62PBQIyirz1q5FHE6cmL1xe1F6fd9UEbFJyu4dC8UCDorVtM9yTS1x5BM"/>
+<span class="font-medium">עומר אדם</span>
+</div>
+</td>
+<td class="px-4 py-4 text-left font-mono text-primary">9,950</td>
+</tr>
+<tr class="hover:bg-primary/5 transition-colors group">
+<td class="px-4 py-4 text-slate-400 font-bold">8</td>
+<td class="px-4 py-4">
+<div class="flex items-center gap-3">
+<img alt="Avatar" class="size-8 rounded-full border border-slate-700" data-alt="User avatar rank 8" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDF2NcXvSaAP5ucuWc6SbYfHfTc7a8udx4gMfEaZrKsFh3_ILZHKsz_FyOafsOJmCi6rLRNAwfDpBTh7NJlaXAP2SxRiFbDfgYQJQi9ScxjwrMZE8oMuv0_aPeHx6mRxGu1p22_PvBMNpIYu6cJneNMQk8F2K-BHus-kka_XYGP5XLnQPRv-FjjqyxHT_v9mONPwR-sUiV8_Kjg6NIEnBMnCi8aMJ0BskNzb327YDMDoOK3E4N8skIaNPlzZIyohzK9qJRKsnYhaV_-"/>
+<span class="font-medium">גלית לוי</span>
+</div>
+</td>
+<td class="px-4 py-4 text-left font-mono text-primary">9,400</td>
+</tr>
+<tr class="hover:bg-primary/5 transition-colors group">
+<td class="px-4 py-4 text-slate-400 font-bold">9</td>
+<td class="px-4 py-4">
+<div class="flex items-center gap-3">
+<img alt="Avatar" class="size-8 rounded-full border border-slate-700" data-alt="User avatar rank 9" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAAg7XgM0aGse9WvQLBro7aIFyb3BVv0Vv1KP4XrZBXN9y_uJR5PVc8bxD78y9g13Ulq0KANC6_t7gGmUhUoEEnxxrvBYfp0RRJoY2mtAy1DLtK2sK3lupeerOGauLhkn9Nc3smMHRF_z9bJzqSOz692ugAGxAlQ7pnO-s3tx927PeMebUF8jZ-0Zgz8-Cdwcv0T6MQ-IUDJDFJmFU0N0vLGtN37hC6MtCMnMVDvo2qTAxLieZgLBhwESdSO3kCMYm4gWCG1nQcW-Vj"/>
+<span class="font-medium">רון חולדאי</span>
+</div>
+</td>
+<td class="px-4 py-4 text-left font-mono text-primary">8,700</td>
+</tr>
+<tr class="hover:bg-primary/5 transition-colors group">
+<td class="px-4 py-4 text-slate-400 font-bold">10</td>
+<td class="px-4 py-4">
+<div class="flex items-center gap-3">
+<img alt="Avatar" class="size-8 rounded-full border border-slate-700" data-alt="User avatar rank 10" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAeHPWc9vqjCBeTJnp84AXacNWx2AqiMK9Eog0iCja3P7Tme0rdzEKoPCsN_N0-njW7uJ3mbmgcZCpj_Z-UyiTJulVy5OtYc20LNQj9JxnKfyskf4olXG1YIIrpvbWhz5EHmL5a3n4rDs4DE4BWb6kZSfDKLeXMfZRS5RfedEwaGCqi_mQm0KZIi47ctllNsQaujgY9h_xDVcZLvhsTl-S3tLZsV1vlu8cLGlJkK3B34i1oINOoK43gTMnmo-FBOiJbTW-8OIGaj3x9"/>
+<span class="font-medium">אילן מסיקה</span>
+</div>
+</td>
+<td class="px-4 py-4 text-left font-mono text-primary">8,250</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section class="lg:col-span-7 flex flex-col gap-8">
+<div class="bg-card-dark rounded-xl border border-slate-800 p-6 relative overflow-hidden">
+<div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-primary to-transparent"></div>
+<div class="flex flex-col md:flex-row gap-6 items-start">
+<div class="relative">
+<div class="size-24 rounded-full border-4 border-primary/20 p-1">
+<img alt="" class="w-full h-full object-cover rounded-full" data-cx-bind="avatar" src="assets/img/logo-128.webp"/>
+</div>
+<span class="absolute bottom-1 right-1 bg-green-500 size-4 rounded-full border-2 border-card-dark"></span>
+</div>
+<div class="flex-1">
+<div class="flex flex-wrap items-center gap-3 mb-1">
+<h2 class="text-2xl font-bold" data-cx-bind="name">הסוכן שלך</h2>
+<span class="bg-primary/10 text-primary text-xs px-2 py-0.5 rounded font-bold border border-primary/20" data-cx-bind="title">טירון</span>
+</div>
+<p class="text-slate-400 text-sm mb-4">התמחות: <span data-cx-bind="class">סוכן</span> · עוד <span class="font-mono text-primary" data-cx-bind="next">0</span> XP לרמה הבאה</p>
+<div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+<div class="bg-slate-900/50 p-3 rounded-lg border border-slate-800">
+<p class="text-slate-500 text-xs mb-1">רמה</p>
+<p class="text-lg font-bold text-slate-100 font-mono" data-cx-bind="lvl">1</p>
+</div>
+<div class="bg-slate-900/50 p-3 rounded-lg border border-slate-800">
+<p class="text-slate-500 text-xs mb-1">XP</p>
+<p class="text-lg font-bold text-slate-100 font-mono" data-cx-bind="xp">0</p>
+</div>
+<div class="bg-slate-900/50 p-3 rounded-lg border border-slate-800">
+<p class="text-slate-500 text-xs mb-1">רצף</p>
+<p class="text-lg font-bold text-orange-500 flex items-center gap-1">12 <span class="material-symbols-outlined text-sm">local_fire_department</span></p>
+</div>
+<div class="bg-slate-900/50 p-3 rounded-lg border border-slate-800">
+<p class="text-slate-500 text-xs mb-1">דירוג עולמי</p>
+<p class="text-lg font-bold text-primary font-mono" id="cx-lb-rank">#–</p>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+<div class="flex flex-col gap-4">
+<h3 class="text-lg font-bold flex items-center gap-2">
+<span class="material-symbols-outlined text-primary">verified</span>
+                            הישגים מיוחדים
+                        </h3>
+<div class="grid grid-cols-2 gap-4">
+<div class="bg-accent-purple/40 border border-primary/20 p-4 rounded-xl flex flex-col items-center text-center gap-2">
+<div class="size-12 bg-primary/10 rounded-full flex items-center justify-center text-primary border border-primary/30">
+<span class="material-symbols-outlined text-2xl">shield</span>
+</div>
+<p class="text-xs font-bold text-slate-100">Firewall Master</p>
+<p class="text-[10px] text-slate-400">חסימת 1,000 התקפות</p>
+</div>
+<div class="bg-slate-800/20 border border-slate-700 p-4 rounded-xl flex flex-col items-center text-center gap-2">
+<div class="size-12 bg-slate-700/30 rounded-full flex items-center justify-center text-slate-400">
+<span class="material-symbols-outlined text-2xl">bolt</span>
+</div>
+<p class="text-xs font-bold text-slate-100">Quick Debugger</p>
+<p class="text-[10px] text-slate-400">תיקון באג ב-5 שניות</p>
+</div>
+<div class="bg-slate-800/20 border border-slate-700 p-4 rounded-xl flex flex-col items-center text-center gap-2">
+<div class="size-12 bg-slate-700/30 rounded-full flex items-center justify-center text-slate-400">
+<span class="material-symbols-outlined text-2xl">code</span>
+</div>
+<p class="text-xs font-bold text-slate-100">Clean Coder</p>
+<p class="text-[10px] text-slate-400">0 טעויות ב-10 אתגרים</p>
+</div>
+<div class="bg-slate-800/20 border border-slate-700 p-4 rounded-xl flex flex-col items-center text-center gap-2">
+<div class="size-12 bg-slate-700/30 rounded-full flex items-center justify-center text-slate-400">
+<span class="material-symbols-outlined text-2xl">group</span>
+</div>
+<p class="text-xs font-bold text-slate-100">Team Mentor</p>
+<p class="text-[10px] text-slate-400">עזרה ל-50 שחקנים</p>
+</div>
+</div>
+</div>
+<div class="flex flex-col gap-4">
+<h3 class="text-lg font-bold flex items-center gap-2">
+<span class="material-symbols-outlined text-primary">insights</span>
+                            מפת כישורים
+                        </h3>
+<div class="bg-card-dark rounded-xl border border-slate-800 p-6 flex flex-col items-center justify-center h-full relative overflow-hidden">
+<div class="absolute inset-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-primary/5 via-transparent to-transparent"></div>
+<div class="relative w-40 h-40">
+<div class="radar-grid absolute inset-0 border border-slate-700 opacity-20"></div>
+<div class="radar-grid absolute inset-4 border border-slate-700 opacity-20"></div>
+<div class="radar-grid absolute inset-8 border border-slate-700 opacity-20"></div>
+<div class="radar-grid absolute inset-0 bg-primary/20" style="clip-path: polygon(50% 10%, 90% 40%, 75% 85%, 25% 90%, 15% 35%);"></div>
+<span class="absolute -top-6 left-1/2 -translate-x-1/2 text-[10px] text-slate-400 font-bold">FRONTEND</span>
+<span class="absolute top-1/4 -right-10 text-[10px] text-slate-400 font-bold">BACKEND</span>
+<span class="absolute -bottom-6 right-0 text-[10px] text-slate-400 font-bold">SECURITY</span>
+<span class="absolute -bottom-6 left-0 text-[10px] text-slate-400 font-bold">DEVOPS</span>
+<span class="absolute top-1/4 -left-10 text-[10px] text-slate-400 font-bold">UI/UX</span>
+</div>
+</div>
+</div>
+</div>
+<div class="flex flex-col gap-4">
+<h3 class="text-lg font-bold flex items-center gap-2">
+<span class="material-symbols-outlined text-primary">history</span>
+                        משחקים אחרונים
+                    </h3>
+<div class="bg-card-dark rounded-xl border border-slate-800 overflow-hidden divide-y divide-slate-800">
+<div class="p-4 flex items-center justify-between hover:bg-slate-800/30 transition-colors">
+<div class="flex items-center gap-4">
+<div class="size-10 bg-green-500/10 text-green-500 rounded-lg flex items-center justify-center">
+<span class="material-symbols-outlined">check_circle</span>
+</div>
+<div>
+<p class="text-sm font-bold">ניצחון בדו-קרב אבטחה</p>
+<p class="text-xs text-slate-500">נגד: דניאל אברהם</p>
+</div>
+</div>
+<div class="text-left">
+<p class="text-sm font-mono text-primary font-bold">+450 XP</p>
+<p class="text-[10px] text-slate-500">לפני 2 שעות</p>
+</div>
+</div>
+<div class="p-4 flex items-center justify-between hover:bg-slate-800/30 transition-colors">
+<div class="flex items-center gap-4">
+<div class="size-10 bg-green-500/10 text-green-500 rounded-lg flex items-center justify-center">
+<span class="material-symbols-outlined">check_circle</span>
+</div>
+<div>
+<p class="text-sm font-bold">אתגר יומי: React Hooks</p>
+<p class="text-xs text-slate-500">קושי: בינוני</p>
+</div>
+</div>
+<div class="text-left">
+<p class="text-sm font-mono text-primary font-bold">+150 XP</p>
+<p class="text-[10px] text-slate-500">לפני 5 שעות</p>
+</div>
+</div>
+<div class="p-4 flex items-center justify-between hover:bg-slate-800/30 transition-colors">
+<div class="flex items-center gap-4">
+<div class="size-10 bg-red-500/10 text-red-500 rounded-lg flex items-center justify-center">
+<span class="material-symbols-outlined">cancel</span>
+</div>
+<div>
+<p class="text-sm font-bold">הפסד בדו-קרב אלגוריתמים</p>
+<p class="text-xs text-slate-500">נגד: מיכל לוי</p>
+</div>
+</div>
+<div class="text-left">
+<p class="text-sm font-mono text-slate-500 font-bold">-50 XP</p>
+<p class="text-[10px] text-slate-500">אתמול</p>
+</div>
+</div>
+</div>
+<button class="w-full py-3 text-sm text-slate-400 hover:text-primary border border-dashed border-slate-700 rounded-xl transition-all hover:bg-primary/5">צפה בכל ההיסטוריה</button>
+</div>
+</section>
+</main>
+<footer class="mt-auto border-t border-slate-800 bg-background-dark py-8 px-12 text-center text-slate-500 text-sm">
+<div class="flex flex-col md:flex-row items-center justify-between gap-4 max-w-7xl mx-auto w-full">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary text-xl">terminal</span>
+<span class="font-bold text-slate-300">TechArena 2024</span>
+</div>
+<div class="flex gap-6">
+<a class="hover:text-primary transition-colors" href="#">תנאי שימוש</a>
+<a class="hover:text-primary transition-colors" href="#">פרטיות</a>
+<a class="hover:text-primary transition-colors" href="#">עזרה</a>
+</div>
+<p>© כל הזכויות שמורות למפתחי המחר</p>
+</div>
+</footer>
+</div>
+
+<script>
+/* Puts the signed-in agent into the top-10 table by their real XP (cyber_agent_xp). Read-only. */
+(function () {
+  function place() {
+    var tbody = document.querySelector('main table tbody'); if (!tbody || !window.CyberUI) return;
+    var s = CyberUI.stats(); if (!s.name) return;
+    var old = tbody.querySelector('.cx-me-row'); if (old) old.remove();
+    var rows = [].slice.call(tbody.rows);
+    var xpOf = function (r) { return parseInt(r.cells[2].textContent.replace(/[^0-9]/g, ''), 10) || 0; };
+    var pos = 1 + rows.filter(function (r) { return xpOf(r) > s.xp; }).length;
+    var tr = document.createElement('tr');
+    tr.className = 'cx-me-row transition-colors';
+    tr.innerHTML = '<td class="px-4 py-4 font-bold text-primary"></td><td class="px-4 py-4"><div class="flex items-center gap-3">' +
+      '<img alt="" class="size-8 rounded-full border border-primary/40"><span class="font-bold text-white"></span><span class="cx-you">את/ה</span></div></td>' +
+      '<td class="px-4 py-4 text-left font-mono text-primary font-bold"></td>';
+    tr.cells[0].textContent = pos;
+    tr.querySelector('img').src = CyberUI.avatar(s.name);
+    tr.querySelector('span').textContent = s.name;
+    tr.cells[2].textContent = s.xp.toLocaleString();
+    if (pos <= rows.length) tbody.insertBefore(tr, rows[pos - 1]); else tbody.appendChild(tr);
+    // renumber the rows after the agent
+    [].slice.call(tbody.rows).forEach(function (r, i) {
+      if (r === tr || i < pos - 1) return;
+      var c = r.cells[0], badge = c.querySelector('span');
+      (badge || c).textContent = i + 1;
+    });
+    ['cx-lb-rank', 'cx-lb-rank2'].forEach(function (id) { var r = document.getElementById(id); if (r) r.textContent = '#' + pos; });
+    tbody.dataset.cxXp = s.xp;
+  }
+  window.addEventListener('load', place);
+  setInterval(function () {
+    var t = document.querySelector('main table tbody');
+    if (t && window.CyberUI && String(CyberUI.stats().xp) !== t.dataset.cxXp) place();
+  }, 1500);
+})();
+</script>
+</body></html>

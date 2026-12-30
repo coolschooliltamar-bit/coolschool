@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html class="dark" dir="rtl" lang="he">
+<head>
+    <meta charset="utf-8"/>
+    <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script src="assets/cyber-theme.js"></script>
+    <link rel="stylesheet" href="assets/cyber-ui.css"/>
+    <script src="assets/cyber-ui.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+
+
+<script>
+    // ... פונקציות קיימות (log, checkSession) ...
+
+    // --- 1. פונקציית עדכון הסטטיסטיקות (כאן!) ---
+    function refreshAgentStats() {
+        const xp = parseInt(localStorage.getItem('cyber_agent_xp')) || 0;
+        const agentClass = localStorage.getItem('cyber_agent_class') || 'Agent';
+        
+        // חישוב רמה
+        const level = Math.floor(Math.sqrt(xp / 100)) || 1;
+
+        // עדכון ב-Nav Bar
+        const navLevel = document.getElementById('nav-user-level');
+        if (navLevel) navLevel.innerText = `LEVEL ${level}_${agentClass.toUpperCase()}`;
+
+        // עדכון ב-Dashboard (הדרגה שליד ה-Global Rank)
+        const dashLevel = document.getElementById('dashboard-user-level'); 
+        if (dashLevel) dashLevel.innerText = `RANK: LVL ${level}`;
+    }
+
+    // --- 2. פונקציית הוספת XP (בונוס - כדי שתוכל להשתמש בה) ---
+    function addXP(amount) {
+        let currentXP = parseInt(localStorage.getItem('cyber_agent_xp')) || 0;
+        localStorage.setItem('cyber_agent_xp', currentXP + amount);
+        refreshAgentStats(); // עדכון ויזואלי מיידי
+    }
+
+    // --- 3. הפעלה בטעינת הדף ---
+    window.onload = function() {
+        const savedName = localStorage.getItem('cyber_agent_name');
+        const isSessionValid = checkSession();
+
+        if (savedName && isSessionValid) {
+            const overlay = document.getElementById('auth-overlay');
+            if (overlay) overlay.remove();
+            document.body.classList.remove('locked');
+
+            // קריאה לפונקציית העדכון מיד עם העלייה
+            refreshAgentStats(); 
+            
+            // שאר עדכוני ה-UI...
+            document.getElementById('nav-user-name').innerText = savedName;
+            document.getElementById('nav-user-avatar').src = `https://api.dicebear.com/7.x/avataaars/svg?seed=${savedName}`;
+            localStorage.setItem('cyber_auth_time', new Date().getTime());
+        }
+    }
+</script>
+
+    <style>
+        @keyframes pulse-glow {
+            0%, 100% { opacity: 0.5; transform: scale(1); }
+            50% { opacity: 0.8; transform: scale(1.05); }
+        }
+        .glow-effect { animation: pulse-glow 3s infinite; }
+        .glass-panel {
+            background: rgba(16, 31, 34, 0.8);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+        }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #0a1214; }
+        ::-webkit-scrollbar-thumb { background: #25d1f4; border-radius: 10px; }
+    </style>
+    <script>
+    // בדיקה מיידית - האם הסוכן מאומת?
+    (function() {
+        const agentActive = localStorage.getItem('cyber_agent_name');
+        
+        if (!agentActive) {
+            // אם אין שם סוכן ב-Storage, שלח אותו חזרה לדף הכניסה
+            // וודא שהנתיב ל-dashboard.html נכון
+            window.location.href = 'index.html'; 
+        }
+    })();
+</script>
+</head>
+<body class="bg-background-dark text-slate-300 font-sans min-h-screen flex flex-col">
+<div id="cx-nav"></div>
+
+    
+
+<section class="cx-pagehead " style="--cx-accent:#c08bff">
+  <div class="cx-pagehead__ic"><span class="material-symbols-outlined" aria-hidden="true">storefront</span></div>
+  <div class="cx-pagehead__txt">
+    <p class="cx-crumbs"><a href="index.html">Cyber_OS</a> / קהילה ודירוג</p>
+    <h1>נשקייה</h1>
+    <p>ערכות נושא, אווטארים וכלים לסוכן. הכול נקנה ב-XP שצברת במשימות ובאקדמיה.</p>
+  </div>
+  <div class="cx-pagehead__stats"><div class="cx-stat cx-stat--accent"><small>ה-XP שלך</small><b data-cx-bind="xp">0</b></div><div class="cx-stat cx-stat--purple"><small>דרגה</small><b data-cx-bind="title">טירון</b></div></div>
+</section>
+
+    <main class="flex-1 flex overflow-hidden">
+        <aside class="w-72 border-l border-white/5 bg-surface-dark/50 p-6 hidden lg:block overflow-y-auto">
+            <div class="mb-10">
+                <h3 class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-6 italic">// קטגוריות</h3>
+                <nav class="space-y-2">
+                    <button class="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-primary/10 text-primary border border-primary/20 transition-all">
+                        <span class="material-symbols-outlined text-sm">grid_view</span>
+                        <span class="text-sm font-bold">הכל</span>
+                    </button>
+                    <button class="w-full flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-white/5 text-slate-400 hover:text-white transition-all">
+                        <span class="material-symbols-outlined text-sm">palette</span>
+                        <span class="text-sm font-bold">ערכות נושא (Themes)</span>
+                    </button>
+                    <button class="w-full flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-white/5 text-slate-400 hover:text-white transition-all">
+                        <span class="material-symbols-outlined text-sm">military_tech</span>
+                        <span class="text-sm font-bold">תגים ומדליות</span>
+                    </button>
+                    <button class="w-full flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-white/5 text-slate-400 hover:text-white transition-all">
+                        <span class="material-symbols-outlined text-sm">terminal</span>
+                        <span class="text-sm font-bold">תוספי טרמינל</span>
+                    </button>
+                    <button class="w-full flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-white/5 text-slate-400 hover:text-white transition-all">
+                        <span class="material-symbols-outlined text-sm">auto_fix_high</span>
+                        <span class="text-sm font-bold">שיפורי PvP</span>
+                    </button>
+                </nav>
+            </div>
+
+            <div class="p-4 rounded-2xl bg-gradient-to-br from-primary/10 to-transparent border border-primary/10">
+                <h4 class="text-sm font-bold text-white mb-2 italic">מבצע זמן מוגבל!</h4>
+                <p class="text-xs text-slate-400 leading-relaxed mb-4">קנה את ערכת ה-"Hacker Pro" וקבל 20% הנחה על כל תוספי הטרמינל.</p>
+                <div class="flex items-center gap-2 text-primary font-mono text-xs">
+                    <span class="material-symbols-outlined text-xs">schedule</span>
+                    <span>נשאר: 04:22:15</span>
+                </div>
+            </div>
+        </aside>
+
+        <section class="flex-1 overflow-y-auto p-8 bg-[radial-gradient(circle_at_top_right,_var(--tw-gradient-stops))] from-primary/5 via-transparent to-transparent">
+            
+            <div class="relative w-full h-64 rounded-3xl overflow-hidden mb-12 border border-white/5 group">
+                <div class="absolute inset-0 bg-gradient-to-r from-background-dark via-background-dark/40 to-transparent z-10"></div>
+                <img src="assets/img/hero.webp" alt="" class="absolute inset-0 w-full h-full object-cover opacity-50 group-hover:scale-105 transition-transform duration-700" alt="banner"/>
+                <div class="relative z-20 h-full flex flex-col justify-center p-12">
+                    <span class="px-3 py-1 bg-primary text-background-dark text-[10px] font-bold rounded-full w-fit mb-4">מומלץ השבוע</span>
+                    <h2 class="text-4xl font-display font-extrabold text-white mb-4">ערכת הקיץ: <span class="text-primary tracking-tighter">NEON STRIKE</span></h2>
+                    <p class="max-w-md text-slate-400 text-sm leading-relaxed mb-6">הפוך את סביבת העבודה שלך לזירת קרב עתידנית עם אפקטים של תאורת ניאון משתנה וסאונד מותאם אישית.</p>
+                    <button class="flex items-center gap-3 px-8 py-3 bg-white text-background-dark font-bold rounded-xl hover:bg-primary transition-all w-fit group">
+                        בדוק עכשיו
+                        <span class="material-symbols-outlined group-hover:translate-x-[-4px] transition-transform">arrow_back</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="flex items-center justify-between mb-8">
+                <h3 class="text-xl font-bold text-white italic">כל השדרוגים <span class="text-slate-600 text-sm font-normal mr-2">(24 פריטים נמצאו)</span></h3>
+                <div class="flex gap-4">
+                    <select class="bg-card-dark border border-white/10 rounded-lg text-xs px-4 py-2 text-slate-400 focus:outline-none focus:border-primary">
+                        <option>הכי פופולרי</option>
+                        <option>מחיר: מהנמוך לגבוה</option>
+                        <option>מחיר: מהגבוה לנמוך</option>
+                        <option>חדש באתר</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+                <div class="bg-card-dark border border-white/5 rounded-2xl overflow-hidden group hover:border-primary/50 transition-all shadow-xl hover:shadow-primary/5">
+                    <div class="relative aspect-video bg-background-dark flex items-center justify-center p-8 overflow-hidden">
+                        <div class="absolute inset-0 bg-gradient-to-t from-card-dark to-transparent opacity-60"></div>
+                        <span class="material-symbols-outlined text-6xl text-primary opacity-40 group-hover:scale-110 group-hover:opacity-100 transition-all duration-500">code_blocks</span>
+                        <div class="absolute top-4 right-4 px-2 py-1 bg-primary/20 border border-primary/20 rounded text-[10px] text-primary font-mono uppercase">נפוץ (Common)</div>
+                    </div>
+                    <div class="p-6">
+                        <div class="flex justify-between items-start mb-2">
+                            <h4 class="text-lg font-bold text-white group-hover:text-primary transition-colors">Syntax Highlighter v2</h4>
+                            <span class="text-primary font-mono font-bold">1,200 XP</span>
+                        </div>
+                        <p class="text-xs text-slate-500 mb-6 leading-relaxed">צביעת קוד משופרת לטרמינל ה-PvP עם תמיכה ב-24 שפות תכנות חדשות.</p>
+                        <div class="flex gap-3 mt-auto">
+                            <button class="flex-1 py-3 bg-white/5 hover:bg-primary hover:text-black font-bold text-xs rounded-xl transition-all">רכוש עכשיו</button>
+                            <button class="px-3 py-3 bg-white/5 hover:bg-white/10 rounded-xl transition-all text-slate-400">
+                                <span class="material-symbols-outlined text-sm italic">visibility</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-card-dark border border-secondary/30 rounded-2xl overflow-hidden group hover:border-secondary transition-all shadow-xl hover:shadow-secondary/5">
+                    <div class="relative aspect-video bg-background-dark flex items-center justify-center p-8 overflow-hidden">
+                        <div class="absolute inset-0 bg-gradient-to-t from-card-dark to-transparent opacity-60"></div>
+                        <span class="material-symbols-outlined text-6xl text-secondary opacity-40 group-hover:scale-110 group-hover:opacity-100 transition-all duration-500">token</span>
+                        <div class="absolute top-4 right-4 px-2 py-1 bg-secondary/20 border border-secondary/20 rounded text-[10px] text-secondary font-mono uppercase font-bold">אפי (Epic)</div>
+                    </div>
+                    <div class="p-6">
+                        <div class="flex justify-between items-start mb-2">
+                            <h4 class="text-lg font-bold text-white group-hover:text-secondary transition-colors">Cyber Ghost Avatar</h4>
+                            <span class="text-secondary font-mono font-bold">8,500 XP</span>
+                        </div>
+                        <p class="text-xs text-slate-500 mb-6 leading-relaxed">אווטאר מונפש עם אפקט גליץ' יוקרתי המופיע בלוח התוצאות ובקרבות PvP.</p>
+                        <div class="flex gap-3 mt-auto">
+                            <button class="flex-1 py-3 bg-secondary/10 hover:bg-secondary text-secondary hover:text-black font-bold text-xs rounded-xl transition-all border border-secondary/20">רכוש עכשיו</button>
+                            <button class="px-3 py-3 bg-white/5 hover:bg-white/10 rounded-xl transition-all text-slate-400">
+                                <span class="material-symbols-outlined text-sm italic">visibility</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-card-dark border border-accent-red/30 rounded-2xl overflow-hidden group hover:border-accent-red transition-all shadow-xl hover:shadow-accent-red/5">
+                    <div class="relative aspect-video bg-background-dark flex items-center justify-center p-8 overflow-hidden">
+                        <div class="absolute inset-0 bg-gradient-to-t from-card-dark to-transparent opacity-60"></div>
+                        <span class="material-symbols-outlined text-6xl text-accent-red opacity-40 group-hover:scale-110 group-hover:opacity-100 transition-all duration-500">Skull</span>
+                        <div class="absolute top-4 right-4 px-2 py-1 bg-accent-red/20 border border-accent-red/20 rounded text-[10px] text-accent-red font-mono uppercase font-bold glow-effect">אגדי (Legendary)</div>
+                    </div>
+                    <div class="p-6">
+                        <div class="flex justify-between items-start mb-2">
+                            <h4 class="text-lg font-bold text-white group-hover:text-accent-red transition-colors">Virus Injector Skin</h4>
+                            <span class="text-accent-red font-mono font-bold">25,000 XP</span>
+                        </div>
+                        <p class="text-xs text-slate-500 mb-6 leading-relaxed">עיצוב טרמינל אדום-דם אקסקלוסיבי. משנה את כל האייקונים במערכת למראה האקרים מסוכן.</p>
+                        <div class="flex gap-3 mt-auto">
+                            <button class="flex-1 py-3 bg-accent-red/10 hover:bg-accent-red text-accent-red hover:text-black font-bold text-xs rounded-xl transition-all border border-accent-red/20">רכוש עכשיו</button>
+                            <button class="px-3 py-3 bg-white/5 hover:bg-white/10 rounded-xl transition-all text-slate-400">
+                                <span class="material-symbols-outlined text-sm italic">visibility</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-card-dark border border-white/5 rounded-2xl overflow-hidden group hover:border-primary/50 transition-all opacity-80 hover:opacity-100">
+                    <div class="relative aspect-video bg-background-dark flex items-center justify-center p-8 overflow-hidden">
+                        <span class="material-symbols-outlined text-6xl text-slate-700">security</span>
+                    </div>
+                    <div class="p-6">
+                        <h4 class="text-lg font-bold text-white mb-1">Firewall Booster</h4>
+                        <p class="text-xs text-slate-500 mb-6 italic">בקרוב במלאי...</p>
+                        <button disabled class="w-full py-3 bg-slate-800 text-slate-500 font-bold text-xs rounded-xl cursor-not-allowed italic">חסר במלאי</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <aside class="w-80 border-r border-white/5 bg-surface-dark/50 p-6 hidden xl:block overflow-y-auto">
+            <h3 class="text-xs font-bold text-slate-500 uppercase tracking-widest mb-6 italic">// שדרוגים פעילים</h3>
+            
+            <div class="space-y-4 mb-10">
+                <div class="p-4 bg-background-dark border border-white/5 rounded-xl flex items-center gap-4 group">
+                    <div class="size-10 rounded-lg bg-primary/10 flex items-center justify-center text-primary group-hover:scale-110 transition-transform">
+                        <span class="material-symbols-outlined text-sm italic">dark_mode</span>
+                    </div>
+                    <div>
+                        <p class="text-xs font-bold text-white">Dark-Vortex Theme</p>
+                        <p class="text-[10px] text-primary uppercase font-mono">פעיל כעת</p>
+                    </div>
+                </div>
+
+                <div class="p-4 bg-background-dark border border-white/5 rounded-xl flex items-center gap-4 opacity-60">
+                    <div class="size-10 rounded-lg bg-slate-800 flex items-center justify-center text-slate-500">
+                        <span class="material-symbols-outlined text-sm italic">speed</span>
+                    </div>
+                    <div>
+                        <p class="text-xs font-bold text-white">Speed Coder v1</p>
+                        <p class="text-[10px] text-slate-500 uppercase font-mono">לא פעיל</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="p-6 bg-primary/5 rounded-2xl border border-primary/10 mt-auto">
+                <div class="flex items-center gap-3 mb-4 text-primary">
+                    <span class="material-symbols-outlined text-sm italic">info</span>
+                    <span class="text-xs font-bold uppercase tracking-wider italic">הודעת מערכת</span>
+                </div>
+                <p class="text-xs text-slate-400 leading-relaxed italic">
+                    "כל הרכישות בנשקייה הן קבועות ומשויכות ל-UUID של המשתמש שלך. לא ניתן לבצע החזרים לאחר פתיחת חבילה."
+                </p>
+            </div>
+        </aside>
+    </main>
+
+    <footer class="h-10 bg-surface-dark border-t border-white/5 flex items-center justify-between px-6 text-[10px] font-mono text-slate-500">
+        <div class="flex items-center gap-6">
+            <div class="flex items-center gap-2">
+                <span class="size-2 rounded-full bg-primary glow-effect"></span>
+                <span>STORE_SERVER: ONLINE</span>
+            </div>
+            <div class="flex items-center gap-2">
+                <span class="material-symbols-outlined text-[12px] italic">database</span>
+                <span>DB_CONNECTION: SECURE</span>
+            </div>
+        </div>
+        <div class="flex items-center gap-4 tracking-widest uppercase italic">
+            <span>© 2024 cyber_os_v2.0</span>
+            <span class="text-primary font-bold">Encrypted Connection</span>
+        </div>
+    </footer>
+
+</body>
+</html>

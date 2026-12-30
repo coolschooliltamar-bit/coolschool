@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<html class="dark" dir="rtl" lang="he">
+<head>
+    <meta charset="utf-8"/>
+    <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+    <title>Cyber_OS // Mission Control Hub Premium</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script src="assets/cyber-theme.js"></script>
+    <link rel="stylesheet" href="assets/cyber-ui.css"/>
+    <script src="assets/cyber-ui.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+
+    <style>
+        .neon-border {
+            box-shadow: 0 0 15px rgba(37, 209, 244, 0.15), inset 0 0 15px rgba(37, 209, 244, 0.05);
+        }
+        .text-glow {
+            text-shadow: 0 0 10px rgba(37, 209, 244, 0.6);
+        }
+        
+        .crt-overlay::after {
+            content: " ";
+            display: block;
+            position: fixed;
+            top: 0; left: 0; bottom: 0; right: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            z-index: 9999;
+            background-size: 100% 4px, 6px 100%;
+            pointer-events: none;
+        }
+
+        @keyframes scanline-anim {
+            0% { transform: translateY(-100%); }
+            100% { transform: translateY(100%); }
+        }
+        .scanline-effect::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(to bottom, transparent, rgba(37, 209, 244, 0.04), transparent);
+            animation: scanline-anim 6s linear infinite;
+            pointer-events: none;
+        }
+
+        .terminal-scroll::-webkit-scrollbar { width: 4px; }
+        .terminal-scroll::-webkit-scrollbar-thumb { background: #25d1f4; border-radius: 4px; }
+        .terminal-scroll::-webkit-scrollbar-track { background: rgba(255,255,255,0.02); }
+
+        .mission-card-animated {
+            transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+        }
+        .mission-card-animated:hover {
+            transform: translateY(-4px);
+            border-color: #25d1f4;
+            background: rgba(37, 209, 244, 0.02);
+            box-shadow: 0 10px 25px rgba(37, 209, 244, 0.08);
+        }
+
+        .nav-link {
+            padding: 0.5rem 1.25rem;
+            border-radius: 0.75rem;
+            font-size: 0.875rem;
+            font-weight: 700;
+            color: #64748b;
+            transition: all 0.2s ease-in-out;
+            white-space: nowrap;
+        }
+        .nav-link:hover, .nav-link.active {
+            color: #25d1f4;
+            background: rgba(37, 209, 244, 0.1);
+            text-shadow: 0 0 8px rgba(37, 209, 244, 0.3);
+        }
+
+        .grid-bg {
+            background-image: linear-gradient(to right, rgba(37, 209, 244, 0.03) 1px, transparent 1px), linear-gradient(to bottom, rgba(37, 209, 244, 0.03) 1px, transparent 1px);
+            background-size: 32px 32px;
+        }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+    </style>
+</head>
+<body class="bg-background-dark text-slate-300 font-sans min-h-screen crt-overlay overflow-x-hidden relative grid-bg">
+<div id="cx-nav"></div>
+
+    <canvas id="matrix-canvas" class="fixed inset-0 pointer-events-none opacity-[0.05] z-0"></canvas>
+
+
+<section class="cx-pagehead ">
+  <div class="cx-pagehead__ic"><span class="material-symbols-outlined" aria-hidden="true">assignment</span></div>
+  <div class="cx-pagehead__txt">
+    <p class="cx-crumbs"><a href="index.html">Cyber_OS</a> / ראשי</p>
+    <h1>משימות</h1>
+    <p>משימות יומיות שמתחלפות כל יום ומסלול חודשי של 60 משימות. כל משימה מוסיפה XP.</p>
+  </div>
+  <div class="cx-pagehead__stats"><div class="cx-stat cx-stat--accent"><small>ה-XP שלך</small><b data-cx-bind="xp">0</b></div><div class="cx-stat "><small>רמה</small><b data-cx-bind="lvl">1</b></div><div class="cx-stat "><small>לרמה הבאה</small><b data-cx-bind="next">0</b></div></div>
+</section>
+    <main class="max-w-[1700px] mx-auto p-6 md:p-8 grid grid-cols-1 xl:grid-cols-12 gap-8 relative z-10">
+        
+        <section class="xl:col-span-4 space-y-6">
+            <div class="bg-surface-dark border border-white/10 rounded-3xl p-6 relative overflow-hidden neon-border">
+                <div class="absolute top-0 left-0 w-full h-[2px] bg-gradient-to-r from-primary via-secondary to-primary"></div>
+                
+                <div class="flex justify-between items-center mb-6">
+                    <h3 class="text-xs font-black text-slate-400 uppercase tracking-widest font-mono">// MONTHLY PROGRESS METRICS</h3>
+                    <span class="px-2 py-0.5 bg-secondary/10 border border-secondary/20 text-secondary text-[10px] font-mono rounded-md uppercase">60 Tasks loaded</span>
+                </div>
+                
+                <div class="relative size-44 mx-auto mb-6 flex items-center justify-center">
+                    <svg class="size-full rotate-[-90deg]">
+                        <circle cx="88" cy="88" r="76" stroke="currentColor" stroke-width="6" fill="transparent" class="text-white/5"></circle>
+                        <circle cx="88" cy="88" r="76" stroke="currentColor" stroke-width="8" fill="transparent" stroke-dasharray="477.5" stroke-dashoffset="310" class="text-secondary transition-all duration-1000 drop-shadow-[0_0_8px_rgba(168,85,247,0.5)]"></circle>
+                    </svg>
+                    <div class="absolute inset-0 flex flex-col items-center justify-center">
+                        <span id="completion-rate-text" dir="ltr" class="text-3xl font-display font-black text-white text-glow">0 / 61</span>
+                        <span class="text-[9px] text-slate-500 uppercase font-mono tracking-widest mt-1">TASKS DONE</span>
+                    </div>
+                </div>
+
+                <div class="space-y-4 bg-black/30 p-4 rounded-xl border border-white/5">
+                    <div class="flex items-center justify-between text-xs font-mono">
+                        <span class="text-slate-400">סטטוס סנכרון מאגר:</span>
+                        <span class="text-primary font-bold">100% OPERATIONAL</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-black/60 border border-white/5 rounded-3xl p-5 font-mono overflow-hidden">
+                <div class="flex items-center justify-between mb-4 border-b border-white/5 pb-3">
+                    <div class="flex items-center gap-2">
+                        <div class="size-2 rounded-full bg-terminal-green animate-ping"></div>
+                        <span class="text-[10px] text-terminal-green uppercase font-bold tracking-widest">LIVE_DATA_STREAM</span>
+                    </div>
+                    <span class="text-[9px] text-slate-600 font-mono" id="current-timestamp"></span>
+                </div>
+                <div id="terminal-live-logs" class="space-y-2 h-48 overflow-y-auto terminal-scroll text-[11px] leading-relaxed text-slate-400">
+                    <p class="text-slate-500"><span class="text-primary">[INIT]</span> מנוע משימות דינמי הופעל בהצלחה.</p>
+                    <p class="text-slate-500"><span class="text-primary">[LOAD]</span> נטענו 60 משימות חודשיות ומשימה יומית מתחלפת.</p>
+                </div>
+            </div>
+        </section>
+
+        <section class="xl:col-span-8 space-y-6">
+            <div class="flex items-center gap-3 overflow-x-auto pb-2 no-scrollbar bg-white/5 p-2 rounded-2xl border border-white/5">
+                <button onclick="changeCategoryFilter('all')" id="tab-all" class="filter-tab px-6 py-2.5 bg-primary text-background-dark rounded-xl text-xs font-bold whitespace-nowrap transition-all font-mono">
+                    [ כל המשימות ]
+                </button>
+                <button onclick="changeCategoryFilter('daily')" id="tab-daily" class="filter-tab px-6 py-2.5 bg-white/5 text-slate-400 rounded-xl text-xs font-bold whitespace-nowrap hover:text-white hover:bg-white/10 transition-all font-mono">
+                    DAILY // יומיות (משתנה אוטומטית)
+                </button>
+                <button onclick="changeCategoryFilter('monthly')" id="tab-monthly" class="filter-tab px-6 py-2.5 bg-white/5 text-slate-400 rounded-xl text-xs font-bold whitespace-nowrap hover:text-white hover:bg-white/10 transition-all font-mono">
+                    MONTHLY METRICS // חודשיות (60 משימות)
+                </button>
+            </div>
+
+            <label class="relative block">
+                <span class="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 text-slate-500 text-lg pointer-events-none">search</span>
+                <input type="text" id="mission-search-input" oninput="searchMissions()" placeholder="סינון משימות בזמן אמת... [/]" class="bg-surface-dark border border-white/10 rounded-xl py-3 pr-10 pl-4 text-sm text-white focus:outline-none focus:border-primary/50 w-full transition-all font-mono"/>
+            </label>
+
+            <div id="dynamic-missions-grid" class="grid grid-cols-1 gap-4"></div>
+        </section>
+    </main>
+
+    <div id="terminal-modal" class="fixed inset-0 z-[2000] hidden flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+        <div class="w-full max-w-2xl bg-surface-dark border border-primary/40 rounded-2xl overflow-hidden shadow-[0_0_50px_rgba(37,209,244,0.2)] font-mono">
+            <div class="bg-black/50 px-4 py-3 border-b border-white/10 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="size-3 rounded-full bg-accent-red cursor-pointer" onclick="closeTerminalChallenge()"></span>
+                    <span class="size-3 rounded-full bg-accent-orange"></span>
+                    <span class="size-3 rounded-full bg-success"></span>
+                    <span id="modal-mission-title" class="text-xs text-slate-300 mr-2 font-bold">CYBER_OS_CORE_TERMINAL</span>
+                </div>
+                <span class="text-[10px] text-slate-500 font-mono">SANDBOX_ACTIVE</span>
+            </div>
+
+            <div class="p-5 h-72 overflow-y-auto terminal-scroll text-xs text-terminal-green bg-black/90 space-y-2 leading-relaxed" id="terminal-output"></div>
+
+            <div class="bg-black border-t border-white/10 p-3 flex items-center gap-2">
+                <span class="text-primary font-black text-sm select-none">agent@cyber_os:~#</span>
+                <input type="text" id="terminal-input" class="flex-1 bg-transparent border-none text-terminal-green font-mono text-sm p-0 focus:ring-0 focus:outline-none" placeholder="הקלד את פקודת הפריצה הנדרשת..." autocomplete="off"/>
+                <button onclick="submitTerminalCommand()" class="px-4 py-1.5 bg-primary/20 text-primary border border-primary/40 text-xs rounded-md hover:bg-primary hover:text-black transition-all">
+                    EXEC
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <footer class="mt-20 border-t border-white/5 bg-surface-dark py-6 px-10 flex flex-col md:flex-row items-center justify-between gap-4 relative z-10 font-mono">
+        <div class="flex items-center gap-8">
+            <div class="flex items-center gap-2">
+                <span class="size-2 rounded-full bg-primary animate-ping"></span>
+                <span class="text-[10px] text-slate-500">ENGINE: 60_TASKS_DATABASE_STABLE</span>
+            </div>
+        </div>
+        <div class="text-[10px] text-slate-600 italic tracking-widest uppercase">
+            Cyber_OS Automation Engine // Competition Clean Build
+        </div>
+    </footer>
+
+    <script>
+        // מאגר משימות יומיות
+        const dailyMissionsPool = [
+            { id: "d1", type: "daily", title: "ניקוי עוגיות מעקב זדוניות", desc: "סרוק את הדפדפן המקומי והסר קבצי מעקב וריגול שהושתלו על ידי שרתים זרים.", xp: 450, loot: "Crypto Key", cmd: "clear_tracking_cookies", icon: "cookie" },
+            { id: "d2", type: "daily", title: "איפוס חומת אש מקומית", desc: "עדכן את חוקי החסימה של הפורטים הלא רצויים בנתב המקומי של חומת האש.", xp: 500, loot: "Silver Badge", cmd: "iptables_flush_nodes", icon: "shield" },
+            { id: "d3", type: "daily", title: "פענוח חבילת רשת חשודה", desc: "נתח חבילת מידע מוצפנת שהתקבלה בזירה הציבורית וחלץ את מפתח ה-IP.", xp: 600, loot: "Data Node", cmd: "decrypt_packet_stream", icon: "analytics" },
+            { id: "d4", type: "daily", title: "חסימת התקפת Brute Force", desc: "זהה ניסיונות התחברות כושלים מרובים וחסום את כתובת המקור לצמיתות.", xp: 550, loot: "Firewall Core", cmd: "block_brute_force", icon: "lock_open" },
+            { id: "d5", type: "daily", title: "בדיקת חתימות קוד זדוני", desc: "הריץ סורק אנטי-וירוס על קוד המקור המקומי וודא שאין הזרקות פקודה זרות.", xp: 480, loot: "Clean Patch", cmd: "scan_source_signatures", icon: "code" },
+            { id: "d6", type: "daily", title: "סינכרון פרוטוקול הזמן NTP", desc: "סנכרן את שעון המערכת מול שרת זמן מבוזר למניעת התקפות תזמון מתוחכמות.", xp: 400, loot: "Time Fragment", cmd: "ntp_sync_nodes", icon: "schedule" },
+            { id: "d7", type: "daily", title: "אימות חתימת תעודת SSL", desc: "בדוק את תוקף תעודת האבטחה של שרת הלמידה הסימולטיבי ומנע התקפות מתווך.", xp: 520, loot: "SSL Cert", cmd: "verify_ssl_handshake", icon: "verified" }
+        ];
+
+        // מאגר ענק ומובנה של 60 משימות חודשיות ללא שגיאות סינטקס
+        const monthlyMissionsPool = [
+            {
+                id: "m1",
+                type: "monthly",
+                title: "פיצוח ליבת השרת - שלב 01",
+                desc: "חדור לשכבת האבטחה הראשונה של שרת הבדיקות המרכזי.",
+                xp: 1200,
+                loot: "Access Card v1",
+                cmd: "bypass_layer_1",
+                icon: "hub"
+            },
+            {
+                id: "m2",
+                type: "monthly",
+                title: "פיצוח ליבת השרת - שלב 02",
+                desc: "עקוף את מערכת זיהוי החדירות המבוזרת של השרת הראשי.",
+                xp: 1300,
+                loot: "Access Card v2",
+                cmd: "bypass_layer_2",
+                icon: "lan"
+            },
+            {
+                id: "m3",
+                type: "monthly",
+                title: "פיצוח ליבת השרת - שלב 03",
+                desc: "השג הרשאות מנהל מערכת (Root) מלאות על שרת הליבה הקוונטי.",
+                xp: 2500,
+                loot: "Root Access",
+                cmd: "grant_root_privileges",
+                icon: "admin_panel_settings"
+            },
+            {
+                id: "m4",
+                type: "monthly",
+                title: "ניתוח תעבורה בפורט 8080",
+                desc: "נטר את כל חבילות המידע העוברות בפורט חילופי הנתונים המקומי.",
+                xp: 1000,
+                loot: "Log Fragment",
+                cmd: "monitor_port_8080",
+                icon: "router"
+            },
+            {
+                id: "m5",
+                type: "monthly",
+                title: "הזרקת קוד SQL מבוקרת",
+                desc: "בצע סימולציית SQL Injection על בסיס נתונים מדומה לזיהוי חולשות.",
+                xp: 1500,
+                loot: "DB Exploit Token",
+                cmd: "inject_sql_test",
+                icon: "database"
+            },
+            {
+                id: "m6",
+                type: "monthly",
+                title: "הקשחת מסד הנתונים SQL",
+                desc: "תקן את חולשות הזרקת הקוד שנמצאו במשימה הקודמת על ידי שאילתות מוגנות.",
+                xp: 1800,
+                loot: "DB Shield",
+                cmd: "secure_sql_queries",
+                icon: "storage"
+            },
+            {
+                id: "m7",
+                type: "monthly",
+                title: "נטרול נוזקת הכופר CryptoX",
+                desc: "פענח את קבצי המערכת שננעלו על ידי סימולטור נוזקת כופר מקומית.",
+                xp: 3000,
+                loot: "Decryption Key X",
+                cmd: "kill_cryptox_process",
+                icon: "gavel"
+            },
+            {
+                id: "m8",
+                type: "monthly",
+                title: "בניית חומת אש פרוקסי",
+                desc: "הגדר שרת פרוקסי פנימי שיסנן בקשות HTTP זדוניות נכנסות.",
+                xp: 1400,
+                loot: "Proxy Badge",
+                cmd: "init_proxy_filter",
+                icon: "dns"
+            },
+            {
+                id: "m9",
+                type: "monthly",
+                title: "סריקת פגיעות קוד XSS",
+                desc: "אתר נקודות תורפה מסוג Cross-Site Scripting בשדות קלט של אתר הבדיקה.",
+                xp: 1100,
+                loot: "XSS Analyzer",
+                cmd: "scan_xss_vulnerability",
+                icon: "screen_search_desktop"
+            },
+            {
+                id: "m10",
+                type: "monthly",
+                title: "מניעת הזרקות קוד XSS",
+                desc: "הוסף פונקציות סניטציה קשוחות לכל שדות הקלט כדי לנטרל תגיות סקריפט.",
+                xp: 1600,
+                loot: "Sanitizer Core",
+                cmd: "sanitize_inputs",
+                icon: "security_update_good"
+            },
+            {
+                id: "m11",
+                type: "monthly",
+                title: "אנליזת תעבורת Wireshark",
+                desc: "נתח קובץ PCAP עמוק המכיל מעל 10,000 בקשות רשת וחלץ חבילות עוינות.",
+                xp: 1750,
+                loot: "PCAP Report",
+                cmd: "analyze_pcap_stream",
+                icon: "add_chart"
+            },
+            {
+                id: "m12",
+                type: "monthly",
+                title: "סימולציית רשת אלחוטית מבוזרת",
+                desc: "הגדר רשת Mesh מבוזרת אלחוטית לחילופי אותות חירום מוצפנים.",
+                xp: 2100,
+                loot: "Mesh Antenna",
+                cmd: "sync_mesh_nodes",
+                icon: "wifi_tethering"
+            },
+            {
+                id: "m13",
+                type: "monthly",
+                title: "זיהוי זיוף כתובות MAC",
+                desc: "סרוק את טבלת הנתב המקומי וזהה מכשירים המבצעים MAC Spoofing.",
+                xp: 1250,
+                loot: "Network Scanner",
+                cmd: "detect_mac_spoofing",
+                icon: "devices"
+            },
+            {
+                id: "m14",
+                type: "monthly",
+                title: "הגנת הרעלת ARP Cache",
+                desc: "נעל את טבלאות ה-ARP במערכת ההפעלה למניעת התקפות ציתות פנימיות.",
+                xp: 1900,
+                loot: "ARP Static Lock",
+                cmd: "lock_arp_tables",
+                icon: "vpn_lock"
+            },
+            {
+                id: "m15",
+                type: "monthly",
+                title: "בדיקת עומסים והצפת שרת",
+                desc: "Bצעה בדיקת עמידות מבוקרת (DDoS Simulation) על שרת ה-PvP המקומי.",
+                xp: 1350,
+                loot: "Stress Token",
+                cmd: "stress_test_server",
+                icon: "speed"
+            },
+            {
+                id: "m16",
+                type: "monthly",
+                title: "הטמעת הגנת Cloudflare מדומה",
+                desc: "הגדר מערכת סינון עומסים ומניעת הצפות מבוססת מפתחות חלוקה.",
+                xp: 1700,
+                loot: "Cloud Shield",
+                cmd: "enable_ddos_protection",
+                icon: "cloud"
+            },
+            {
+                id: "m17",
+                type: "monthly",
+                title: "פירוק קובץ הרצה Binary",
+                desc: "בצע הנדסה לאחור (Reverse Engineering) לקובץ EXE וחלץ סיסמה חבויה.",
+                xp: 2800,
+                loot: "Binary Key",
+                cmd: "decompile_binary_core",
+                icon: "settings_accessibility"
+            },
+            {
+                id: "m18",
+                type: "monthly",
+                title: "הגדרת אימות דו-שלבי 2FA",
+                desc: "הטמע ארכיטקטורת קודים חד-פעמיים מבוססי זמן TOTP במערכת הניהול.",
+                xp: 1150,
+                loot: "2FA Token",
+                cmd: "enable_2fa_totp",
+                icon: "lock_person"
+            },
+            {
+                id: "m19",
+                type: "monthly",
+                title: "הצפנת קבצים במפתח AES-256",
+                desc: "בנה סקריפט המצפין את תיקיית המסמכים הרגישים באופן מאובטח.",
+                xp: 1450,
+                loot: "AES Engine",
+                cmd: "encrypt_aes_256",
+                icon: "folder_zip"
+            },
+            {
+                id: "m20",
+                type: "monthly",
+                title: "בדיקת שלמות קבצים SHA-256",
+                desc: "צור מערכת אימות המשווה חתימות קבצים כדי לזהות שינויים לא מורשים.",
+                xp: 1200,
+                loot: "Hash Verifier",
+                cmd: "verify_sha256_checksum",
+                icon: "fact_check"
+            },
+            {
+                id: "m21",
+                type: "monthly",
+                title: "בידוד תהליך חשוד בארגז חול",
+                desc: "העבר קוד לא מוכר להרצה מבודדת (Sandbox) למניעת פגיעה בליבה.",
+                xp: 1650,
+                loot: "Sandbox Shield",
+                cmd: "sandbox_isolate_proc",
+                icon: "layers"
+            },
+            {
+                id: "m22",
+                type: "monthly",
+                title: "ניקוי רשומות לוגים ישנות",
+                desc: "מחק רשומות מערכת ישנות כדי לפנות מקום ולשמור על אנונימיות מלאה.",
+                xp: 950,
+                loot: "Clean Log",
+                cmd: "shred_system_logs",
+                icon: "delete_sweep"
+            },
+            {
+                id: "m23",
+                type: "monthly",
+                title: "סריקת רשתות אפלות Tor",
+                desc: "התחבר לצומת מבוזר מוצפן וחלץ מידע על דליפת נתונים אפשרית.",
+                xp: 2200,
+                loot: "Onion Router",
+                cmd: "connect_tor_node",
+                icon: "vpn_key"
+            },
+            {
+                id: "m24",
+                type: "monthly",
+                title: "חסימת פורטים מיותרים",
+                desc: "סגור את פורטים 21 (FTP) ו-23 (Telnet) שאינם מאובטחים בשרת.",
+                xp: 1100,
+                loot: "Port Cover",
+                cmd: "close_unsecure_ports",
+                icon: "disabled_by_default"
+            },
+            {
+                id: "m25",
+                type: "monthly",
+                title: "הצפנת סיסמאות בעזרת Bcrypt",
+                desc: "העבר את כל סיסמאות משתמשי הסימולטור להצפנה עם מנגנון Salt.",
+                xp: 1850,
+                loot: "Bcrypt Salt",
+                cmd: "hash_passwords_bcrypt",
+                icon: "password"
+            },
+            {
+                id: "m26",
+                type: "monthly",
+                title: "זיהוי תהליכי קישורי רשת חבויים",
+                desc: "בצע פקודת Netstat מורחבת לאיתור חיבורים חשאיים לשרתים זרים.",
+                xp: 1300,
+                loot: "Netstat Tool",
+                cmd: "scan_hidden_connections",
+                icon: "podcasts"
+            },
+            {
+                id: "m27",
+                type: "monthly",
+                title: "בניית כלי HoneyPot מפתה",
+                desc: "הקם שרת שווא שימשוך אליו סורקים זדוניים ויתעד את פעילותם.",
+                xp: 2400,
+                loot: "Honey Jar",
+                cmd: "deploy_honeypot_node",
+                icon: "toll"
+            },
+            {
+                id: "m28",
+                type: "monthly",
+                title: "בדיקת זליגת זיכרון RAM",
+                desc: "נתח את הקצאות הזיכרון של רכיבי מערכת ההפעלה ומנע קריסות.",
+                xp: 1500,
+                loot: "RAM Optimizer",
+                cmd: "check_memory_leak",
+                icon: "memory"
+            },
+            {
+                id: "m29",
+                type: "monthly",
+                title: "השבתת חשבונות משתמש רדומים",
+                desc: "אתר חשבונות שלא התחברו מעל 90 יום וערך להם חסימה זמנית.",
+                xp: 1050,
+                loot: "Admin Key",
+                cmd: "disable_inactive_users",
+                icon: "person_remove"
+            },
+            {
+                id: "m30",
+                type: "monthly",
+                title: "עדכון גרסת ליבת Linux",
+                desc: "בצע שדרוג חם לגרסת הקרנל האחרונה הכוללת תיקוני אבטחה קריטיים.",
+                xp: 2000,
+                loot: "Kernel Patch v5",
+                cmd: "upgrade_kernel_core",
+                icon: "system_update"
+            },
+            {
+                id: "m31",
+                type: "monthly",
+                title: "בדיקת פגיעות קושחה בנתב",
+                desc: "בדוק את גרסת הקושחה (Firmware) של הנתבים המרכזיים בקבוצה.",
+                xp: 1400,
+                loot: "Firmware Tool",
+                cmd: "scan_router_firmware",
+                icon: "settings_ethernet"
+            },
+            {
+                id: "m32",
+                type: "monthly",
+                title: "חסימת התקפות DNS Spoofing",
+                desc: "הגדר רשומות DNSSEC מאובטחות למניעת זיוף כתובות אינטרנט.",
+                xp: 1950,
+                loot: "DNSSEC Key",
+                cmd: "enable_dnssec_secure",
+                icon: "domain"
+            },
+            {
+                id: "m33",
+                type: "monthly",
+                title: "ניקוי זכרון מטמון DNS",
+                desc: "נקה את ה-Cache של שרת השמות המקומי למניעת הפניות זדוניות.",
+                xp: 900,
+                loot: "Flush Cache",
+                cmd: "flush_dns_cache",
+                icon: "cached"
+            },
+            {
+                id: "m34",
+                type: "monthly",
+                title: "בדיקת הרשאות קבצים CHMOD",
+                desc: "ודא שקבצי הגדרות רגישים אינם ניתנים לכתיבה על ידי משתמשים אורחים.",
+                xp: 1250,
+                loot: "Chmod Shield",
+                cmd: "chmod_600_shadow",
+                icon: "rule"
+            },
+            {
+                id: "m35",
+                type: "monthly",
+                title: "הטמעת פרוטוקול HTTPS כפוי",
+                desc: "הגדר כותרות HSTS כדי לאלץ דפדפנים להתחבר רק בערוץ מוצפן.",
+                xp: 1600,
+                loot: "HSTS Header",
+                cmd: "enforce_hsts_protocol",
+                icon: "http"
+            },
+            {
+                id: "m36",
+                type: "monthly",
+                title: "ניתוח הודעות שגיאה קצה",
+                desc: "ודא שהמערכת אינה פולטת פרטי שרת פנימיים למשתמשים בעת תקלה.",
+                xp: 1100,
+                loot: "Error Mask",
+                cmd: "hide_internal_errors",
+                icon: "brightness_alert"
+            },
+            {
+                id: "m37",
+                type: "monthly",
+                title: "הגבלת קצב בקשות API Rate Limit",
+                desc: "הגדר מקסימום 60 בקשות בדקה לכל כתובת IP ייחודית.",
+                xp: 1750,
+                loot: "Rate Limiter",
+                cmd: "limit_api_requests",
+                icon: "api"
+            },
+            {
+                id: "m38",
+                type: "monthly",
+                title: "יצירת גיבוי קר מנותק",
+                desc: "בצע גיבוי מלא למסד הנתונים והעבר אותו לשרת אחסון לא מקוון.",
+                xp: 1550,
+                loot: "Cold Backup",
+                cmd: "create_cold_backup",
+                icon: "cloud_download"
+            },
+            {
+                id: "m39",
+                type: "monthly",
+                title: "בדיקת שלמות ערוצי VPN",
+                desc: "ודא שכל תעבורת סוכני השטח מוצפנת בערוץ WireGuard מאובטח.",
+                xp: 2150,
+                loot: "WireGuard Token",
+                cmd: "check_vpn_handshake",
+                icon: "security"
+            },
+            {
+                id: "m40",
+                type: "monthly",
+                title: "סריקת חולשות במכולות Docker",
+                desc: "בדוק האם קיימים אימג'ים מיושנים המכילים חולשות ידועות במערכת.",
+                xp: 1900,
+                loot: "Docker Scanner",
+                cmd: "scan_docker_images",
+                icon: "box"
+            },
+            {
+                id: "m41",
+                type: "monthly",
+                title: "הקשחת הגדרות קובץ SSH",
+                desc: "בטל את אפשרות ההתחברות של משתמש Root ישירות באמצעות סיסמה.",
+                xp: 1350,
+                loot: "SSH Key Secure",
+                cmd: "secure_sshd_config",
+                icon: "key"
+            },
+            {
+                id: "m42",
+                type: "monthly",
+                title: "זיהוי התקני USB זדוניים",
+                desc: "הפעל חוקי מערכת החוסמים הפעלה אוטומטית של החסני דיסק ניידים.",
+                xp: 1450,
+                loot: "USB Block Core",
+                cmd: "disable_autorun_usb",
+                icon: "usb"
+            },
+            {
+                id: "m43",
+                type: "monthly",
+                title: "ניתוח לוגים של שרת Apache",
+                desc: "סנן כתובות IP המבצעות סריקות אוטומטיות של קבצי ניהול רגישים.",
+                xp: 1650,
+                loot: "Apache Report",
+                cmd: "filter_apache_logs",
+                icon: "web"
+            },
+            {
+                id: "m44",
+                type: "monthly",
+                title: "בדיקת חולשות פרוטוקול SMB",
+                desc: "ודא שפרוטוקול שיתוף הקבצים הישן SMBv1 מושבת לחלוטין ברשת.",
+                xp: 1800,
+                loot: "SMB Guard",
+                cmd: "disable_smbv1_protocol",
+                icon: "share"
+            },
+            {
+                id: "m45",
+                type: "monthly",
+                title: "ניהול מפתחות הצפנה KMS",
+                desc: "החלף את מפתחות ההצפנה הראשיים של הארגון במפתחות חדשים.",
+                xp: 2300,
+                loot: "KMS Master Key",
+                cmd: "rotate_kms_keys",
+                icon: "key_visualizer"
+            },
+            {
+                id: "m46",
+                type: "monthly",
+                title: "בדיקת פגיעות מפרט חומרה",
+                desc: "סרוק את המעבדים המקומיים וודא הגנה מפני חולשות Spectre/Meltdown.",
+                xp: 1700,
+                loot: "CPU Patch",
+                cmd: "verify_cpu_mitigations",
+                icon: "developer_board"
+            },
+            {
+                id: "m47",
+                type: "monthly",
+                title: "מניעת זליגת מידע בכותרות HTTP",
+                desc: "הסר את כותרת Server החושפת את סוג ומערכת הפעלת השרת.",
+                xp: 1150,
+                loot: "Header Mask",
+                cmd: "strip_http_headers",
+                icon: "code_off"
+            },
+            {
+                id: "m48",
+                type: "monthly",
+                title: "הגדרת רשימות גישה ACL לנתב",
+                desc: "הגבל גישה לממשק הניהול של הנתב רק מתוך רשת הניהול הפנימית.",
+                xp: 2050,
+                loot: "ACL Matrix",
+                cmd: "apply_router_acl",
+                icon: "account_tree"
+            },
+            {
+                id: "m49",
+                type: "monthly",
+                title: "בדיקת שירותי ענן AWS S3",
+                desc: "ודא שאין דליים (Buckets) פתוחים לקריאה ציבורית ללא אימות.",
+                xp: 2250,
+                loot: "S3 Guard Token",
+                cmd: "audit_s3_buckets",
+                icon: "cloud_queue"
+            },
+            {
+                id: "m50",
+                type: "monthly",
+                title: "סנכרן שרת אימות קבוצתי LDAP",
+                desc: "אבטח את תקשורת אימות המשתמשים באמצעות פרוטוקול LDAPS מוצפן.",
+                xp: 1950,
+                loot: "LDAP Cert",
+                cmd: "enforce_ldaps_auth",
+                icon: "badge"
+            },
+            {
+                id: "m51",
+                type: "monthly",
+                title: "מניעת התקפות תפיסת סשן",
+                desc: "הגדר דגלי HttpOnly ו-Secure לכל עוגיות זיהוי המשתמשים.",
+                xp: 1400,
+                loot: "Cookie Guard",
+                cmd: "secure_session_cookies",
+                icon: "gpp_good"
+            },
+            {
+                id: "m52",
+                type: "monthly",
+                title: "בדיקת חולשות ספריות קוד פתוח",
+                desc: "הריץ סורק תלויות ובדוק האם קיימות גרסאות מיושנות ופגיעות בקוד.",
+                xp: 1600,
+                loot: "NPM Audit Badge",
+                cmd: "npm_audit_fix_core",
+                icon: "inventory_2"
+            },
+            {
+                id: "m53",
+                type: "monthly",
+                title: "הקשחת הגדרות מערכת הפעלה",
+                desc: "השבת שירותי מערכת מיותרים שרצים ברקע ותופסים פורטים פתוחים.",
+                xp: 1850,
+                loot: "OS Hardener",
+                cmd: "harden_system_services",
+                icon: "tune"
+            },
+            {
+                id: "m54",
+                type: "monthly",
+                title: "זיהוי תהליכי כריית קריפטו חשאים",
+                desc: "נטר את ניצולת המעבד וזהה סקריפטים המבצעים כריית מטבעות ללא אישור.",
+                xp: 1500,
+                loot: "Anti-Miner Core",
+                cmd: "kill_miner_processes",
+                icon: "currency_bitcoin"
+            },
+            {
+                id: "m55",
+                type: "monthly",
+                title: "בדיקת הגדרות שרת הדואר SMTP",
+                desc: "מנע אפשרות למשלוח דואר זבל על ידי סגירת ממסרים פתוחים.",
+                xp: 1300,
+                loot: "Mail Guard",
+                cmd: "secure_smtp_relay",
+                icon: "mail"
+            },
+            {
+                id: "m56",
+                type: "monthly",
+                title: "אימות חתימות דיגיטליות של עדכונים",
+                desc: "ודא שכל חבילת תוכנה יורדת חתומה על ידי מפתח ציבורי מוכר.",
+                xp: 1750,
+                loot: "GPG Verifier",
+                cmd: "verify_gpg_signatures",
+                icon: "fact_check"
+            },
+            {
+                id: "m57",
+                type: "monthly",
+                title: "הגבלת גישת קבצים זמניים",
+                desc: "הגדר הרשאות קשוחות לתיקיית הקבצים הזמניים למניעת הרצת קבצים מזיקים.",
+                xp: 1400,
+                loot: "Temp Blocker",
+                cmd: "secure_tmp_mount",
+                icon: "folder_delete"
+            },
+            {
+                id: "m58",
+                type: "monthly",
+                title: "נטרול פקודות מאקרו בקבצי משרד",
+                desc: "חסום הרצה אוטומטית של פקודות מאקרו בקבצי מסמכים המגיעים מבחוץ.",
+                xp: 1200,
+                loot: "Macro Shield",
+                cmd: "disable_office_macros",
+                icon: "description"
+            },
+            {
+                id: "m59",
+                type: "monthly",
+                title: "בניית מערכת ניטור מרכזית SIEM",
+                desc: "רכז את כל לוגי האבטחה של שרתי הקבוצה למסך ניהול מרכזי אחד.",
+                xp: 3500,
+                loot: "SIEM Core Badge",
+                cmd: "init_siem_matrix",
+                icon: "dashboard_customize"
+            },
+            {
+                id: "m60",
+                type: "monthly",
+                title: "מבחן חדירות סופי - תחרות IFG 2026",
+                desc: "בצע פריצה מלאה ומקיפה לכל יעדי סימולציית הסיום של חודש האימונים.",
+                xp: 5000,
+                loot: "IFG Global Trophy",
+                cmd: "execute_final_pentest_2026",
+                icon: "workspace_premium"
+            }
+        ];
+
+        let activeCategoryFilter = 'all';
+        let activeTaskTypeCmd = '';
+        let activeTaskXpReward = 0;
+        let currentSearchQuery = '';
+
+        window.onload = function() {
+            initMatrixBackground();
+            refreshAgentStats();
+            renderMissions();
+            setupSearchShortcut();
+            
+            if(document.getElementById('current-timestamp')) {
+                document.getElementById('current-timestamp').innerText = `CONNECTION_TIME: ${new Date().toLocaleTimeString()}`;
+            }
+        };
+
+        function getDailyMissionForToday() {
+            const currentDay = new Date().getDate();
+            const index = currentDay % dailyMissionsPool.length;
+            return dailyMissionsPool[index];
+        }
+
+        function renderMissions() {
+            const container = document.getElementById('dynamic-missions-grid');
+            if(!container) return;
+            container.innerHTML = '';
+
+            const todayDailyMission = getDailyMissionForToday();
+            let allVisibleTasks = [todayDailyMission, ...monthlyMissionsPool];
+
+            if (activeCategoryFilter !== 'all') {
+                allVisibleTasks = allVisibleTasks.filter(t => t.type === activeCategoryFilter);
+            }
+
+            if (currentSearchQuery !== '') {
+                allVisibleTasks = allVisibleTasks.filter(t => 
+                    t.title.toLowerCase().includes(currentSearchQuery) || 
+                    t.desc.toLowerCase().includes(currentSearchQuery) ||
+                    t.cmd.toLowerCase().includes(currentSearchQuery)
+                );
+            }
+
+            let completedCount = parseInt(localStorage.getItem('cyber_completed_tasks_count')) || 0;
+            if(document.getElementById('completion-rate-text')) {
+                document.getElementById('completion-rate-text').innerText = `${completedCount} / 61`;
+            }
+
+            if(allVisibleTasks.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center p-12 border border-dashed border-white/10 rounded-2xl bg-surface-dark font-mono text-slate-500 text-xs">
+                        [ XXX לא נמצאו משימות התואמות את קריטריוני הסינון או החיפוש XXX ]
+                    </div>`;
+                return;
+            }
+
+            allVisibleTasks.forEach(task => {
+                const isDaily = task.type === 'daily';
+                const accentColorClass = isDaily ? 'text-primary border-primary/20 bg-primary/5' : 'text-secondary border-secondary/20 bg-secondary/5';
+                const tagLabel = isDaily ? 'DAILY_ROTATING' : 'MONTHLY_METRIC';
+                const badgeBorder = isDaily ? 'border-primary/20' : 'border-white/10';
+
+                const cardHtml = `
+                    <div class="bg-surface-dark border ${badgeBorder} rounded-2xl p-6 flex flex-col md:flex-row items-center gap-6 transition-all mission-card-animated relative group">
+                        <div class="absolute top-4 left-4 flex items-center gap-1.5">
+                            <span class="size-1.5 rounded-full ${isDaily ? 'bg-primary' : 'bg-secondary'} animate-pulse"></span>
+                            <span class="text-[9px] font-mono ${isDaily ? 'text-primary' : 'text-secondary'} uppercase font-bold tracking-widest">${tagLabel}</span>
+                        </div>
+                        
+                        <div class="size-14 rounded-xl flex items-center justify-center border ${accentColorClass} font-light group-hover:scale-105 transition-transform shadow-inner">
+                            <span class="material-symbols-outlined text-2xl">${task.icon || 'terminal'}</span>
+                        </div>
+                        
+                        <div class="flex-1 text-center md:text-right">
+                            <h4 class="text-base font-bold text-white mb-1 tracking-tight group-hover:text-primary transition-colors font-display italic">${task.title}</h4>
+                            <p class="text-xs text-slate-400 max-w-2xl">${task.desc}</p>
+                            
+                            <div class="mt-3 flex flex-wrap justify-center md:justify-start gap-2 font-mono">
+                                <div class="flex items-center gap-1.5 px-2.5 py-0.5 bg-black/40 rounded-md border border-white/5">
+                                    <span class="text-[9px] text-primary font-bold">REWARD_XP:</span>
+                                    <span class="text-[9px] text-white font-bold">+${task.xp}</span>
+                                </div>
+                                <div class="flex items-center gap-1.5 px-2.5 py-0.5 bg-black/40 rounded-md border border-white/5">
+                                    <span class="text-[9px] text-secondary font-bold">LOOT:</span>
+                                    <span class="text-[9px] text-slate-300">${task.loot || 'Cyber Cache'}</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="w-full md:w-48 font-mono">
+                            <button onclick="openTerminalChallenge('${task.title}', '${task.cmd}', ${task.xp})" class="w-full py-2.5 bg-white/5 hover:bg-primary border border-white/10 hover:border-primary text-slate-300 hover:text-background-dark text-xs font-bold rounded-xl transition-all uppercase tracking-wider">
+                                [ EXECUTE_TASK ]
+                            </button>
+                        </div>
+                    </div>
+                `;
+                container.innerHTML += cardHtml;
+            });
+        }
+
+        function changeCategoryFilter(category) {
+            activeCategoryFilter = category;
+            
+            const tabs = document.querySelectorAll('.filter-tab');
+            tabs.forEach(t => t.classList.remove('bg-primary', 'text-background-dark'));
+            tabs.forEach(t => t.classList.add('bg-white/5', 'text-slate-400'));
+
+            const selectedTab = document.getElementById(`tab-${category}`);
+            if(selectedTab) {
+                selectedTab.classList.remove('bg-white/5', 'text-slate-400');
+                selectedTab.classList.add('bg-primary', 'text-background-dark');
+            }
+
+            renderMissions();
+        }
+
+        function searchMissions() {
+            const input = document.getElementById('mission-search-input');
+            if(input) {
+                currentSearchQuery = input.value.trim().toLowerCase();
+                renderMissions();
+            }
+        }
+
+        function openTerminalChallenge(title, cmd, xp) {
+            activeTaskTypeCmd = cmd;
+            activeTaskXpReward = xp;
+
+            document.getElementById('modal-mission-title').innerText = `CYBER_OS_TERMINAL // ${title.toUpperCase()}`;
+            const out = document.getElementById('terminal-output');
+            out.innerHTML = `
+                <p class="text-slate-500">*** התחלת סביבת בדיקה מבודדת עבור: ${title} ***</p>
+                <p class="text-white">אנא הקלד את הפקודה הבאה לפתרון האתגר וקבלת הנקודות: <span class="text-yellow-400 font-bold">${cmd}</span></p>
+                <p class="text-slate-500">או רשום <span class="text-primary font-bold">help</span> לרשימת הפקודות הכלליות.</p>
+            `;
+
+            document.getElementById('terminal-modal').classList.remove('hidden');
+            document.getElementById('terminal-input').value = '';
+            document.getElementById('terminal-input').focus();
+        }
+
+        function closeTerminalChallenge() {
+            document.getElementById('terminal-modal').classList.add('hidden');
+        }
+
+        function submitTerminalCommand() {
+            const input = document.getElementById('terminal-input');
+            const command = input.value.trim().toLowerCase();
+            const out = document.getElementById('terminal-output');
+
+            if(!command) return;
+
+            const userLine = document.createElement('p');
+            userLine.className = "text-white font-bold";
+            userLine.innerText = `agent@cyber_os:~# ${command}`;
+            out.appendChild(userLine);
+
+            setTimeout(() => {
+                if (command === 'help') {
+                    out.innerHTML += `<p class="text-blue-400">פקודות מערכת זמינות: clear, exit, ${activeTaskTypeCmd}</p>`;
+                } else if (command === 'clear') {
+                    out.innerHTML = '';
+                } else if (command === 'exit') {
+                    closeTerminalChallenge();
+                } else if (command === activeTaskTypeCmd.toLowerCase()) {
+                    out.innerHTML += `<p class="text-slate-400">יוזם תהליך סייבר מאובטח...</p>`;
+                    out.innerHTML += `<p class="text-terminal-green font-black">✓ פקודה בוצעה בהצלחה! קיבלת +${activeTaskXpReward} XP לחשבון הגלובלי.</p>`;
+                    
+                    let currentXP = parseInt(localStorage.getItem('cyber_agent_xp')) || 124502;
+                    localStorage.setItem('cyber_agent_xp', currentXP + activeTaskXpReward);
+                    
+                    let completedCount = parseInt(localStorage.getItem('cyber_completed_tasks_count')) || 0;
+                    localStorage.setItem('cyber_completed_tasks_count', completedCount + 1);
+
+                    refreshAgentStats();
+                    renderMissions();
+                } else {
+                    out.innerHTML += `<p class="text-accent-red">[-] שגיאה: הפקודה '${command}' נכשלה או שאינה תואמת את דרישות מפתחות ההצפנה.</p>`;
+                }
+                out.scrollTop = out.scrollHeight;
+            }, 500);
+
+            input.value = '';
+        }
+
+        document.getElementById('terminal-input').addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') submitTerminalCommand();
+        });
+
+        function refreshAgentStats() {
+            const xp = parseInt(localStorage.getItem('cyber_agent_xp')) || 124502;
+            const savedName = localStorage.getItem('cyber_agent_name') || 'Admin_CyberX';
+            const level = Math.floor(Math.sqrt(xp / 100)) || 42;
+
+            if(document.getElementById('nav-user-name')) document.getElementById('nav-user-name').innerText = savedName;
+            if(document.getElementById('nav-global-xp')) document.getElementById('nav-global-xp').innerText = xp.toLocaleString();
+            if(document.getElementById('nav-user-level')) document.getElementById('nav-user-level').innerText = `Level ${level}`;
+            if(document.getElementById('index-user-level')) document.getElementById('index-user-level').innerText = `#${Math.floor(1200 / level)}`;
+        }
+
+        function setupSearchShortcut() {
+            document.addEventListener('keydown', (e) => {
+                if (e.key === '/' && document.activeElement.tagName !== 'INPUT') {
+                    e.preventDefault();
+                    document.getElementById('mission-search-input').focus();
+                }
+            });
+        }
+
+        function initMatrixBackground() {
+            const canvas = document.getElementById('matrix-canvas');
+            if(!canvas) return;
+            const ctx = canvas.getContext('2d');
+
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+
+            const characters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789תשחצקכענימלבגדארק".split("");
+            const fontSize = 15;
+            const columns = canvas.width / fontSize;
+            const drops = Array(Math.floor(columns)).fill(1);
+
+            const draw = () => {
+                ctx.fillStyle = 'rgba(5, 8, 10, 0.05)';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                ctx.fillStyle = '#25d1f4';
+                ctx.font = fontSize + 'px monospace';
+
+                for (let i = 0; i < drops.length; i++) {
+                    const text = characters[Math.floor(Math.random() * characters.length)];
+                    ctx.fillText(text, i * fontSize, drops[i] * fontSize);
+
+                    if (drops[i] * fontSize > canvas.height && Math.random() > 0.975) {
+                        drops[i] = 0;
+                    }
+                    drops[i]++;
+                }
+            };
+
+            setInterval(draw, 33);
+            window.addEventListener('resize', () => {
+                canvas.width = window.innerWidth;
+                canvas.height = window.innerHeight;
+            });
+        }
+    </script>
+</body>
+</html>
