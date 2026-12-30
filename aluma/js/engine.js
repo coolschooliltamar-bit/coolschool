@@ -364,6 +364,15 @@ function teachersAnswer(ctx, sid, t, sub) {
         return reply(tt.length ? `השיעור הבא ${whose}: ${subjectName(l.subject)} ${when} ב-${l.start} – ${tt.length > 1 ? 'מלמדים' : g(tt[0], 'המורה', 'המורה')}: **${tt.map(x => x.name).join(', ')}**.` : `השיעור הבא ${whose}: ${subjectName(l.subject)} ${when} ב-${l.start}. לא מצאתי בנתונים מי מלמד אותו.`); }
     }
   }
+  // round 57: "מי מלמד אותי מחר" (it listed every teacher) → that day's lessons, each with its subject's teacher
+  if (!sub && findDay(t) != null && !/(^| )ב?(ה)?(שיעור|שעה) /.test(t)) {
+    const d = findDay(t), r = getSchedule(ctx, { studentId: sid, dayOffsetN: d }), when = d === 0 ? 'היום' : d === 1 ? 'מחר' : `ביום ${dayName(dayOffset(d))}`;
+    if (!r.calendar && !r.notConnected) {
+      const by = [...new Set((r.data || []).filter(x => !(x.change && /בוטל/.test(x.change.type || x.change.note || ''))).map(x => x.subject))].map(s => [subjectName(s), list.filter(x => (x.subjectIds || []).includes(s) || (x.subjects || []).includes(s) || (x.subjects || []).includes(subjectName(s))).map(x => x.name).join(', ') || 'לא ידוע']);
+      if (!by.length) return reply(`${when} אין שיעורים.`);
+      return reply(`${when} המורים למקצועות ${whose}: ${by.map(([s, n]) => `${s} – **${n}**`).join(' · ')}. אם יש מילוי מקום, הוא מסומן במערכת.`);
+    }
+  }
   // round 53: "מי המורה בשיעור השלישי / הראשון / האחרון מחר" (it listed every teacher) → that lesson's teacher
   const ln = !sub && t.match(/(^| )ב?(ה)?(שיעור|שעה) (ה)?(ראשון|ראשונה|שנייה|שניה|שני|שלישית?|רביעית?|חמישית?|שישית?|שביעית?|שמינית?|אחרון|אחרונה|[1-9])( |$)/);
   if (ln) {
@@ -1161,7 +1170,7 @@ function announcementsAnswer(ctx, sid, t = '') {
   if (about && !/^(מה|זה|כל)$/.test(about)) {
     const stem = about.replace(/^ה/, '').replace(/[םןץףך]$/, c => ({ 'ם': 'מ', 'ן': 'נ', 'ץ': 'צ', 'ף': 'פ', 'ך': 'כ' }[c])).slice(0, 4);
     const hit = r.data.filter(m => (m.subject + ' ' + m.body).replace(/[םןץףך]/g, c => ({ 'ם': 'מ', 'ן': 'נ', 'ץ': 'צ', 'ף': 'פ', 'ך': 'כ' }[c])).includes(stem));
-    if (!hit.length) return reply(`לא מצאתי הודעה על ה${about.replace(/^ה/, '')}. ההודעות האחרונות:`, { cards: r.data.slice(0, 3).map(m => ({ type: 'announcement', ...m, teacherName: m.teacherName || (TEACHERS.find(x => x.id === m.teacherId) || {}).name })) });
+    if (!hit.length) return reply(`לא מצאתי הודעה על ${STUDENTS.some(s => firstName(s.name) === about) ? about : `ה${about.replace(/^ה/, '')}`}. ההודעות האחרונות:`, { cards: r.data.slice(0, 3).map(m => ({ type: 'announcement', ...m, teacherName: m.teacherName || (TEACHERS.find(x => x.id === m.teacherId) || {}).name })) });
     r = { ...r, data: hit };
   }
   // round 38: "מה כתבו היום / אתמול / השבוע" → only that period (it listed the latest ones, whatever their date)
@@ -1425,7 +1434,7 @@ const COMPLEX_SET = new Set(COMPLEX_WORDS.split(' '));
 const TWO_TOPICS = /(מבחן|בוחן|הגשה|מטל|ציון|ציונים|חיסור|איחור|שיעור|עבודה) או (ה)?(מבחן|בוחן|הגשה|מטל|ציון|ציונים|חיסור|איחור|שיעור|עבודה)/;
 const TOPIC = /(מבחן|בוחן|גש|מטל|ציון|ציונים|חיסור|איחור|שיעור|עבוד|ממוצע)/;
 const twoTopics = t => TWO_TOPICS.test(t) || (/ או /.test(t) && t.split(/ או /).filter(p => TOPIC.test(p)).length >= 2);   // "מבחן או (ה)גשה" also with a typo
-const COMPLEX = { test: t => twoTopics(t) || /(חופשי|חופשית|חלון|חלונות|פנוי|פנויה)/.test(t) || /(^| )ש?(חולה|חולים)( |$)/.test(t) || t.split(/\s+/).some(w => COMPLEX_SET.has(w) || (w.length > 3 && /^[ושהבלכמ]/.test(w) && COMPLEX_SET.has(w.slice(1)))) };
+const COMPLEX = { test: t => twoTopics(t) || /(חופשי|חופשית|חלון|חלונות|פנוי|פנויה)/.test(t) || /(^| )ש?(חולה|חולים)( |$)/.test(t) || /(^| )(שיעור כפול|נקודות חסרות)( |$)/.test(t) || t.split(/\s+/).some(w => COMPLEX_SET.has(w) || (w.length > 3 && /^[ושהבלכמ]/.test(w) && COMPLEX_SET.has(w.slice(1)))) };
 // everyday phrasings of simple questions → the template the fast engine knows ("איך הלך לי במבחן" = "מה קיבלתי במבחן")
 const PHRASES = [
   // ---- young people's slang (17.12.2026, eval set L): street words → the plain wording the router knows ----
@@ -1486,6 +1495,10 @@ const PHRASES = [
   [/^ במה (אני|[^ ]{2,}) (הכי )?(חלש|חלשה|חזק|חזקה) $/, (m, w, a, k) => ` מה המקצוע הכי ${/חלש/.test(k) ? 'חלש' : 'חזק'} ${w === 'אני' ? 'שלי' : `של ${w}`} `],
   [/^ מי (הצטיין|הצטיינה|הצטיינו)( במבחן( האחרון)?)? $/, ' מי קיבל הכי גבוה במבחן '], [/^ מי (חסר|חסרה|חסרים) (היום|אתמול|השבוע) $/, ' מי נעדר $2 '],
   [/^ מה אני (מלמד|מלמדת) (היום|מחר|מחרתיים|ביום [^ ]+) $/, ' מתי אני $1 $2 '],
+  // round 57
+  [/^ (לא הייתי|נעדרתי|חיסרתי) אתמול מה (פספסתי|הפסדתי|היה)( בבית ספר| בבית הספר| בשיעורים)? $/, ' מה היה לי אתמול '],
+  [/^ (כמה|איזה|מה) (מטלות|מבחנים|חיסורים|איחורים) יש לכל (ילד|אחד מהילדים|אחד) $/, ' $1 $2 יש לילדים '],
+  [/^ מתי (ה)?מבחן (ש)?אחרי (ה)?([^ ]+) $/, (m, a, b, c, x) => (findSubject(x) ? ' מתי המבחנים הבאים ' : m)],
   // round 56
   [/^ מי (נתן|נתנה|שם|שמה) לי (\d{2,3}) $/, ' כמה $2 קיבלתי '],
   [/^ (באיזה|איזה) יום (אני |הבן שלי |הבת שלי |[^ ]{2,} )?(מתחיל|מתחילה|מסיים|מסיימת) הכי (מוקדם|מאוחר)( השבוע)? $/, ' מתי $2$3 כל יום '],

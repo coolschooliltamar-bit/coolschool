@@ -221,5 +221,8 @@ ok(followUp(G, 'מה הציון שלי באנגלית') === null, 'a full questi
   { const E = await import('../js/engine.js'); E.setSharedVocab({ grades: { 'תעודה': 1 }, common: { 'בתעודה': 1, 'סמסטר': 1 } }); }   // as the live vocabulary has them
   check('u-noa', 'מה בתעודה שלי', /אין לי בנתונים/); check('u-noa', 'מתי מתחיל הסמסטר', /אין לי בנתונים/); check('u-noa', 'איזה ציון קיבלתי אתמול', /^אתמול/); check('u-noa', 'השיעור של מתמטיקה בוטל?', /(במתמטיקה|שינוי)/);
   { const ctx = buildContext('u-noa'); ok(!routeQuestion(ctx, 'אני חולה מחר').intent, 'I am ill tomorrow → not the timetable'); }
+  // round 57
+  check('u-noa', 'מי מלמד אותי ביום ראשון', /המורים למקצועות/); check('u-noa', 'לא הייתי אתמול מה פספסתי', /אתמול/); check('u-avi', 'כמה מטלות יש לכל ילד', /דנה[\s\S]*יואב/); check('u-avi', 'יש הודעות על יואב', /./, /היואב/);
+  { const ctx = buildContext('u-noa'); ok(!routeQuestion(ctx, 'כמה נקודות חסרות לי ל-90').intent, 'points missing to 90 → not XP'); ok(!routeQuestion(ctx, 'מתי יש לי שיעור כפול').intent, 'a double lesson → not today'); }
   check('u-rina', 'כמה פעמים נועה איחרה', /לנועה לוי/); check('u-rina', 'נועה הגישה את העבודה?', /^נועה לוי/); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
