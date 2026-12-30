@@ -64,14 +64,17 @@ V.init({ ctx: () => ctx, sid: () => activeStudentId, go: v => go(v), render: () 
 // one-click demo (the QR in the deck): ?demo=student | parent | teacher | admin opens that demo account at once
 const DEMO_LINKS = { student: 'u-noa', parent: 'u-avi', teacher: 'u-rina', admin: 'u-admin' };
 // Developer mode (this browser only): open the site with ?dev=1 to turn it on, ?dev=0 to turn it off.
+// ?dev=2 turns it on, switches the Tools on too, and opens the site on the Tools tab.
 // It shows the technical parts – the Gemini key, the model, the "fast answer" tag – and the switch for the Tools.
 const DEV_KEY = 'aluma-dev';
 const devOn = () => { try { return localStorage.getItem(DEV_KEY) === 'on'; } catch { return false; } };
 function setDev(on) { try { on ? localStorage.setItem(DEV_KEY, 'on') : localStorage.removeItem(DEV_KEY); } catch { /* ignore */ } document.body.classList.toggle('dev', on); }
+let openTools = false;   // ?dev=2: the first screen is the Tools tab
 function devFromLink() {
   try {
     const url = new URL(location.href), d = url.searchParams.get('dev'); if (d === null) return;
-    setDev(d === '1' || d === 'on');
+    setDev(d === '1' || d === 'on' || d === '2');
+    if (d === '2') openTools = true;
     url.searchParams.delete('dev'); history.replaceState(null, '', url.pathname + url.search + url.hash);
   } catch { /* ignore */ }
 }
@@ -114,6 +117,7 @@ function boot2() {
   if (ctx.role === 'parent') activeStudentId = ctx.allowedStudentIds.includes(s.activeStudentId) ? s.activeStudentId : ctx.allowedStudentIds[0] || null;
   else if (ctx.role === 'student') activeStudentId = ctx.userId;
   view = s.view === 'lesson' ? 'path' : (s.view || (ctx.role === 'school_admin' ? 'dash' : 'chat'));
+  if (openTools) { view = 'tools'; openTools = false; }
   activeConvId = FLOAT ? null : s.convId || null;
   render(); startReminders(); Cloud.metric('visit'); applyRole(); fromFloat();
 }
@@ -223,7 +227,7 @@ function offBarHTML() {
   return `<div class="offbar" role="status">${icon('alert', 16)}<span><b>אין אינטרנט</b> – המידע ממשוב מעודכן ל${esc(whenHe(o.savedAt))}. עונה רק המנוע המהיר; Gemini ומידע חדש יחזרו כשיהיה חיבור.</span></div>`;
 }
 async function startLive(prof) {
-  ctx = liveContext(prof); activeStudentId = ctx.userId; activeConvId = null; view = 'chat';
+  ctx = liveContext(prof); activeStudentId = ctx.userId; activeConvId = null; view = openTools ? 'tools' : 'chat'; openTools = false;
   await Cloud.pull(ctx.userId);
   if (!FLOAT) audit(ctx.userId, 'login', {}); render(); startReminders(); fromFloat(); Cloud.metric('visit'); applyRole();
   if (FLOAT) return;                                            // a short visit: no refresh timer, grade check or morning settings
@@ -773,9 +777,10 @@ function toolBadges() {
 }
 // the Tools button is switched off for now ("coming soon"); the code stays. Developers turn it on in this browser:
 // localStorage.setItem('aluma-tools', 'on')
-const TOOLS_LOCAL = (() => { try { return localStorage.getItem('aluma-tools') === 'on'; } catch { return false; } })();
+// ?dev=2 also switches them on (read here, before boot() cleans the address)
+const TOOLS_LOCAL = (() => { try { if (new URLSearchParams(location.search).get('dev') === '2') localStorage.setItem('aluma-tools', 'on'); return localStorage.getItem('aluma-tools') === 'on'; } catch { return false; } })();
 // The Tools are locked for everyone – also admins and developers (the user's choice, 18.12). Only the developer
-// switch on this device (developer mode ?dev=1 → settings → "להפעיל את הכלים") turns them on.
+// switch on this device (developer mode ?dev=1 → settings → "להפעיל את הכלים", or the address ?dev=2) turns them on.
 const toolsOn = () => TOOLS_LOCAL;
 const TOOL_VIEWS = ['tools', 'path', 'pmap', 'lesson', 'cards', 'planner', 'game', 'project', 'projects', 'tpaths'];
 // While the Tools are locked ("Coming soon") nothing may open or create them – not the menu, not the chat
@@ -2320,6 +2325,8 @@ function bindUpdatesPage(v) {
     v.querySelectorAll('[data-sitever]').forEach(b => b.onclick = async () => {
       const f = MASHOV_APP[b.dataset.sitever];
       if (typeof f === 'string') { const a = document.createElement('a'); a.href = f; a.download = ''; a.click(); return; }
+      // the phone app cannot save a file that the page itself puts together (it said "הקובץ ירד" and nothing was saved)
+      if (globalThis.Capacitor) return say('את הקובץ ל-Windows מורידים במחשב, מהאתר של אלומה.');
       b.disabled = true;
       try { await downloadParts(f, x => { b.textContent = `${Math.floor(x * 100)}%`; }); say('הקובץ ירד.'); } catch { say('ההורדה נכשלה. נסו שוב.', true); }
       b.disabled = false; b.textContent = 'הורדה';
