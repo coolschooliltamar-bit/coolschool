@@ -185,4 +185,21 @@ ok(followUp(G, 'מה הציון שלי באנגלית') === null, 'a full questi
   ok(/(מטלה|מטלות)/.test(A('יש לי משהו לעשות בבית')), '"יש לי משהו לעשות בבית" → hand-ins, not the timetable');
   ok(/במבחנים הוא/.test(A('מה הממוצע שלי במבחנים בלבד')), '"הממוצע שלי במבחנים בלבד" → exams only');
   ok(/(דק|שעה|אין|נגמרו)/.test(A('כמה זמן נשאר לשיעור')) && !/מטלות/.test(A('כמה זמן נשאר לשיעור')), '"כמה זמן נשאר לשיעור" → time, not hand-ins'); }
+// 30.12 (the user: connected to Mashov, "מה השיעור הבא שלי" only showed the timetable): Mashov's timetable comes as
+// calendar events – they are lessons now (asLessons), and the schedule questions are routed with Mashov too
+{ const { LIVE } = await import('../js/google.js'); const E = await import('../js/engine.js'); const { NOW } = await import('../js/data.js');
+  const keep = { ...LIVE }, H = NOW.getHours(), at = (d, h, m = 0) => { const x = new Date(NOW); x.setDate(x.getDate() + d); x.setHours(h, m, 0, 0); return x.toISOString(); };
+  Object.assign(LIVE, { source: 'משוב', calSource: 'משוב (מערכת שעות)', courses: [], grades: [], assignments: [], announcements: [], attendance: [], teachers: [],
+    events: [0, 1].flatMap(d => [['מתמטיקה', H - 1], ['היסטוריה', H + 1], ['ספרות', H + 2]].map(([s, h], i) => ({ title: s, start: at(d, h), end: at(d, h, 45), location: 'חדר 10' + i, lesson: i + 1 }))) });
+  const ctx = { userId: 'g-mashov-x', role: 'student', live: true, mashov: true, allowedStudentIds: ['g-mashov-x'], user: { id: 'g-mashov-x', name: 'נועה', role: 'student' }, scopes: { grades: true, assignments: true, schedule: true, attendance: true, messages: true } };
+  const A = q => { const r = E.routeQuestion(ctx, q); return [r.intent, E.answer(ctx, q, { activeStudentId: 'g-mashov-x', intent: r.intent || undefined, routed: r.t }).text]; };
+  const [i1, a1] = A('מה השיעור הבא שלי'); ok(i1 === 'schedule' && /השיעור הבא/.test(a1) && /היסטוריה/.test(a1) && !/אירועים/.test(a1), 'Mashov: "מה השיעור הבא שלי" → the next lesson: ' + a1);
+  const [i2, a2] = A('מה יש לי עכשיו'); ok(i2 === 'schedule' && /(עכשיו|הבא)/.test(a2) && !/אירועים/.test(a2), 'Mashov: "מה יש לי עכשיו" → now / next: ' + a2);
+  const [, a3] = A('מה יש לי מחר'); ok(/3 שיעורים/.test(a3), 'Mashov: tomorrow is said as lessons: ' + a3);
+  // the user's screenshot: lessons from an uploaded file, names Aluma's list does not know, no rooms
+  LIVE.calSource = 'מתוך מערכת שעות מקובץ (מערכת ט1.xlsx)'; LIVE.courses = [{ name: 'תנ"ך' }];
+  LIVE.events = [0, 1].flatMap(d => [['גמרא', H - 1], ['אמונה', H + 1], ['תנ"ך', H + 2]].map(([s, h], i) => ({ title: s, start: at(d, h), end: at(d, h, 40), allDay: false, location: '', lesson: i + 1, source: 'קובץ' })));
+  const [, b1] = A('מה השיעור הבא'); ok(/אמונה/.test(b1) && !/חדר/.test(b1), 'a file timetable: the next lesson, no "חדר ." when there is no room: ' + b1);
+  const [i4, b2] = A('מתי יש לי גמרא מחר'); ok(i4 === 'schedule' && /גמרא/.test(b2) && /מחר/.test(b2) && !/לא מצאתי/.test(b2), 'a lesson Aluma\'s list does not know: ' + b2);
+  for (const k of Object.keys(LIVE)) delete LIVE[k]; Object.assign(LIVE, keep); }
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

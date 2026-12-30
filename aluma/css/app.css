@@ -1386,3 +1386,14 @@ html.floating :is(.proto-banner, #app) { display: none !important; }
 .assist[data-state=off] form { display: none; }
 html.floating .lockscreen { inset: auto 10px 10px; border: 1px solid var(--line); border-radius: 26px; }
 .as-steps { padding-inline-start: 22px; line-height: 1.8; }
+
+/* 30.12 (the user's screenshot: "התנתקות" was cut at the left edge on a phone): with the clock and the bell, the top bar
+   was wider than a phone. On a narrow phone the light/dark button leaves the bar (it is also in the menu), the clock
+   shows only its icon and the gaps get smaller. */
+@media (max-width: 480px) {
+  .top:has(.demo-logout) { gap: 6px; padding: 0 10px; }
+  .top:has(.demo-logout) #theme { display: none; }
+  .top:has(.demo-logout) .sched-btn .sched-now { display: none; }
+  .top:has(.demo-logout) .sched-btn { width: 34px; padding: 0; justify-content: center; }
+}
+@media (max-width: 340px) { .top:has(.demo-logout) .demo-logout span { display: none; } .top:has(.demo-logout) .demo-logout { padding: 0 8px; } }
