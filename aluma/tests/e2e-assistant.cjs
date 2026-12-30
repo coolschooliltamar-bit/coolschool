@@ -32,10 +32,11 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   ok(await p.locator('.msg.me .bubble').last().innerText() === 'מה הציונים שלי', 'what was said is a question in the chat');
   ok(say.lang === 'he-IL' && /88/.test(say.text) && !/[*•📎]/u.test(say.text), 'the answer is read aloud, with the grades from the cards: ' + say.text);
   ok((await T(p, () => window.__t.starts)).every(s => s.once === true), 'listens to one sentence each time');
-  await p.waitForFunction(() => window.__t.starts.length === 2); await p.waitForFunction(() => document.querySelector('#assist')?.dataset.state === 'idle');
-  await p.waitForTimeout(800); ok(await T(p, () => window.__t.starts.length) === 2, 'listens again after the answer; silence → waits, the microphone is off');
-  // the button starts again; the back button closes
-  await T(p, () => { window.__t.says = ['תודה']; }); await p.click('#assist [data-a=mic]'); await p.waitForSelector('#assist', { state: 'detached' });
+  await p.waitForFunction(() => window.__t.starts.length === 2); await p.waitForSelector('#assist', { state: 'detached', timeout: 5000 });
+  await p.waitForTimeout(800); ok(await T(p, () => window.__t.starts.length) === 2, 'listens again after the answer; silence → the conversation ends (30.12, the user)');
+  ok(!/\d{1,2}:\d{2}|\d{1,2}\.\d{1,2}\./.test(say.text), 'no "08:00" / "31.12." read as numbers: ' + say.text);
+  // the gesture starts again; "תודה" ends it
+  await T(p, () => { window.__t.says = ['תודה']; window.__t.gesture(); }); await p.waitForFunction(() => window.__t.starts.length === 3, null, { timeout: 10000 }); await p.waitForSelector('#assist', { state: 'detached' });
   ok(await p.locator('.msg.me').count() === 1, '"תודה" ends the conversation (not a question)');
   // the gesture again while running, from another screen; stopping the reading
   await T(p, () => { const t = window.__t; t.says = ['מה יש לי מחר']; t.hold = true; t.gesture(); });

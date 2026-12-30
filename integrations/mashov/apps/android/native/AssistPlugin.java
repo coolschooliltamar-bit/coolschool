@@ -101,7 +101,10 @@ public class AssistPlugin extends Plugin implements TextToSpeech.OnInitListener 
             if (ttsState == READY) { say(); return; }
             if (tts != null) { if (ttsState == NEW) return; tts.shutdown(); }   // still starting: onInit reads it
             ttsState = NEW;
-            tts = new TextToSpeech(getContext().getApplicationContext(), this);
+            // 30.12 (the user: "her voice / pronunciation is terrible"): some phones' own engine (Samsung…) has a poor or no
+            // Hebrew voice – Google's engine is used when it is installed, and its best Hebrew voice is chosen (voice()).
+            tts = installed(GOOGLE_TTS) ? new TextToSpeech(getContext().getApplicationContext(), this, GOOGLE_TTS)
+                                        : new TextToSpeech(getContext().getApplicationContext(), this);
         });
     }
 
@@ -130,9 +133,31 @@ public class AssistPlugin extends Plugin implements TextToSpeech.OnInitListener 
         if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, new Bundle(), "a" + (++utterance)) != TextToSpeech.SUCCESS) { ttsState = FAILED; end(false, "failed"); }
     }
 
+    private static final String GOOGLE_TTS = "com.google.android.tts";
+    private boolean installed(String pkg) {
+        try { getContext().getPackageManager().getPackageInfo(pkg, 0); return true; } catch (Exception e) { return false; }
+    }
+
     private boolean voice(Locale l) {
         int r = tts.setLanguage(l);
-        return r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED;
+        if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) return false;
+        // the best voice of that language: highest quality, an installed one first (a network voice stops without internet)
+        try {
+            android.speech.tts.Voice best = null; int bestScore = -1;
+            java.util.Set<android.speech.tts.Voice> all = tts.getVoices();
+            if (all != null) for (android.speech.tts.Voice v : all) {
+                Locale vl = v.getLocale(); if (vl == null) continue;
+                String lang = vl.getLanguage();
+                if (!(lang.equals(l.getLanguage()) || (l.getLanguage().equals("he") && lang.equals("iw")) || (l.getLanguage().equals("iw") && lang.equals("he")))) continue;
+                java.util.Set<String> f = v.getFeatures();
+                if (f != null && f.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) continue;
+                int score = v.getQuality() + (v.isNetworkConnectionRequired() ? 0 : 50);
+                if (score > bestScore) { bestScore = score; best = v; }
+            }
+            if (best != null) tts.setVoice(best);
+        } catch (Exception e) { /* keep the language's default voice */ }
+        tts.setSpeechRate(1.0f); tts.setPitch(1.0f);
+        return true;
     }
 
     private void finished(String id, boolean ok) {

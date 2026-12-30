@@ -1416,7 +1416,8 @@ Assist.init({
   ask: async text => {
     const q = text.replace(VOICE_SEND, '').trim(); if (!q) return null;
     if (view !== 'chat' || !document.getElementById('chat')) go('chat');
-    try { await ask(q); } catch { busy = false; return null; }
+    AI.setSpoken(true);   // Gemini writes this answer for the ear (gemini.js SPOKEN_RULE)
+    try { await ask(q); } catch { busy = false; return null; } finally { AI.setSpoken(false); }
     const m = (currentConv(false) || { messages: [] }).messages.at(-1);
     return m && m.who === 'ai' ? m.res : null;
   },

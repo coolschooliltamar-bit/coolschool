@@ -14,7 +14,20 @@ export async function isDefault() { const P = plugin(); if (!P) return false; tr
 export const openSettings = () => plugin().openSettings();
 
 // ---------- an answer as text for the ear ----------
-const MAX = 700, ROWS = 5;
+const MAX = 450, ROWS = 4;
+// 30.12 (the user: "her Hebrew is terrible"): times, dates and hyphens are written for the eye – "08:50" was read
+// "אפס שמונה נקודתיים חמישים", "31.12" as a number, "ב-08:00" with a pause. These turn them into words for the ear.
+const HOUR = ['שתים עשרה', 'אחת', 'שתיים', 'שלוש', 'ארבע', 'חמש', 'שש', 'שבע', 'שמונה', 'תשע', 'עשר', 'אחת עשרה'];
+const MONTH = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
+export const sayTime = (h, m) => { h = +h; m = +m; const hw = HOUR[h % 12];
+  return m === 0 ? hw : m === 15 ? `${hw} ורבע` : m === 30 ? `${hw} וחצי` : m < 10 ? `${hw} ו${HOUR[m]}` : `${hw} ${m}`; };
+export function forEar(t) {
+  return t
+    .replace(/((?:יום )?(?:ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת)),? ?\(?(\d{1,2})\.(\d{1,2})(?:\.\d{2,4})?\)?/g, '$1')   // "יום חמישי (31.12)" → "יום חמישי"
+    .replace(/(^|[^\d.])(\d{1,2})\.(\d{1,2})(?:\.(\d{2,4}))?(?![\d.])/g, (m, p, d, mo) => (+mo >= 1 && +mo <= 12 && +d >= 1 && +d <= 31 ? `${p}${+d} ב${MONTH[mo - 1]}` : m))
+    .replace(/(^|[\s(])([בלמהו])-(?=\d)/g, '$1$2')                                            // "ב-08:00" → "ב08:00"
+    .replace(/(\d{1,2}):(\d{2})/g, (m, h, mi) => sayTime(h, mi));
+}
 const day = d => new Date(d).toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long' });
 // the answer's text often only opens the cards ("הציונים האחרונים:") – so the first cards are read too
 const clock = d => new Date(d).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
@@ -32,11 +45,15 @@ export function cardLines(cards, { subject = s => s, eventNote = () => '' } = {}
   return out.filter(Boolean);
 }
 export function spoken(res, opts) {
-  const lines = cardLines(res.cards, opts), more = lines.length - ROWS;
+  // the cards are read only when the text just opens them ("הציונים האחרונים:") or counts them ("יש לך 3 מטלות");
+  // a text that already gives the answer ("השיעור הבא: **מחר ב-08:00** – מתמטיקה") is not followed by the whole day again
+  const txt = (res.text || '').trim(), opens = /:\s*$/.test(txt) || /(^|\s)(יש לך|יש|קיבלת|היו לך) \d+ /.test(txt);
+  const lines = opens ? cardLines(res.cards, opts) : [], more = lines.length - ROWS;
   const all = [res.text || '', ...lines.slice(0, more > 0 ? ROWS : lines.length), ...(more > 0 ? ['השאר על המסך'] : [])].join('\n');
   let t = all.replace(/\*\*/g, '').replace(/\s*[–-]\s*מסומן בכתום/g, '').replace(/https?:\/\/\S+/g, '').replace(/[\p{Extended_Pictographic}\u{FE0F}\u{200D}]/gu, '')
     .replace(/^[•\-\s]+/gm, '').replace(/[()«»]/g, ', ').replace(/(\d)\s*–\s*(\d)/g, '$1 עד $2').replace(/\s*[·–]\s*/g, ', ')
     .replace(/\s*\n+\s*/g, '. ').replace(/\s+/g, ' ').replace(/([:,.!?])(\s*[.,])+/g, '$1').replace(/\s+([.,!?:])/g, '$1').trim();
+  t = forEar(t).replace(/\s+/g, ' ').trim();
   if (t.length > MAX) { const cut = t.slice(0, MAX), at = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('? '), cut.lastIndexOf('! ')); t = `${at > 200 ? cut.slice(0, at + 1) : cut + '.'} השאר על המסך.`; }
   return t;
 }
@@ -80,10 +97,10 @@ async function talk() {
     const said = await listen(t => { if (on()) show('listen', 'מקשיבה…', t); });
     if (!on()) return;
     if (said === null) { close(); return; }                    // an error – already shown
-    if (!said) { show('idle', 'לא שמעתי. לחצו על המיקרופון כדי לדבר', ''); return; }
-    if (/^(תודה|תודה רבה|זהו|ביי|סיימתי|עצרי|מספיק|stop|thanks|thank you|bye)[.! ]*$/i.test(said)) { close(); return; }
+    if (!said) { close(); return; }                            // 30.12 (the user): silence ends the conversation – before, the panel stayed open
+    if (/^(תודה|תודה רבה|זהו|זהו זה|ביי|יאללה ביי|סיימתי|עצרי|די|מספיק|לא צריך|stop|thanks|thank you|bye)[.! ]*$/i.test(clean(said))) { close(); return; }
     show('think', 'חושבת…', said);
-    const res = await app.ask(said);
+    const res = await app.ask(clean(said));
     if (!on()) return;
     if (locked()) { close(); return; }
     if (!res) { show('idle', 'לא הצלחתי לענות. אפשר לנסות שוב', said); return; }
@@ -95,13 +112,24 @@ async function talk() {
     if (!r || r.ok === false) { show('idle', r && r.why === 'no-voice' ? 'אין בטלפון קול בעברית. מוסיפים אותו בהגדרות הטלפון ← המרת טקסט לדיבור' : 'ההקראה לא עבדה. התשובה כתובה בצ׳אט', ''); return; }
   }
 }
+// The phone's recognizer often ignores the silence length it is given and goes on listening, so Aluma stops it herself:
+// nothing said for 7 s → the conversation ends; words, then 2 s with no new word → the sentence is over.
+export const QUIET_MS = 7000, PAUSE_MS = 2000;
 const listen = onWords => new Promise(done => {
-  let text = '', failed = false;
+  let text = '', failed = false, timer = null, over = false;
+  const stopNow = () => { if (stopListen) { try { stopListen(); } catch { /* ignore */ } } };
+  const arm = ms => { clearTimeout(timer); timer = setTimeout(stopNow, ms); };
+  const end = () => { if (over) return; over = true; clearTimeout(timer); stopListen = null; done(failed ? null : text.trim()); };
   stopListen = Voice.start({ once: true,
-    onText: t => { text = t; onWords(t); },
-    onEnd: () => { stopListen = null; done(failed ? null : text.trim()); },
+    onText: t => { if (t && t !== text) arm(PAUSE_MS); text = t; onWords(t); },
+    onEnd: end,
     onError: (m, kind) => { failed = true; app.micHelp(m, kind); } });
+  arm(QUIET_MS);
 });
+// what is heard, before the question goes to the usual ask(): her name and polite openings are not part of the question
+export const clean = said => said.replace(/[?!.,]+$/g, '').replace(/^(היי |הי |הלו |שלום |יו )?אלומה[, ]*/, '').replace(/[, ]*אלומה$/, '')
+  .replace(/^(את יכולה|תוכלי|אפשר)( בבקשה)? (להגיד|לומר|לספר) לי /, '').replace(/^(תגידי|תגיד|תגידו|תספרי|תספר)( לי)? /, '')
+  .replace(/^((אממ+|אמ+|אה+|אוקיי|אוקי|טוב|כן|אז|יאללה)[, ]+)+/, '').replace(/ בבקשה$/, '').trim() || said;
 function hush() { if (stopListen) { try { stopListen(); } catch { /* ignore */ } stopListen = null; } const P = plugin(); if (P) Promise.resolve(P.stopSpeaking()).catch(() => {}); }
 export function close() { if (!el) return; run++; hush(); el.remove(); el = null; document.body.classList.remove('assisting'); }
 
