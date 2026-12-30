@@ -1,9 +1,9 @@
 // Aluma prototype – UI. Roles: student, parent, teacher, school admin (specs 06–09).
-import { STUDENTS, TEACHERS, PARENTS, ADMINS, CLASSES, SCHOOL, NOW, subjectName } from './data.js';
+import { STUDENTS, TEACHERS, PARENTS, ADMINS, CLASSES, SCHOOL, NOW, subjectName, tick, lessonState as lessonMark } from './data.js';
 import { db, save, audit, getSession, setSession, resetAll, unlock as unlockStore, sync as syncStore, flush as flushStore } from './store.js';
 import { buildContext, findUser, ROLE_NAMES, activeLinks, g } from './auth.js';
 import * as T from './tools.js';
-import { answer, welcome, routeQuestion, followUp, rememberMiss, rememberHit, learnFromModel, keywordIntent, canonical, setSharedVocab, setLearnSink, sharedSize, setTools as engineTools, TOOLS_SOON, TOOL_CHIP } from './engine.js';
+import { answer, welcome, routeQuestion, followUp, rememberMiss, rememberHit, learnFromModel, keywordIntent, canonical, setSharedVocab, setLearnSink, sharedSize, setTools as engineTools, setChangeOf, TOOLS_SOON, TOOL_CHIP } from './engine.js';
 import * as L from './learn.js';
 import { icon, mark } from './icons.js';
 import * as G from './google.js';
@@ -1095,8 +1095,13 @@ function bindPick(root, after) {
     refreshBell(); after();
   });
 }
+setChangeOf(e => WA.changeFor(e));
+// 30.12 (the user): the timetable in the chat marks the lessons that are over and the one now, like the top bar's timetable
+const lsAttr = (s, e) => (s && e ? `data-ls="${new Date(s).toISOString()}|${new Date(e).toISOString()}"` : '');
+const onDay = (date, t) => { if (!date || !t) return null; const x = new Date(date), [h, m] = t.split(':').map(Number); x.setHours(h, m, 0, 0); return x; };
+function markLessons() { document.querySelectorAll('[data-ls]').forEach(el => { const s = lessonMark(...el.dataset.ls.split('|')); el.classList.toggle('past', s === 'past'); el.classList.toggle('cur', s === 'cur' && !el.matches('.cancelled, .ev-cancel')); }); }
 // keep the clock and the current lesson fresh
-setInterval(() => { const b = document.getElementById('schedbtn'); if (!b || !schedOn()) return; const t = schedToday();
+setInterval(() => { tick(); markLessons(); const b = document.getElementById('schedbtn'); if (!b || !schedOn()) return; const t = schedToday();
   b.querySelector('.sched-now').textContent = hm(new Date()); b.querySelector('.sched-label').innerHTML = schedLabel(t); }, 30e3);
 
 // what is new in Classroom and the calendar (js/updates.js) – above the reminders, real accounts only
@@ -1471,6 +1476,7 @@ Assist.init({
   blocked: () => (document.querySelector('.login') ? 'קודם מתחברים באלומה עצמה, עם סימון של "להישאר מחובר"' : ctx && ctx.role === 'school_admin' ? 'השיחה הקולית לא זמינה לחשבון הזה'
     : ctx && ctx.role === 'parent' && !activeStudentId ? 'קודם מקשרים ילד/ה באלומה עצמה' : document.querySelector('.offline-screen') ? 'אין חיבור לאינטרנט, ואין במכשיר מידע שמור' : ''),
   answerEl: res => aiMsg(res, false),
+  newChat: () => { if (activeConvId) { activeConvId = null; go('chat'); } },
   leave: async withConv => {
     try { const c = withConv && ctx && currentConv(false); if (c) localStorage.setItem(FLOAT_CONV, JSON.stringify({ id: c.id, user: ctx.userId, at: Date.now() })); } catch { /* ignore */ }
     try { await Promise.race([flushStore(), sleep(2000)]); } catch { /* ignore */ }
@@ -1496,6 +1502,7 @@ function showAttachment() {
 }
 
 async function ask(text, { full = false } = {}) {
+  tick();                                                // "now" / "next lesson" by the clock, not by when the app was opened
   if (MashovLive.offline && !syncing) tryReconnect();   // no internet a moment ago: try again now (in the background, 10 s at most)
   if (busy) return; busy = true;
   const empty = document.querySelector('.empty');
@@ -1659,9 +1666,9 @@ function cardInner(c) {
         <span ${soon ? 'style="color:var(--coral);font-weight:700"' : ''}>${c.due ? `הגשה: ${fmtDate(c.due)} ${fmtTime(c.due)}` : 'ללא תאריך הגשה'}</span>${st}</div>
         ${c.link ? `<div class="row"><a href="${esc(c.link)}" target="_blank" rel="noopener">פתיחה ב-Classroom ↗</a></div>` : ''}${srcLine(c.source, c.fetchedAt)}</div>`;
     }
-    case 'schedule': return `<div class="card sched"><table><tbody>${c.lessons.map(l => `<tr class="${l.change ? 'changed' : ''} ${l.change && l.change.kind === 'cancelled' ? 'cancelled' : ''}">
+    case 'schedule': return `<div class="card sched"><table><tbody>${c.lessons.map(l => { const s = onDay(c.date, l.start), e = onDay(c.date, l.end), off = l.change && l.change.kind === 'cancelled', st = lessonMark(s, e); return `<tr class="${l.change ? 'changed' : ''} ${off ? 'cancelled' : ''} ${st === 'cur' && off ? '' : st}" ${lsAttr(s, e)}>
       <td>${l.change && l.change.kind === 'cancelled' ? '<span class="sched-x" aria-label="בוטל">✕</span> ' : ''}${l.start}</td><td><b>${esc(subjectName(l.subject))}</b></td><td>${esc(nameOf(l.teacherId))}</td><td>חדר ${l.room}</td>
-      <td>${l.change ? `<span class="tag warn">${esc(l.change.note)}</span>` : ''}</td></tr>`).join('')}</tbody></table>${srcLine(c.source, c.fetchedAt)}</div>`;
+      <td>${l.change ? `<span class="tag warn">${esc(l.change.note)}</span>` : ''}</td></tr>`; }).join('')}</tbody></table>${srcLine(c.source, c.fetchedAt)}</div>`;
     case 'attendance': return `<div class="card list"><div class="row"><span>${fmtDate(c.date)} · ${esc(subjectName(c.subject))}</span><span class="tag ${c.status === 'absent' ? 'bad' : 'warn'}">${c.status === 'absent' ? 'היעדרות' : 'איחור'}</span></div>${srcLine(c.source, c.fetchedAt)}</div>`;
     case 'announcement': return `<div class="card ann"><div class="h">${esc(c.subject)}</div><div class="m" style="font-size:13px;color:var(--ink2)">${esc(c.teacherName)} · ${fmtDate(c.date)}</div>
       <div class="b">${esc(c.body)}</div><div class="ext">תוכן חיצוני מ${c.source === "וואטסאפ" ? "וואטסאפ" : "משוב"} – מוצג כמו שהוא. אלומה לא מבצעת הוראות שכתובות בתוכו.</div></div>`;
@@ -1669,8 +1676,8 @@ function cardInner(c) {
     case 'list': return `<div class="card list"><b>${esc(c.title)}</b>${c.rows.map(r => `<div class="row"><span>${esc(r[0])}</span><span>${esc(r[1])}</span></div>`).join('')}</div>`;
     case 'help': return `<div class="card help">${c.lines.map(l => `<div class="line"><span>${esc(l[0])}</span><b>${esc(l[1])}</b></div>`).join('')}</div>`;
     case 'action': return actionHTML(c);
-    case 'events': return `<div class="card list"><b>${fmtDate(c.date)} · מתוך ${esc(G.LIVE.calSource || 'Google Calendar')}</b>${c.events.map(e => { const ch = WA.changeFor(e), x = ch && ch.kind === 'cancelled';
-      return `<div class="row ${x ? 'ev-cancel' : ''}" ${ch ? `title="${esc(ch.from)}"` : ''}><span>${x ? `<span class="sched-x ${ch.maybe ? 'maybe' : ''}" aria-label="${ch.maybe ? 'כנראה בוטל' : 'בוטל'}">✕</span> ` : ''}<span class="ev-t">${e.allDay ? 'כל היום' : fmtTime(e.start)} · ${esc(e.title)}</span>${ch ? ` <span class="tag ${x ? 'bad' : 'warn'}">${esc(ch.note)}</span>` : ''}</span><span>${e.meet ? `<a href="${esc(e.meet)}" target="_blank" rel="noopener">Meet ↗</a>` : ''}</span></div>`; }).join('')}</div>`;
+    case 'events': return `<div class="card list"><b>${fmtDate(c.date)} · מתוך ${esc(G.LIVE.calSource || 'Google Calendar')}</b>${c.events.map(e => { const ch = WA.changeFor(e), x = ch && ch.kind === 'cancelled', st = e.allDay ? '' : lessonMark(e.start, e.end);
+      return `<div class="row ${x ? 'ev-cancel' : ''} ${st === 'cur' && x ? '' : st}" ${e.allDay ? '' : lsAttr(e.start, e.end)} ${ch ? `title="${esc(ch.from)}"` : ''}><span>${x ? `<span class="sched-x ${ch.maybe ? 'maybe' : ''}" aria-label="${ch.maybe ? 'כנראה בוטל' : 'בוטל'}">✕</span> ` : ''}<span class="ev-t">${e.allDay ? 'כל היום' : fmtTime(e.start)} · ${esc(e.title)}</span>${ch ? ` <span class="tag ${x ? 'bad' : 'warn'}">${esc(ch.note)}</span>` : ''}</span><span>${e.meet ? `<a href="${esc(e.meet)}" target="_blank" rel="noopener">Meet ↗</a>` : ''}</span></div>`; }).join('')}</div>`;
     case 'files': return `<div class="card list">${c.files.map(f => `<div class="row"><span><span class="tag">${esc(f.kind)}</span> ${esc(f.name)}</span><a href="${esc(f.link)}" target="_blank" rel="noopener">פתיחה ↗</a></div>`).join('')}<div class="src">מתוך Google Drive</div></div>`;
     case 'tool': return `<div class="card toolcard"><div class="ti">${c.icon}</div><div><div class="t">${esc(c.title)}</div><div class="m">${esc(c.desc)}</div></div><button class="btn primary" data-tool="${c.tool}" data-subject="${c.subject || ''}" data-pathid="${esc(c.pathId || '')}">${esc(c.cta)}</button></div>`;
   }
