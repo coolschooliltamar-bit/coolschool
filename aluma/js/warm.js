@@ -33,8 +33,8 @@ const systemFor = ctx => 'את "אלומה", עוזרת בבית ספר בישר
 // ---------- names → tokens (nothing identifying reaches the model) ----------
 function namesOf(ctx) {
   const people = [...STUDENTS, ...TEACHERS, ...PARENTS, ...(ADMINS || [])].map(p => p.name);
-  if (ctx && ctx.user && ctx.user.name) people.push(ctx.user.name);
-  if (LIVE.profile && LIVE.profile.name) people.push(LIVE.profile.name);
+  if (ctx && ctx.user && ctx.user.name && !ctx.user.noName) people.push(ctx.user.name);
+  if (LIVE.profile && LIVE.profile.name && !LIVE.profile.noName) people.push(LIVE.profile.name);
   for (const t of LIVE.teachers || []) if (t && t.name) people.push(t.name);
   const all = new Set();
   for (const n of people) { if (!n) continue; all.add(n); const first = n.split(' ')[0]; if (first.length >= 2) all.add(first); }

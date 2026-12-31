@@ -54,12 +54,13 @@ const PARTITION = 'persist:mashov-official';
 // login-hook.js goes into Mashov's page (official-preload.cjs asks for it); it reports the session as soon as the page has it
 const HOOK = (() => { try { return fs.readFileSync(path.join(__dirname, 'integrations', 'mashov', 'src', 'login-hook.js'), 'utf8'); } catch { return ''; } })();
 ipcMain.on('mashov:hook', e => { e.returnValue = HOOK; });
+const loginOf = t => { try { return typeof t === 'string' && t.length < 20000 ? JSON.parse(t) : null; } catch { return null; } };   // name, class, school (login-hook.js)
 function officialLogin(parent, adopt, { silent = false } = {}) {
   return new Promise(resolve => {
     const ses = session.fromPartition(PARTITION);
-    let done = false, w = null, timer = null;
+    let done = false, w = null, timer = null, late = null;
     const end = async (result, capture) => {
-      if (done) return; done = true; clearTimeout(timer);
+      if (done) return; done = true; clearTimeout(timer); clearTimeout(late);
       ses.webRequest.onBeforeSendHeaders(null);
       ipcMain.removeListener('mashov:found', onFound);
       if (capture) {
@@ -75,7 +76,7 @@ function officialLogin(parent, adopt, { silent = false } = {}) {
       let origin = ''; try { origin = new URL(e.sender.getURL()).origin; } catch { /* ignore */ }
       if (origin !== new URL(OFFICIAL).origin) return;
       const tz = /^\d{5,9}$/.test(d.tz || '') ? d.tz : '';
-      if (/^[0-9a-fA-F-]{36}$/.test(d.id) && d.csrf) end({ ok: true, tz }, { userId: d.id, csrf: d.csrf, tz });
+      if (/^[0-9a-fA-F-]{36}$/.test(d.id) && d.csrf) end({ ok: true, tz }, { userId: d.id, csrf: d.csrf, tz, login: loginOf(d.login) });
     };
     ipcMain.on('mashov:found', onFound);
     // 2. the requests themselves
@@ -83,7 +84,8 @@ function officialLogin(parent, adopt, { silent = false } = {}) {
       const m = d.url.match(/\/api\/students\/([0-9a-fA-F-]{36})(?:[/?]|$)/);
       const csrf = Object.entries(d.requestHeaders).find(([k]) => k.toLowerCase() === 'x-csrf-token');
       cb({ requestHeaders: d.requestHeaders });
-      if (m && csrf && csrf[1]) end({ ok: true }, { userId: m[1], csrf: csrf[1] });
+      // 4 seconds for the hook, which also knows the name and the class (31.12 – before, this won the race and they were lost)
+      if (m && csrf && csrf[1] && !late) late = setTimeout(() => end({ ok: true }, { userId: m[1], csrf: csrf[1] }), 4000);
     });
     w = new BrowserWindow({ parent, modal: !silent, show: !silent, width: 520, height: 780, title: 'כניסה למשוב', autoHideMenuBar: true,
       webPreferences: { partition: PARTITION, contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(__dirname, 'official-preload.cjs') } });

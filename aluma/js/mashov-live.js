@@ -276,7 +276,8 @@ async function androidOfficial({ keep, silent, hint, noLoad = false }) {
   }
   const r = await nativeLogin().open(hint ? { url: OFFICIAL_URL, hint } : { url: OFFICIAL_URL });
   if (!r || !r.ok || !r.userId) return null;
-  const session = { userId: r.userId, csrf: r.csrf, cookie: r.cookie || '', tz: r.tz || '' };
+  const session = { userId: r.userId, csrf: r.csrf, cookie: r.cookie || '', tz: r.tz || '', login: null };
+  try { session.login = r.login ? JSON.parse(r.login) : null; } catch { /* without the name */ }
   setTz(r.tz);
   await call('adopt', session);
   try { await call('verify'); } catch { throw new Error('ההתחברות במשוב לא הושלמה. נסו שוב, ובסיום פתחו בדף של משוב את עמוד הציונים.'); }

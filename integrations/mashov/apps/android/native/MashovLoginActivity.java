@@ -70,7 +70,8 @@ public class MashovLoginActivity extends AppCompatActivity {
     private static final Pattern ANY_ID = Pattern.compile("/api/[^?]*?([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})");
     private volatile String seenId = null, seenCsrf = null;
     private final Handler tick = new Handler(Looper.getMainLooper());
-    private volatile String pageUrl = "", seenTz = "";
+    private volatile String pageUrl = "", seenTz = "", seenLogin = "";
+    private long since = 0;
     private BroadcastReceiver smsDirect;
     private static final int SMS_REQ = 7301;
     private static final String PREFS = "aluma-login", ASKED = "sms-asked";
@@ -100,8 +101,10 @@ public class MashovLoginActivity extends AppCompatActivity {
             @JavascriptInterface public void found(String id, String csrf) {
                 Uri p = Uri.parse(pageUrl);
                 if (p.getHost() == null || !p.getHost().endsWith("mashov.info") || id == null || !id.matches("[0-9a-fA-F-]{36}") || csrf == null || csrf.isEmpty()) return;
-                seenId = id; seenCsrf = csrf; runOnUiThread(() -> check());
+                seenId = id; seenCsrf = csrf; runOnUiThread(() -> check(true));
             }
+            /** who logged in (login-hook.js: name, class, school code, kind of user – nothing else) */
+            @JavascriptInterface public void login(String json) { if (json != null && json.length() < 20000) seenLogin = json; }
             @JavascriptInterface public void idNumber(String tz) { if (tz != null && tz.matches("\\d{5,9}")) seenTz = tz; }
         }, "AlumaLogin");
         final String hook = asset("public/integrations/mashov/src/login-hook.js");
@@ -143,7 +146,7 @@ public class MashovLoginActivity extends AppCompatActivity {
         root.addView(web, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         LinearLayout bar = new LinearLayout(this); bar.setOrientation(LinearLayout.HORIZONTAL); bar.setPadding(16, 8, 16, 8);
         Button doneBtn = new Button(this); doneBtn.setText("סיימתי להתחבר");
-        doneBtn.setOnClickListener(v -> { if (!check()) Toast.makeText(this, "עוד לא זיהיתי כניסה למשוב. סיימו להתחבר ופתחו למשל את עמוד הציונים, ואז נסו שוב.", Toast.LENGTH_LONG).show(); });
+        doneBtn.setOnClickListener(v -> { if (!check(true)) Toast.makeText(this, "עוד לא זיהיתי כניסה למשוב. סיימו להתחבר ופתחו למשל את עמוד הציונים, ואז נסו שוב.", Toast.LENGTH_LONG).show(); });
         Button cancelBtn = new Button(this); cancelBtn.setText("ביטול");
         cancelBtn.setOnClickListener(v -> { setResult(RESULT_CANCELED); finish(); });
         bar.addView(doneBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 2f));
@@ -194,12 +197,19 @@ public class MashovLoginActivity extends AppCompatActivity {
         return null;
     }
     /** done when there is a student id and a CSRF token (from the request or from the cookie) → true if it closed */
-    private boolean check() {
+    private boolean check() { return check(false); }
+    private boolean check(boolean now) {
         if (done) return true;
         if (seenId == null) return false;
         String all = cookies(), csrf = seenCsrf != null ? seenCsrf : cookieValue(all, "Csrf-Token");
         if (csrf == null || csrf.isEmpty()) csrf = cookieValue(all, "XSRF-TOKEN");
         if (csrf == null || csrf.isEmpty()) return false;
+        // seen in a request, but not yet who logged in (the name and the class come from the hook): up to 4 seconds more –
+        // before 31.12 this closed the screen first, and an SMS / Ministry login had no name. check() runs every second.
+        if (!now && seenLogin.isEmpty()) {
+            long t = System.currentTimeMillis(); if (since == 0) since = t;
+            if (t - since < 4000) return false;
+        }
         finishWith(seenId, csrf);
         return true;
     }
@@ -288,6 +298,7 @@ public class MashovLoginActivity extends AppCompatActivity {
         d.putExtra("csrf", csrf);
         d.putExtra("cookie", cookies());
         d.putExtra("tz", seenTz);
+        d.putExtra("login", seenLogin);
         CookieManager.getInstance().flush();
         setResult(RESULT_OK, d);
         finish();

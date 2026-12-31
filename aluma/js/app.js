@@ -823,7 +823,7 @@ function render() {
 function persistSession() { if (!ctx.live) setSession({ userId: ctx.userId, activeStudentId, view, convId: activeConvId }); }  // live Google sessions are never stored
 function liveContext(profile) {
   const id = 'g-' + profile.sub;
-  return Tone.applyGender({ userId: id, role: 'student', live: true, mashov: MashovLive.ON && String(profile.sub).startsWith('mashov-'), mashovId: MashovLive.ON && String(profile.sub).startsWith('mashov-') ? MashovLive.lastId : null, user: { id, name: profile.name, email: profile.email, gender: null }, allowedStudentIds: [id], classIds: [],
+  return Tone.applyGender({ userId: id, role: 'student', live: true, mashov: MashovLive.ON && String(profile.sub).startsWith('mashov-'), mashovId: MashovLive.ON && String(profile.sub).startsWith('mashov-') ? MashovLive.lastId : null, user: { id, name: profile.name, noName: !!profile.noName || profile.name === 'תלמיד/ה במשוב', email: profile.email, gender: null }, allowedStudentIds: [id], classIds: [],
     scopes: { grades: true, assignments: true, schedule: true, attendance: true, messages: true, send: true } });
 }
 function go(v) { if (FLOAT && v !== 'chat') { Assist.enter(); return; } if (ctx && !toolsOn() && TOOL_VIEWS.includes(v)) { toolsSoon(); return; } if (!navBacking && ctx && v !== view) { navStack.push(view); if (navStack.length > 30) navStack.shift(); } if (v === 'settings') setPage = null; view = v; document.body.classList.remove('side-open'); persistSession(); render(); window.scrollTo(0, 0); const m = document.querySelector('.main'); if (m) m.scrollTop = 0; }
@@ -1288,7 +1288,7 @@ function renderChat() {
   const noKids = ctx.role === 'parent' && !activeStudentId;
   const sugs = ctx.mashov ? [['מה יש לי מחר?', 'מערכת שעות ממשוב', 'calendar'], ['ציונים אחרונים', 'ציונים ממשוב', 'chart'], ['מה שיעורי הבית?', 'שיעורי בית ממשוב', 'task'], ['מה ההודעות?', 'הודעות ממשוב', 'mail']] : ctx.live ? [['מה להגיש השבוע?', 'מטלות מ-Classroom', 'task'], ['יש לי מטלות באיחור?', 'לפי תאריכי ההגשה', 'clock'], ['ציונים אחרונים', 'ציונים שהמורים החזירו', 'chart'],
     G.hasService('calendar') ? ['מה יש לי ביומן מחר?', 'מתוך Google Calendar', 'calendar'] : ['מה ההודעות בכיתות?', 'הודעות מ-Classroom', 'mail']] : SUGGEST[ctx.role];
-  const hello = `${new Date().getHours() < 12 ? 'בוקר טוב' : new Date().getHours() < 18 ? 'צהריים טובים' : 'ערב טוב'}, ${firstNameOf(ctx.user.name)}`;
+  const hello = `${new Date().getHours() < 12 ? 'בוקר טוב' : new Date().getHours() < 18 ? 'צהריים טובים' : 'ערב טוב'}${ctx.user.noName ? '' : ', ' + firstNameOf(ctx.user.name)}`;
   const composer = `<div class="composer"><form id="ask"><label for="q" class="sr-only">שאלה לאלומה</label>
       <div id="attach" class="attach"></div>
       <div id="toolchip" class="toolchip-row">${activeTool && toolById(activeTool) ? `<span class="toolchip">${icon(toolById(activeTool).icon, 15)} ${esc(toolById(activeTool).name)}<button type="button" class="att-x" id="toolx" aria-label="ביטול הכלי">✕</button></span>` : ''}</div>
@@ -2490,6 +2490,7 @@ function renderSettings() {
   const html = setPage ? `<section class="spage" id="${setPage === 'wa' ? 'waset' : 'sp-' + setPage}"><div class="sp-h"><button class="iconbtn ghost" type="button" id="spback" aria-label="חזרה להגדרות">›</button><h2>${pages[setPage].title}</h2></div>${pages[setPage].html}</section>`
     : `<section class="slist"><h2 class="sl-h">הגדרות</h2>
       <div class="sprof"><span class="avatar big">${esc(ctx.user.name[0])}</span><span><b>${esc(ctx.user.name)}</b><small>${esc(ROLE_NAMES[ctx.role])}${ctx.live ? ' · ' + esc(ctx.user.email || 'Google') : ' · חשבון הדגמה'}</small></span></div>
+      ${ctx.mashov && ctx.user.noName ? '<p class="hint" id="noname">משוב לא מסר בכניסה הזו את השם והכיתה שלך. כדי להשלים אותם: התנתקות, ואז כניסה מחדש. השיחות נשארות.</p>' : ''}
       ${sGroup('חיבורים', rows.conn)}${sGroup('אלומה', rows.me)}${sGroup('התראות', rows.notif)}${sGroup('פרטיות', rows.priv)}${sGroup('עוד', rows.more)}</section>`;
   v.innerHTML = html;
   v.querySelectorAll('[data-spage]').forEach(b => b.onclick = () => { setPage = b.dataset.spage; renderSettings(); window.scrollTo(0, 0); const m = document.querySelector('.main'); if (m) m.scrollTop = 0; });

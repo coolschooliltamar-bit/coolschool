@@ -71,6 +71,17 @@ export function userKind(c = {}, a = {}, children = [], userId = null) {
   return { userType: num(c.userType ?? a.userType), schoolUserType: num(c.schoolUserType), teacher, student: child || !teacher };
 }
 
+// who logged in, from Mashov's login answer – the same for a password login and for Mashov's own page (login-hook.js)
+export function whoOf(body, { userId, schoolId } = {}) {
+  const b = body || {}, a = b.accessToken || {}, c = b.credential || {}, kids = Array.isArray(a.children) ? a.children : [];
+  const guid = k => k.childGuid || k.studentGuid, own = kids.length && userId && userId === c.userId && !kids.some(k => guid(k) === userId);
+  const id = (own ? guid(kids[0]) : userId) || (kids[0] && guid(kids[0])) || c.userId || null;   // a parent's own id has no grades: the first child
+  const kid = kids.find(k => guid(k) === id) || kids[0] || {};
+  const name = kid.childName || [kid.privateName, kid.familyName].filter(Boolean).join(' ') || a.displayName || c.displayName
+    || [a.privateName || c.privateName, a.familyName || c.familyName].filter(Boolean).join(' ') || null;   // best effort: field names are unofficial
+  return { userId: id, children: kids.length, name, cls: classOf(kid, a, c, b), semel: String(c.semel ?? a.semel ?? schoolId ?? '').replace(/\D/g, '') || null, ...userKind(c, a, kids, id) };
+}
+
 export class MashovClient {
   // fetchImpl: injectable for tests; timeoutMs: per request
   constructor({ fetchImpl = globalThis.fetch, timeoutMs = 15000 } = {}) {
@@ -88,25 +99,22 @@ export class MashovClient {
     const body = await res.json().catch(() => ({}));
     const csrf = res.headers.get('x-csrf-token') || '';
     // a student logs in as themself; a parent account lists its children – use MASHOV_STUDENT_ID or the first child
-    const children = (body.accessToken && body.accessToken.children) || [];
-    const userId = studentId || (children[0] && (children[0].childGuid || children[0].studentGuid)) || (body.credential && body.credential.userId);
+    const who = whoOf(body, { userId: studentId || null, schoolId }), { userId, children, name } = who;
     if (!userId) throw new MashovError('ההתחברות הצליחה אבל לא התקבל מזהה תלמיד', { status: res.status, endpoint: '/login' });
-    const kid = children[0] || {}, a = body.accessToken || {}, c = body.credential || {};
-    const name = kid.childName || [kid.privateName, kid.familyName].filter(Boolean).join(' ') || a.displayName || c.displayName
-      || [a.privateName || c.privateName, a.familyName || c.familyName].filter(Boolean).join(' ') || null;   // best effort: field names are unofficial
-    this.session = { userId, csrf, cookie: cookieHeader(res, csrf), at: Date.now(), children: children.length, name, cls: classOf(kid, a, c, body),
-      semel: String(c.semel ?? a.semel ?? schoolId ?? '').replace(/\D/g, '') || null, ...userKind(c, a, children, userId) };
-    return { userId, children: children.length, name };
+    this.session = { ...who, csrf, cookie: cookieHeader(res, csrf), at: Date.now() };
+    return { userId, children, name };
   }
 
   logout() { this.session = null; }
 
   // a session made by Mashov's own login page (SMS, the Ministry's unified login or a password typed there):
   // Aluma never sees the password – only the session the page created
-  useSession({ userId, csrf, cookie, name = null }) {
+  // login: the few fields login-hook.js took from the login answer (name, class, school, kind of user); null = not seen
+  useSession({ userId, csrf, cookie, name = null, login = null }) {
     if (!userId || !csrf || !cookie) throw new MashovError('ההתחברות דרך האתר של משוב לא הושלמה', { status: 401 });
-    this.session = { userId, csrf, cookie, at: Date.now(), children: 0, name, external: true };
-    return { userId, children: 0, name };
+    const who = whoOf(login, { userId });
+    this.session = { ...who, csrf, cookie, at: Date.now(), name: who.name || name, external: true };
+    return { userId: who.userId, children: who.children, name: this.session.name };
   }
 
   // the public list of schools that use Mashov (no login): [{ id: school code (סמל מוסד), name, years }]
