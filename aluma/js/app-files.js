@@ -2,6 +2,8 @@
 import { GEMINI_PROXY_URL } from './config.js';
 import * as Roles from './roles.js';
 
+const BETA = () => globalThis.ALUMA_BETA === true;           // "אלומה נסיונות": only its own versions, never the regular app's
+export const kinds = () => (BETA() ? ['android-beta', 'windows-beta'] : ['android', 'windows']);
 let fresh = false;                                          // did the last check reach the server?
 let list = null;                                            // null = not known (no server / no internet): config.js MASHOV_APP is used
 const SEEN = 'aluma-appver-seen';
@@ -10,7 +12,7 @@ export async function load() {
   fresh = false;
   try {
     const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 8000);
-    const r = await fetch(GEMINI_PROXY_URL + '/app/versions', { signal: ctrl.signal }).finally(() => clearTimeout(t));
+    const r = await fetch(GEMINI_PROXY_URL + '/app/versions' + (BETA() ? '?beta=1' : ''), { signal: ctrl.signal }).finally(() => clearTimeout(t));
     if (r.ok) { list = (await r.json()).versions || []; fresh = true; }
   } catch { /* keep what we know */ }
   return list;
@@ -23,8 +25,8 @@ export const link = v => `${GEMINI_PROXY_URL}/app/file/${encodeURIComponent(v.id
 export const inApp = () => !!(globalThis.Capacitor || globalThis.ALUMA_MASHOV);
 export function installed() {
   const a = globalThis.ALUMA_APP || {};
-  if (!inApp() || globalThis.ALUMA_BETA) return null;   // "אלומה נסיונות" is not one of the published versions
-  return { app: APPS.includes(a.app) ? a.app : globalThis.Capacitor ? 'android' : 'windows', version: /^\d+(\.\d+)+$/.test(a.version || '') ? a.version : '' };
+  if (!inApp()) return null;
+  return { app: (APPS.includes(a.app) ? a.app : globalThis.Capacitor ? 'android' : 'windows') + (BETA() ? '-beta' : ''), version: /^\d+(\.\d+)+$/.test(a.version || '') ? a.version : '' };
 }
 const APPS = ['android', 'windows'];
 export function compare(a, b) {                             // by numbers: 2026.1231.900 is before 2026.1231.1000

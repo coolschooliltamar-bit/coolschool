@@ -41,7 +41,7 @@ import * as Bugs from './bugs.js';
 import * as Pilot from './pilot.js';
 import { DEMO_LOGOUT_BUTTON, MASHOV_APP } from './config.js';
 import { downloadParts } from './split-download.js';
-Rem.addSource(() => [...WA.setupReminders(), ...WA.reminders(), ...WA.homeworkReminders(), ...(ctx && ctx.mashov ? NewGrades.reminders(ctx, G.LIVE.grades) : [])]);   // WhatsApp updates + new homework understood on the device (trusted senders) + new grades → the bell
+Rem.addSource(() => [...WA.setupReminders(), ...WA.reminders(), ...WA.homeworkReminders(), ...(ctx && ctx.mashov ? NewGrades.reminders(ctx, G.LIVE.grades) : []), ...MA.tripReminders(ctx)]);   // WhatsApp updates + new homework understood on the device (trusted senders) + new grades → the bell
 import * as AppFiles from './app-files.js';
 
 const $app = document.getElementById('app');
@@ -235,7 +235,7 @@ async function startLive(prof) {
   await Cloud.pull(ctx.userId);
   if (!FLOAT) audit(ctx.userId, 'login', {}); render(); startReminders(); fromFloat(); Cloud.metric('visit'); applyRole();
   if (FLOAT) return;                                            // a short visit: no refresh timer, grade check or morning settings
-  if (ctx.mashov) { Pilot.entered(); lastFresh = Date.now(); keepFresh(); if (!MashovLive.offline && !syncing) { sendQueued(); checkGrades(); } await Morning.useAccount(ctx.userId); pushMorning(); offerShahaf(); lookForTeacher(); }
+  if (ctx.mashov) { Pilot.entered(); lastFresh = Date.now(); keepFresh(); if (!MashovLive.offline && !syncing) { sendQueued(); checkGrades(); } await Morning.useAccount(ctx.userId); pushMorning(); offerShahaf(); lookForTeacher(); checkTrips(); }
 }
 // ---------- Shahaf: after the Mashov login, one question – connect the school's Shahaf timetable with the same details? ----------
 // The school code, username, password and class come from Mashov (integrations/mashov/src/shahaf-link.js); only what
@@ -389,7 +389,7 @@ async function refreshMashov() {
       if (!prof) { lastFresh = Date.now(); return; }            // nothing kept: the data on screen stays
     }
     if (ctx !== c) return;
-    freshData(prof); sendQueued();
+    freshData(prof); sendQueued(); checkTrips();
   } catch (e) {
     if (ctx !== c) return;
     if (MashovLive.isAuthError(e)) { stopFresh(); await MashovLive.logout(); ctx = null; mashovNote = 'משוב לא קיבל את ההתחברות השמורה – התחברו שוב.'; return renderLogin(); }
@@ -838,7 +838,7 @@ function pickKid(want) {
 }
 function chooseKid(id) { activeStudentId = id; if (ctx.mashov && MashovLive.selectKid(id)) { try { localStorage.setItem(KID_KEY(), id); } catch { /* ignore */ } } }
 // a parent who also teaches in this school: Mashov is asked once, quietly; the button appears in "פעולות במשוב"
-async function lookForTeacher() { const c = ctx; if (c.role === 'parent' && Beta.on('teacher') && await MashovLive.lookForOther(c.profile) && ctx === c && view === 'mashov') render(); }
+async function lookForTeacher() { const c = ctx; if (c.role === 'parent' && Beta.on('teacher') && await MashovLive.lookForOther(c.profile) && ctx === c) { if (view === 'mashov') render(); else redrawSide(); } }
 async function switchRole() {
   const c = ctx, prof = await MashovLive.switchRole(c.profile); if (ctx !== c) return;
   closeShahaf(); WA.signOut(); await startLive(prof); go('mashov');
@@ -891,6 +891,7 @@ function sideUser() {
       <button class="acct-it" role="menuitem" data-acct="profile">${icon('users', 17)}<span>פרופיל</span></button>
       <button class="acct-it" role="menuitem" data-acct="settings">${icon('settings', 17)}<span>הגדרות</span></button>
       ${ctx.mashov && canSwitchNow ? `<button class="acct-it" role="menuitem" id="acctswitch">${icon('users', 17)}<span>החלפת חשבון</span></button>` : ''}
+      ${ctx.mashov && Beta.on('teacher') && MashovLive.otherRole((ctx.userId || '').replace(/^g-/, '')) === 'yes' ? `<button class="acct-it" role="menuitem" id="acctrole">${icon('users', 17)}<span>${ctx.mashovRole === 'teacher' ? 'מעבר לחשבון ההורה' : 'מעבר לחשבון המורה'}${Beta.tag('teacher')}</span></button>` : ''}
       ${canAdmin() ? `<button class="acct-it" role="menuitem" data-acct="admin">${icon('shield', 17)}<span>דף ניהול</span></button>` : ''}
       <button class="acct-it" role="menuitem" id="acctlang" aria-haspopup="true" aria-expanded="false">${icon('globe', 17)}<span>שפה</span><small class="acct-val">עברית</small><span class="acct-chev" aria-hidden="true">‹</span></button>
       <div class="acct-sub" id="acctsub" hidden role="menu" aria-label="שפה">
@@ -995,6 +996,7 @@ function bindAccount() {
   lang.onclick = () => { sub.hidden = !sub.hidden; lang.setAttribute('aria-expanded', String(!sub.hidden)); };
   document.getElementById('accttheme').onclick = () => { close(); toggleTheme(); };
   document.getElementById('acctout').onclick = () => { close(); logout(); };
+  const ar = document.getElementById('acctrole'); if (ar) ar.onclick = async () => { ar.disabled = true; try { await switchRole(); } catch (e) { ar.disabled = false; toast(e.message, 'err'); } };
   const sw = document.getElementById('acctswitch'); if (sw) sw.onclick = () => { close(); setPage = 'accounts'; go('settings'); setPage = 'accounts'; renderSettings(); };
 }
 // profile: who I am in Aluma and what I am connected to
@@ -1091,7 +1093,7 @@ function schedHTML() {
   const d = t.date;
   const rows = t.weekend ? '<p class="hint sched-empty">אין לימודים היום.</p>' : !t.rows.length ? `<p class="hint sched-empty">${t.live ? 'אין אירועים ביומן היום.' : 'אין שיעורים היום.'}</p>`
     : `<ul class="sched-l">${t.rows.map(r => { const cancelled = r.change && r.change.kind === 'cancelled'; const cur = !cancelled && r.start && r.start <= now && now < r.end, past = r.end && r.end <= now;
-        return `<li class="${cur ? 'cur' : ''} ${past ? 'past' : ''} ${cancelled ? 'cancel' : ''} ${r.change && !cancelled ? 'chg' : ''}" ${r.change && r.change.from ? `title="${esc(r.change.from)}"` : ''}><span class="sched-t">${cancelled ? `<span class="sched-x ${r.change.maybe ? 'maybe' : ''}" aria-label="${r.change.maybe ? 'כנראה בוטל' : 'בוטל'}">✕</span>` : ''}${r.start}${r.end ? '–' + r.end : ''}</span><span class="sched-s"><span class="sched-n">${esc(r.title)}</span>${r.change ? `<small>${esc(r.change.note || (cancelled ? 'בוטל' : 'שינוי'))}</small>` : ''}</span>${r.room ? `<span class="sched-r">חדר ${esc(r.room)}</span>` : ''}</li>`; }).join('')}</ul>`;
+        return `<li class="${cur ? 'cur' : ''} ${past ? 'past' : ''} ${cancelled ? 'cancel' : ''} ${r.change && !cancelled ? 'chg' : ''}" ${r.change && r.change.from ? `title="${esc(r.change.from)}"` : ''}><span class="sched-t">${cancelled ? `<span class="sched-x ${r.change.maybe ? 'maybe' : ''}" aria-label="${r.change.maybe ? 'כנראה בוטל' : 'בוטל'}">✕</span>` : ''}${r.start}${r.end ? '–' + r.end : ''}</span><span class="sched-s"><span class="sched-n">${esc(r.title)}</span>${r.change ? `<small>${esc(r.change.note || (cancelled ? 'בוטל' : 'שינוי'))}${r.change.mashov ? Beta.tag('changes') : ''}</small>` : ''}</span>${r.room ? `<span class="sched-r">חדר ${esc(r.room)}</span>` : ''}</li>`; }).join('')}</ul>`;
   return `<div class="sched-h"><b>יום ${DAY_HE[d.getDay()]} · ${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}</b><button class="iconbtn ghost remind-x" id="schedclose" aria-label="סגירה" title="סגירה">✕</button></div>
     ${rows}
     ${WA.available(ctx) ? WA.unplaced(d).map(u => `<div class="sched-wa">${icon('alert', 14)} <span>${u.src === 'shahaf' ? 'בהתראה של שחף' : 'בוואטסאפ'} נכתב "${esc(u.text)}" – <b>לא כתוב על איזה שיעור</b>, אז עוד לא סימנתי. <small>(${esc(u.group)}${u.from ? ' – ' + esc(u.from) : ''})</small>${pickHTML(u.id, u.day)}</span></div>`).join('') : ''}
@@ -1146,6 +1148,15 @@ function bindPick(root, after) {
   });
 }
 setChangeOf(e => WA.changeFor(e));
+MA.whenTrips(() => refreshBell());
+const redrawSide = () => { const sd = document.getElementById('side'); if (sd) { sd.innerHTML = sidebar(); bindSide(); } };
+async function checkTrips() {
+  const c = ctx; try { if (!(await MA.loadTrips(c)) || ctx !== c) return; } catch { return; }
+  refreshBell();
+  const q = document.getElementById('q');   // the opening screen shows the reminders too – never while something is written or answered
+  if (view === 'chat' && !busy && q && !q.value && !currentConv(false) && MA.tripReminders(c).length) render();
+}
+const openAct = (k, kid) => { if (kid && ctx.role === 'parent') chooseKid(kid); MA.openTab(k); go('mashov'); };
 // 30.12 (the user): the timetable in the chat marks the lessons that are over and the one now, like the top bar's timetable
 const lsAttr = (s, e) => (s && e ? `data-ls="${new Date(s).toISOString()}|${new Date(e).toISOString()}"` : '');
 const onDay = (date, t) => { if (!date || !t) return null; const x = new Date(date), [h, m] = t.split(':').map(Number); x.setHours(h, m, 0, 0); return x; };
@@ -1163,13 +1174,15 @@ function updatesHTML(news) {
       <span class="hint">${st.ended ? 'העדכון האוטומטי נעצר: צריך להתחבר שוב עם Google.' : `${st.failed ? 'הבדיקה האחרונה לא הצליחה, אנסה שוב. ' : ''}נבדק ${st.at ? ago(st.at) : 'עוד רגע'} · <button class="btn link upd-now" id="updnow"${st.checking ? ' disabled' : ''}>${st.checking ? 'בודקת…' : 'בדיקה עכשיו'}</button>`}</span></div>
     ${news.length ? `<ul class="remind-l upd-l">${news.map(n => `<li class="rem upd ${n.seen ? '' : 'new'}">${icon(n.icon, 16)}<span>${n.link ? `<a href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.text)}</a>` : esc(n.text)}</span></li>`).join('')}</ul>` : '<p class="hint remind-empty">אין חדש כרגע. ציון, מטלה או הודעה חדשה יופיעו כאן לבד.</p>'}`;
 }
+const remAct = r => (r.act ? ` <button class="linkbtn" type="button" data-remact="${esc(r.act)}" data-kid="${esc(r.studentId || '')}">לתשובה</button>${r.beta ? Beta.tag('actions') : ''}` : '');
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-remact]'); if (b && ctx) { closeRemind(); openAct(b.dataset.remact, b.dataset.kid); } }, true);
 // the reminders panel under the bell
 function remindHTML() {
   const list = Rem.active(ctx);
   const nOn = Rem.notifyOn(ctx);
   const news = Upd.items();
   return `${updatesHTML(news)}<div class="remind-h"><div class="remind-top"><b>תזכורות</b>${ctx.live && !ctx.mashov ? '' : REM_X}</div><span class="hint">אלומה בודקת בשבילך מבחנים, הגשות ושינויים</span></div>
-    ${list.length ? `<ul class="remind-l">${list.map(r => `<li class="rem ${r.level}">${icon(r.icon, 16)}<span>${esc(r.text)}${r.place ? pickHTML(r.place.id, r.place.day) : ''}</span><button class="iconbtn ghost" data-dismiss="${esc(r.key)}" aria-label="הסתרת התזכורת">✕</button></li>`).join('')}</ul>` : '<p class="hint remind-empty">אין כרגע תזכורות. כשיתקרב מבחן או הגשה – זה יופיע כאן.</p>'}
+    ${list.length ? `<ul class="remind-l">${list.map(r => `<li class="rem ${r.level}">${icon(r.icon, 16)}<span>${esc(r.text)}${r.place ? pickHTML(r.place.id, r.place.day) : ''}${remAct(r)}</span><button class="iconbtn ghost" data-dismiss="${esc(r.key)}" aria-label="הסתרת התזכורת">✕</button></li>`).join('')}</ul>` : '<p class="hint remind-empty">אין כרגע תזכורות. כשיתקרב מבחן או הגשה – זה יופיע כאן.</p>'}
     <div class="remind-f">${typeof Notification === 'undefined' ? '' : nOn ? '<button class="btn link" id="notifyoff">כיבוי התראות בדפדפן</button>' : '<button class="btn" id="notifyon">' + icon('bell', 14) + ' התראות בדפדפן</button>'}<button class="btn link" id="remall">הצגת תזכורות שהוסתרו</button></div>`;
 }
 function bindRemind() {
@@ -1331,13 +1344,13 @@ function renderChat() {
       <div class="disclaimer"><span class="d-long">אלומה עלולה לטעות. כל נתון מוצג עם המקור שלו, ושום הודעה לא נשלחת בלי אישור.</span><span class="d-short">אלומה עלולה לטעות – כל נתון מוצג עם המקור שלו.</span></div></div>`;
   const sub = noKids ? 'כדי להתחיל, קשרו את הילד/ה בעזרת קוד מבית הספר בהגדרות.' : ctx.role === 'parent' ? `מה תרצו לדעת על ${esc(firstNameOf(nameOf(activeStudentId)))}?` : '';
   const rems = ['student', 'parent'].includes(ctx.role) ? Rem.active(ctx).slice(0, 3) : [];
-  const REM_KIND = { test: 'מבחן', due: 'הגשה', late: 'באיחור', change: 'שינוי במערכת' };
+  const REM_KIND = { test: 'מבחן', due: 'הגשה', late: 'באיחור', change: 'שינוי במערכת', trip: 'מחכה לתשובה' };
   v.innerHTML = `<div class="chat-wrap">
     ${tr.length ? '' : `<section class="empty">
       <h1 class="hello">${mark(40)}<span>${esc(hello)}</span></h1>
       ${sub ? `<p>${sub}</p>` : ''}
       ${noKids || !Pilot.showButtons() ? '' : `<div class="suggest">${sugs.map(([q, d, i]) => `<button class="sug" data-q="${esc(q)}" title="${esc(d)}">${icon(i)}<span><b>${esc(q)}</b><small>${esc(d)}</small></span></button>`).join('')}</div>`}
-      ${rems.length ? `<div class="rem-strip" role="status"><b>${icon('bell', 15)} לפני שתשאלו</b><div class="rem-row">${rems.map(x => `<div class="rem ${x.level}"><small>${REM_KIND[x.kind] || 'תזכורת'}</small><span>${esc(x.kind === 'late' ? x.text.replace('באיחור: ', '') : x.text)}</span></div>`).join('')}</div></div>` : ''}
+      ${rems.length ? `<div class="rem-strip" role="status"><b>${icon('bell', 15)} לפני שתשאלו</b><div class="rem-row">${rems.map(x => `<div class="rem ${x.level}"><small>${REM_KIND[x.kind] || 'תזכורת'}</small><span>${esc(x.kind === 'late' ? x.text.replace('באיחור: ', '') : x.text)}</span>${remAct(x)}</div>`).join('')}</div></div>` : ''}
     </section>`}
     <div id="shahafslot"></div><div id="waofferslot"></div>
     <section class="chat" id="chat" aria-label="שיחה עם אלומה"></section>
@@ -1385,10 +1398,11 @@ function userMsg(text) {
   d.innerHTML = `<div class="bubble" dir="auto">${esc(text)}</div>`; return d;
 }
 function aiMsg(res, withChips) {
+  const mlinks = MA.linksFor(ctx, res.cards || []);   // actions in Mashov that belong to this answer
   const d = document.createElement('div'); d.className = 'msg ai';
   d.innerHTML = `<div class="ai-av">${mark(28)}</div><div class="ai-body"><div class="ai-name">אלומה${res.fast ? ' <span class="fast-tag" title="שאלה פשוטה – נענתה מיד במנוע המהיר, בלי מודל שפה">⚡ תשובה מהירה</span>' : ''}</div><div class="ai-text" dir="auto">${md(res.text)}</div>
     ${res.cards.length ? `<div class="cards">${res.cards.map(cardHTML).join('')}</div>` : ''}
-    ${res.note ? `<div class="ai-note">${esc(res.note)}</div>` : ''}
+    ${MA.linksHTML(mlinks)}${res.note ? `<div class="ai-note">${esc(res.note)}</div>` : ''}
     ${withChips && (res.chips.length || res.fast) ? `<div class="chips">${res.fast && res.q ? `<button class="chip full" data-full="1">${icon('sparkle', 14)} לא מה ששאלתי – תשובה מלאה</button>` : ''}${res.chips.map(c => `<button class="chip">${esc(c)}</button>`).join('')}</div>` : ''}</div>`;
   d.querySelectorAll('.chip:not([data-full])').forEach(b => b.onclick = () => ask(b.textContent, { from: 'chip' }));
   // the fast engine misunderstood → ask the language model, and remember this phrasing for next time
@@ -1396,6 +1410,7 @@ function aiMsg(res, withChips) {
   d.querySelectorAll('[data-action]').forEach(el => bindAction(el));
   d.querySelectorAll('[data-jcard]').forEach(el => bindJustify(el));
   d.querySelectorAll('[data-mact]').forEach(el => MA.bindCard(el, ctx, !!res.fresh));
+  MA.bindLinks(d, ctx, mlinks, ctx && ctx.role === 'parent' ? activeStudentId : undefined);
   d.querySelectorAll('[data-annopen]').forEach(b => b.onclick = () => { const w = document.createElement('div'); w.className = 'card mact'; b.closest('.card').after(w); b.remove(); MA.mount(w, ctx, 'messages', { kid: ctx.role === 'parent' ? activeStudentId : undefined, open: b.dataset.annopen }); });
   d.querySelectorAll('[data-wacard]').forEach(el => bindWaCard(el, res.cards.find(c => c.id === el.dataset.wacard)));
   d.querySelectorAll('[data-mreq]').forEach(el => bindMreq(el));
@@ -1754,7 +1769,7 @@ function cardInner(c) {
     case 'action': return actionHTML(c);
     case 'mact': return MA.cardHTML(c);
     case 'events': return `<div class="card list"><b>${fmtDate(c.date)} · מתוך ${esc(G.LIVE.calSource || 'Google Calendar')}</b>${c.events.map(e => { const ch = WA.changeFor(e), x = ch && ch.kind === 'cancelled', st = e.allDay ? '' : lessonMark(e.start, e.end);
-      return `<div class="row ${x ? 'ev-cancel' : ''} ${st === 'cur' && x ? '' : st}" ${e.allDay ? '' : lsAttr(e.start, e.end)} ${ch ? `title="${esc(ch.from)}"` : ''}><span>${x ? `<span class="sched-x ${ch.maybe ? 'maybe' : ''}" aria-label="${ch.maybe ? 'כנראה בוטל' : 'בוטל'}">✕</span> ` : ''}<span class="ev-t">${e.allDay ? 'כל היום' : fmtTime(e.start)} · ${esc(e.title)}</span>${ch ? ` <span class="tag ${x ? 'bad' : 'warn'}">${esc(ch.note)}</span>` : ''}</span><span>${e.meet ? `<a href="${esc(e.meet)}" target="_blank" rel="noopener">Meet ↗</a>` : ''}</span></div>`; }).join('')}</div>`;
+      return `<div class="row ${x ? 'ev-cancel' : ''} ${st === 'cur' && x ? '' : st}" ${e.allDay ? '' : lsAttr(e.start, e.end)} ${ch ? `title="${esc(ch.from)}"` : ''}><span>${x ? `<span class="sched-x ${ch.maybe ? 'maybe' : ''}" aria-label="${ch.maybe ? 'כנראה בוטל' : 'בוטל'}">✕</span> ` : ''}<span class="ev-t">${e.allDay ? 'כל היום' : fmtTime(e.start)} · ${esc(e.title)}</span>${ch ? ` <span class="tag ${x ? 'bad' : 'warn'}">${esc(ch.note)}</span>${ch.mashov ? Beta.tag('changes') : ''}` : ''}</span><span>${e.meet ? `<a href="${esc(e.meet)}" target="_blank" rel="noopener">Meet ↗</a>` : ''}</span></div>`; }).join('')}</div>`;
     case 'files': return `<div class="card list">${c.files.map(f => `<div class="row"><span><span class="tag">${esc(f.kind)}</span> ${esc(f.name)}</span><a href="${esc(f.link)}" target="_blank" rel="noopener">פתיחה ↗</a></div>`).join('')}<div class="src">מתוך Google Drive</div></div>`;
     case 'tool': return `<div class="card toolcard"><div class="ti">${c.icon}</div><div><div class="t">${esc(c.title)}</div><div class="m">${esc(c.desc)}</div></div><button class="btn primary" data-tool="${c.tool}" data-subject="${c.subject || ''}" data-pathid="${esc(c.pathId || '')}">${esc(c.cta)}</button></div>`;
   }
@@ -1835,7 +1850,7 @@ function justifyHTML(c) {
     <div class="jevents" role="group" aria-label="האירועים להצדקה">${c.events.map((e, i) => `<label class="jev"><input type="checkbox" data-i="${i}" ${e.picked ? 'checked' : ''}>
       <span>${esc(J.dayLabel(e.date))}${c.mode === 'send' && e.lesson ? ` · שיעור ${esc(e.lesson)}` : ''} · ${esc(subjectName(e.subject))}</span><span class="tag ${e.status === 'absent' ? 'bad' : 'warn'}">${e.status === 'absent' ? 'היעדרות' : 'איחור'}</span></label>`).join('')}</div>
     ${c.mode === 'send' ? `<div class="jform"><label>סוג אישור (הרשימה של משוב)<select class="jreason"><option value="">בחרו…</option>${(c.reasons || []).map(x => `<option ${x.name === sel ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
-      <label>הסיבה – המורה יראה אותה<input class="jnote" type="text" maxlength="200" value="${esc(c.note || '')}" placeholder="למשל: הייתי חולה"></label></div>`
+      <label>הסיבה – המורה יראה אותה<input class="jnote" type="text" maxlength="200" value="${esc(c.note || '')}" placeholder="למשל: הייתי חולה"></label></div>${Beta.on('actions') ? `<div class="btns jfile"><label class="btn ma-file">📎 צירוף קובץ<input type="file" class="file-in jfinput" accept="${MA.FILE_TYPES}"></label>${Beta.tag('actions')}<span class="jfname hint">אישור רפואי, למשל. לא חובה</span></div>` : ''}`
     : `<div class="jform"><label>סיבה<select class="jreason"><option value="">בחרו סיבה…</option>${J.REASONS.map(r => `<option ${r === sel ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select></label>
       <label>אישור<select class="japp">${J.APPROVALS.map(a => `<option ${a === (c.approval || '') ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select></label>
       <label>פירוט (לא חובה)<input class="jnote" type="text" maxlength="200" placeholder="למשל: הייתי אצל רופא משפחה"></label></div>`}
@@ -1845,9 +1860,12 @@ function justifyHTML(c) {
     <div class="src">מתוך ${esc(c.source || 'משוב')} · ${c.mode === 'copy' ? 'אלומה לא משנה כלום במשוב – את הבקשה שולחים במשוב עצמו' : c.mode === 'send' ? 'שום דבר לא נשלח למשוב בלי אישור שלך' : 'שום דבר לא נשלח בלי אישור שלך'}</div>
   </div>`;
 }
+const JFILE = new WeakMap();   // the file chosen in the form: in memory only, never in the saved conversation
 function bindJustify(el) {
   let c; try { c = JSON.parse(el.dataset.jcard); } catch { return; }
   const msg = el.querySelector('.jmsg');
+  const fi = el.querySelector('.jfinput'), showFile = () => { const f = JFILE.get(el), n = el.querySelector('.jfname'); n.innerHTML = f ? `<b dir="auto">${esc(f.name)}</b> <button class="linkbtn" type="button" data-jfx>הסרה</button>` : 'אישור רפואי, למשל. לא חובה'; const x = n.querySelector('[data-jfx]'); if (x) x.onclick = () => { JFILE.delete(el); fi.value = ''; showFile(); }; };
+  if (fi) { showFile(); fi.onchange = () => { const f = fi.files[0]; if (!f) return; const bad = MA.fileTooBig(f); msg.innerHTML = bad ? `<p class="err">${bad}</p>` : ''; if (bad) fi.value = ''; else JFILE.set(el, f); showFile(); }; }
   el.querySelector('[data-jgo]').onclick = () => {
     const picks = [...el.querySelectorAll('.jev input:checked')].map(i => c.events[+i.dataset.i]);
     const reason = el.querySelector('.jreason').value, note = el.querySelector('.jnote').value, approval = (el.querySelector('.japp') || {}).value || '';
@@ -1856,7 +1874,7 @@ function bindJustify(el) {
       if (!(c.reasons || []).length) { msg.innerHTML = '<p class="err">לא הצלחתי לקרוא ממשוב את רשימת סוגי האישור. רעננו את הנתונים (בהגדרות) ונסו שוב.</p>'; return; }
       if (!reason) { msg.innerHTML = '<p class="err">בחרו סוג אישור.</p>'; el.querySelector('.jreason').focus(); return; }
       if (!note.trim()) { msg.innerHTML = '<p class="err">כתבו בקצרה את הסיבה – המורה יראה אותה.</p>'; el.querySelector('.jnote').focus(); return; }
-      return sendJustify(el, c, picks, reason, note.trim());
+      return sendJustify(el, c, picks, reason, note.trim(), JFILE.get(el));
     }
     if (!reason) { msg.innerHTML = '<p class="err">בחרו סיבה.</p>'; el.querySelector('.jreason').focus(); return; }
     if (reason === 'אחר' && !note.trim()) { msg.innerHTML = '<p class="err">כתבו בקצרה מה הסיבה.</p>'; el.querySelector('.jnote').focus(); return; }
@@ -1890,19 +1908,19 @@ function bindJustify(el) {
 }
 // a Mashov account: the requests are shown, and after "אישור ושליחה למשוב" Aluma sends them to Mashov, checks that they
 // arrived and offers "ביטול" for each. If Mashov does not take them, the same requests are ready to copy instead.
-function sendJustify(el, c, picks, type, remark) {
+function sendJustify(el, c, picks, type, remark, file = null) {
   const reasonId = ((c.reasons || []).find(x => x.name === type) || {}).id ?? null;
   const gk = e => `${e.date}|${e.code ?? ''}|${e.lesson ?? ''}`;
   const label = e => `${J.dayLabel(e.date)}${e.lesson ? ` · שיעור ${e.lesson}` : ''} · ${subjectName(e.subject)} · ${e.status === 'absent' ? 'היעדרות' : 'איחור'}`;
   el.innerHTML = `<div class="jhead">${icon('shield', 16)} <b>${picks.length === 1 ? 'בקשת הצדקה' : `${picks.length} בקשות הצדקה`} למשוב</b></div>
-    <p class="hint">סוג אישור: <b>${esc(type)}</b> · הסיבה שהמורה יראה: <span dir="auto">${esc(remark)}</span></p>
+    <p class="hint">סוג אישור: <b>${esc(type)}</b> · הסיבה שהמורה יראה: <span dir="auto">${esc(remark)}</span>${file ? ` · קובץ: <b dir="auto">📎 ${esc(file.name)}</b>${picks.length > 1 ? ' (יצורף לכל בקשה)' : ''}` : ''}</p>
     <div class="jreqs">${picks.map(e => `<div class="jreq" data-k="${esc(e.key)}" data-g="${esc(gk(e))}"><div class="jreq-h"><b>${esc(label(e))}</b><span class="jreq-st"></span></div>
       <div class="btns jreq-b"></div></div>`).join('')}</div>
     <div class="btns"><button class="btn primary" data-jsend>${icon('send', 15)} אישור ושליחה למשוב</button><button class="btn link" data-jback>חזרה</button></div>
     <div class="jmsg" aria-live="polite"></div>
     <p class="hint">אלומה שולחת למשוב רק אחרי הלחיצה שלך – בקשה לכל אירוע, בדיוק כמו באתר של משוב – ובודקת שמשוב שמר כל בקשה. אפשר לבטל כל בקשה.</p>`;
   const msg = el.querySelector('.jmsg');
-  el.querySelector('[data-jback]').onclick = () => { const fresh = document.createElement('div'); fresh.innerHTML = justifyHTML(c); const card = fresh.firstElementChild; el.replaceWith(card); bindJustify(card); };
+  el.querySelector('[data-jback]').onclick = () => { const fresh = document.createElement('div'); fresh.innerHTML = justifyHTML({ ...c, reason: type, note: remark, events: c.events.map(e => ({ ...e, picked: picks.includes(e) })) }); const card = fresh.firstElementChild; el.replaceWith(card); if (file) JFILE.set(card, file); bindJustify(card); };
   el.querySelector('[data-jsend]').onclick = async e => {
     const b = e.currentTarget; b.disabled = true; b.textContent = 'שולחת למשוב…'; el.querySelector('[data-jback]').remove();
     const body = { items: picks.map(p => ({ day: p.date, code: p.code, lesson: p.lesson })), reasonId, remark, ...(MashovLive.kidGuid(c.studentId) ? { student: MashovLive.kidGuid(c.studentId) } : {}) };
@@ -1912,7 +1930,7 @@ function sendJustify(el, c, picks, type, remark) {
       b.remove();
       if (!item) { msg.innerHTML = `<p class="err">לא נשלח: ${esc(err ? err.message : 'אין חיבור לאינטרנט')}</p>`; return; }
       el.querySelectorAll('.jreq-st').forEach(st => (st.textContent = 'ממתינה לאינטרנט'));
-      msg.innerHTML = `<div data-qid="${esc(item.id)}"><p class="hint">אין אינטרנט עכשיו. ${picks.length === 1 ? 'הבקשה נשמרה' : 'הבקשות נשמרו'} במכשיר (מוצפן) ו${picks.length === 1 ? 'תישלח' : 'יישלחו'} למשוב לבד כשהחיבור יחזור – תופיע הודעה כשזה קורה.</p>
+      msg.innerHTML = `<div data-qid="${esc(item.id)}"><p class="hint">אין אינטרנט עכשיו. ${picks.length === 1 ? 'הבקשה נשמרה' : 'הבקשות נשמרו'} במכשיר (מוצפן) ו${picks.length === 1 ? 'תישלח' : 'יישלחו'} למשוב לבד כשהחיבור יחזור – תופיע הודעה כשזה קורה.${file ? ' <b>הקובץ לא נשמר.</b> אחרי שהבקשה תישלח אפשר לצרף אותו ב"פעולות במשוב" ← בקשות הצדקה.' : ''}</p>
         <div class="btns"><button class="btn link" type="button" data-qdrop>ביטול השליחה</button></div></div>`;
       msg.querySelector('[data-qdrop]').onclick = async () => { await MashovLive.dropJustify(item.id); msg.innerHTML = '<p class="hint">השליחה בוטלה – שום דבר לא נשלח למשוב.</p>'; el.querySelectorAll('.jreq-st').forEach(st => (st.textContent = 'לא נשלח')); live.textContent = 'השליחה בוטלה'; };
       live.textContent = 'הבקשה נשמרה ותישלח כשיחזור האינטרנט';
@@ -1942,6 +1960,15 @@ function sendJustify(el, c, picks, type, remark) {
       : okN ? `<p class="err">רק ${okN} מתוך ${n} בקשות נקלטו במשוב. את השאר אפשר לשלוח במשוב עצמו.</p>`
       : `<p class="err">משוב לא קלט את הבקשות. אפשר לשלוח אותן במשוב עצמו: בקשות הצדקה ← בקשת הצדקה חדשה.</p>`;
     live.textContent = okN === n ? 'הבקשות נקלטו במשוב' : 'חלק מהבקשות לא נקלטו במשוב';
+    // the file goes after Mashov saved the request (it belongs to a request's number), and is read again from there
+    if (file && okN) {
+      const note = document.createElement('p'); note.className = 'hint'; note.textContent = 'מצרפת את הקובץ ובודקת…'; msg.append(note);
+      const good = [...res.values()].filter(r => r.ok); let done = 0, why = '';
+      for (const r of good) { try { if (await MA.attach(r.id, file, c.studentId)) done++; } catch (e2) { why = e2.message; } }
+      note.className = done === good.length ? 'ok' : 'err';
+      note.textContent = done === good.length ? `הקובץ ${file.name} צורף ונשמר במשוב.` : `הבקשה נשלחה, אבל הקובץ ${done ? `צורף רק ל-${done} מתוך ${good.length} בקשות` : 'לא צורף'}${why ? ` (${why})` : ''}. אפשר לנסות שוב ב"פעולות במשוב" ← בקשות הצדקה.`;
+      live.textContent = note.textContent;
+    }
   };
 }
 function mreqHTML(c) {
@@ -2322,7 +2349,8 @@ const sRow = (page, ic, title, sub, val = '', badge = '') => `<button class="sro
 const sToggle = (id, ic, title, sub, on) => `<label class="srow"><span class="sic" aria-hidden="true">${ic}</span><span class="st"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span><input type="checkbox" class="sw" role="switch" id="${id}" ${on ? 'checked' : ''}></label>`;
 const sGroup = (label, rows) => rows.filter(Boolean).length ? `<h3 class="sgl">${label}</h3><div class="sgroup">${rows.filter(Boolean).join('')}</div>` : '';
 // ---------- settings → "עדכונים": the app versions on Aluma's server; an admin publishes new ones ----------
-const APP_NAMES = { android: 'אנדרואיד', windows: 'Windows' };
+const APP_NAMES = { android: 'אנדרואיד', windows: 'Windows', 'android-beta': 'אנדרואיד', 'windows-beta': 'Windows (קובץ EXE)' };
+const UPD_TITLE = () => (Beta.isBeta() ? 'עדכוני גרסאות בטא' : 'עדכונים');
 // in an app: the installed version, and whether it is the newest one
 function verStatusHTML(wait = !verChecked) {
   const s = AppFiles.status(); if (!s) return '';
@@ -2348,15 +2376,15 @@ function updatesPageHTML() {
       : MASHOV_APP[k] ? `<div class="sgroup"><div class="srow"><span class="st"><b>הגרסה שבאתר</b></span><button class="btn primary" type="button" data-sitever="${k}">הורדה</button></div></div>` : '<p class="hint">עוד אין גרסה להורדה.</p>'}`;
   };
   const d = new Date(), p = n => String(n).padStart(2, '0');
-  return `<div id="appvers">${verStatusHTML()}${(mine && mine.app === 'windows' ? ['windows', 'android'] : ['android', 'windows']).map(app).join('')}</div>
-    <p class="hint">מתקינים את הגרסה החדשה מעל הקיימת, בלי למחוק את אלומה. באייפון האתר מתעדכן לבד.</p>
+  return `<div id="appvers">${verStatusHTML()}${(mine && mine.app.startsWith('windows') ? [...AppFiles.kinds()].reverse() : AppFiles.kinds()).map(app).join('')}</div>
+    <p class="hint">מתקינים את הגרסה החדשה מעל הקיימת, בלי למחוק את ${Beta.isBeta() ? 'אלומה נסיונות. כאן מופיעות רק גרסאות בטא, והן לא מחליפות את אלומה הרגילה.' : 'אלומה. באייפון האתר מתעדכן לבד.'}</p>
     ${adm ? `<h3>פרסום גרסה חדשה</h3>
     <form class="verform" id="verform"><label for="verfile">קובץ (APK או EXE)</label><input type="file" id="verfile" accept=".apk,.exe" required>
       <label for="vernum">מספר גרסה</label><input type="text" id="vernum" dir="ltr" required value="${d.getFullYear()}.${p(d.getMonth() + 1)}${p(d.getDate())}.${p(d.getHours())}${p(d.getMinutes())}">
       <label for="vernotes">מה חדש?</label><textarea id="vernotes" rows="3" maxlength="1000"></textarea>
       <button class="btn primary" id="vergo">פרסום לכולם</button></form>
     <p class="hint">הגרסה תופיע לכולם מיד. שלוש הגרסאות האחרונות נשמרות, ומחיקת גרסה מחזירה את הקודמת.</p>`
-    : boss && inApp ? '<p class="hint">גרסה חדשה מפרסמים מהאתר של אלומה, מהמחשב.</p>' : boss ? '<div class="btns"><button class="btn" type="button" data-go="admin">כניסת מנהל, לפרסום גרסה חדשה</button></div>' : ''}
+    : boss && inApp && !Beta.isBeta() ? '<p class="hint">גרסה חדשה מפרסמים מהאתר של אלומה, מהמחשב.</p>' : boss && !Beta.isBeta() ? '<div class="btns"><button class="btn" type="button" data-go="admin">כניסת מנהל, לפרסום גרסה חדשה</button></div>' : ''}
     <div id="vermsg" role="status"></div>`;
 }
 const VER_BADGE = '<span class="sbadge">חדש</span>';
@@ -2531,8 +2559,8 @@ function renderSettings() {
     : '<p class="hint">הדיווח על באגים עוד לא הוגדר באפליקציה הזאת. בינתיים אפשר לספר לצוות של אלומה ישירות.</p>' };
   rows.more.push(sRow('bug', '🐞', 'דיווח על באג', 'משהו לא עבד? ספרו לנו'));
   rows.priv.push(`<button class="srow sdel" type="button" id="clearhist"><span class="sic" aria-hidden="true">🗑️</span><span class="st"><b>מחיקת כל השיחות</b></span></button>`);
-  pages.updates = { title: 'עדכונים', html: updatesPageHTML() };
-  rows.more.unshift(sRow('updates', '⬇️', 'עדכונים', 'הגרסאות של אפליקציית אלומה להורדה', '', `<span id="verbadge">${AppFiles.isNew() ? VER_BADGE : ''}</span>`));
+  pages.updates = { title: UPD_TITLE(), html: updatesPageHTML() };
+  rows.more.unshift(sRow('updates', '⬇️', UPD_TITLE(), `הגרסאות של ${Beta.isBeta() ? 'אלומה נסיונות' : 'אפליקציית אלומה'} להורדה`, '', `<span id="verbadge">${AppFiles.isNew() ? VER_BADGE : ''}</span>`));
   if (!setPage) AppFiles.load().then(() => { const b = document.getElementById('verbadge'); if (b) b.innerHTML = AppFiles.isNew() ? VER_BADGE : ''; });
   if (setPage && !pages[setPage]) setPage = null;
   const html = setPage ? `<section class="spage" id="${setPage === 'wa' ? 'waset' : 'sp-' + setPage}"><div class="sp-h"><button class="iconbtn ghost" type="button" id="spback" aria-label="חזרה להגדרות">›</button><h2>${pages[setPage].title}</h2></div>${pages[setPage].html}</section>`

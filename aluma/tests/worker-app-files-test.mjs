@@ -51,5 +51,11 @@ ok(!kv.has(`app/${x.id}/0`) && sql.prepare('SELECT COUNT(*) c FROM app_versions 
 ok((await post('/admin/app/delete', { id: ids[3] })).s === 401 && (await list()).length === 4, 'deleting needs an admin');
 ok((await post('/admin/app/delete', { id: ids[3] }, A)).j.ok && (await list()).find(v => v.app === 'android').version === '1.3', 'deleting a bad version brings the one before it back');
 kv.delete(`app/${w.id}/1`); let whole = true; try { await (await req('GET', `/app/file/${w.id}/Aluma.exe`)).arrayBuffer(); } catch { whole = false; } ok(!whole, 'a lost part: the download fails, never a short file');
+// "אלומה נסיונות": its versions are listed only for it
+const before = (await list()).length, bt = await publish('windows-beta', '3.1', exe); ok(bt.j.ok && (await list()).length === before && !(await list()).some(v => /beta/.test(v.app)), 'a beta version is not in the regular list');
+const bl = (await (await req('GET', '/app/versions?beta=1', { origin: '' })).json()).versions; ok(bl.length === 1 && bl[0].app === 'windows-beta' && bl[0].file === 'Aluma-Beta.exe', 'the beta list has only it');
+const bd = await req('GET', `/app/file/${bt.id}/Aluma-Beta.exe`, { origin: '' }); ok(/filename="Aluma-Beta\.exe"/.test(bd.headers.get('Content-Disposition')) && Buffer.from(await bd.arrayBuffer()).equals(exe), 'and it downloads as Aluma-Beta.exe');
+ok((await publish('android-beta', '3.1', apk)).s === 400, 'the regular key is refused for the beta app');
+if (process.env.BETA_APK) ok((await publish('android-beta', '3.2', readFileSync(process.env.BETA_APK))).j.ok && (await publish('android', '3.2', readFileSync(process.env.BETA_APK))).s === 400, 'the real beta APK: accepted as beta, refused as the regular app');
 const noKv = await worker.fetch(new Request('https://w/app/versions'), { ...env, FILES: undefined }); ok(noKv.status === 503, 'before the storage is set up: a clear answer, not a crash');
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

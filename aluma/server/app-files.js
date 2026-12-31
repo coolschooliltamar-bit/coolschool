@@ -6,9 +6,13 @@ export const PART = 20 * 1024 * 1024;
 const MAX = 300 * 1024 * 1024, MAX_APK = 80 * 1024 * 1024, KEEP = 3;   // an APK is checked in memory (a worker has 128 MB)
 const APPS = { android: { file: 'Aluma.apk', magic: [0x50, 0x4b, 3, 4], type: 'application/vnd.android.package-archive' },
   windows: { file: 'Aluma.exe', magic: [0x4d, 0x5a], type: 'application/octet-stream' } };
+// "אלומה נסיונות" (31.12, the user): its own versions, listed only for it (/app/versions?beta=1), so nobody else is offered them
+APPS['android-beta'] = { ...APPS.android, file: 'Aluma-Beta.apk' }; APPS['windows-beta'] = { ...APPS.windows, file: 'Aluma-Beta.exe' };
+const isApk = app => app.startsWith('android'), isBeta = app => app.endsWith('-beta');
 // Aluma's own signing certificate (public; the key itself is never here). Only an APK that carries it may be published:
 // Android checks the signature itself, so a file with this certificate and without the real key cannot be installed.
 const APK_CERT = 'fb693f0e13c8b6bd272e1666182c95d86a4af2941edd06202a9a02d685b348d6';
+const BETA_CERT = 'c64ee8a6a022bc673d01c9e7f170c89d960a8baee5c5d4a6c92011451bb07e76';   // the beta app's own key
 const SIG_IDS = new Set([0x7109871a, 0xf05368c0, 0x1b93ad61]);   // APK Signature Scheme v2, v3, v3.1
 // the SHA-256 of every signing certificate in the APK (the first of each signer); [] = not signed that way / damaged
 export async function apkCerts(b) {
@@ -65,7 +69,8 @@ export async function publicFiles(url, req, env) {
     await ready(env);
     if (url.pathname === '/app/versions') {
       const rows = (await env.DB.prepare('SELECT id, app, version, notes, size, sha256, at FROM app_versions WHERE live = 1 ORDER BY at DESC, rowid DESC').all()).results;
-      return json({ versions: rows.map(v => ({ ...v, file: APPS[v.app].file })) });
+      const beta = url.searchParams.get('beta') === '1';
+      return json({ versions: rows.filter(v => Object.hasOwn(APPS, v.app) && isBeta(v.app) === beta).map(v => ({ ...v, file: APPS[v.app].file })) });
     }
     const m = url.pathname.match(/^\/app\/file\/([0-9a-f]{24})\/[\w.-]{1,40}$/);
     const v = m && await env.DB.prepare('SELECT * FROM app_versions WHERE id = ? AND live = 1').bind(m[1]).first();
@@ -102,7 +107,7 @@ export async function adminFiles(url, req, env, json, adm, audit) {
     const buf = await req.arrayBuffer();
     if (buf.byteLength !== partSize(v, n)) return bad('החלק לא הגיע שלם. נסו שוב.');
     const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
-    if (n === 0 && !APPS[v.app].magic.every((x, i) => head[i] === x)) return bad(v.app === 'android' ? 'זה לא קובץ APK.' : 'זה לא קובץ EXE.');
+    if (n === 0 && !APPS[v.app].magic.every((x, i) => head[i] === x)) return bad(isApk(v.app) ? 'זה לא קובץ APK.' : 'זה לא קובץ EXE.');
     await env.FILES.put(partKey(v.id, n), buf);
     await env.DB.prepare('INSERT OR REPLACE INTO app_parts (id, n) VALUES (?, ?)').bind(v.id, n).run();
     return json({ ok: true });
@@ -114,7 +119,7 @@ export async function adminFiles(url, req, env, json, adm, audit) {
     const version = String(b.version || '').trim(), notes = String(b.notes || '').trim().slice(0, 1000), size = Number(b.size);
     if (!Object.hasOwn(APPS, b.app)) return bad('בחרו קובץ APK או EXE.');
     if (!/^\d{1,4}(\.\d{1,4}){1,3}$/.test(version)) return bad('מספר גרסה צריך להיראות כך: 2026.1230.1518');
-    if (!Number.isInteger(size) || size < 1000 || size > (b.app === 'android' ? MAX_APK : MAX)) return bad('הקובץ ריק או גדול מדי (APK עד 80MB, EXE עד 300MB).');
+    if (!Number.isInteger(size) || size < 1000 || size > (isApk(b.app) ? MAX_APK : MAX)) return bad('הקובץ ריק או גדול מדי (APK עד 80MB, EXE עד 300MB).');
     if (!/^[0-9a-f]{64}$/.test(b.sha256 || '')) return bad('בקשה לא תקינה.');
     if (await env.DB.prepare('SELECT id FROM app_versions WHERE app = ? AND version = ? AND live = 1').bind(b.app, version).first()) return bad('הגרסה הזאת כבר פורסמה. בחרו מספר אחר.', 409);
     // uploads that were never finished do not fill the storage
@@ -129,10 +134,10 @@ export async function adminFiles(url, req, env, json, adm, audit) {
     const v = await find(b.id); if (!v || v.live) return bad('ההעלאה הזאת לא קיימת. התחילו מחדש.', 404);
     const got = (await env.DB.prepare('SELECT COUNT(*) AS c FROM app_parts WHERE id = ?').bind(v.id).first()).c;
     if (got !== v.parts) return bad('חסרים חלקים מהקובץ. נסו שוב.', 409);
-    if (v.app === 'android') {
+    if (isApk(v.app)) {
       const b = await whole(env, v); if (!b) return bad('השרת עוד שומר את הקובץ. נסו שוב עוד דקה.', 503);
       const certs = await apkCerts(b);
-      if (!certs.length || certs.some(c => c !== APK_CERT)) { await drop(env, v); return bad('ה-APK הזה לא חתום במפתח של אלומה, ולכן לא פורסם.'); }
+      if (!certs.length || certs.some(c => c !== (isBeta(v.app) ? BETA_CERT : APK_CERT))) { await drop(env, v); return bad('ה-APK הזה לא חתום במפתח של אלומה, ולכן לא פורסם.'); }
     }
     await env.DB.prepare('UPDATE app_versions SET live = 1, at = ? WHERE id = ?').bind(new Date().toISOString(), v.id).run();
     await audit(env, 'admin:' + adm.by.slice(0, 16), 'app_version_published');

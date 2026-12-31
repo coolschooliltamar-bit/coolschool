@@ -61,6 +61,39 @@ export function bindCard(el, ctx, fresh) {
   el.innerHTML = `<button class="btn" type="button">${icon(SECTIONS[c.section].icon, 16)} ${esc(SECTIONS[c.section].title)}</button>`; el.firstElementChild.onclick = open;
 }
 
+// ---------- the actions where people look for them (31.12, the user: "like the file in the justification form, also the rest") ----------
+// under an answer in the chat: absences → the requests and behaviour, messages → a new message / the trip's answer, a teacher's day → attendance
+export function linksFor(ctx, cards = []) {
+  if (!ctx || !ctx.mashov || !Beta.on('actions') || cards.some(c => c.type === 'mact')) return [];
+  const has = (...t) => cards.some(c => t.includes(c.type)), role = roleOf(ctx), out = [], add = (section, label, more = {}) => { if (SECTIONS[section].roles.includes(role)) out.push({ section, label, icon: SECTIONS[section].icon, ...more }); };
+  if (has('attendance', 'justify')) { add('requests', 'מצב הבקשות שלי'); if (!has('justify')) add('behaviour', 'אירועי התנהגות'); }
+  if (cards.some(c => c.type === 'announcement' && c.conv)) {
+    if (cards.some(c => c.type === 'announcement' && /טיול|סיור|אישור הורים/.test(`${c.subject} ${c.body}`))) add('activities', 'תשובה על טיול או פעילות');
+    add('messages', 'הודעה חדשה', { compose: true });
+  }
+  if (role === 'teacher' && has('events', 'schedule')) add('lessons', 'רישום נוכחות');
+  return out;
+}
+export const linksHTML = list => (list.length ? `<div class="btns ma-links">${list.map((l, i) => `<button class="btn" type="button" data-molink="${i}">${icon(l.icon, 15)} ${esc(l.label)}</button>`).join('')}${Beta.tag('actions')}</div>` : '');
+export function bindLinks(d, ctx, list, kid) {
+  d.querySelectorAll('[data-molink]').forEach(b => b.onclick = () => {
+    const l = list[+b.dataset.molink], row = b.closest('.ma-links'), old = row.nextElementSibling; if (old && old.classList.contains('mact')) old.remove();
+    const w = document.createElement('div'); w.className = 'card mact'; row.after(w); mount(w, ctx, l.section, { kid, compose: !!l.compose });
+  });
+}
+// a parent: trips that wait for an answer → the bell. Kept in memory only; asked after every login / update
+let trips = { user: '', list: [] }, onTrips = null;
+export const whenTrips = f => { onTrips = f; };
+export async function loadTrips(ctx) {
+  if (!ctx || !ctx.mashov || roleOf(ctx) !== 'parent' || !Beta.on('actions') || M.offline) return false;
+  const list = [];
+  for (const kid of ctx.allowedStudentIds) { try { const d = await M.act('activities', {}, kid); if (d.canAnswer) for (const a of d.activities) if (!a.answer && !a.closed && !a.unknown) list.push({ kid, id: a.id, title: a.title, until: a.until }); } catch { /* not every school has it */ } }
+  trips = { user: ctx.userId, list }; return true;
+}
+export const tripReminders = ctx => (ctx && trips.user === ctx.userId ? trips.list : []).map(t => ({ key: `trip:${t.kid}:${t.id}`, kind: 'trip', level: t.until && new Date(t.until) - Date.now() < 2 * 864e5 ? 'urgent' : 'soon', icon: 'flag', studentId: t.kid, at: t.until || new Date().toISOString(),
+  act: 'activities', beta: true, text: `${LIVE.kids && LIVE.kids[t.kid] ? `${String(LIVE.kids[t.kid].name).split(' ')[0]}: ` : ''}${t.title} – מחכה לתשובה שלך${t.until ? ` עד ${when(t.until, false)}` : ''}` }));
+export const openTab = k => { tab = k; };
+
 // ---------- the page ----------
 let tab = null;
 export function render(v, ctx, { kid, kidName, onRole } = {}) {
@@ -184,21 +217,25 @@ function write(box, ctx, o) {
 // ---------- justification requests ----------
 const ST = { sent: ['נשלחה, ממתינה', 'warn'], working: ['בטיפול', 'warn'], approved: ['אושרה', 'ok'], rejected: ['נדחתה', 'bad'] };
 const MAX = 10 * 1024 * 1024;
+export const FILE_TYPES = 'image/*,application/pdf,.doc,.docx';
+export const fileTooBig = f => (f.size > MAX ? 'הקובץ גדול מדי (עד 10MB).' : f.size ? '' : 'הקובץ ריק.');
+// a file for one request, read again from Mashov: true = it is there
+export const attach = async (id, f, kid) => (await M.act('request-file', { id, file: { name: f.name, type: f.type, data: await readFile(f) } }, kid)).ok;
 const readFile = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(new Error('הקובץ לא נקרא')); r.readAsDataURL(f); });
 async function requests(el, ctx, o, note = '') {
   wait(el);
   let d; try { d = await M.act('requests', {}, o.kid); } catch (e) { el.innerHTML = err(e); return; }
-  el.innerHTML = `${note}${d.denied ? hint('בית הספר סגר במשוב הגשת בקשות הצדקה חדשות.') : hint('בקשה חדשה: כותבים לאלומה בצ׳אט "תבקשי הצדקה על החיסור".')}
+  el.innerHTML = `${note}${d.denied ? hint('בית הספר סגר במשוב הגשת בקשות הצדקה חדשות.') : hint('בקשה חדשה: כותבים לאלומה בצ׳אט "תבקשי הצדקה על החיסור". אפשר לצרף שם גם קובץ.')}
     <div class="ma-list">${d.requests.map((r, i) => { const [t, c] = ST[r.status]; return `<article class="ma-row"><div><b>${esc(dayText(r.from))}${r.lesson ? ` · שיעור ${r.lesson}` : ''}</b> <span class="tag ${c}">${t}</span></div>
       <small dir="auto">${esc([r.kind, r.text].filter(Boolean).join(' · '))}</small>${r.answer ? `<p dir="auto">התשובה: ${esc(r.answer)}</p>` : r.status === 'rejected' ? hint('משוב לא מציג סיבה לדחייה.') : ''}
-      ${r.files.length ? `<small>📎 ${esc(r.files.join(', '))}</small>` : ''}${['sent', 'working'].includes(r.status) ? `<div class="btns"><label class="btn ma-file">📎 צירוף קובץ<input type="file" class="file-in" data-up="${i}" accept="image/*,application/pdf,.doc,.docx"></label></div>` : ''}<div data-out="${i}" aria-live="polite"></div></article>`; }).join('') || hint('אין בקשות הצדקה השנה.')}</div>`;
+      ${r.files.length ? `<small>📎 ${esc(r.files.join(', '))}</small>` : ''}${['sent', 'working'].includes(r.status) ? `<div class="btns"><label class="btn ma-file">📎 צירוף קובץ<input type="file" class="file-in" data-up="${i}" accept="${FILE_TYPES}"></label></div>` : ''}<div data-out="${i}" aria-live="polite"></div></article>`; }).join('') || hint('אין בקשות הצדקה השנה.')}</div>`;
   el.querySelectorAll('[data-up]').forEach(x => x.onchange = () => {
     const f = x.files[0], r = d.requests[+x.dataset.up], out = el.querySelector(`[data-out="${x.dataset.up}"]`); if (!f) return;
-    if (f.size > MAX) { out.innerHTML = err('הקובץ גדול מדי (עד 10MB).'); x.value = ''; return; }
+    if (fileTooBig(f)) { out.innerHTML = err(fileTooBig(f)); x.value = ''; return; }
     out.innerHTML = `${hint(`לשלוח את <b>${esc(f.name)}</b> למשוב, לבקשה מ${esc(dayText(r.from))}?`)}<div class="btns"><button class="btn primary" type="button" data-y>אישור ושליחה</button><button class="btn link" type="button" data-n>ביטול</button></div>`;
     out.querySelector('[data-n]').onclick = () => { out.innerHTML = ''; x.value = ''; };
     out.querySelector('[data-y]').onclick = async () => { out.innerHTML = hint('שולחת את הקובץ ובודקת…');
-      try { const k = await M.act('request-file', { id: r.id, file: { name: f.name, type: f.type, data: await readFile(f) } }, o.kid); return requests(el, ctx, o, k.ok ? okMsg('הקובץ נשמר במשוב') : err(NOT_SURE)); } catch (e) { out.innerHTML = err(e); } };
+      try { const k = await attach(r.id, f, o.kid); return requests(el, ctx, o, k ? okMsg('הקובץ נשמר במשוב') : err(NOT_SURE)); } catch (e) { out.innerHTML = err(e); } };
   });
 }
 
@@ -231,7 +268,7 @@ async function activities(el, ctx, o, note = '') {
         out.innerHTML = `<div class="ma-prev"><h3>כך זה יישלח</h3><p><b>${esc(a.title)}</b> · ${esc(name)}</p><p>התשובה: <b>${esc(ANS[st.answer])}</b></p>${a.questions.map(x => `<p>${esc(x.text)}: <b>${esc(st.answers[x.id] || '–')}</b></p>`).join('')}${st.remark ? `<p>הערה: ${esc(st.remark)}</p>` : ''}<div data-e></div><div class="btns"><button class="btn primary" type="button" data-send>אישור ושליחה</button><button class="btn link" type="button" data-edit>עריכה</button></div></div>`;
         out.querySelector('[data-edit]').onclick = form;
         out.querySelector('[data-send]').onclick = async e => { const x = e.currentTarget; x.disabled = true; x.textContent = 'שולחת ובודקת…';
-          try { const r = await M.act('answer-activity', { id: a.id, ...st }, o.kid); activities(el, ctx, o, r.ok ? okMsg('התשובה נשמרה במשוב') : err(NOT_SURE)); } catch (y) { out.querySelector('[data-e]').innerHTML = err(y); x.disabled = false; x.textContent = 'אישור ושליחה'; } };
+          try { const r = await M.act('answer-activity', { id: a.id, ...st }, o.kid); { trips.list = trips.list.filter(t => !(r.ok && t.kid === o.kid && String(t.id) === String(a.id))); if (onTrips) onTrips(); } activities(el, ctx, o, r.ok ? okMsg('התשובה נשמרה במשוב') : err(NOT_SURE)); } catch (y) { out.querySelector('[data-e]').innerHTML = err(y); x.disabled = false; x.textContent = 'אישור ושליחה'; } };
       };
     };
     form();

@@ -235,7 +235,7 @@ const LESSON_NAMED = /(שיעור(?:ים)?\s*(?:מס'?\s*)?\d|שיעור (?:ה)?
 export function changeFor(e) {
   if (!e || !e.start) return null;
   // Mashov's own timetable change (31.12) comes before what was written in a group
-  if (e.mchange) return { kind: e.mchange.kind === 'cancelled' ? 'cancelled' : 'changed', note: e.mchange.note, from: e.mchange.from };
+  if (e.mchange) return { kind: e.mchange.kind === 'cancelled' ? 'cancelled' : 'changed', note: e.mchange.note, from: e.mchange.from, mashov: true };
   const d = new Date(e.start), day = ymd(d), start = e.allDay ? null : hm(e.start), title = e.title || e.summary || '';
   for (const u of LIVE.waAlerts || []) {
     const i = u.info; if (!i || i.day !== day) continue;

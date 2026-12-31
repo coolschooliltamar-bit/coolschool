@@ -1,6 +1,6 @@
 // 31.12: the actions in Mashov from Aluma's screens – student, parent of two, teacher, and one person with both roles.
 // Invented accounts only (mock.js MOCK_USERS). One fresh server: ALUMA_BETA=1 MASHOV_MOCK=1 MASHOV_MOCK_CHANGES=1 node src/server.js
-// Usage: node test/mashov-actions.e2e.cjs <screenshot dir> [student|file|parent|teacher|both|regular] (PORT = another server, to run the parts together)
+// Usage: node test/mashov-actions.e2e.cjs <screenshot dir> [student|file|parent|teacher|both|updates|regular] (PORT = another server, to run the parts together)
 const { chromium } = require('playwright'); const path = require('path'), fs = require('fs'), os = require('os');
 const PORT = process.env.PORT || 8790, ONLY = process.argv[3] || 'all', want = n => ['all', n].includes(ONLY);   // student | file | parent | teacher | both; 'regular' = a server WITHOUT ALUMA_BETA
 const URL_ = `http://localhost:${PORT}/aluma-mashov/`, dir = process.argv[2] || os.tmpdir();
@@ -52,6 +52,15 @@ let fails = 0; const ok = (c, m, x = '') => { console.log((c ? 'ok   ' : 'FAIL '
   p = await open('000000018'); a = await ask(p, 'תבקשי הצדקה על החיסור'); await p.locator('.jev input').first().check(); await p.selectOption('.jreason', { index: 1 }); await p.fill('.jnote', 'הייתי חולה'); await p.click('[data-jgo]'); await p.click('[data-jsend]'); await p.waitForSelector('.jreq.done');
   a = await ask(p, 'מה קורה עם בקשת ההצדקה שלי?'); await p.waitForSelector('.mact .ma-row'); ok(/ממתינה/.test(await text(p, '.mact')), 'chat: the request just sent is waiting');
   await p.setInputFiles('[data-up]', { name: 'אישור.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF demo') }); await p.click('.mact [data-y]'); await p.waitForSelector('.mact .ma-ok'); ok(/📎 .*אישור\.pdf/.test(await text(p, '.mact')), 'the file is attached and seen in Mashov'); await shot(p, 'request');
+  // the file in the form itself (31.12): chosen before sending, attached after Mashov saved the request
+  await p.context().close(); p = await open('000000018'); a = await ask(p, 'תבקשי הצדקה על החיסור'); await p.locator('.jev input').last().check(); await p.selectOption('.jreason', { index: 1 }); await p.fill('.jnote', 'אישור מרופא');
+  await p.setInputFiles('.jfinput', { name: 'ריק.pdf', mimeType: 'application/pdf', buffer: Buffer.from('') }); ok(/ריק/.test(await text(p, '.jmsg')), 'form: an empty file is refused');
+  await p.setInputFiles('.jfinput', { name: 'רופא.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF demo') }); ok(/רופא\.pdf/.test(await text(p, '.jfname')) && await p.locator('.jfile .beta-tag').count() === 1, 'form: the file is shown, marked'); await shot(p, 'form-file'); await noWide(p, 'form-file');
+  await p.click('[data-jgo]'); ok(/רופא\.pdf/.test(await text(p, '.card.justify')), 'form: the file is in the preview'); await p.click('[data-jback]'); ok(/רופא\.pdf/.test(await text(p, '.jfname')) && await p.inputValue('.jnote') === 'אישור מרופא', 'form: going back keeps the file and the words');
+  await p.click('[data-jgo]'); await p.click('[data-jsend]'); await p.waitForFunction(() => /צורף ונשמר במשוב/.test(document.querySelector('.jmsg')?.innerText || '')); ok(true, 'form: sent, then the file attached and read again');
+  await p.click('[data-molink]'); await p.waitForSelector('.mact .ma-row'); ok(/📎 .*רופא\.pdf/.test(await text(p, '.mact')), 'form: "מצב הבקשות" under it shows the file');
+  a = await ask(p, 'כמה חיסורים יש לי?'); ok((await p.locator('.ma-links').innerText()).includes('מצב הבקשות'), 'absences: the requests are one tap away');
+  a = await ask(p, 'מה ההודעות?'); await p.locator('.ma-links button', { hasText: 'הודעה חדשה' }).click(); await p.waitForSelector('.mact [data-find]'); ok(true, 'messages: a new one from the answer');
   await p.context().close();
 
   }
@@ -59,6 +68,8 @@ let fails = 0; const ok = (c, m, x = '') => { console.log((c ? 'ok   ' : 'FAIL '
   if (want('parent')) {
   p = await open('222222226'); await p.waitForSelector('#kid');
   ok((await p.locator('#kid option').allInnerTexts()).join('|') === 'דנה לדוגמה|יואב לדוגמה', 'parent: both children'); ok(/גלית/.test(await p.locator('#view').innerText()), 'greets the parent');
+  await p.waitForSelector('[data-remact]', { state: 'attached' }); await p.locator('.rem-strip [data-remact], #remind [data-remact]').first().evaluate(b => b.click()); await p.waitForSelector('#mabody [data-ans]'); ok(/טיול/.test(await text(p)), 'a trip that waits: from the reminder to the answer'); await p.evaluate(() => document.getElementById('newchat').click()); await p.waitForSelector('#q');
+  await p.selectOption('#kid', { index: 0 });
   a = await ask(p, 'ציונים אחרונים'); ok(/דנה/.test(a) && !/חומר ואנרגיה/.test(a), 'the first child\'s grades', a);
   a = await ask(p, 'מה הציונים של יואב?'); ok(/64/.test(a) && /יואב/.test(a), 'naming the other child → their grades', a); ok(await p.inputValue('#kid') === await p.locator('#kid option').nth(1).getAttribute('value'), 'and the bar shows them'); await shot(p, 'parent');
   a = await ask(p, 'לאשר את הטיול'); await p.waitForSelector('.mact .ma-row'); ok(/טיול שנתי/.test(await text(p, '.mact')) && /המועד לתשובה עבר/.test(await text(p, '.mact')), 'the trips');
@@ -76,6 +87,7 @@ let fails = 0; const ok = (c, m, x = '') => { console.log((c ? 'ok   ' : 'FAIL '
   if (want('teacher')) {
   p = await open('333333334'); ok(!(await p.locator('#kid').count()) && /אורן/.test(await p.locator('#view').innerText()), 'teacher: in');
   a = await ask(p, 'מה הממוצע שלי?'); ok(/חשבון מורה/.test(a), 'no personal grades for a teacher', a);
+  a = await ask(p, 'מה יש לי היום?'); if (await p.locator('.card.list, .card.sched').count()) ok((await p.locator('.ma-links').innerText()).includes('רישום נוכחות'), 'the day: attendance is one tap away');
   a = await ask(p, 'לרשום נוכחות'); await p.waitForSelector('.mact .ma-item'); ok(/מילוי מקום/.test(await text(p, '.mact')), 'the day, with a fill-in');
   await p.locator('.mact .ma-item').first().click(); await p.waitForSelector('.ma-stu'); await p.locator('.ma-stu').first().locator('[data-k]').first().click(); await p.locator('.ma-stu').nth(1).locator('select').selectOption({ index: 1 });
   await p.fill('[data-topic]', 'הכנסת'); await p.fill('[data-hw]', 'עמוד 12'); await shot(p, 'lesson'); await noWide(p, 'lesson'); await p.click('.mact [data-next]');
@@ -89,14 +101,19 @@ let fails = 0; const ok = (c, m, x = '') => { console.log((c ? 'ok   ' : 'FAIL '
   // ---------- both roles ----------
   if (want('both')) {
   p = await open('444444442'); await page(p); await p.waitForSelector('#marole', { timeout: 8000 }); await p.click('#marole'); await p.waitForFunction(() => /מעבר לחשבון ההורה/.test(document.querySelector('#marole')?.innerText || ''), null, { timeout: 15000 });
-  ok(await p.locator('[data-matab=lessons]').count() === 1 && !(await p.locator('#kid').count()), 'parent → teacher'); await shot(p, 'both');
+  ok(await p.locator('[data-matab=lessons]').count() === 1 && !(await p.locator('#kid').count()), 'parent → teacher'); ok(await p.locator('#acctrole').count() === 1, 'the switch is also in the account menu'); await shot(p, 'both');
   await p.click('#marole'); await p.waitForSelector('#kid'); ok(await p.locator('[data-matab=activities]').count() === 1, 'and back');
   await p.context().close();
+  }
+  if (want('updates')) {
+    p = await open('000000018'); const asked = []; await p.route(/\/app\/versions/, r => { asked.push(r.request().url()); return r.fulfill({ json: { versions: [{ id: 'a'.repeat(24), app: 'windows-beta', version: '2099.0101.1000', notes: 'חדש', size: 120e6, sha256: '', at: new Date().toISOString(), file: 'Aluma-Beta.exe' }] }, headers: { 'Access-Control-Allow-Origin': '*' } }); });
+    await p.evaluate(() => document.querySelector('[data-acct=settings]').click()); await p.locator('[data-spage=updates]').click(); await p.waitForSelector('#appvers .appver'); const u = await text(p, '#view');
+    ok(/עדכוני גרסאות בטא/.test(u) && /EXE/.test(u) && asked.every(x => /beta=1/.test(x)), 'updates: the beta versions page', u); ok(/Aluma-Beta\.exe$/.test(await p.locator('#appvers .appver a').first().getAttribute('href')), 'updates: an EXE to download'); await shot(p, 'updates'); await p.context().close();
   }
   // the regular app: none of it (aluma/js/beta.js) – run with a server that has no ALUMA_BETA
   if (ONLY === 'regular') {
     p = await open('222222226'); ok(!(await p.locator('#kid, [data-go=mashov], .beta-tag').count()), 'regular: no actions, no child picker, no mark');
-    a = await ask(p, 'מה ההודעות?'); ok(!(await p.locator('[data-annopen], .mact').count()), 'regular: message cards as before'); a = await ask(p, 'ציונים אחרונים'); ok(/מבחן/.test(a), 'regular: grades as before', a);
+    a = await ask(p, 'מה ההודעות?'); ok(!(await p.locator('[data-annopen], .mact, .ma-links, [data-remact], #acctrole').count()), 'regular: message cards as before'); a = await ask(p, 'ציונים אחרונים'); ok(/מבחן/.test(a), 'regular: grades as before', a);
     a = await ask(p, 'תשלחי הודעה למורה'); ok(/לא שולחת הודעות חופשיות/.test(a), 'regular: says what it said before', a);
     a = await ask(p, 'יש שינויים במערכת?'); ok(!/דורית/.test(a), 'regular: no Mashov changes', a); await p.context().close();
     const c = await b.newContext(), r = await (await c.newPage()).request.post(`http://localhost:${PORT}/api/mashov/login`, { data: { username: '333333334', password: 'x', app: 'students' } }); ok(!r.ok(), 'regular: the staff login is not tried'); await c.close();
