@@ -464,7 +464,7 @@ async function applyRole() {
   }
   const before = `${canAdmin()}`;
   ctx.serverRole = role; ctx.whatsapp = wa();
-  WA.watch(ctx, waNews);   // WhatsApp updates (Windows app, approved groups only)
+  WA.watch(ctx, waNews);   // WhatsApp updates (the phone app, the picked groups only)
   const staff = role === 'admin' || role === 'dev';   // 30.12: developers have the admin page too
   if (staff && ctx.live && !Roles.token()) await Roles.auto();
   trainerReminder(role === 'admin');
@@ -1260,7 +1260,7 @@ function renderHomework() {
   const head = `<h2 class="ph">${icon('book', 20)} שיעורי בית</h2>
     <p class="hint">אלומה עוברת על ההודעות בקבוצות הוואטסאפ שבחרת, ומציגה כאן רק הודעות של <b>שולחים אמינים</b> שנראות כמו שיעורי בית – לפי מילים כמו "שיעורי בית", "עמודים", "תרגילים", "להגיש", "למחר" ומספרי עמודים (154, 27). ההודעות נשמרות רק במכשיר הזה, 21 יום, ולא נשלחות לשום AI.</p>`;
   const msg = t => { v.innerHTML = `<section class="panel">${head}<div class="hw-empty">${t}</div></section>`; v.querySelector('[data-go]')?.addEventListener('click', e => go(e.currentTarget.dataset.go)); };
-  if (!WA.mode()) return msg('שיעורי הבית מהוואטסאפ מופיעים באפליקציה של אלומה (בטלפון אנדרואיד או במחשב Windows), כי רק שם אלומה יכולה לקרוא את ההודעות.');
+  if (!WA.mode()) return msg('שיעורי הבית מהוואטסאפ מופיעים באפליקציה של אלומה בטלפון אנדרואיד, כי רק שם אלומה יכולה לקרוא את ההודעות.');
   const list = WA.homework(ctx);
   if (!list.length) return msg(`עוד לא בחרת קבוצות. בוחרים קבוצות (ושולחים אמינים בכל קבוצה) ב<button class="linkbtn" data-go="settings">הגדרות</button> ← וואטסאפ.`);
   const chip = (k, t) => t ? `<span class="hw-chip"><b>${k}</b> ${esc(t)}</span>` : '';
@@ -1774,7 +1774,7 @@ function bindAction(el) {
 // the reading is not turned on yet: said with every answer about adding groups
 async function waOffNote() { return (await WA.status()).state === 'connected' ? '' : `\n\n${WA.mode() === 'notifications' ? 'שימו לב: "גישה להתראות" עוד כבויה, אז אתחיל לקרוא רק אחרי שתדליקו אותה בהגדרות ← וואטסאפ.' : 'שימו לב: המחשב עוד לא מחובר לוואטסאפ. מחברים בהגדרות ← וואטסאפ.'}`; }
 async function waAddAnswer(req) {
-  if (!WA.available(ctx)) return { text: 'להוסיף קבוצות וואטסאפ אפשר רק **באפליקציה של אלומה** – בטלפון אנדרואיד או במחשב Windows. באתר בדפדפן אין לי גישה לוואטסאפ.', cards: [], chips: [] };
+  if (!WA.available(ctx)) return { text: 'להוסיף קבוצות וואטסאפ אפשר רק **באפליקציה של אלומה בטלפון אנדרואיד**. במחשב ובאתר אין לי גישה לוואטסאפ.', cards: [], chips: [] };
   const found = await WA.lookUp(ctx, req), n = found.rows.length, off = await waOffNote();
   const text = found.rows.length && found.rows.every(r => r.state === 'already') ? (n === 1 ? 'הקבוצה הזאת כבר ברשימה ✓' : 'הקבוצות האלה כבר ברשימה ✓')
     : n && found.rows.some(r => r.state === 'similar') ? (n === 1 ? 'מצאתי קבוצה בשם דומה. לזו התכוונת?' : 'בדקו שאלה הקבוצות הנכונות:')
@@ -2378,6 +2378,10 @@ function renderSettings() {
     pages.wa = { title: 'וואטסאפ', html: '<div id="wabody" class="wa-panel"><p class="hint">טוענת…</p></div>' };
     const n = WA.available(ctx) ? WA.chosen(ctx).length : 0;
     rows.conn.push(sRow('wa', '💬', 'וואטסאפ', !WA.available(ctx) ? 'רגע, בודקת…' : n ? (n === 1 ? 'קבוצה אחת' : `${n} קבוצות`) : 'עוד לא נבחרו קבוצות', '', '<span class="sbadge" id="wabadge" hidden>⚠ לבדוק</span>'));
+  }
+  else if (WA.offOnPc()) {   // the Windows app: no connection to WhatsApp since 31.12 – the reason, and how to remove an old one
+    pages.wa = { title: 'וואטסאפ', html: `<div class="wa-panel" id="waofpc"><p>${WA.PC_OFF}</p><p class="hint">חיברתם בעבר את וואטסאפ לאלומה במחשב? החיבור השמור נמחק מהמחשב הזה. כדי לנתק גם מהצד של וואטסאפ: בטלפון ← WhatsApp ← מכשירים מקושרים ← בוחרים את המכשיר של אלומה ← התנתקות.</p></div>` };
+    rows.conn.push(sRow('wa', '💬', 'וואטסאפ', 'רק באפליקציה בטלפון', ''));
   }
   if (ctx.live && !ctx.mashov) {
     const svcs = Object.entries(G.SERVICES);

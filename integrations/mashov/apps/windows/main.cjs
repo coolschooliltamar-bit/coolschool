@@ -166,34 +166,10 @@ async function start() {
     await session.fromPartition(PARTITION).clearStorageData();   // Mashov's window keeps nothing; a kept session is only in the encrypted file
     return r;
   });
-  // WhatsApp (read only, the groups an admin approved for this account): integrations/mashov/src/whatsapp.js
-  let wa = null;
-  const encFile = name => ({
-    load: () => { try { return safeStorage.decryptString(fs.readFileSync(path.join(app.getPath('userData'), name))); } catch { return null; } },
-    save: text => { if (encryptionOk()) fs.writeFileSync(path.join(app.getPath('userData'), name), safeStorage.encryptString(text), { mode: 0o600 }); },
-    clear: () => { try { fs.rmSync(path.join(app.getPath('userData'), name), { force: true }); } catch { /* none */ } },
-  });
-  const waGet = async () => {
-    if (wa) return wa;
-    if (!encryptionOk()) throw new Error('אין במחשב הזה הצפנה של מערכת ההפעלה, אז אי אפשר לשמור את החיבור לוואטסאפ.');
-    const [lib, mod] = await Promise.all([import('baileys'), import(pathToFileURL(path.join(__dirname, 'integrations', 'mashov', 'src', 'whatsapp.js')).href)]);
-    return (wa = mod.createWhatsApp({ lib, vault: encFile('wa-session.bin'), store: encFile('wa-updates.bin') }));
-  };
-  const groupsOk = g => Array.isArray(g) && g.length <= 30 && g.every(x => typeof x === 'string' && x.length <= 120);   // [] = not picked yet
-  ipcMain.handle('wa:start', async (e, o = {}) => {
-    if (!fromUs(e) || !groupsOk(o.groups)) return { error: 'אין קבוצות מאושרות.' };
-    try { return await (await waGet()).start({ phone: String(o.phone || '').replace(/\D/g, ''), groups: o.groups }); } catch (err) { return { error: err.message }; }
-  });
-  ipcMain.handle('wa:status', async e => (fromUs(e) && wa ? wa.status() : { state: 'off' }));
-  ipcMain.handle('wa:groups', async e => (fromUs(e) && wa ? wa.groups() : []));
-  // the public page of a group's invite link (its title is the group's name) – only that address; Aluma never joins
-  ipcMain.handle('wa:invite', async (e, code) => {
-    if (!fromUs(e) || !/^[A-Za-z0-9_-]{10,40}$/.test(String(code))) return '';
-    try { const r = await fetch(`https://chat.whatsapp.com/${code}`, { headers: { Accept: 'text/html', 'Accept-Language': 'he,en' }, signal: AbortSignal.timeout(8000) }); return r.ok ? (await r.text()).slice(0, 500000) : ''; } catch { return ''; }
-  });
-  ipcMain.handle('wa:setGroups', async (e, g) => (fromUs(e) && wa && groupsOk(g) ? wa.setGroups(g) : { state: 'off' }));
-  ipcMain.handle('wa:list', async (e, groups) => (fromUs(e) && wa && groupsOk(groups) ? wa.list(groups) : []));
-  ipcMain.handle('wa:logout', async e => { if (fromUs(e)) { try { await (await waGet()).logout(); } catch { /* none */ } } return true; });
+  // WhatsApp on the PC is OFF (31.12, the user's choice): it was an unofficial linked device, and WhatsApp may block accounts
+  // that use one. Nothing here connects any more; the login and the messages an older version kept are deleted on every start.
+  // (WhatsApp is read only in the Android app, from the phone's notifications. The old code: src/whatsapp.js, not used.)
+  for (const f of ['wa-session.bin', 'wa-updates.bin']) { try { fs.rmSync(path.join(app.getPath('userData'), f), { force: true }); } catch { /* none */ } }
   ipcMain.handle('mic:settings', e => { if (fromUs(e)) shell.openExternal('ms-settings:privacy-microphone'); return true; });
   ipcMain.handle('mashov:park', (e, slot) => { if (!fromUs(e)) return false; try { return parkSession(slot); } catch { return false; } });
   ipcMain.handle('mashov:unpark', (e, slot) => { if (!fromUs(e)) return false; try { return unparkSession(slot); } catch { return false; } });

@@ -1,4 +1,4 @@
-// WhatsApp updates in Aluma (the phone / Windows app): read only, only the groups this user picked. Since 17.12 every account
+// WhatsApp updates in Aluma (the phone app): read only, only the groups this user picked. Since 17.12 every account
 // may pick its own groups without an admin (personal access); no approval and no limit by an admin (removed 30.12); an admin only adds
 // test groups (Roles → ctx.whatsapp = { readOnly, groups, testGroups }). The app (main.cjs + integrations/mashov/src/whatsapp.js) reads the
 // groups; this file shows the updates as messages ("הודעות") and uses them for "שינויים במערכת".
@@ -11,7 +11,11 @@ import { understand, homework as hwOf, ymd, sameSubject, signatureSubject, wordS
 
 // the phone app: Android notification access (WaNotificationService / WaPlugin) – no connection to WhatsApp at all
 const phone = () => { const C = globalThis.Capacitor; return C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.AlumaWhatsApp; };
-export const mode = () => (phone() ? 'notifications' : globalThis.alumaWhatsApp ? 'linked' : null);
+// 31.12, the user's choice: the Windows app's own connection to WhatsApp (an unofficial linked device – WhatsApp may block such
+// accounts) is OFF, so 'linked' is never returned; the Windows branches further down are only there in case it comes back.
+export const mode = () => (phone() ? 'notifications' : null);
+export const offOnPc = () => !phone() && !!(globalThis.alumaMashov || globalThis.alumaWhatsApp);   // the Windows app: the settings say why
+export const PC_OFF = 'במחשב אלומה לא מתחברת לוואטסאפ: זה חיבור לא רשמי, ו-WhatsApp עלולה לחסום חשבונות שמשתמשים בו. הודעות מקבוצות נקראות רק באפליקציה של אלומה בטלפון אנדרואיד, מתוך ההתראות.';
 const androidAdapter = P => ({
   status: async () => { const r = await P.status(); let seenAt = {}; try { seenAt = JSON.parse(r.seenAt || '{}'); } catch { /* ignore */ }
     return { state: r.enabled ? 'connected' : 'off', mode: 'notifications', notify: r.notify !== false, lastAny: Number(r.lastAny) || 0, enabledAt: Number(r.enabledAt) || 0, seenAt, waInstalled: r.waInstalled !== false }; },
@@ -36,7 +40,7 @@ const androidAdapter = P => ({
   openSettings: () => P.openSettings(),
   invite: async code => { const H = globalThis.Capacitor.Plugins.CapacitorHttp; const r = await H.get({ url: `https://chat.whatsapp.com/${code}`, headers: { Accept: 'text/html', 'Accept-Language': 'he,en' }, responseType: 'text', connectTimeout: 8000, readTimeout: 8000 }); return r.status === 200 ? String(r.data || '') : ''; },
 });
-const W = () => (phone() ? androidAdapter(phone()) : globalThis.alumaWhatsApp);
+const W = () => (phone() ? androidAdapter(phone()) : null);
 export const available = ctx => !!(ctx && ctx.whatsapp && W());
 
 // ---------- Shahaf's app notifications (27.12, the user's choice) ----------
@@ -422,7 +426,7 @@ const fmt = d => { try { return new Date(d).toLocaleString('he-IL', { weekday: '
 export async function answer(ctx, text) {
   const d = await diagnose(ctx);
   const chips = [];
-  if (!d.app) return { text: 'לקרוא הודעות מוואטסאפ אני יכולה רק **באפליקציה של אלומה** – בטלפון אנדרואיד (מההתראות) או במחשב Windows. באתר בדפדפן אין לי גישה לוואטסאפ.', cards: [], chips };
+  if (!d.app) return { text: 'לקרוא הודעות מוואטסאפ אני יכולה רק **באפליקציה של אלומה בטלפון אנדרואיד** (מההתראות). במחשב ובאתר אין לי גישה לוואטסאפ.', cards: [], chips };
   if (!d.allowed) {
     return { text: 'עוד רגע – אלומה מסיימת להתחבר. אפשר לשאול אותי שוב בעוד כמה שניות.', cards: [], chips };
   }

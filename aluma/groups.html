@@ -28,7 +28,7 @@
   <ul id="l" hidden></ul>
   <div id="b" hidden>
     <a class="go" id="open">פתיחה באלומה</a>
-    <button id="copy" type="button">העתקת הקישור (לאלומה במחשב)</button>
+    <button id="copy" type="button">העתקת הקישור</button>
     <small id="m" aria-live="polite">באלומה תראו את הרשימה ותאשרו מה להוסיף. עוברים רק שמות הקבוצות, והם לא נשלחים לאתר הזה. עוד אין אלומה בטלפון? <a href="../app/Aluma.apk">הורדה לאנדרואיד</a></small>
   </div>
 </main>
@@ -43,7 +43,7 @@
     $('open').href = /Android/.test(navigator.userAgent) ? `intent://groups?${d}#Intent;scheme=aluma;package=il.aluma.app;end` : `aluma://groups?${d}`;
     if (!/Android/.test(navigator.userAgent)) $('open').hidden = true;   // the app that opens links is the Android one
     $('l').hidden = $('b').hidden = false;
-    $('copy').onclick = async () => { try { await navigator.clipboard.writeText(location.href); $('m').textContent = 'הועתק ✓ באלומה במחשב: הגדרות ← וואטסאפ ← מדביקים בשדה של שם הקבוצה.'; } catch { $('m').textContent = 'העתיקו את הכתובת משורת הכתובת של הדפדפן.'; } };
+    $('copy').onclick = async () => { try { await navigator.clipboard.writeText(location.href); $('m').textContent = 'הועתק ✓ באפליקציה של אלומה בטלפון: הגדרות ← וואטסאפ ← מדביקים בשדה של שם הקבוצה.'; } catch { $('m').textContent = 'העתיקו את הכתובת משורת הכתובת של הדפדפן.'; } };
   }
 </script>
 </body>
