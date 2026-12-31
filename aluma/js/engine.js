@@ -234,8 +234,8 @@ function route(ctx, t, raw, activeStudentId, convo) {
   if (ctx.live) {
     const mashov = Array.isArray(LIVE.attendance);   // a Mashov account has attendance and a timetable
     if (mashov && /(תנסח|תכתוב|תכתבי|תשלח|תשלחי|למורה|למחנ[כך])/.test(t) && !/(הצדק|פטור|הארכה|ערעור|תוספת זמן|יציאה מוקדמת|פגישה|שיחה)/.test(t))
-      return reply('מחשבון משוב אני לא שולחת הודעות חופשיות למורים – אותן שולחים ב"הודעות" במשוב. בקשות אני כן מכינה: הצדקה על חיסור (נשלחת למשוב אחרי האישור שלך), פטור, הארכה, ערעור ושיחה עם המחנכת.',
-        { chips: ['תבקשי הצדקה על החיסורים', 'תבקשי הארכה בהגשה', 'לקבוע שיחה עם המחנכת'] });
+      return reply('הודעה דרך משוב כותבים ב"פעולות במשוב" ← הודעות (או כותבים לי "תשלחי הודעה למורה"). היא נשלחת רק אחרי שתראו אותה ותאשרו.',
+        { chips: ['תשלחי הודעה למורה', 'תבקשי הצדקה על החיסורים', 'לקבוע שיחה עם המחנכת'] });
     if (!mashov && (/(היעדר|נוכחות|איחור)/.test(t) || (!LIVE.events && /(מערכת|מחר|היום|שיעור)/.test(t) && !/(להגיש|מטל|ציון|ממוצע|הודע)/.test(t))))
       return reply('הנוכחות ומערכת השעות מגיעות ממשוב, שעוד לא מחובר. אפשר לחבר את Google Calendar בהגדרות כדי לראות את היומן.', { chips: ['מה להגיש השבוע?', 'ציונים אחרונים', 'מה ההודעות?'] });
     if (/(תנסח|תכתוב|תכתבי|תשלח|תשלחי|למורה|למחנ[כך])/.test(t) && !LIVE.teachers.length)
@@ -434,7 +434,7 @@ export function asLessons(r) {
   if (!r || !r.calendar || LIVE.source !== 'משוב' || !Array.isArray(r.events)) return r;
   const data = r.events.filter(e => e && e.start && !e.allDay && (e.lesson != null || !e.kind) && !/(מבחן|בוחן|בחינה|מועד)/.test(e.title || ''))
     .map(e => ({ subject: subjectKey(e.title), start: hhmm(e.start), end: e.end ? hhmm(e.end) : hhmm(e.start), room: String(e.location || '').replace(/^חדר\s*/, '') || '', teacher: e.teacher || '', lesson: e.lesson,
-      ...(e.change ? { change: e.change } : /בוטל/.test(e.title || '') ? { change: { kind: 'cancelled', note: 'השיעור בוטל' } } : {}) }))
+      ...(e.mchange ? { change: { kind: e.mchange.kind === 'cancelled' ? 'cancelled' : 'changed', note: e.mchange.note } } : e.change ? { change: e.change } : /בוטל/.test(e.title || '') ? { change: { kind: 'cancelled', note: 'השיעור בוטל' } } : {}) }))
     .sort((x, y) => x.start.localeCompare(y.start));
   return { ...r, data, calendar: false, weekend: !data.length && [5, 6].includes(new Date(r.date).getDay()) };
 }
@@ -444,15 +444,16 @@ const scheduleChangesCard = found => ({ type: 'list', title: 'שינויים ב�
 // "the next lesson" / "now" in a Mashov account (its timetable = calendar events). 30.12: this went to Gemini, which did not
 // know the time and gave the day's first lesson. By the clock, on the device; cancelled lessons are skipped.
 export const LIVE_NEXT = /^ ?((מה|מהו|איזה|מתי|איפה|באיזה חדר|מתי מתחיל) )?(יש לי |יש )?(ה)?שיעור (ה)?(הבא|הקרוב|עכשיו|כרגע)( שלי| שלנו| היום| עכשיו)? ?$|^ ?(מה|איזה שיעור|איפה) (יש לי |יש |אני )?(עכשיו|כרגע) ?$|^ ?(עד מתי|מתי נגמר) השיעור עכשיו ?$/;
-function liveNext(ctx, t) {
+function liveNext(ctx, t, sidLive) {
   const hm = d => { d = new Date(d); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
   const now = NOW.getTime(), nowQ = /(עכשיו|כרגע)/.test(t);
   const off = e => /– בוטל/.test(e.title || '') || (changeOf(e) || {}).kind === 'cancelled';
   const dur = ms => { const n = Math.max(1, Math.ceil(ms / 6e4)); return n === 1 ? 'דקה אחת' : n < 60 ? `${n} דקות` : `${n < 120 ? 'שעה' : `${Math.floor(n / 60)} שעות`}${n % 60 ? ` ו-${n % 60 === 1 ? 'דקה' : `${n % 60} דקות`}` : ''}`; };
   const room = e => (e.location ? `, ${e.location}` : '');
   let cur = null, nx = null, day = null, today = [];
+  const sid = ctx.role === 'parent' ? sidLive : ctx.userId;
   for (let d = 0; d < 8 && !nx; d++) {
-    const r = T.getSchedule(ctx, { studentId: ctx.userId, dayOffsetN: d });
+    const r = T.getSchedule(ctx, { studentId: sid, dayOffsetN: d });
     const ls = (r.events || []).filter(e => e.lesson != null && !e.allDay && e.start && !off(e));
     if (d === 0) { today = ls; cur = ls.find(e => new Date(e.start) <= now && e.end && new Date(e.end) > now) || null; if (cur) day = r; }
     nx = ls.find(e => new Date(e.start) > now) || null; if (nx) { nx = { e: nx, d, r }; day = day && nowQ ? day : r; }
@@ -468,7 +469,7 @@ function liveNext(ctx, t) {
   return reply((pre + (next || 'אין עוד שיעורים היום.')).trim(), card);
 }
 function scheduleSmart(ctx, sid, t, sub) {
-  if (ctx.live && !sub && LIVE_NEXT.test(t)) { const r = liveNext(ctx, t); if (r) return r; }
+  if (ctx.live && !sub && LIVE_NEXT.test(t)) { const r = liveNext(ctx, t, sid); if (r) return r; }
   // round 56: "מתי מתחיל הסמסטר" gave the hour today's lessons start
   if (/(^| )(ב|ל|ה)?ה?(סמסטר|מחצית|שליש)( |$)/.test(t)) return reply('את תאריכי הסמסטרים אין לי בנתונים – הם מופיעים באתר בית הספר או אצל המחנכת.');
   if (!sub && ctx.live) sub = liveTitle(t);   // 30.12: "מתי יש לי אמונה" with a lesson Aluma's list does not know

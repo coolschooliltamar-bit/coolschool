@@ -10,7 +10,7 @@ contextBridge.exposeInMainWorld('alumaSecure', {
 
 // login through Mashov's own site (SMS / the Ministry's unified login): opens Mashov's real page in its own window
 contextBridge.exposeInMainWorld('alumaMashov', {
-  officialLogin: opts => ipcRenderer.invoke('mashov:official', { keep: !!(opts && opts.keep), silent: !!(opts && opts.silent) }),
+  officialLogin: opts => ipcRenderer.invoke('mashov:official', { keep: !!(opts && opts.keep), silent: !!(opts && opts.silent), staff: !!(opts && opts.staff) }),
   forget: () => ipcRenderer.invoke('mashov:forget'),
   // quick account switch: a kept session (Mashov's site login) is moved aside under the account's slot, and back
   park: slot => ipcRenderer.invoke('mashov:park', String(slot || '')),

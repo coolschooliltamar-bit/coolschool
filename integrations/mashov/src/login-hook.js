@@ -4,20 +4,27 @@
 // window closes. It never reads what the user types and sends nothing anywhere else.
 (function () {
   if (window.__alumaHook) return; window.__alumaHook = 1;
-  var st = { id: null, csrf: null, tz: '' }, sent = false;
+  var st = { id: null, csrf: null, tz: '', more: null }, sent = false;
+  var STAFF = location.pathname.indexOf('/teachers') === 0;   // Mashov's staff page (31.12)
+  var OWN = /\/api\/teachers\/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/;
   var GUID = /\/api\/students\/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/;
   function tell() {
     if (sent || !st.id || !st.csrf) return; sent = true;
-    try { if (window.AlumaLogin && window.AlumaLogin.found) { if (st.tz && window.AlumaLogin.idNumber) window.AlumaLogin.idNumber(st.tz); window.AlumaLogin.found(st.id, st.csrf); return; } } catch (e) { /* the phone app */ }
-    try { window.postMessage({ __alumaLogin: 1, id: st.id, csrf: st.csrf, tz: st.tz }, location.origin); } catch (e) { /* the Windows app */ }
+    try { if (window.AlumaLogin && window.AlumaLogin.found) { if (st.tz && window.AlumaLogin.idNumber) window.AlumaLogin.idNumber(st.tz); if (window.AlumaLogin.more) window.AlumaLogin.more(JSON.stringify(more())); window.AlumaLogin.found(st.id, st.csrf); return; } } catch (e) { /* the phone app */ }
+    try { window.postMessage({ __alumaLogin: 1, id: st.id, csrf: st.csrf, tz: st.tz, more: more() }, location.origin); } catch (e) { /* the Windows app */ }
   }
-  function url(u) { var m = GUID.exec(String(u || '')); if (m) { st.id = m[1]; tell(); } }
+  // who logged in: a parent with the children's names and classes, or staff – kept on this device like the session itself
+  function more() { var m = st.more || {}; m.role = STAFF ? 'teacher' : 'student'; return m; }
+  function url(u) { var m = (STAFF ? OWN : GUID).exec(String(u || '')); if (m) { st.id = m[1]; tell(); } }
   function body(u, text) {
     if (!/\/api\/login/i.test(String(u || ''))) return;
     try {
       var j = JSON.parse(text), c = j.credential || {}, kids = (j.accessToken && j.accessToken.children) || [];
       var tz = String(c.idNumber || c.userIdNumber || j.idNumber || '').replace(/\D/g, ''); if (tz.length >= 5 && tz.length <= 9) st.tz = tz;   // only for Aluma's roles
-      var id = c.userId || c.studentGuid || (kids[0] && (kids[0].childGuid || kids[0].userId));
+      var list = []; for (var i = 0; i < kids.length && i < 12; i++) { var k = kids[i]; if (k && k.childGuid) list.push({ childGuid: k.childGuid, privateName: k.privateName, familyName: k.familyName, childName: k.childName, classCode: k.classCode, classNum: k.classNum }); }
+      var parent = !STAFF && c.userId && list.length && !list.some(function (x) { return x.childGuid === c.userId; });
+      if (c.userId) st.more = { ownId: c.userId, ownName: String((j.accessToken && j.accessToken.displayName) || ''), kids: parent ? list : [] };
+      var id = parent ? list[0].childGuid : c.userId || c.studentGuid || (kids[0] && (kids[0].childGuid || kids[0].userId));
       if (id && /^[0-9a-fA-F-]{36}$/.test(id)) { st.id = id; tell(); }
     } catch (e) { /* not JSON */ }
   }

@@ -8,8 +8,9 @@
 export const BASE_URL = (globalThis.process && process.env && process.env.MASHOV_API_BASE) || 'https://web.mashov.info/api';
 
 // the client identification that the web app sends on login (from the reference wrapper)
+// (31.12) Mashov has two applications behind the same login: the students' / parents' one and the staff's one
+export const APPS = { students: 'info.mashov.students', teachers: 'info.mashov.teachers' };
 const APP = {
-  appName: 'info.mashov.students',
   apiVersion: '3.20210425',
   appVersion: '3.20210425',
   appBuild: '3.20210425',
@@ -71,6 +72,18 @@ export function userKind(c = {}, a = {}, children = [], userId = null) {
   return { userType: num(c.userType ?? a.userType), schoolUserType: num(c.schoolUserType), teacher, student: child || !teacher };
 }
 
+// the children of a parent's login: [{ guid, name, cls }]
+export function kidsOf(children) {
+  return (Array.isArray(children) ? children : []).map(k => ({ guid: k.childGuid || k.studentGuid || k.guid || null,
+    name: String(k.childName || k.name || [k.privateName, k.familyName].filter(Boolean).join(' ') || 'ילד/ה').trim(), cls: k.cls || classOf(k) })).filter(k => k.guid);
+}
+// the school's switches Aluma needs (true / false / null = Mashov did not say)
+export function schoolOptions(a = {}) {
+  const o = a.schoolOptions || {}, has = k => (Array.isArray(o) ? o.some(x => (x && (x.name || x.key || x)) === k) : o[k] === undefined ? null : !!o[k]);
+  const s = a.schoolSettings || {};
+  return { outgoingMail: has('hasParentsOutgoingMail'), denyJustify: has('denyStudentsJustificationRequests'), topicRequired: s.forceFillLessonTopic === true || s.forceFillLessonDeliveryMethod === true || has('forceFillLessonMethods') === true };
+}
+
 export class MashovClient {
   // fetchImpl: injectable for tests; timeoutMs: per request
   constructor({ fetchImpl = globalThis.fetch, timeoutMs = 15000 } = {}) {
@@ -79,33 +92,62 @@ export class MashovClient {
     this.session = null;   // { userId, csrf, cookie, at }
   }
 
-  async login({ schoolId, year, username, password, studentId }) {
+  // the same login, seen as one of a parent's children: only the student id in the addresses changes (31.12)
+  as(kid) {
+    const c = new MashovClient({ fetchImpl: this.fetch, timeoutMs: this.timeoutMs });
+    c.session = this.session && { ...this.session, userId: kid.guid, name: kid.name || null, cls: kid.cls || null };
+    return c;
+  }
+
+  async login({ schoolId, year, username, password, studentId, app = 'students' }) {
     const res = await this.#call('/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ semel: Number(schoolId), year: Number(year), username, password, ...APP }),
+      body: JSON.stringify({ semel: Number(schoolId), year: Number(year), username, password, appName: APPS[app] || APPS.students, ...APP }),
     }, false);
     const body = await res.json().catch(() => ({}));
     const csrf = res.headers.get('x-csrf-token') || '';
     // a student logs in as themself; a parent account lists its children – use MASHOV_STUDENT_ID or the first child
     const children = (body.accessToken && body.accessToken.children) || [];
+    const own = (body.credential && body.credential.userId) || null;
+    if (app === 'teachers') return this.#staff(res, body, csrf, schoolId);
     const userId = studentId || (children[0] && (children[0].childGuid || children[0].studentGuid)) || (body.credential && body.credential.userId);
     if (!userId) throw new MashovError('ההתחברות הצליחה אבל לא התקבל מזהה תלמיד', { status: res.status, endpoint: '/login' });
     const kid = children[0] || {}, a = body.accessToken || {}, c = body.credential || {};
     const name = kid.childName || [kid.privateName, kid.familyName].filter(Boolean).join(' ') || a.displayName || c.displayName
       || [a.privateName || c.privateName, a.familyName || c.familyName].filter(Boolean).join(' ') || null;   // best effort: field names are unofficial
     this.session = { userId, csrf, cookie: cookieHeader(res, csrf), at: Date.now(), children: children.length, name, cls: classOf(kid, a, c, body),
-      semel: String(c.semel ?? a.semel ?? schoolId ?? '').replace(/\D/g, '') || null, ...userKind(c, a, children, userId) };
+      semel: String(c.semel ?? a.semel ?? schoolId ?? '').replace(/\D/g, '') || null, ...userKind(c, a, children, userId),
+      role: 'student', ownId: own || userId, options: schoolOptions(a) };
+    const kids = kidsOf(children);
+    if (own && kids.length && !kids.some(k => k.guid === own)) {   // the same test as Mashov's own site (isParent)
+      Object.assign(this.session, { role: 'parent', kids, ownName: String(a.displayName || c.displayName || '').trim() || null, student: false });
+    }
     return { userId, children: children.length, name };
+  }
+  // a staff login (teacher / principal): there is no student id – the teacher's own one is used
+  #staff(res, body, csrf, schoolId) {
+    const a = body.accessToken || {}, c = body.credential || {};
+    if (!c.userId) throw new MashovError('ההתחברות הצליחה אבל לא התקבל מזהה מורה', { status: res.status, endpoint: '/login' });
+    const name = String(a.displayName || c.displayName || [a.privateName || c.privateName, a.familyName || c.familyName].filter(Boolean).join(' ')).trim() || null;
+    this.session = { userId: c.userId, ownId: c.userId, csrf, cookie: cookieHeader(res, csrf), at: Date.now(), children: 0, name, cls: null, role: 'teacher',
+      semel: String(c.semel ?? a.semel ?? schoolId ?? '').replace(/\D/g, '') || null, ...userKind(c, a, [], c.userId), teacher: true, student: false, options: schoolOptions(a) };
+    return { userId: c.userId, children: 0, name };
   }
 
   logout() { this.session = null; }
 
   // a session made by Mashov's own login page (SMS, the Ministry's unified login or a password typed there):
   // Aluma never sees the password – only the session the page created
-  useSession({ userId, csrf, cookie, name = null }) {
+  useSession({ userId, csrf, cookie, name = null, role = 'student', kids = [], ownId = null, ownName = null }) {
     if (!userId || !csrf || !cookie) throw new MashovError('ההתחברות דרך האתר של משוב לא הושלמה', { status: 401 });
-    this.session = { userId, csrf, cookie, at: Date.now(), children: 0, name, external: true };
+    this.session = { userId, csrf, cookie, at: Date.now(), children: 0, name, external: true, role: role === 'teacher' ? 'teacher' : 'student', ownId: ownId || userId };
+    const list = kidsOf(kids);
+    if (this.session.role === 'student' && ownId && list.length && !list.some(k => k.guid === ownId)) {
+      const first = list.find(k => k.guid === userId) || list[0];
+      Object.assign(this.session, { role: 'parent', kids: list, ownName, userId: first.guid, name: first.name, cls: first.cls, children: list.length, student: false });
+    }
+    if (this.session.role === 'teacher') Object.assign(this.session, { teacher: true, student: false });
     return { userId, children: 0, name };
   }
 
@@ -122,7 +164,9 @@ export class MashovClient {
     const res = await this.#call(path, {
       headers: { 'X-Csrf-Token': this.session.csrf, ...(this.session.cookie ? { Cookie: this.session.cookie } : {}), Accept: 'application/json' },
     }, true);
-    return res.json();
+    const text = await res.text();
+    if (!text) return null;                       // an empty answer (204, e.g. no report of a lesson yet)
+    return JSON.parse(text);
   }
 
   grades() { return this.get(`/students/${this.session?.userId}/grades`); }
@@ -146,6 +190,49 @@ export class MashovClient {
   // cancel a request that was sent (the "undo" in Aluma)
   cancelJustification(id) { return this.send('DELETE', `/students/${this.session?.userId}/justificationrequests/${encodeURIComponent(id)}`); }
 
+  // the requests the student / parent already sent, with the school's answer (requestStatus 0 sent, 1 in work, 2 approved, 3 rejected)
+  justificationRequests({ start, end } = {}) {
+    const q = [start && `start=${encodeURIComponent(start)}`, end && `end=${encodeURIComponent(end)}`].filter(Boolean).join('&');
+    return this.get(`/students/${this.session?.userId}/justificationrequests${q ? `?${q}` : ''}`);
+  }
+  uploadJustificationFile(id, file) { return this.upload(`/students/${this.session?.userId}/justificationrequests/${encodeURIComponent(id)}/files`, file); }
+
+  // ---------- 31.12: more of what Mashov's own site does (addresses and fields read from the site's own code) ----------
+  timetableChanges(start, end) { return this.get(`/students/${this.session?.userId}/timetable/changes?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`); }
+  conversation(id) { return this.get(`/mail/conversations/${encodeURIComponent(id)}`); }
+  mailMessage(id) { return this.get(`/mail/messages/${encodeURIComponent(id)}`); }
+  mailFile(messageId, fileId, name) { return this.download(`/mail/messages/${encodeURIComponent(messageId)}/files/${encodeURIComponent(fileId)}/download/${encodeURIComponent(name)}`); }
+  mailRecipients() { return this.get('/mail/recipients'); }                       // only whom Mashov lets this user write to
+  saveDraft(message) { return this.send('PUT', '/mail/conversations/draft', message); }
+  sendMail(messageId, message) { return this.send('POST', `/mail/messages/${encodeURIComponent(messageId)}`, message); }
+  deleteDraft(messageId) { return this.send('PUT', '/mail/messages/delete?isHardDelete=true', [messageId]); }
+  recallMail(messageId) { return this.send('DELETE', `/mail/messages/${encodeURIComponent(messageId)}/recall`); }
+  activities() { return this.get('/schoolActivities/permitted'); }
+  activityAnswers(id) { return this.get(`/schoolActivities/${encodeURIComponent(id)}/userAnswers`); }
+  answerActivity(id, answer) { return this.send('PUT', `/students/${this.session?.userId}/schoolActivities/${encodeURIComponent(id)}`, answer); }
+  // staff
+  teacherTimetable() { return this.get(`/teachers/${this.session?.userId}/timetable`); }
+  teacherFillIns() { return this.get(`/teachers/${this.session?.userId}/tempTimetable`); }
+  teacherEvents() { return this.get(`/teachers/${this.session?.userId}/achvas?achvaType=1`); }   // the school's kinds of lesson events
+  groupStudents(groupId, day) { return this.get(`/groups/${encodeURIComponent(groupId)}/students?date=${encodeURIComponent(day)}`); }
+  findLesson(groupId, day, lesson) { return this.get(`/lessons/find/${encodeURIComponent(groupId)}/${encodeURIComponent(day)}/${encodeURIComponent(lesson)}/${this.session?.userId}`); }
+  lessonBehave(lessonId) { return this.get(`/lessons/${encodeURIComponent(lessonId)}/behave`); }
+  saveLesson(body) { return this.send('PUT', '/lessons', body); }
+
+  #auth() { return { 'X-Csrf-Token': this.session.csrf, ...(this.session.cookie ? { Cookie: this.session.cookie } : {}) }; }
+  // a file to Mashov, as its own site sends it (one form field: fileUpload)
+  async upload(path, { name, type, bytes }) {
+    if (!this.session) throw new MashovError('אין סשן פעיל', { status: 401, endpoint: path });
+    const form = new FormData(); form.append('fileUpload', new File([bytes], name, { type: type || 'application/octet-stream' }));
+    const res = await this.#call(path, { method: 'POST', headers: { ...this.#auth(), Accept: 'application/json' }, body: form }, true, 60000);
+    const text = await res.text().catch(() => ''); try { return text ? JSON.parse(text) : {}; } catch { return {}; }
+  }
+  async download(path) {
+    if (!this.session) throw new MashovError('אין סשן פעיל', { status: 401, endpoint: path });
+    const res = await this.#call(path, { headers: this.#auth() }, true, 60000);
+    return { type: res.headers.get('content-type') || 'application/octet-stream', bytes: new Uint8Array(await res.arrayBuffer()) };
+  }
+
   async send(method, path, body) {
     if (!this.session) throw new MashovError('אין סשן פעיל', { status: 401, endpoint: path });
     const res = await this.#call(path, {
@@ -154,12 +241,13 @@ export class MashovClient {
       ...(body ? { body: JSON.stringify(body) } : {}),
     }, true);
     const text = await res.text().catch(() => '');
+    // GET answers may be empty too (e.g. a lesson that was not reported yet): see get()
     try { return text ? JSON.parse(text) : {}; } catch { return {}; }
   }
 
-  async #call(path, init, authed) {
+  async #call(path, init, authed, ms = this.timeoutMs) {
     const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), this.timeoutMs);
+    const t = setTimeout(() => ctrl.abort(), ms);
     let res;
     try { res = await this.fetch(BASE_URL + path, { ...init, signal: ctrl.signal }); }
     catch (e) { throw new MashovError(e.name === 'AbortError' ? 'משוב לא ענה בזמן' : `אין חיבור למשוב (${e.message})`, { endpoint: path }); }

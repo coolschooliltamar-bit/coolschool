@@ -12,6 +12,7 @@ import { AuthManager, configFromEnv } from './auth.js';
 import { MashovClient, MashovError } from './client.js';
 import { MockClient } from './mock.js';
 import { anthropicTools, openaiTools, geminiTools, runTool } from './tools.js';
+import { act, isAction, loginEither, forStudent, roleOf } from './actions.js';
 import { toLive } from './live.js';
 import { sendJustifications, cancelJustification } from './justify.js';
 import * as ShahafLink from './shahaf-link.js';
@@ -48,7 +49,7 @@ export function adoptSession(state, session) {
   if (/^\d{5,9}$/.test(String(session.tz || ''))) auth.client.session.tz = String(session.tz);   // the ID number – a username to offer for Shahaf
   const prev = state.auth && state.auth.client.session;
   if (!prev || prev.userId !== session.userId) { ShahafLink.disconnect(state); state.shahafSite = undefined; }   // another student
-  state.auth = auth;
+  state.auth = auth; state.other = null;
   return auth;
 }
 
@@ -83,6 +84,8 @@ export function createApp(state, { mock = false, geminiProxy = GEMINI_PROXY } = 
       res.status(r.status).type('application/json').send(Buffer.from(await r.arrayBuffer()));
     } catch (e) { res.status(502).json({ error: { message: `אין חיבור ל-Gemini (${e.name === 'TimeoutError' ? 'זמן' : e.message})` } }); }
   });
+  // 31.12: messages, files (up to 10 MB, in base64) and a lesson's report – the rest stays at 10 KB
+  app.use('/api/mashov/act', express.json({ limit: '15mb' }));
   app.use(express.json({ limit: '10kb' }));
 
   // ---------- pages ----------
@@ -104,6 +107,9 @@ export function createApp(state, { mock = false, geminiProxy = GEMINI_PROXY } = 
     }
   };
 
+  // a staff account has no class of its own: nothing of Shahaf's (a class timetable) goes into it
+  const live = async auth => { const d = await toLive(auth); return roleOf(auth) === 'teacher' ? d : ShahafLink.mergeLive(d, state); };
+
   // ---------- the list of schools (public, cached for a day) ----------
   let schools = null, schoolsAt = 0;
   app.get('/api/mashov/schools', wrap(async () => {
@@ -121,17 +127,18 @@ export function createApp(state, { mock = false, geminiProxy = GEMINI_PROXY } = 
   });
   app.post('/api/mashov/login', wrap(async req => {
     const b = req.body || {};
-    const cfg = mock ? { mock: true } : configFromEnv({ MASHOV_SCHOOL_ID: String(b.schoolId || '').trim(), MASHOV_YEAR: String(b.year || '').trim(),
+    const cfg = mock ? { mock: true, username: String(b.username || '').trim() } : configFromEnv({ MASHOV_SCHOOL_ID: String(b.schoolId || '').trim(), MASHOV_YEAR: String(b.year || '').trim(),
       MASHOV_USERNAME: String(b.username || '').trim(), MASHOV_PASSWORD: String(b.password || ''), MASHOV_STUDENT_ID: b.studentId ? String(b.studentId) : '' });
-    const auth = new AuthManager(cfg);
-    await auth.ensure();                 // a wrong password throws here, and the old session stays as it was
+    // the students' + parents' application, and only if it refused – the staff's one; app: what worked last time (31.12)
+    const auth = await loginEither(cfg, { app: ['students', 'teachers'].includes(b.app) ? b.app : null });                 // a wrong password throws here, and the old session stays as it was
     const prev = state.auth && state.auth.cfg, same = prev && String(prev.schoolId) === String(cfg.schoolId) && String(prev.username) === String(cfg.username);
     if (!same) { ShahafLink.disconnect(state); state.shahafSite = undefined; }   // another account: its Shahaf is connected again from its own login
-    state.auth = auth;
-    return { ok: true, name: auth.client.session.name };
+    state.auth = auth; state.other = null;
+    return { ok: true, name: auth.client.session.name, role: roleOf(auth) };
   }));
-  app.post('/api/mashov/logout', (req, res) => { if (state.auth) state.auth.client.logout(); state.auth = null; ShahafLink.disconnect(state); state.shahafSite = undefined; res.json({ ok: true }); });
-  app.get('/api/mashov/live', wrap(async () => ShahafLink.mergeLive(await toLive(need()), state)));
+  app.post('/api/mashov/logout', (req, res) => { if (state.auth) state.auth.client.logout(); if (state.other) state.other.client.logout(); state.auth = null; state.other = null; ShahafLink.disconnect(state); state.shahafSite = undefined; res.json({ ok: true }); });
+  app.get('/api/mashov/live', wrap(async () => live(need())));
+  app.post('/api/mashov/act/:name', wrap(async req => { if (!isAction(req.params.name)) throw new MashovError('פעולה לא מוכרת', { status: 400 }); return act(state, req.params.name, req.body || {}); }));
   // Shahaf with the Mashov login's details (src/shahaf-link.js) – offered by Aluma after logging in to Mashov
   app.get('/api/mashov/shahaf/offer', wrap(() => ShahafLink.offer(state)));
   app.post('/api/mashov/shahaf/connect', async (req, res) => {
@@ -141,8 +148,8 @@ export function createApp(state, { mock = false, geminiProxy = GEMINI_PROXY } = 
   app.post('/api/mashov/shahaf/class', wrap(req => ShahafLink.chooseClass(state, (req.body || {}).cls)));
   app.post('/api/mashov/shahaf/disconnect', (req, res) => { ShahafLink.disconnect(state); res.json({ ok: true }); });
   // justification requests – sent only when the user pressed "אישור ושליחה" in Aluma
-  app.post('/api/mashov/justify', wrap(req => sendJustifications(need(), req.body || {})));
-  app.post('/api/mashov/unjustify', wrap(req => cancelJustification(need(), req.body || {})));
+  app.post('/api/mashov/justify', wrap(req => sendJustifications(forStudent(need(), (req.body || {}).student), req.body || {})));
+  app.post('/api/mashov/unjustify', wrap(req => cancelJustification(forStudent(need(), (req.body || {}).student), req.body || {})));
 
   // ---------- the bridge for an AI agent ----------
   const int = (v, d) => (v == null || v === '' ? d : Number(v));

@@ -37,6 +37,7 @@ public class MashovLoginPlugin extends Plugin {
         r.put("csrf", d.getStringExtra("csrf"));
         r.put("cookie", d.getStringExtra("cookie"));
         r.put("tz", d.getStringExtra("tz"));
+        r.put("more", d.getStringExtra("more"));
         call.resolve(r);
     }
 

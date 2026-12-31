@@ -974,6 +974,7 @@ button.top-brand { background: none; border: 0; padding: 0; font: inherit; font-
 @media (max-width: 600px) {
   .top:has(.kid-pick) .sched-btn .sched-now { display: none; }
   .top:has(.kid-pick) .sched-btn { width: 34px; padding: 0; justify-content: center; }
+  .top:has(.kid-pick) .demo-logout span { display: none; }
 }
 
 /* phone: the login page's brand part is centered */
@@ -1421,3 +1422,27 @@ html.floating .lockscreen { inset: auto 10px 10px; border: 1px solid var(--line)
 .wadel .chk { margin: 12px 0; }
 .pl-pick { display: flex; gap: 8px; align-items: center; margin: 8px 0 12px; } .pl-pick select { flex: 1; min-width: 0; }
 .pl-t thead th { position: static; } .pl-t tbody th { font-size: 14px; font-weight: 700; color: var(--ink); padding-top: 18px; } .pl-t td:not(:first-child) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* 31.12: "פעולות במשוב" (js/mashov-actions.js) – the page and the same blocks inside the chat */
+.ma-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 14px; }
+.ma-tab { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink2); font: inherit; font-size: 14px; cursor: pointer; }
+.ma-tab.on { border-color: var(--gold); color: var(--ink); font-weight: 700; }
+.ma-list { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+.ma-item, .ma-row, .ma-msg { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); text-align: start; font: inherit; min-width: 0; }
+.ma-item { cursor: pointer; } .ma-item:hover:not(:disabled) { background: var(--hover); } .ma-item:disabled { opacity: .6; cursor: default; }
+.ma-item b, .ma-row b { overflow-wrap: anywhere; } .ma-item small, .ma-row small, .ma-meta { color: var(--ink2); font-size: 13px; }
+.ma-row p { margin: 2px 0; } .ma-msg { margin: 10px 0; } .ma-msg.mine { border-inline-start: 3px solid var(--gold); }
+.ma-msg .btn { align-self: flex-start; }
+.ma-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; } .ma-text a { color: inherit; text-decoration: underline; }
+.ma-ext { font-size: 12px; color: var(--mute); }
+.ma-form { display: flex; flex-direction: column; gap: 10px; margin: 10px 0; } .ma-form fieldset { border: 1px solid var(--line); border-radius: 10px; }
+.ma-form label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--ink2); } .ma-form .ma-radio { flex-direction: row; align-items: center; gap: 8px; padding: 6px 0; color: var(--ink); }
+.ma-form input:not([type=radio]), .ma-form textarea, .ma-marks select, [data-kidg] { padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; font-size: 16px; min-width: 0; max-width: 100%; }
+.ma-form textarea { resize: vertical; } .ma-marks select { font-size: 14px; padding: 6px 8px; }
+.ma-people { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow-y: auto; } .ma-picked { display: flex; flex-wrap: wrap; gap: 6px; }
+.ma-prev { border: 1px solid var(--gold); border-radius: 12px; padding: 12px; margin: 10px 0; } .ma-prev h3 { margin: 0 0 8px; } .ma-prev p { margin: 4px 0; }
+.ma-ok { color: var(--ok); font-weight: 700; margin: 8px 0; }
+.ma-day { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ma-stu { flex-direction: row; flex-wrap: wrap; align-items: center; } .ma-stu > b { flex: 1 1 120px; } .ma-marks, .ma-extra { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ma-row .chip.on { background: var(--gold); border-color: var(--gold); color: #14161F; font-weight: 700; }
+.ma-file { position: relative; }

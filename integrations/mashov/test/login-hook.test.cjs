@@ -28,5 +28,19 @@ const ID = '11111111-2222-3333-4444-555555555555';
   await p.addInitScript(HOOK); await p.addInitScript(() => { window.__got = []; window.addEventListener('message', e => { if (e.data && e.data.__alumaLogin) window.__got.push(e.data); }); });
   await p.goto('https://web.mashov.info/students/login'); await p.waitForTimeout(500);
   ok((await p.evaluate(() => window.__got.length)) === 0, 'before login nothing is reported');
+  // 31.12: a parent (the children, the parent's own id) and the staff page
+  const ME = '99999999-2222-3333-4444-555555555555';
+  const at = async (page, answer, script) => {
+    const q = await b.newPage();
+    await q.route('https://web.mashov.info/**', r => r.request().url().endsWith('/login') && !r.request().url().includes('/api/') ? r.fulfill({ contentType: 'text/html', body: `<!doctype html><body><script>${script}</script>` })
+      : r.fulfill({ contentType: 'application/json', headers: { 'x-csrf-token': 'CSRF-1' }, body: JSON.stringify(r.request().url().includes('/api/login') ? answer : []) }));
+    await q.addInitScript(HOOK); await q.addInitScript(() => { window.__got = []; window.addEventListener('message', e => { if (e.data && e.data.__alumaLogin) window.__got.push(e.data); }); });
+    await q.goto(`https://web.mashov.info/${page}/login`); await q.waitForTimeout(700); const g = await q.evaluate(() => window.__got); await q.close(); return g;
+  };
+  const LOGIN = `fetch('/api/login',{method:'POST'});`;
+  let g = await at('students', { credential: { userId: ME }, accessToken: { displayName: 'הורה', children: [{ childGuid: ID, privateName: 'א', familyName: 'ב', classCode: 'ט', classNum: 2, secret: 'x' }] } }, LOGIN);
+  ok(g.length === 1 && g[0].id === ID && g[0].more.ownId === ME && g[0].more.kids.length === 1 && !('secret' in g[0].more.kids[0]), 'a parent: the child + the parent\'s own id, only the needed fields');
+  g = await at('teachers', { credential: { userId: ME }, accessToken: { displayName: 'מורה' } }, `fetch('/api/students/${ID}/behave',{headers:{'X-Csrf-Token':'CSRF-1'}});setTimeout(function(){${LOGIN}},150)`);
+  ok(g.length === 1 && g[0].id === ME && g[0].more.role === 'teacher', 'the staff page: the teacher, never a student they looked at');
   await b.close(); console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);
 })();

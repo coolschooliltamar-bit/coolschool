@@ -54,7 +54,13 @@ const PARTITION = 'persist:mashov-official';
 // login-hook.js goes into Mashov's page (official-preload.cjs asks for it); it reports the session as soon as the page has it
 const HOOK = (() => { try { return fs.readFileSync(path.join(__dirname, 'integrations', 'mashov', 'src', 'login-hook.js'), 'utf8'); } catch { return ''; } })();
 ipcMain.on('mashov:hook', e => { e.returnValue = HOOK; });
-function officialLogin(parent, adopt, { silent = false } = {}) {
+// who logged in, as the hook read it from Mashov's own login answer: { role, ownId, ownName, kids } – only the known fields
+function whoOf(text, staff) {
+  let m = {}; try { m = JSON.parse(text) || {}; } catch { /* older page */ }
+  const guid = v => /^[0-9a-fA-F-]{36}$/.test(String(v || ''));
+  return { role: staff ? 'teacher' : 'student', ownId: guid(m.ownId) ? m.ownId : null, ownName: String(m.ownName || '').slice(0, 80) || null, kids: (Array.isArray(m.kids) ? m.kids : []).filter(k => k && guid(k.childGuid)).slice(0, 12) };
+}
+function officialLogin(parent, adopt, { silent = false, staff = false } = {}) {
   return new Promise(resolve => {
     const ses = session.fromPartition(PARTITION);
     let done = false, w = null, timer = null;
@@ -75,15 +81,15 @@ function officialLogin(parent, adopt, { silent = false } = {}) {
       let origin = ''; try { origin = new URL(e.sender.getURL()).origin; } catch { /* ignore */ }
       if (origin !== new URL(OFFICIAL).origin) return;
       const tz = /^\d{5,9}$/.test(d.tz || '') ? d.tz : '';
-      if (/^[0-9a-fA-F-]{36}$/.test(d.id) && d.csrf) end({ ok: true, tz }, { userId: d.id, csrf: d.csrf, tz });
+      if (/^[0-9a-fA-F-]{36}$/.test(d.id) && d.csrf) end({ ok: true, tz }, { userId: d.id, csrf: d.csrf, tz, ...whoOf(d.more, staff) });
     };
     ipcMain.on('mashov:found', onFound);
     // 2. the requests themselves
     ses.webRequest.onBeforeSendHeaders({ urls: [`${OFFICIAL}/api/*`] }, (d, cb) => {
-      const m = d.url.match(/\/api\/students\/([0-9a-fA-F-]{36})(?:[/?]|$)/);
+      const m = d.url.match(staff ? /\/api\/teachers\/([0-9a-fA-F-]{36})(?:[/?]|$)/ : /\/api\/students\/([0-9a-fA-F-]{36})(?:[/?]|$)/);
       const csrf = Object.entries(d.requestHeaders).find(([k]) => k.toLowerCase() === 'x-csrf-token');
       cb({ requestHeaders: d.requestHeaders });
-      if (m && csrf && csrf[1]) end({ ok: true }, { userId: m[1], csrf: csrf[1] });
+      if (m && csrf && csrf[1]) end({ ok: true }, { userId: m[1], csrf: csrf[1], role: staff ? 'teacher' : 'student' });
     });
     w = new BrowserWindow({ parent, modal: !silent, show: !silent, width: 520, height: 780, title: 'כניסה למשוב', autoHideMenuBar: true,
       webPreferences: { partition: PARTITION, contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(__dirname, 'official-preload.cjs') } });
@@ -92,7 +98,7 @@ function officialLogin(parent, adopt, { silent = false } = {}) {
     w.on('closed', () => end({ ok: false, cancelled: true }));
     if (silent) timer = setTimeout(() => end({ ok: false, expired: true }), 15000);   // Mashov did not remember the login
     // silent ("stay signed in"): Mashov's main address – it goes in when Mashov kept the session, or shows its login page
-    w.loadURL(silent ? `${OFFICIAL}/students/` : `${OFFICIAL}/students/login`);
+    w.loadURL(silent ? `${OFFICIAL}/students/` : `${OFFICIAL}/${staff ? 'teachers' : 'students'}/login`);
   });
 }
 
@@ -151,7 +157,7 @@ async function start() {
     if (opts.silent) {                                   // app start: the kept session, if Mashov still accepts it
       const kept = loadSession(); if (!kept) return { ok: false };
       const auth = adoptSession(state, kept);
-      try { await auth.run(c => c.grades()); return { ok: true, tz: kept.tz || '' }; }
+      try { await auth.run(c => (auth.client.session.role === 'teacher' ? c.teacherTimetable() : c.grades())); return { ok: true, tz: kept.tz || '' }; }
       catch (err) {
         state.auth = null;
         if (err && err.isAuth) { dropSession(); return { ok: false, expired: true }; }   // Mashov ended it
@@ -159,7 +165,7 @@ async function start() {
       }
     }
     let captured = null;
-    const r = await officialLogin(win, s => { adoptSession(state, s); captured = s; });
+    const r = await officialLogin(win, s => { adoptSession(state, s); captured = s; }, { staff: opts.staff === true });
     if (r.ok && captured) { if (opts.keep) saveSession(captured); else dropSession(); }
     await session.fromPartition(PARTITION).clearStorageData();   // Mashov's window keeps nothing; a kept session is only in the encrypted file
     return r;

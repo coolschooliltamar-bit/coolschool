@@ -242,7 +242,7 @@ public class WaPlugin extends Plugin {
     @PluginMethod
     public void saveFile(PluginCall call) {
         String name = call.getString("name", "aluma-whatsapp.json");
-        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json").putExtra(Intent.EXTRA_TITLE, name);
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(call.getString("type", "application/json")).putExtra(Intent.EXTRA_TITLE, name);
         try { startActivityForResult(call, i, "savedFile"); }
         catch (Exception e) { call.reject("לא נפתח חלון השמירה בטלפון הזה."); }
     }
@@ -253,7 +253,9 @@ public class WaPlugin extends Plugin {
         if (result == null || result.getResultCode() != android.app.Activity.RESULT_OK || uri == null) { r.put("ok", false); r.put("cancelled", true); call.resolve(r); return; }
         try (java.io.OutputStream out = getContext().getContentResolver().openOutputStream(uri, "wt")) {
             if (out == null) throw new java.io.IOException("no stream");
-            out.write(call.getString("text", "").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            String b64 = call.getString("base64");   // 31.12: a file attached to a Mashov message (the same "save as")
+            byte[] bytes = b64 != null ? android.util.Base64.decode(b64, android.util.Base64.DEFAULT) : call.getString("text", "").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            out.write(bytes);
             r.put("ok", true);
         } catch (Exception e) { r.put("ok", false); r.put("message", "הקובץ לא נשמר."); }
         call.resolve(r);

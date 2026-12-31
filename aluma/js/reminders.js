@@ -104,7 +104,7 @@ export function digest(ctx, { lessonsOn = () => [], days = 7, now = new Date() }
     const day = ymdOf(new Date(dayStart(now).getTime() + k * DAY + 12 * 3600e3));
     const ls = safe(() => lessonsOn(day)) || [];
     const f = ls.find(l => l.start) || ls[0];
-    out[day] = { lessons: ls.length, first: f ? `${f.start ? f.start + ' ' : ''}${f.subject}` : '', lines: [] };
+    out[day] = { lessons: ls.length, first: f && !(ctx.role === 'parent' && kids.length > 1) ? `${f.start ? f.start + ' ' : ''}${f.subject}` : '', lines: [] };
   }
   for (const sid of kids) {
     const who = kids.length > 1 ? `${first(sid)}: ` : '';

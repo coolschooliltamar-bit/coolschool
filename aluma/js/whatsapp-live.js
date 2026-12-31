@@ -234,6 +234,8 @@ export const reminders = () => (LIVE.waAlerts || []).filter(u => !((read(PLACED)
 const LESSON_NAMED = /(שיעור(?:ים)?\s*(?:מס'?\s*)?\d|שיעור (?:ה)?(?:ראשון|שני|שלישי|רביעי|חמישי|שישי|שביעי|שמיני|תשיעי)|השיעור (?:ה)?(?:ראשון|שני|שלישי|רביעי|חמישי|שישי|שביעי|שמיני|תשיעי)|(?:^|\s)ש\.? ?\d|\d{1,2}:\d{2})/;
 export function changeFor(e) {
   if (!e || !e.start) return null;
+  // Mashov's own timetable change (31.12) comes before what was written in a group
+  if (e.mchange) return { kind: e.mchange.kind === 'cancelled' ? 'cancelled' : 'changed', note: e.mchange.note, from: e.mchange.from };
   const d = new Date(e.start), day = ymd(d), start = e.allDay ? null : hm(e.start), title = e.title || e.summary || '';
   for (const u of LIVE.waAlerts || []) {
     const i = u.info; if (!i || i.day !== day) continue;

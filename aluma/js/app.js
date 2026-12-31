@@ -6,6 +6,7 @@ import * as T from './tools.js';
 import { answer, welcome, routeQuestion, followUp, rememberMiss, rememberHit, learnFromModel, keywordIntent, canonical, setSharedVocab, setLearnSink, sharedSize, setTools as engineTools, setChangeOf, TOOLS_SOON, TOOL_CHIP } from './engine.js';
 import * as L from './learn.js';
 import { icon, mark } from './icons.js';
+import * as MA from './mashov-actions.js';
 import * as G from './google.js';
 import * as AI from './gemini.js';
 import * as Cloud from './cloud.js';
@@ -192,7 +193,8 @@ function freshData(prof) {
   lastFresh = Date.now();
   if (!ctx || !ctx.mashov) return startLive(prof);
   const v = view, conv = activeConvId, sp = setPage;
-  ctx = liveContext(prof); activeStudentId = ctx.userId; view = v; activeConvId = conv; setPage = sp;
+  const kid = activeStudentId;
+  ctx = liveContext(prof); activeStudentId = pickKid(kid); view = v; activeConvId = conv; setPage = sp;
   if (!FLOAT) { pushMorning(); checkGrades(); }
   if (busy) { updateBar(); applyRole(); return; }
   const q = document.getElementById('q'), typed = q ? q.value : '', focused = q && document.activeElement === q;   // what the user started typing stays
@@ -228,11 +230,11 @@ function offBarHTML() {
   return `<div class="offbar" role="status">${icon('alert', 16)}<span><b>אין אינטרנט</b> – המידע ממשוב מעודכן ל${esc(whenHe(o.savedAt))}. עונה רק המנוע המהיר; Gemini ומידע חדש יחזרו כשיהיה חיבור.</span></div>`;
 }
 async function startLive(prof) {
-  ctx = liveContext(prof); activeStudentId = ctx.userId; activeConvId = null; view = openTools ? 'tools' : 'chat'; openTools = false;
+  ctx = liveContext(prof); activeStudentId = pickKid(); activeConvId = null; view = openTools ? 'tools' : 'chat'; openTools = false;
   await Cloud.pull(ctx.userId);
   if (!FLOAT) audit(ctx.userId, 'login', {}); render(); startReminders(); fromFloat(); Cloud.metric('visit'); applyRole();
   if (FLOAT) return;                                            // a short visit: no refresh timer, grade check or morning settings
-  if (ctx.mashov) { Pilot.entered(); lastFresh = Date.now(); keepFresh(); if (!MashovLive.offline && !syncing) { sendQueued(); checkGrades(); } await Morning.useAccount(ctx.userId); pushMorning(); offerShahaf(); }
+  if (ctx.mashov) { Pilot.entered(); lastFresh = Date.now(); keepFresh(); if (!MashovLive.offline && !syncing) { sendQueued(); checkGrades(); } await Morning.useAccount(ctx.userId); pushMorning(); offerShahaf(); lookForTeacher(); }
 }
 // ---------- Shahaf: after the Mashov login, one question – connect the school's Shahaf timetable with the same details? ----------
 // The school code, username, password and class come from Mashov (integrations/mashov/src/shahaf-link.js); only what
@@ -245,7 +247,7 @@ const SH_FIELDS = { site: ['הכתובת של אתר שחף של בית הספר
 // school's site, no login; or Mashov's details) and asks only when something is missing. "ניתוק משחף" in the settings
 // (or "לא להציע שוב") turns this off for the account; "חיבור לשחף" (force) asks again.
 async function offerShahaf({ force = false } = {}) {
-  if (!ctx || !ctx.mashov || MashovLive.offline) return;
+  if (!ctx || !ctx.mashov || MashovLive.offline || ctx.mashovRole === 'teacher') return;   // a teacher has no class timetable of their own
   const id = ctx.userId, o = await MashovLive.shahafOffer();
   if (!ctx || ctx.userId !== id || !o.can || o.connected) return;
   const choice = MashovLive.shahafChoice(id);
@@ -351,7 +353,9 @@ async function shahafDone(r, quiet = false) {
 function checkGrades() {
   if (!ctx || !ctx.mashov || MashovLive.offline) return;
   if (NewGrades.gradesFailed(G.LIVE.errors)) return;   // Mashov did not send the grades this time: an empty list is not "no grades" (else the next update calls them all new)
-  const fresh = NewGrades.check(ctx, G.LIVE.grades);
+  if (ctx.mashovRole === 'teacher') return;
+  // a parent: every child on their own list, the name is said
+  const fresh = ctx.role === 'parent' ? ctx.allowedStudentIds.flatMap(id => NewGrades.check({ ...ctx, userId: id }, (T.liveOf(ctx, id).grades) || []).map(g => ({ ...g, subject: `${g.subject} (${firstNameOf(nameOf(id))})` }))) : NewGrades.check(ctx, G.LIVE.grades);
   if (!fresh.length || !NewGrades.on(ctx)) return;
   const g = fresh[0];
   toast(fresh.length === 1 ? `ציון חדש ב${g.subject}: ${NewGrades.scoreText(g)}` : `${fresh.length} ציונים חדשים במשוב – בפעמון למעלה`);
@@ -594,7 +598,8 @@ function mashovLoginHTML() {
     </form>
     <div id="mmsg" role="status"></div>
     ${MashovLive.officialAvailable() ? `<div class="or"><span>או</span></div>
-    <button type="button" class="mofficial" id="mofficial">${icon('phone', 20)}<span><b>כניסה עם SMS או הזדהות אחידה</b><small>נפתח האתר הרשמי של משוב, ושם בוחרים איך להיכנס. אלומה לא רואה את הסיסמה${globalThis.Capacitor ? '. בטלפון, קוד ה-SMS יוזן לבד אחרי שתאשרו' : ' או את הקוד'}.</small></span></button>` : ''}
+    <button type="button" class="mofficial" id="mofficial">${icon('phone', 20)}<span><b>כניסה עם SMS או הזדהות אחידה</b><small>נפתח האתר הרשמי של משוב, ושם בוחרים איך להיכנס. אלומה לא רואה את הסיסמה${globalThis.Capacitor ? '. בטלפון, קוד ה-SMS יוזן לבד אחרי שתאשרו' : ' או את הקוד'}.</small></span></button>
+    <button type="button" class="btn link" id="mofficialt">מורה? לכניסה של צוות בית הספר</button>` : ''}
     ${Pilot.active() ? '' : '<div class="or"><span>או</span></div>'}`;
 }
 function bindMashovLogin() {
@@ -632,16 +637,18 @@ function bindMashovLogin() {
     } catch (e) { msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
   };
   const off = document.getElementById('mofficial');
-  if (off) off.onclick = async () => {
+  const offT = document.getElementById('mofficialt');
+  if (off) [off, offT].forEach(b => { b.onclick = async () => {
+    const staff = b === offT;
     const msg = document.getElementById('mmsg'), keep = !!(f.querySelector('[name=keep]') || {}).checked;
     AI.setMashovAI(!!f.querySelector('[name=ai]').checked);
     off.disabled = true; msg.innerHTML = '<p class="hint">נפתח חלון של משוב – מתחברים שם, והוא ייסגר לבד.</p>';
     try {
-      const prof = await MashovLive.officialLogin({ keep });
+      const prof = await MashovLive.officialLogin({ keep, staff });
       if (!prof) { off.disabled = false; msg.innerHTML = '<p class="hint">החלון של משוב נסגר לפני שההתחברות הסתיימה.</p>'; return; }
       Pilot.count('login_ok'); await startLive(prof);
     } catch (e) { Pilot.count('login_fail'); off.disabled = false; msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
-  };
+  }; });
   f.onsubmit = async e => {
     e.preventDefault();
     const d = Object.fromEntries(new FormData(f)), btn = document.getElementById('mgo'), msg = document.getElementById('mmsg');
@@ -810,18 +817,44 @@ function render() {
     $app.innerHTML = `${topBar()}<div class="stopped"><h1>אלומה מושבתת זמנית</h1><p>בית הספר הפסיק את השירות באופן זמני. המידע שלך זמין כרגיל במערכות בית הספר.</p></div>`;
     bindTop(); return;
   }
-  const views = ctx.role === 'school_admin' ? [...ADMIN_NAV.map(n => n[0]), 'profile', 'settings', 'admin'] : ['chat', 'settings', 'tools', 'homework', 'profile', 'admin', ...({ student: ['path', 'pmap', 'lesson', 'cards', 'planner', 'game', 'project'], parent: ['game'], teacher: ['inbox', 'projects', 'tpaths', 'pmap'] }[ctx.role] || [])];
+  const views = ctx.role === 'school_admin' ? [...ADMIN_NAV.map(n => n[0]), 'profile', 'settings', 'admin'] : ['chat', 'settings', 'tools', 'homework', ...(ctx.mashov ? ['mashov'] : []), 'profile', 'admin', ...({ student: ['path', 'pmap', 'lesson', 'cards', 'planner', 'game', 'project'], parent: ['game'], teacher: ['inbox', 'projects', 'tpaths', 'pmap'] }[ctx.role] || [])];
   if (!syncTools()) for (const t of TOOL_VIEWS) if (views.includes(t)) views.splice(views.indexOf(t), 1);   // locked: no tool screen at all
   if (!views.includes(view)) view = views[0];
   $app.innerHTML = `<div class="layout"><aside class="side" id="side" aria-label="תפריט אלומה">${sidebar()}</aside>
     <div class="scrim" id="scrim"></div><main class="main">${topBar()}${offBarHTML()}<div id="view"></div></main></div>`;
   bindTop(); bindSide();
-  ({ chat: renderChat, tools: renderTools, homework: renderHomework, profile: renderProfile, settings: renderSettings, admin: renderAdmin, inbox: renderInbox, dash: renderDash, links: renderLinks, policy: renderPolicy, audit: renderAudit,
+  ({ chat: renderChat, tools: renderTools, homework: renderHomework, mashov: renderMashov, profile: renderProfile, settings: renderSettings, admin: renderAdmin, inbox: renderInbox, dash: renderDash, links: renderLinks, policy: renderPolicy, audit: renderAudit,
      path: renderPath, pmap: renderPathMap, lesson: renderLesson, cards: renderCards, planner: renderPlanner, game: V.renderGame, project: V.renderProject, projects: V.renderTeacherProjects, tpaths: V.renderTeacherPaths })[view]();
   if (ctx.live && ['path', 'cards', 'game', 'project', 'lesson'].includes(view)) Cloud.push(ctx.userId);
 }
 function persistSession() { if (!ctx.live) setSession({ userId: ctx.userId, activeStudentId, view, convId: activeConvId }); }  // live Google sessions are never stored
+// a parent's account (31.12): which child is on the screen (kept on this device); everybody else: themselves
+const KID_KEY = () => `aluma-kid:${ctx.userId}`;
+function pickKid(want) {
+  if (ctx.role !== 'parent') return ctx.userId;
+  let k = want; if (!ctx.allowedStudentIds.includes(k)) { try { k = localStorage.getItem(KID_KEY()); } catch { k = null; } }
+  if (!ctx.allowedStudentIds.includes(k)) k = ctx.allowedStudentIds[0];
+  MashovLive.selectKid(k); return k;
+}
+function chooseKid(id) { activeStudentId = id; if (ctx.mashov && MashovLive.selectKid(id)) { try { localStorage.setItem(KID_KEY(), id); } catch { /* ignore */ } } }
+// a parent who also teaches in this school: Mashov is asked once, quietly; the button appears in "פעולות במשוב"
+async function lookForTeacher() { const c = ctx; if (c.role === 'parent' && await MashovLive.lookForOther(c.profile) && ctx === c && view === 'mashov') render(); }
+async function switchRole() {
+  const c = ctx, prof = await MashovLive.switchRole(c.profile); if (ctx !== c) return;
+  closeShahaf(); WA.signOut(); await startLive(prof); go('mashov');
+}
+function renderMashov() {
+  MA.render(document.getElementById('view'), ctx, { kid: ctx.role === 'parent' ? activeStudentId : undefined, kidName: ctx.role === 'parent' ? nameOf(activeStudentId) : '', onRole: switchRole });
+}
 function liveContext(profile) {
+  const c = liveContextOf(profile), kids = c.mashov && profile.kids && profile.kids.length ? profile.kids.map(k => 'g-' + k.id) : null;
+  c.profile = profile;
+  if (kids) { c.role = 'parent'; c.allowedStudentIds = kids; }
+  else if (c.mashov && profile.role === 'teacher') c.mashovRole = 'teacher';   // ctx.role stays 'student': the demo's teacher screens use invented classes
+  return c;
+}
+const roleName = () => ROLE_NAMES[ctx.mashovRole || ctx.role];
+function liveContextOf(profile) {
   const id = 'g-' + profile.sub;
   return Tone.applyGender({ userId: id, role: 'student', live: true, mashov: MashovLive.ON && String(profile.sub).startsWith('mashov-'), mashovId: MashovLive.ON && String(profile.sub).startsWith('mashov-') ? MashovLive.lastId : null, user: { id, name: profile.name, email: profile.email, gender: null }, allowedStudentIds: [id], classIds: [],
     scopes: { grades: true, assignments: true, schedule: true, attendance: true, messages: true, send: true } });
@@ -840,6 +873,7 @@ function sidebar() {
     : `<button class="nav soon" disabled aria-disabled="true" title="Coming soon">${icon('grid')}<span class="lb">כלים</span><span class="soon-tag" dir="ltr">${icon('flame', 14)} Coming soon</span></button>`;
   if (ctx.role !== 'school_admin') { let n = 0; try { n = WA.mode() && ctx.whatsapp ? WA.pendingHomework(ctx).length : 0; } catch { /* ignore */ }
     h += item(view === 'homework', 'book', 'שיעורי בית', n ? `<span class="badge">${n}</span>` : '', 'data-go="homework"'); }   // always open, not behind the Tools switch
+  if (ctx.mashov) h += item(view === 'mashov', 'task', 'פעולות במשוב', '', 'data-go="mashov"');
   const SHOWN = 6;
   const shown = showAllConvs ? convs : convs.slice(0, SHOWN);
   if (!showAllConvs && activeConvId && !shown.some(c => c.id === activeConvId)) { const cur = convs.find(c => c.id === activeConvId); if (cur) shown.push(cur); }
@@ -868,7 +902,7 @@ function sideUser() {
       <button class="acct-it" role="menuitem" id="acctout">${icon('logout', 17)}<span>התנתקות</span></button>
     </div>
     <button class="me-row ${['settings', 'profile'].includes(view) ? 'on' : ''}" id="mebtn" aria-haspopup="menu" aria-expanded="false" aria-controls="acctmenu">
-      <span class="avatar">${esc(ctx.user.name[0])}</span><span class="who-t"><b>${esc(ctx.user.name)}</b><small>${esc(ROLE_NAMES[ctx.role])}</small></span><span class="acct-chev up" aria-hidden="true">⌃</span></button>
+      <span class="avatar">${esc(ctx.user.name[0])}</span><span class="who-t"><b>${esc(ctx.user.name)}</b><small>${esc(roleName())}</small></span><span class="acct-chev up" aria-hidden="true">⌃</span></button>
   </div></div>`;
 }
 function logout() { closeShahaf(); stopNet(); stopFresh(); syncing = false; MashovLive.accounts().then(a => { if (!a.length) Lock.off(); }).catch(() => Lock.off());   /* the lock is for the whole device: it stays while other accounts are kept here */ Morning.clear(); NewGrades.clear(ctx); WA.signOut(); AI.setOffline(false); audit(ctx.userId, 'logout', {}); Upd.stop(); if (ctx.mashov) MashovLive.logout(); else if (ctx.live) G.signOut(); setSession(null); ctx = null; document.body.classList.remove('side-open'); renderLogin(); }
@@ -976,14 +1010,14 @@ function profileParents() {
 function renderProfile() {
   const v = document.getElementById('view'), u = ctx.user;
   const cls = id => (CLASSES.find(c => c.id === id) || {}).name || '';
-  const rows = [['שם', u.name], ['תפקיד', ROLE_NAMES[ctx.role]], ['חשבון', ctx.mashov ? 'חשבון משוב' : ctx.live ? (u.email || 'חשבון Google') : 'חשבון הדגמה – נתוני דמה']];
+  const rows = [['שם', u.name], ['תפקיד', roleName()], ['חשבון', ctx.mashov ? 'חשבון משוב' : ctx.live ? (u.email || 'חשבון Google') : 'חשבון הדגמה – נתוני דמה']];
   if (ctx.role === 'student' && u.classId) rows.push(['כיתה', cls(u.classId)]);
   if (ctx.role === 'parent') rows.push(['ילדים מקושרים', ctx.allowedStudentIds.map(nameOf).join(', ') || 'עוד אין – מקשרים בקוד מבית הספר בהגדרות']);
   if (ctx.role === 'teacher') { rows.push(['מקצועות', (ctx.subjects || []).map(subjectName).join(', ')]); if (ctx.homeroom) rows.push(['מחנך/ת של', cls(ctx.homeroom)]); }
   rows.push(['מחוברת ל', ctx.mashov ? `משוב (${G.LIVE.courses.length} מקצועות)` : ctx.live ? `Google Classroom (${G.LIVE.courses.length} כיתות)` : 'משוב · Classroom (נתוני דמה)']);
-  v.innerHTML = `<section class="panel profile"><div class="prof-h"><span class="avatar big">${esc(u.name[0])}</span><div><h2>${esc(u.name)}</h2><p class="hint">${esc(ROLE_NAMES[ctx.role])}</p></div></div>
+  v.innerHTML = `<section class="panel profile"><div class="prof-h"><span class="avatar big">${esc(u.name[0])}</span><div><h2>${esc(u.name)}</h2><p class="hint">${esc(roleName())}</p></div></div>
     <table class="t"><tbody>${rows.map(([k, val]) => `<tr><th>${esc(k)}</th><td>${esc(val)}</td></tr>`).join('')}</tbody></table>
-    ${ctx.role === 'student' ? profileParents() : ''}
+    ${ctx.role === 'student' && !ctx.mashovRole ? profileParents() : ''}
     <div class="btns">${ctx.role === 'school_admin' ? '' : '<button class="btn" id="pset">הגדרות</button>'}<button class="btn" id="pout">${icon('logout', 15)} התנתקות</button></div></section>`;
   const ps = v.querySelector('#pset'); if (ps) ps.onclick = () => go('settings');
   v.querySelector('#pout').onclick = logout;
@@ -1216,7 +1250,7 @@ function startReminders() {
 function bindTop() {
   bindRemind(); bindSched();
   const kid = document.getElementById('kid');
-  if (kid) kid.onchange = () => { activeStudentId = kid.value; activeConvId = null; persistSession(); render(); };
+  if (kid) kid.onchange = () => { chooseKid(kid.value); activeConvId = null; lastFast = null; persistSession(); render(); };
   const burger = document.getElementById('burger'); if (burger) burger.onclick = () => document.body.classList.toggle('side-open');
   document.getElementById('theme').onclick = toggleTheme;
   const dl = document.getElementById('demologout'); if (dl) dl.onclick = logout;
@@ -1286,7 +1320,7 @@ function renderChat() {
   const conv = currentConv(false);
   const tr = conv ? conv.messages : [];
   const noKids = ctx.role === 'parent' && !activeStudentId;
-  const sugs = ctx.mashov ? [['מה יש לי מחר?', 'מערכת שעות ממשוב', 'calendar'], ['ציונים אחרונים', 'ציונים ממשוב', 'chart'], ['מה שיעורי הבית?', 'שיעורי בית ממשוב', 'task'], ['מה ההודעות?', 'הודעות ממשוב', 'mail']] : ctx.live ? [['מה להגיש השבוע?', 'מטלות מ-Classroom', 'task'], ['יש לי מטלות באיחור?', 'לפי תאריכי ההגשה', 'clock'], ['ציונים אחרונים', 'ציונים שהמורים החזירו', 'chart'],
+  const sugs = ctx.mashovRole === 'teacher' ? [['מה יש לי מחר?', 'מערכת השעות שלי', 'calendar'], ['לרשום נוכחות', 'שיעור, סימונים ושיעורי בית', 'task'], ['מה ההודעות?', 'הודעות ממשוב', 'mail'], ['לשלוח הודעה במשוב', 'רק אחרי אישור', 'send']] : ctx.mashov ? [['מה יש לי מחר?', 'מערכת שעות ממשוב', 'calendar'], ['ציונים אחרונים', 'ציונים ממשוב', 'chart'], ['מה שיעורי הבית?', 'שיעורי בית ממשוב', 'task'], ['מה ההודעות?', 'הודעות ממשוב', 'mail']] : ctx.live ? [['מה להגיש השבוע?', 'מטלות מ-Classroom', 'task'], ['יש לי מטלות באיחור?', 'לפי תאריכי ההגשה', 'clock'], ['ציונים אחרונים', 'ציונים שהמורים החזירו', 'chart'],
     G.hasService('calendar') ? ['מה יש לי ביומן מחר?', 'מתוך Google Calendar', 'calendar'] : ['מה ההודעות בכיתות?', 'הודעות מ-Classroom', 'mail']] : SUGGEST[ctx.role];
   const hello = `${new Date().getHours() < 12 ? 'בוקר טוב' : new Date().getHours() < 18 ? 'צהריים טובים' : 'ערב טוב'}, ${firstNameOf(ctx.user.name)}`;
   const composer = `<div class="composer"><form id="ask"><label for="q" class="sr-only">שאלה לאלומה</label>
@@ -1361,6 +1395,8 @@ function aiMsg(res, withChips) {
   d.querySelectorAll('[data-full]').forEach(b => b.onclick = () => { rememberMiss(ctx, res.q); Pilot.count('notit'); ask(res.q, { full: true, from: 'chip' }); });
   d.querySelectorAll('[data-action]').forEach(el => bindAction(el));
   d.querySelectorAll('[data-jcard]').forEach(el => bindJustify(el));
+  d.querySelectorAll('[data-mact]').forEach(el => MA.bindCard(el, ctx, !!res.fresh));
+  d.querySelectorAll('[data-annopen]').forEach(b => b.onclick = () => { const w = document.createElement('div'); w.className = 'card mact'; b.closest('.card').after(w); b.remove(); MA.mount(w, ctx, 'messages', { kid: ctx.role === 'parent' ? activeStudentId : undefined, open: b.dataset.annopen }); });
   d.querySelectorAll('[data-wacard]').forEach(el => bindWaCard(el, res.cards.find(c => c.id === el.dataset.wacard)));
   d.querySelectorAll('[data-mreq]').forEach(el => bindMreq(el));
   d.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => {
@@ -1546,6 +1582,8 @@ async function ask(text, { full = false, from = '' } = {}) {
   st.innerHTML = `<div class="ai-av">${mark(28)}</div><div class="ai-body"><div class="ai-name">אלומה</div><div class="steps">${steps.map((x, i) => `<div class="step" data-i="${i}"><span class="dot"></span>${x}</div>`).join('')}</div></div>`;
   chat.appendChild(st); scrollDown();
   let res, usedAI = false;
+  // a parent who names another child ("איך יואב במתמטיקה?") → that child, also in the bar above
+  if (ctx.mashov && ctx.role === 'parent') { const who = ctx.allowedStudentIds.filter(id => new RegExp(`(^|[^א-ת])[ולשבמכ]?${firstNameOf(nameOf(id)).replace(/[^א-ת\w'׳-]/g, '')}(?![א-ת])`).test(text)); if (who.length === 1 && who[0] !== activeStudentId) { chooseKid(who[0]); lastFast = null; const k = document.getElementById('kid'); if (k) k.value = who[0]; } }
   // Hybrid routing (ה): safety, and short template-like questions the local engine knows, are answered
   // locally in a fraction of a second; everything else goes to Gemini. This also halves the load on Gemini.
   const quick = answer.safety && answer.safety(ctx, text);
@@ -1570,13 +1608,15 @@ async function ask(text, { full = false, from = '' } = {}) {
   const voiceReq = !waAdd && !quick && !file && !tool && text.length <= 60 && !/(מה |מתי|כמה|איזה|איפה|למה|\?)/.test(text) ? Tone.parseVoiceRequest(text) : null;
   const waq = !!waAdd || !voiceReq && !wantChart && !quick && !file && !tool && WA.isQuestion(text);   // WhatsApp: the exact answer (access, groups, messages) – never "I have no access" from Gemini
   const shq = !voiceReq && !waq && !wantChart && !quick && !file && !tool && isShahafQuestion(text);   // 23.12: Shahaf's connection – the real state, never Gemini's guess
-  const just = !voiceReq && !waq && !shq && !wantChart && !quick && !file && !tool && J.isJustifyRequest(ctx, text);
-  const mreq = !voiceReq && !wantChart && !quick && !file && !tool && !just ? (J.isCatalog(ctx, text) ? 'catalog' : J.requestKind(ctx, text)) : null;   // other requests in Mashov
+  const mact = !waAdd && !voiceReq && !waq && !shq && !wantChart && !quick && !file && !tool ? MA.request(ctx, text) : null;   // 31.12: an action in Mashov – done on this device, never through Gemini
+  const teachNo = ctx.mashovRole === 'teacher' && !mact && !quick && !file && /(ה?ציונים שלי|הממוצע שלי|ציונים אחרונים|(מה|איזה|כמה) .*קיבלתי|שיעורי (ה)?בית|מה (צריך |יש לי )?להגיש|החיסורים שלי)/.test(text);
+  const just = !mact && !ctx.mashovRole && !voiceReq && !waq && !shq && !wantChart && !quick && !file && !tool && J.isJustifyRequest(ctx, text);
+  const mreq = !voiceReq && !wantChart && !quick && !file && !tool && !just && !mact && !ctx.mashovRole ? (J.isCatalog(ctx, text) ? 'catalog' : J.requestKind(ctx, text)) : null;   // other requests in Mashov
   // follow-ups (training 28.12): "ובאנגלית?" after a grade / "ומה הממוצע שם?" → the full question of the same topic (the
   // last fast answer in THIS conversation); the message on screen stays as typed
   const fu = !quick && !file && !tool && !english && !voiceReq && !waq && !shq && lastFast && lastFast.conv === activeConvId ? followUp(lastFast, text) : null;
   const qtext = fu || text;
-  const routed = egg || voiceReq || quick || file || full || waq || shq || just || mreq || (english && AI.enabled()) ? null : routeQuestion(ctx, enHe || qtext);
+  const routed = egg || voiceReq || quick || file || full || waq || shq || mact || teachNo || just || mreq || (english && AI.enabled()) ? null : routeQuestion(ctx, enHe || qtext);
   const fastIntent = quick ? 'safety' : routed ? routed.intent : null;
   if (wantChart) {
     st.querySelector('.steps').innerHTML = ['מבינה את הבקשה', 'אוספת את הנתונים', 'מציירת גרף'].map(x => `<div class="step run"><span class="dot"></span>${x}</div>`).join('');
@@ -1599,6 +1639,10 @@ async function ask(text, { full = false, from = '' } = {}) {
     res = { ...await waAddAnswer(waAdd), waFrom: 0 };
   } else if (waq) {   // waFrom: from where the text is WhatsApp content – it is never sent to Gemini (also not as chat history)
     res = { ...(WA.available(ctx) && WA.isHomeworkQuestion(text) ? { text: WA.homeworkAnswer(ctx), cards: [], chips: [] } : await WA.answer(ctx, text)), waFrom: 0 };
+  } else if (mact) {
+    res = MA.answerFor(ctx, mact, activeStudentId);
+  } else if (teachNo) {
+    res = { text: 'זה חשבון מורה, ואין בו ציונים או שיעורי בית אישיים. אני יכולה להראות את המערכת וההודעות שלך, ולרשום נוכחות, נושא ושיעורי בית לשיעור.', cards: [], chips: ['מה יש לי מחר?', 'לרשום נוכחות', 'מה ההודעות?'] };
   } else if (just) {
     res = J.justifyAnswer(ctx, text, ctx.role === 'parent' ? activeStudentId : ctx.userId);
   } else if (mreq) {
@@ -1667,7 +1711,7 @@ async function ask(text, { full = false, from = '' } = {}) {
   const el = aiMsg({ ...res, text: '', cards: [] }, false); chat.appendChild(el);
   const out = el.querySelector('.ai-text'); out.classList.add('typing');
   for (let i = 0; i <= res.text.length; i += 3) { out.innerHTML = md(res.text.slice(0, i)); await sleep(7); }
-  const final = aiMsg(res, true); el.replaceWith(final);
+  const final = aiMsg(mact ? { ...res, fresh: true } : res, true); el.replaceWith(final);
   addActions(final, res, text);
   conv.messages.push({ who: 'ai', res }); save();
   if (ctx.live) Cloud.push(ctx.userId);
@@ -1703,11 +1747,12 @@ function cardInner(c) {
       <td>${l.change ? `<span class="tag warn">${esc(l.change.note)}</span>` : ''}</td></tr>`; }).join('')}</tbody></table>${srcLine(c.source, c.fetchedAt)}</div>`;
     case 'attendance': return `<div class="card list"><div class="row"><span>${fmtDate(c.date)} · ${esc(subjectName(c.subject))}</span><span class="tag ${c.status === 'absent' ? 'bad' : 'warn'}">${c.status === 'absent' ? 'היעדרות' : 'איחור'}</span></div>${srcLine(c.source, c.fetchedAt)}</div>`;
     case 'announcement': return `<div class="card ann"><div class="h">${esc(c.subject)}</div><div class="m" style="font-size:13px;color:var(--ink2)">${esc(c.teacherName)} · ${fmtDate(c.date)}</div>
-      <div class="b">${esc(c.body)}</div><div class="ext">תוכן חיצוני מ${c.source === "וואטסאפ" ? "וואטסאפ" : "משוב"} – מוצג כמו שהוא. אלומה לא מבצעת הוראות שכתובות בתוכו.</div></div>`;
+      <div class="b">${esc(c.body)}</div>${c.conv && ctx && ctx.mashov ? `<div class="btns"><button class="btn" type="button" data-annopen="${esc(c.conv)}">להודעה המלאה${c.attachments ? ' 📎' : ''}</button></div>` : ''}<div class="ext">תוכן חיצוני מ${c.source === "וואטסאפ" ? "וואטסאפ" : "משוב"} – מוצג כמו שהוא. אלומה לא מבצעת הוראות שכתובות בתוכו.</div></div>`;
     case 'stat': return `<div class="card stat"><span class="v">${c.value}</span><span>${esc(c.label)}</span>${srcLine(c.source, c.fetchedAt)}</div>`;
     case 'list': return `<div class="card list"><b>${esc(c.title)}</b>${c.rows.map(r => `<div class="row"><span>${esc(r[0])}</span><span>${esc(r[1])}</span></div>`).join('')}</div>`;
     case 'help': return `<div class="card help">${c.lines.map(l => `<div class="line"><span>${esc(l[0])}</span><b>${esc(l[1])}</b></div>`).join('')}</div>`;
     case 'action': return actionHTML(c);
+    case 'mact': return MA.cardHTML(c);
     case 'events': return `<div class="card list"><b>${fmtDate(c.date)} · מתוך ${esc(G.LIVE.calSource || 'Google Calendar')}</b>${c.events.map(e => { const ch = WA.changeFor(e), x = ch && ch.kind === 'cancelled', st = e.allDay ? '' : lessonMark(e.start, e.end);
       return `<div class="row ${x ? 'ev-cancel' : ''} ${st === 'cur' && x ? '' : st}" ${e.allDay ? '' : lsAttr(e.start, e.end)} ${ch ? `title="${esc(ch.from)}"` : ''}><span>${x ? `<span class="sched-x ${ch.maybe ? 'maybe' : ''}" aria-label="${ch.maybe ? 'כנראה בוטל' : 'בוטל'}">✕</span> ` : ''}<span class="ev-t">${e.allDay ? 'כל היום' : fmtTime(e.start)} · ${esc(e.title)}</span>${ch ? ` <span class="tag ${x ? 'bad' : 'warn'}">${esc(ch.note)}</span>` : ''}</span><span>${e.meet ? `<a href="${esc(e.meet)}" target="_blank" rel="noopener">Meet ↗</a>` : ''}</span></div>`; }).join('')}</div>`;
     case 'files': return `<div class="card list">${c.files.map(f => `<div class="row"><span><span class="tag">${esc(f.kind)}</span> ${esc(f.name)}</span><a href="${esc(f.link)}" target="_blank" rel="noopener">פתיחה ↗</a></div>`).join('')}<div class="src">מתוך Google Drive</div></div>`;
@@ -1860,7 +1905,7 @@ function sendJustify(el, c, picks, type, remark) {
   el.querySelector('[data-jback]').onclick = () => { const fresh = document.createElement('div'); fresh.innerHTML = justifyHTML(c); const card = fresh.firstElementChild; el.replaceWith(card); bindJustify(card); };
   el.querySelector('[data-jsend]').onclick = async e => {
     const b = e.currentTarget; b.disabled = true; b.textContent = 'שולחת למשוב…'; el.querySelector('[data-jback]').remove();
-    const body = { items: picks.map(p => ({ day: p.date, code: p.code, lesson: p.lesson })), reasonId, remark };
+    const body = { items: picks.map(p => ({ day: p.date, code: p.code, lesson: p.lesson })), reasonId, remark, ...(MashovLive.kidGuid(c.studentId) ? { student: MashovLive.kidGuid(c.studentId) } : {}) };
     // no internet: kept on the device and sent by itself when Mashov answers again
     const later = async err => {
       const item = await MashovLive.queueJustify(body, picks.map(p => ({ k: p.key, g: gk(p), label: label(p) })));
@@ -1887,7 +1932,7 @@ function sendJustify(el, c, picks, type, remark) {
         bb.innerHTML = `<button class="btn link" type="button">ביטול הבקשה</button>`;
         bb.firstChild.onclick = async ev => {
           const x = ev.currentTarget; x.disabled = true;
-          try { await MashovLive.unjustify(r.id); J.unmark(row.dataset.k); row.classList.remove('done'); st.classList.remove('bad'); st.textContent = 'בוטל'; bb.innerHTML = ''; live.textContent = 'הבקשה בוטלה'; }
+          try { await MashovLive.unjustify(r.id, c.studentId); J.unmark(row.dataset.k); row.classList.remove('done'); st.classList.remove('bad'); st.textContent = 'בוטל'; bb.innerHTML = ''; live.textContent = 'הבקשה בוטלה'; }
           catch (err2) { x.disabled = false; x.textContent = `הביטול נכשל (${err2.message}) – אפשר למחוק במשוב`; }
         };
       }
@@ -2356,13 +2401,13 @@ function renderSettings() {
   const pages = {}, rows = { conn: [], me: [], notif: [], priv: [], more: [] };
   if (ctx.mashov) {
     const L = G.LIVE;
-    pages.mashov = { title: 'משוב', html: `<div class="sgroup"><div class="srow"><span class="st"><b>משוב</b><small>קריאה בלבד · ${L.courses.length} מקצועות · ${L.grades.length} ציונים · ${L.assignments.length} שיעורי בית · ${L.announcements.length} הודעות</small></span><span class="tag ok">מחובר</span></div></div>
+    pages.mashov = { title: 'משוב', html: `<div class="sgroup"><div class="srow"><span class="st"><b>משוב</b><small>פעולות נשלחות רק אחרי אישור שלך · ${L.courses.length} מקצועות · ${L.grades.length} ציונים · ${L.assignments.length} שיעורי בית · ${L.announcements.length} הודעות</small></span><span class="tag ok">מחובר</span></div></div>
     ${L.errors.length ? `<h3>מה לא נקרא ממשוב</h3><ul class="err">${L.errors.map(e => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}
     ${L.shahaf ? `<div class="sgroup"><div class="srow"><span class="st"><b>שחף</b><small>מערכת שעות, שינויים, מבחנים ואירועים${L.shahaf.class ? ` · כיתה ${esc(L.shahaf.class.name)}` : ''}</small></span><span class="tag ok">מחובר</span></div></div>` : ''}
     ${timetableFileHTML()}
     <div class="btns"><button class="btn" id="mrefresh">רענון ממשוב</button><button class="btn ghost" id="shconnect">${L.shahaf ? 'ניתוק משחף' : 'חיבור לשחף'}</button></div>
     ${WA.shahafNotesAvailable() ? `<h3>אפליקציית שחף</h3><div class="sgroup">${sToggle('shnotes', '📲', 'לקרוא את ההתראות של אפליקציית שחף', 'השינויים שהאפליקציה של שחף מקפיצה (ביטול, מילוי מקום, החלפת חדר) – בלי סיסמה ובלי כניסה. נקראים רק בטלפון הזה ולא נשלחים לשום מקום.', WA.shahafNotesOn())}</div><div id="shnmsg" aria-live="polite"></div>` : ''}` };
-    rows.conn.push(sRow('mashov', '🏫', 'משוב', '<span class="sdot ok"></span>מחובר · קריאה בלבד', '', L.errors.length ? '<span class="sbadge">⚠ לבדוק</span>' : ''));
+    rows.conn.push(sRow('mashov', '🏫', 'משוב', '<span class="sdot ok"></span>מחובר', '', L.errors.length ? '<span class="sbadge">⚠ לבדוק</span>' : ''));
   }
   if (WA.available(ctx) || WA.mode()) {
     pages.wa = { title: 'וואטסאפ', html: '<div id="wabody" class="wa-panel"><p class="hint">טוענת…</p></div>' };
@@ -2457,13 +2502,16 @@ function renderSettings() {
       <form class="formrow" id="quiet"><label>לא לשלוח הודעות בין</label><input type="time" id="qf" value="${qf}"> ל- <input type="time" id="qt" value="${qt}"><button class="btn primary">שמירה</button></form>` };
     rows.notif.push(sRow('quiet', '🌙', 'שעות שקט', '', `${qf}–${qt}`));
   }
-  if (ctx.role === 'student') {
+  if (ctx.role === 'student' && !ctx.mashovRole) {
     const parents = db().links.filter(l => l.studentId === ctx.userId && l.status === 'active');
     pages.privacy = { title: 'מי רואה את המידע שלי', html: `${parents.length ? `<div class="sgroup">${parents.map(l => `<div class="srow"><span class="sic" aria-hidden="true">👤</span><span class="st"><b>${esc(nameOf(l.parentId))}</b><small>קושר ${fmtDate(l.verifiedAt || l.createdAt)}</small></span></div>`).join('')}</div>` : '<p class="hint">אין הורים מקושרים.</p>'}
       <p class="hint">הורים מקושרים רואים ציונים, מטלות, נוכחות ומערכת שעות – <b>לא</b> את השיחות שלך עם אלומה ולא את ההודעות שלך למורים.</p>` };
     rows.priv.push(sRow('privacy', '👁️', 'מי רואה את המידע שלי', '', parents.length ? `${parents.length === 1 ? 'הורה אחד' : `${parents.length} הורים`}` : 'אף אחד'));
   }
-  if (ctx.role === 'parent') {
+  if (ctx.role === 'parent' && ctx.mashov) {
+    pages.kids = { title: 'הילדים שלי', html: `<p class="hint">הילדים שמשוב מקשר לחשבון ההורה. כדי שאלומה תדבר עליהם נכון, אפשר לבחור בן או בת. הבחירה נשמרת רק במכשיר הזה.</p><div class="sgroup">${ctx.allowedStudentIds.map(id => `<div class="srow"><span class="st"><b>${esc(nameOf(id))}</b><small>${esc((G.LIVE.kids[id] || {}).cls || '')}</small></span><select data-kidg="${esc(id)}" aria-label="בן או בת"><option value="">לא נבחר</option><option value="m" ${MashovLive.kidGender(id) === 'm' ? 'selected' : ''}>בן</option><option value="f" ${MashovLive.kidGender(id) === 'f' ? 'selected' : ''}>בת</option></select></div>`).join('')}</div>` };
+    rows.me.push(sRow('kids', '👨‍👩‍👧', 'הילדים שלי', '', String(ctx.allowedStudentIds.length)));
+  } else if (ctx.role === 'parent') {
     const links = db().links.filter(l => l.parentId === ctx.userId);
     pages.kids = { title: 'הילדים שלי', html: `${links.length ? `<div class="sgroup">${links.map(l => `<div class="srow"><span class="st"><b>${esc(nameOf(l.studentId))}</b></span>${{ active: '<span class="tag ok">פעיל</span>', pending: '<span class="tag warn">ממתין לאישור</span>', blocked: '<span class="tag bad">חסום</span>' }[l.status]}</div>`).join('')}</div>` : '<p class="hint">אין ילדים מקושרים.</p>'}
       <h3>קישור ילד בקוד מבית הספר</h3>
@@ -2489,7 +2537,7 @@ function renderSettings() {
   if (setPage && !pages[setPage]) setPage = null;
   const html = setPage ? `<section class="spage" id="${setPage === 'wa' ? 'waset' : 'sp-' + setPage}"><div class="sp-h"><button class="iconbtn ghost" type="button" id="spback" aria-label="חזרה להגדרות">›</button><h2>${pages[setPage].title}</h2></div>${pages[setPage].html}</section>`
     : `<section class="slist"><h2 class="sl-h">הגדרות</h2>
-      <div class="sprof"><span class="avatar big">${esc(ctx.user.name[0])}</span><span><b>${esc(ctx.user.name)}</b><small>${esc(ROLE_NAMES[ctx.role])}${ctx.live ? ' · ' + esc(ctx.user.email || 'Google') : ' · חשבון הדגמה'}</small></span></div>
+      <div class="sprof"><span class="avatar big">${esc(ctx.user.name[0])}</span><span><b>${esc(ctx.user.name)}</b><small>${esc(roleName())}${ctx.live ? ' · ' + esc(ctx.user.email || 'Google') : ' · חשבון הדגמה'}</small></span></div>
       ${sGroup('חיבורים', rows.conn)}${sGroup('אלומה', rows.me)}${sGroup('התראות', rows.notif)}${sGroup('פרטיות', rows.priv)}${sGroup('עוד', rows.more)}</section>`;
   v.innerHTML = html;
   v.querySelectorAll('[data-spage]').forEach(b => b.onclick = () => { setPage = b.dataset.spage; renderSettings(); window.scrollTo(0, 0); const m = document.querySelector('.main'); if (m) m.scrollTop = 0; });
@@ -2590,6 +2638,7 @@ function renderSettings() {
   if (WA.available(ctx) || WA.mode()) bindWhatsAppSettings(v);
   const wb = v.querySelector('#wabadge');
   if (wb && WA.available(ctx) && WA.mode() === 'notifications') WA.status().then(st => st.state === 'connected' ? WA.checkSetup(ctx) : []).then(pr => { if (wb.isConnected && pr.some(x => x.level !== 'info')) wb.hidden = false; }).catch(() => {});
+  v.querySelectorAll('[data-kidg]').forEach(x => x.onchange = () => { MashovLive.setKidGender(x.dataset.kidg, x.value); toast('נשמר'); });
   const mr = v.querySelector('#mrefresh');
   if (mr) mr.onclick = async () => { mr.disabled = true; mr.textContent = 'מרעננת…'; if (MashovLive.offline) { await tryReconnect(); if (MashovLive.offline) { mr.disabled = false; mr.textContent = 'לנסות שוב'; mr.insertAdjacentHTML('afterend', '<span class="err"> עדיין אין חיבור למשוב.</span>'); } return; } try { await MashovLive.load(); await WA.refresh(ctx); renderSettings(); } catch (e) { mr.disabled = false; mr.insertAdjacentHTML('afterend', `<span class="err">${esc(e.message)}</span>`); } };
   const ttf = v.querySelector('#ttfile');

@@ -21,8 +21,15 @@ const logView = (ctx, studentId, kind) => audit(ctx.userId, 'view', { subjectStu
 // and left out of every average, lowest-grade and ranking.
 export const markMissing = g => (g && Number(g.score) === 0 && g.score !== '' && g.score !== null ? { ...g, score: null, missing: true } : g);
 export const graded = list => list.filter(g => !g.missing && g.score != null && g.score !== '' && !isNaN(Number(g.score)));
+// a parent's child: that child's own data, also when another one is on the screen; everybody else: LIVE itself (31.12)
+export function liveOf(ctx, studentId) {
+  if (!ctx.live || !LIVE.kids) return LIVE;
+  if (!studentId) return LIVE;
+  requireStudent(ctx, studentId); return (LIVE.kids[studentId] || { data: LIVE }).data;
+}
 export function getGrades(ctx, { studentId, subject, limit, quiet } = {}) {
-  if (ctx.live) { requireStudent(ctx, studentId); let r = LIVE.grades.filter(g => !subject || g.subject === subject).sort((a, b) => new Date(b.date) - new Date(a.date)); r = r.map(markMissing); return { data: limit ? r.slice(0, limit) : r, source: (LIVE.source || 'Google Classroom'), fetchedAt: LIVE.fetchedAt }; }
+  const L = liveOf(ctx, studentId);
+  if (ctx.live) { requireStudent(ctx, studentId); let r = L.grades.filter(g => !subject || g.subject === subject).sort((a, b) => new Date(b.date) - new Date(a.date)); r = r.map(markMissing); return { data: limit ? r.slice(0, limit) : r, source: (LIVE.source || 'Google Classroom'), fetchedAt: L.fetchedAt }; }
   requireScope(ctx, 'grades'); requireStudent(ctx, studentId); if (!quiet) logView(ctx, studentId, 'grades');
   let r = GRADES.filter(g => g.studentId === studentId && (!subject || g.subject === subject));
   r.sort((a, b) => new Date(b.date) - new Date(a.date));
@@ -30,7 +37,8 @@ export function getGrades(ctx, { studentId, subject, limit, quiet } = {}) {
 }
 
 export function getAssignments(ctx, { studentId, status, subject, dueWithinDays, title, quiet } = {}) {
-  if (ctx.live) { requireStudent(ctx, studentId); let r = LIVE.assignments.filter(a => (!subject || a.subject === subject) && (!title || a.title.includes(title))); if (status === 'pending') r = r.filter(a => a.status !== 'submitted'); if (dueWithinDays != null) r = r.filter(a => a.due && new Date(a.due) - NOW < dueWithinDays * 864e5 && new Date(a.due) > NOW); r.sort((a, b) => (a.due ? new Date(a.due) : Infinity) - (b.due ? new Date(b.due) : Infinity)); /* no due date: kept, sorted last */ return { data: r, source: (LIVE.source || 'Google Classroom'), fetchedAt: LIVE.fetchedAt }; }
+  const L = liveOf(ctx, studentId);
+  if (ctx.live) { requireStudent(ctx, studentId); let r = L.assignments.filter(a => (!subject || a.subject === subject) && (!title || a.title.includes(title))); if (status === 'pending') r = r.filter(a => a.status !== 'submitted'); if (dueWithinDays != null) r = r.filter(a => a.due && new Date(a.due) - NOW < dueWithinDays * 864e5 && new Date(a.due) > NOW); r.sort((a, b) => (a.due ? new Date(a.due) : Infinity) - (b.due ? new Date(b.due) : Infinity)); /* no due date: kept, sorted last */ return { data: r, source: (LIVE.source || 'Google Classroom'), fetchedAt: L.fetchedAt }; }
   requireScope(ctx, 'assignments'); requireStudent(ctx, studentId); if (!quiet) logView(ctx, studentId, 'assignments');
   const s = student(studentId);
   let r = ASSIGNMENTS.filter(a => a.classId === s.classId && (!subject || a.subject === subject))
@@ -44,10 +52,11 @@ export function getAssignments(ctx, { studentId, status, subject, dueWithinDays,
 // tests and quizzes in the next few days. Live: Classroom work and calendar events that are named like a test
 const TEST_RE = /מבחן|בוחן|בחינה|מבדק|\b(test|exam|quiz)\b/i;
 export function getUpcomingTests(ctx, { studentId, days = 7 } = {}) {
+  const L = liveOf(ctx, studentId);
   const soon = d => d && new Date(d) > NOW && new Date(d) - NOW < days * 864e5;
   if (ctx.live) {
-    const a = (LIVE.assignments || []).filter(x => TEST_RE.test(x.title || '') && soon(x.due)).map(x => ({ subject: x.subject, title: x.title, date: x.due, source: (LIVE.source || 'Google Classroom') }));
-    const e = (LIVE.events || []).filter(x => TEST_RE.test(x.title || x.summary || '') && soon(x.start)).map(x => ({ subject: '', title: x.title || x.summary, date: x.start, source: (LIVE.calSource || 'Google Calendar') }));
+    const a = (L.assignments || []).filter(x => TEST_RE.test(x.title || '') && soon(x.due)).map(x => ({ subject: x.subject, title: x.title, date: x.due, source: (LIVE.source || 'Google Classroom') }));
+    const e = (L.events || []).filter(x => TEST_RE.test(x.title || x.summary || '') && soon(x.start)).map(x => ({ subject: '', title: x.title || x.summary, date: x.start, source: (L.calSource || 'Google Calendar') }));
     return { data: [...a, ...e].sort((p, q) => new Date(p.date) - new Date(q.date)), source: (LIVE.source || 'Google Classroom') };
   }
   requireScope(ctx, 'schedule'); requireStudent(ctx, studentId);
@@ -55,18 +64,23 @@ export function getUpcomingTests(ctx, { studentId, days = 7 } = {}) {
   return { data: EXAMS.filter(x => x.classId === s.classId && soon(x.date)).sort((p, q) => new Date(p.date) - new Date(q.date)), source: 'משוב' };
 }
 export function scheduleChanges(ctx, { studentId, dayOffsetN = 1 } = {}) {
-  if (ctx.live) return [];
+  const L = liveOf(ctx, studentId);
+  if (ctx.live) {   // Mashov's own changes (31.12): a substitute, a cancelled / moved / added lesson
+    const day = dayOffset(dayOffsetN).toDateString();
+    return (L.events || []).filter(e => e.mchange && new Date(e.start).toDateString() === day).map(e => ({ subject: e.title, kind: e.mchange.kind === 'cancelled' ? 'cancelled' : 'changed', note: e.mchange.note, date: e.start }));
+  }
   requireScope(ctx, 'schedule'); requireStudent(ctx, studentId);
   const s = student(studentId), date = dayOffset(dayOffsetN);
   return SCHEDULE_CHANGES.filter(c => c.classId === s.classId && new Date(c.date).toDateString() === date.toDateString());
 }
 
 export function getSchedule(ctx, { studentId, dayOffsetN = 0 } = {}) {
+  const L = liveOf(ctx, studentId);
   if (ctx.live) {
     const date = dayOffset(dayOffsetN);
-    if (!LIVE.events) return { ...liveOnly(ctx, (LIVE.calSource || 'Google Calendar')), date };
-    const evs = LIVE.events.filter(e => new Date(e.start).toDateString() === date.toDateString());
-    return { data: [], events: evs, date, calendar: true, source: (LIVE.calSource || 'Google Calendar'), fetchedAt: LIVE.fetchedAt };
+    if (!L.events) return { ...liveOnly(ctx, (L.calSource || 'Google Calendar')), date };
+    const evs = L.events.filter(e => new Date(e.start).toDateString() === date.toDateString());
+    return { data: [], events: evs, date, calendar: true, source: (L.calSource || 'Google Calendar'), fetchedAt: L.fetchedAt };
   }
   requireScope(ctx, 'schedule'); requireStudent(ctx, studentId);
   const s = student(studentId);
@@ -82,11 +96,12 @@ export function getSchedule(ctx, { studentId, dayOffsetN = 0 } = {}) {
 }
 
 export function getAttendance(ctx, { studentId, days = 0 } = {}) {   // days 0 = all the time
+  const L = liveOf(ctx, studentId);
   if (ctx.live) {
-    if (!Array.isArray(LIVE.attendance)) return { ...liveOnly(ctx, 'משוב'), days };   // Google has no attendance; Mashov does
+    if (!Array.isArray(L.attendance)) return { ...liveOnly(ctx, 'משוב'), days };   // Google has no attendance; Mashov does
     requireStudent(ctx, studentId);
     const from = days ? new Date(NOW.getTime() - days * 864e5) : new Date(0);
-    return { data: LIVE.attendance.filter(a => new Date(a.date) >= from), days, source: LIVE.source || 'משוב', fetchedAt: LIVE.fetchedAt };
+    return { data: L.attendance.filter(a => new Date(a.date) >= from), days, source: LIVE.source || 'משוב', fetchedAt: L.fetchedAt };
   }
   requireScope(ctx, 'attendance'); requireStudent(ctx, studentId); logView(ctx, studentId, 'attendance');
   const from = days ? dayOffset(-days) : new Date(0);
@@ -96,7 +111,8 @@ export function getAttendance(ctx, { studentId, days = 0 } = {}) {   // days 0 =
 
 // Announcements contain FREE TEXT from outside – marked as external content (spec 02, T5)
 export function getAnnouncements(ctx, { studentId } = {}) {
-  if (ctx.live) { requireStudent(ctx, studentId); return { data: LIVE.announcements.slice().sort((a, b) => new Date(b.date) - new Date(a.date)), source: (LIVE.source || 'Google Classroom') }; }
+  const L = liveOf(ctx, studentId);
+  if (ctx.live) { requireStudent(ctx, studentId); return { data: L.announcements.slice().sort((a, b) => new Date(b.date) - new Date(a.date)), source: (LIVE.source || 'Google Classroom') }; }
   if (!(ctx.scopes.messages || ctx.scopes.announcements)) throw new Forbidden();
   requireStudent(ctx, studentId);
   const s = student(studentId);
@@ -106,7 +122,7 @@ export function getAnnouncements(ctx, { studentId } = {}) {
 
 // Allowed recipients = the student's own teachers (+ homeroom). Never free-text addresses.
 export function listMyTeachers(ctx, { studentId } = {}) {
-  if (ctx.live && !LIVE.teachers.length && ctx.mashov) return mashovTeachers();
+  if (ctx.live && !LIVE.teachers.length && ctx.mashov) return mashovTeachers(liveOf(ctx, studentId));
   if (ctx.live) return LIVE.teachers.slice();
   requireScope(ctx, 'send'); requireStudent(ctx, studentId);
   const s = student(studentId);
@@ -116,18 +132,18 @@ export function listMyTeachers(ctx, { studentId } = {}) {
 }
 
 // a Mashov account: the teachers named in the timetable and the grades (for "מי המורה שלי ל…"; no e-mail addresses)
-function mashovTeachers() {
+function mashovTeachers(L = LIVE) {
   const by = new Map();
   const add = (name, subject) => { name = String(name || '').trim(); if (!name) return; const t = by.get(name) || { id: 'mt-' + by.size, name, gender: null, subjects: [], subjectIds: [], homeroom: false, mashov: true };
     if (subject && !t.subjects.includes(subject)) { t.subjects.push(subject); t.subjectIds.push(subject); } by.set(name, t); };
-  (LIVE.events || []).forEach(e => add(e.teacher, e.title));
-  (LIVE.grades || []).forEach(x => add(x.teacher, x.subject));
+  (L.events || []).forEach(e => add(e.teacher, e.title));
+  (L.grades || []).forEach(x => add(x.teacher, x.subject));
   return [...by.values()];
 }
 
 // Creates a DRAFT only. There is no tool that confirms – only the user's click does (spec 01/04).
 export function draftMessage(ctx, { studentId, teacherId, subject, body, fromExternal = false }) {
-  if (ctx.mashov) throw new Error('מחשבון משוב שולחים הודעות למורים ב"הודעות" במשוב עצמו.');
+  if (ctx.mashov) throw new Error('מחשבון משוב שולחים הודעות ב"פעולות במשוב" ← הודעות.');
   const allowed = listMyTeachers(ctx, { studentId });
   if (!allowed.some(t => t.id === teacherId)) throw new Forbidden('אפשר לשלוח הודעות רק למורים שלך.');
   const id = 'act_' + crypto.randomUUID().slice(0, 8);

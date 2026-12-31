@@ -4,6 +4,7 @@
 import { LIVE } from './google.js';
 import * as TimetableFile from './timetable-file.js';
 import * as Roles from './roles.js';
+import { setLiveKids } from './data.js';
 
 export const ON = globalThis.ALUMA_MASHOV === true;
 
@@ -131,7 +132,7 @@ export async function useSnap(now = Date.now()) {
   if (!(age >= 0 && age <= SNAP_DAYS * 864e5)) return { stale: true, savedAt: snap.savedAt };
   apply(snap.d); offline = { savedAt: snap.savedAt };
   if (!lastId && /^\d{9}$/.test(snap.id || '')) { lastId = snap.id; keepId(); }   // who this is (for the admin's permissions) – in the encrypted copy only
-  return { profile: snap.d.profile, savedAt: snap.savedAt };
+  return { profile: snap.d.account || snap.d.profile, savedAt: snap.savedAt };
 }
 // connect again with what this device kept (the saved login / the kept session): the profile, or null when nothing is kept
 // A hard time limit: in the phone app Mashov's requests go through the native HTTP layer, which ignores the page's
@@ -152,7 +153,7 @@ export async function reconnect(ms = RECONNECT_MS) {
 
 // the timetable a teacher / developer / admin uploaded for this class of this school (Aluma's server, /tt/get): kept on
 // the device (offline) and applied when it changed. No answer (no internet, a filter) → the kept copy stays.
-async function classTimetable(d) {
+async function classTimetable(d, root = d) {
   const p = d && d.profile; if (!p || !p.school || !p.cls) return;
   try {
     const r = await Roles.ttGet(p.school, p.cls);
@@ -160,29 +161,50 @@ async function classTimetable(d) {
     const now = r && r.plan ? { plan: r.plan, name: r.name, cls: r.cls, by: r.by, at: r.at } : null;
     if (JSON.stringify(now) === old) return;
     TimetableFile.setClass(p.sub, now);
-    if (lastRaw === d) { apply(d); if (typeof globalThis.alumaRefreshView === 'function') globalThis.alumaRefreshView(); }
+    if (lastRaw === root) { apply(root); if (typeof globalThis.alumaRefreshView === 'function') globalThis.alumaRefreshView(); }
   } catch { /* the kept copy stays */ }
 }
 // the last data as it came (before the timetable file is put in): uploading or deleting a file re-applies it at once
 let lastRaw = null;
 export function reapply() { if (lastRaw) apply(lastRaw); }
+// a parent (31.12): every child has its own data; LIVE is the chosen child's, LIVE.kids has all of them (js/tools.js liveOf)
+let kidNow = null;
+const childKey = id => `aluma-kid-gender:${id}`;
+export const kidGender = id => { try { const g = localStorage.getItem(childKey(id)); return g === 'm' || g === 'f' ? g : null; } catch { return null; } };
+export function setKidGender(id, g) { try { if (g === 'm' || g === 'f') localStorage.setItem(childKey(id), g); else localStorage.removeItem(childKey(id)); } catch { /* ignore */ } if (lastRaw) apply(lastRaw); }
+export const kidIds = () => Object.keys(LIVE.kids || {});
+export const kidGuid = id => { const k = (LIVE.kids || {})[id || kidNow]; return k ? k.guid : undefined; };   // undefined: not a parent
+export function selectKid(id) { if (!LIVE.kids || !LIVE.kids[id]) return false; kidNow = id; Object.assign(LIVE, LIVE.kids[id].data); return true; }
 function apply(raw) {
-  lastRaw = raw;
+  lastRaw = raw; LIVE.kids = null;
+  LIVE.account = raw.account || null;
+  if (raw.kids && raw.kids.length) {
+    const kids = {};
+    for (const k of raw.kids) kids[`g-${k.id}`] = { guid: k.guid, name: k.name, cls: k.cls, data: fieldsOf(k.data || raw) };
+    LIVE.kids = kids;
+    setLiveKids(Object.entries(kids).map(([id, k]) => ({ id, name: k.name, gender: kidGender(id) })));
+    selectKid(kids[kidNow] ? kidNow : Object.keys(kids)[0]);
+    return;
+  }
+  kidNow = null; setLiveKids([]);
+  Object.assign(LIVE, fieldsOf(raw));
+}
+function fieldsOf(raw) {
   const d = TimetableFile.applyTo(raw);                // a timetable the student uploaded replaces Mashov's fixed one
-  Object.assign(LIVE, {
+  return {
     source: 'משוב', calSource: d.calSource || 'משוב (מערכת שעות)', shahaf: d.shahaf || null,
     profile: d.profile, courses: d.courses, grades: d.grades, assignments: d.assignments,
-    announcements: d.announcements, events: d.events, attendance: d.attendance || null, justifyReasons: d.justifyReasons || [], teachers: [], errors: d.errors || [], fetchedAt: d.fetchedAt,
-  });
+    announcements: d.announcements, events: d.events, attendance: d.attendance || null, behaviour: d.behaviour || null, justifyReasons: d.justifyReasons || [], teachers: [], errors: d.errors || [], fetchedAt: d.fetchedAt,
+  };
 }
 // Mashov data in the same shape as Google's live data (google.js LIVE), so every screen of Aluma works with it
 export let loadedAt = null;                  // when the data on screen came from Mashov
 export async function load() {
   const d = await call('live');
   apply(d); offline = null; loadedAt = new Date().toISOString();
-  classTimetable(d);                                   // the class's timetable from Aluma's server, in the background
+  classTimetable(d); for (const k of d.kids || []) if (k.data) classTimetable(k.data, d);                                   // the class's timetable from Aluma's server, in the background
   await saveSnap(d);
-  return d.profile;
+  return d.account || d.profile;
 }
 
 // the app is open and a refresh found no internet: the data on screen stays, marked as the copy from loadedAt
@@ -221,8 +243,31 @@ export async function flushJustify(now = Date.now()) {
 }
 
 // justification requests: sent to Mashov only after the user pressed "אישור ושליחה" – { results: [{ day, code, ok, id, verified, error }] }
+// kid (a parent): the child on the card, not whoever is on screen when it is sent
 export const justify = body => call('justify', body);
-export const unjustify = id => call('unjustify', { id });
+export const unjustify = (id, kid) => call('unjustify', { id, student: kidGuid(kid) });
+
+// ---------- 31.12: actions in Mashov (integrations/mashov/src/actions.js) ----------
+export function act(name, body = {}, kid) {
+  if (offline || noNetNow()) return Promise.reject(new Error('אין חיבור לאינטרנט, אז אי אפשר לפנות למשוב עכשיו'));
+  return call(`act/${name}`, { ...body, ...(kidGuid(kid) ? { student: kidGuid(kid) } : {}) });
+}
+// one person, two roles (a parent who also teaches): asked from Mashov once, the answer is remembered on this device
+// ('yes' | 'no', by the short account id – no ID number) so that a refused login is never tried again and again
+const ROLES_KEY = sub => `aluma-mashov-roles:${sub}`;
+export const otherRole = sub => { try { return localStorage.getItem(ROLES_KEY(sub)); } catch { return null; } };
+const setOther = (sub, v) => { try { localStorage.setItem(ROLES_KEY(sub), v); } catch { /* ignore */ } };
+export async function lookForOther(profile) {
+  if (!profile || profile.role !== 'parent' || otherRole(profile.sub) || offline) return false;
+  try { const r = await call('act/role', { to: 'teacher', look: true }); if (r.ok) setOther(profile.sub, 'yes'); else if (r.refused) setOther(profile.sub, 'no'); return !!r.ok; } catch { return false; }
+}
+export async function switchRole(profile) {
+  const to = profile.role === 'teacher' ? 'student' : 'teacher', r = await act('role', { to });
+  if (!r.ok) { if (r.refused) setOther(profile.sub, 'no'); throw new Error(r.needLogin ? 'נכנסתם דרך האתר של משוב, ולכן לכל תפקיד צריך כניסה נפרדת. התנתקו והיכנסו בתפקיד השני.' : 'משוב לא קיבל את הפרטים האלה בתפקיד השני.'); }
+  const saved = await recall(); if (saved) await remember({ ...saved, app: to === 'teacher' ? 'teachers' : 'students' });   // the next start opens the same role
+  setOther(profile.sub, 'yes');
+  const p = await limit(load(), LOAD_MS, 'משוב לא סיים לשלוח את המידע בזמן'); setOther(p.sub, 'yes'); return p;
+}
 
 // the schools that use Mashov (public list, through the local server): [{ id, name, years }]
 let schoolsP = null;
@@ -237,10 +282,11 @@ const ID_KEY = 'aluma-mashov-tz';
 export let lastId = (() => { try { const t = sessionStorage.getItem(ID_KEY); return /^\d{9}$/.test(t || '') ? t : null; } catch { return null; } })();
 const keepId = () => { try { if (lastId) sessionStorage.setItem(ID_KEY, lastId); else sessionStorage.removeItem(ID_KEY); } catch { /* ignore */ } };
 const setTz = t => { t = String(t || '').trim(); lastId = /^\d{5,9}$/.test(t) ? t.padStart(9, '0') : lastId; keepId(); };
-export async function login({ schoolId, year, username, password, studentId }, { remember: keep = false, noLoad = false } = {}) {
-  await call('login', { schoolId, year, username, password, studentId });
+export async function login({ schoolId, year, username, password, studentId, app }, { remember: keep = false, noLoad = false } = {}) {
+  const r = await call('login', { schoolId, year, username, password, studentId, app });
+  app = r && r.role === 'teacher' ? 'teachers' : 'students';   // what worked: only that is tried next time
   lastId = /^\d{5,9}$/.test(String(username || '').trim()) ? String(username).trim().padStart(9, '0') : null; keepId();
-  if (keep) { await remember({ schoolId, year, username, password, studentId }); await setKeep(true); } else { await forget(); await setKeep(false); }
+  if (keep) { await remember({ schoolId, year, username, password, studentId, app }); await setKeep(true); } else { await forget(); await setKeep(false); }
   return noLoad ? true : load();
 }
 
@@ -261,7 +307,7 @@ function vault() {
 }
 // Android: Mashov's page in the native login screen (with the SMS code read after the user allows it);
 // "stay signed in" keeps only that session, in the Android Keystore – checked with Mashov on the next start
-async function androidOfficial({ keep, silent, hint, noLoad = false }) {
+async function androidOfficial({ keep, silent, hint, noLoad = false, staff = false }) {
   const v = vault();
   if (silent) {
     const s = v ? await v.load(SESSION_KEY) : null; if (!s) return null;
@@ -274,9 +320,10 @@ async function androidOfficial({ keep, silent, hint, noLoad = false }) {
     await setKeep(true);                                                     // a kept session = "stay signed in" was chosen
     return noLoad ? true : load();
   }
-  const r = await nativeLogin().open(hint ? { url: OFFICIAL_URL, hint } : { url: OFFICIAL_URL });
+  const url = staff ? STAFF_URL : OFFICIAL_URL, r = await nativeLogin().open(hint ? { url, hint } : { url });
   if (!r || !r.ok || !r.userId) return null;
-  const session = { userId: r.userId, csrf: r.csrf, cookie: r.cookie || '', tz: r.tz || '' };
+  const session = { userId: r.userId, csrf: r.csrf, cookie: r.cookie || '', tz: r.tz || '', role: staff ? 'teacher' : 'student' };
+  try { const m = JSON.parse(r.more || '{}'); if (Array.isArray(m.kids)) Object.assign(session, { kids: m.kids, ownId: m.ownId || null, ownName: m.ownName || null }); } catch { /* an older app */ }
   setTz(r.tz);
   await call('adopt', session);
   try { await call('verify'); } catch { throw new Error('ההתחברות במשוב לא הושלמה. נסו שוב, ובסיום פתחו בדף של משוב את עמוד הציונים.'); }
@@ -288,7 +335,7 @@ async function androidOfficial({ keep, silent, hint, noLoad = false }) {
 export async function canRemember() { const v = vault(); try { return !!v && !!(await v.available()); } catch { return false; } }
 async function remember(c) {
   if (!(await canRemember())) return false;
-  try { return !!(await vault().save(JSON.stringify({ schoolId: c.schoolId, year: c.year, username: c.username, password: c.password, studentId: c.studentId || '' }))); } catch { return false; }
+  try { return !!(await vault().save(JSON.stringify({ schoolId: c.schoolId, year: c.year, username: c.username, password: c.password, studentId: c.studentId || '', ...(c.app ? { app: c.app } : {}) }))); } catch { return false; }
 }
 export async function forget() { const v = vault(); if (v) { try { await v.clear(); } catch { /* ignore */ } } }
 export async function recall() {
@@ -299,12 +346,13 @@ export async function recall() {
 // ---------- login through Mashov's own site (the Windows app): SMS, the Ministry's unified login, … ----------
 const nativeLogin = () => { const C = globalThis.Capacitor; return C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.MashovLogin; };
 export const OFFICIAL_URL = 'https://web.mashov.info/students/login';
+export const STAFF_URL = 'https://web.mashov.info/teachers/login';
 const SESSION_KEY = 'aluma-mashov-session';
 export const officialAvailable = () => !!globalThis.alumaMashov || !!nativeLogin();
 // silent: on app start, the session kept encrypted by the app ("stay signed in") – { expired: true } if Mashov ended it
-export async function officialLogin({ keep = false, silent = false, hint = '', noLoad = false } = {}) {
-  if (!globalThis.alumaMashov) return androidOfficial({ keep, silent, hint, noLoad });
-  const r = await globalThis.alumaMashov.officialLogin({ keep, silent });
+export async function officialLogin({ keep = false, silent = false, hint = '', noLoad = false, staff = false } = {}) {
+  if (!globalThis.alumaMashov) return androidOfficial({ keep, silent, hint, noLoad, staff });
+  const r = await globalThis.alumaMashov.officialLogin({ keep, silent, staff });
   if (r && r.ok) setTz(r.tz);
   if (!r || !r.ok) {
     if (r && r.expired) throw Object.assign(new Error('משוב סיים את ההתחברות – התחברו שוב.'), { expired: true });
@@ -329,7 +377,8 @@ async function leave() {
   const n = nativeLogin(), v = vault();
   if (n) { try { await n.clear(); } catch { /* ignore */ } if (v) await v.clear(SESSION_KEY); }                    // Android: Mashov's cookies and the kept session
   try { await call('logout', {}); } catch { /* the server may be closed already */ }
-  Object.assign(LIVE, { source: null, calSource: null, profile: null, courses: [], grades: [], assignments: [], announcements: [], events: null, attendance: null, justifyReasons: [], errors: [], fetchedAt: null });
+  lastRaw = null; kidNow = null; setLiveKids([]);
+  Object.assign(LIVE, { kids: null, account: null, behaviour: null, source: null, calSource: null, profile: null, courses: [], grades: [], assignments: [], announcements: [], events: null, attendance: null, justifyReasons: [], errors: [], fetchedAt: null });
 }
 
 // ---------- several accounts on one device (a shared phone / PC): quick switch (idea 3) ----------

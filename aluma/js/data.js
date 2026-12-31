@@ -72,6 +72,12 @@ for (const c of CLASSES) {
   }
 }
 
+// a real parent's children (Mashov, 31.12): only while that account is open, before the demo students (the same first names)
+export function setLiveKids(kids) {
+  for (let i = STUDENTS.length - 1; i >= 0; i--) if (STUDENTS[i].live) STUDENTS.splice(i, 1);
+  STUDENTS.unshift(...(kids || []).map(k => ({ id: k.id, name: k.name, gender: k.gender || null, classId: null, live: true })));
+}
+
 export const PARENTS = [
   { id: 'u-avi', name: 'אבי כהן', gender: 'm' },
   { id: 'u-ronit', name: 'רונית לוי', gender: 'f' },

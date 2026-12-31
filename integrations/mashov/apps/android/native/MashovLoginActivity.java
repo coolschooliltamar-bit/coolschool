@@ -67,8 +67,10 @@ import java.util.regex.Pattern;
  */
 public class MashovLoginActivity extends AppCompatActivity {
     private static final Pattern STUDENT = Pattern.compile("/api/students/([0-9a-fA-F-]{36})(?:/|\\?|$)");
+    private static final Pattern TEACHER = Pattern.compile("/api/teachers/([0-9a-fA-F-]{36})(?:/|\\?|$)");
+    private boolean staff = false;   // Mashov's staff login page was opened
     private static final Pattern ANY_ID = Pattern.compile("/api/[^?]*?([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})");
-    private volatile String seenId = null, seenCsrf = null;
+    private volatile String seenId = null, seenCsrf = null, seenMore = "";
     private final Handler tick = new Handler(Looper.getMainLooper());
     private volatile String pageUrl = "", seenTz = "";
     private BroadcastReceiver smsDirect;
@@ -87,6 +89,7 @@ public class MashovLoginActivity extends AppCompatActivity {
         super.onCreate(state);
         String url = getIntent().getStringExtra("url");
         Uri u = Uri.parse(url);
+        staff = u.getPath() != null && u.getPath().startsWith("/teachers");
         base = u.getScheme() + "://" + u.getAuthority();
         setTitle("כניסה למשוב");
 
@@ -102,6 +105,8 @@ public class MashovLoginActivity extends AppCompatActivity {
                 if (p.getHost() == null || !p.getHost().endsWith("mashov.info") || id == null || !id.matches("[0-9a-fA-F-]{36}") || csrf == null || csrf.isEmpty()) return;
                 seenId = id; seenCsrf = csrf; runOnUiThread(() -> check());
             }
+            /** who logged in (role, own id, a parent's children) – from Mashov's own login answer (31.12) */
+            @JavascriptInterface public void more(String json) { if (json != null && json.length() <= 8000) seenMore = json; }
             @JavascriptInterface public void idNumber(String tz) { if (tz != null && tz.matches("\\d{5,9}")) seenTz = tz; }
         }, "AlumaLogin");
         final String hook = asset("public/integrations/mashov/src/login-hook.js");
@@ -173,9 +178,12 @@ public class MashovLoginActivity extends AppCompatActivity {
         if (done || u == null) return;
         Uri x = Uri.parse(u);
         if (x.getHost() == null || x.getPath() == null || !x.getHost().endsWith("mashov.info") || !x.getPath().startsWith("/api/")) return;
+        if (staff) { Matcher t = TEACHER.matcher(u); if (t.find()) seenId = t.group(1); }
+        else {
         Matcher m = STUDENT.matcher(u);
         if (m.find()) seenId = m.group(1);
         else if (seenId == null) { Matcher a = ANY_ID.matcher(u); if (a.find() && !u.contains("/schools")) seenId = a.group(1); }
+        }
         if (headers != null) for (Map.Entry<String, String> h : headers.entrySet())
             if ("x-csrf-token".equalsIgnoreCase(h.getKey()) && h.getValue() != null && !h.getValue().isEmpty()) seenCsrf = h.getValue();
         if (seenId != null) runOnUiThread(this::check);
@@ -288,6 +296,7 @@ public class MashovLoginActivity extends AppCompatActivity {
         d.putExtra("csrf", csrf);
         d.putExtra("cookie", cookies());
         d.putExtra("tz", seenTz);
+        d.putExtra("more", seenMore);
         CookieManager.getInstance().flush();
         setResult(RESULT_OK, d);
         finish();

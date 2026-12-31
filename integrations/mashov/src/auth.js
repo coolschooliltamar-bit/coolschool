@@ -25,10 +25,25 @@ export function configFromEnv(env = process.env) {
   return cfg;
 }
 
+// Mashov's two applications (students + parents / staff) take the same details. One login tries the students' one and,
+// only if Mashov refused it, the staff's one – once each, so a wrong password is not tried again and again (31.12).
+// app: 'students' | 'teachers' – known from last time: only that one is tried
+export async function loginEither(cfg, { app = null, make = c => new AuthManager(c) } = {}) {
+  const order = app ? [app] : ['students', 'teachers'];
+  let first = null;
+  for (const a of order) {
+    const m = make({ ...cfg, app: a });
+    try { await m.ensure(); return m; }
+    catch (e) { if (!(e instanceof MashovError) || !e.isAuth) throw first && !e.isAuth ? first : e; first = first || e; }
+  }
+  throw first;
+}
+
 export class AuthManager {
+  // cfg.app: 'students' (default) | 'teachers' – which of Mashov's two applications to log in to
   constructor(cfg, { client, now = () => Date.now() } = {}) {
     this.cfg = cfg;
-    this.client = client || (cfg.mock ? new MockClient() : new MashovClient());
+    this.client = client || (cfg.mock ? new MockClient({ username: cfg.username }) : new MashovClient());
     this.now = now;
     this.logins = 0;
     this.pending = null;
@@ -53,15 +68,26 @@ export class AuthManager {
   }
 
   // run a call; if the session expired, log in again and retry once
-  async run(fn) {
+  // soft: "not allowed" (403) for one action is not an ended session – it is passed on as it is, nobody is logged out
+  async run(fn, { soft = false } = {}) {
     await this.ensure();
     try { return await fn(this.client); }
     catch (e) {
       if (!(e instanceof MashovError) || !e.isAuth) throw e;
+      if (soft && e.status === 403) throw e;
       this.client.logout();
       await this.ensure();
       return fn(this.client);
     }
+  }
+
+  // one of a parent's children, with the same login (31.12): everything that reads a student works on it as it is
+  kid(guid) {
+    const k = ((this.client.session && this.client.session.kids) || []).find(x => x.guid === guid);
+    if (!k) throw new MashovError('הילד/ה לא מופיע/ה בחשבון הזה במשוב', { status: 400 });
+    const me = this;
+    return { cfg: this.cfg, get client() { return { session: me.client.session && { ...me.client.session, userId: k.guid, name: k.name, cls: k.cls } }; },
+      run: (fn, o) => me.run(c => fn(c.as(k)), o) };
   }
 
   status() {
