@@ -39,9 +39,10 @@ class Sheet { constructor(name) { this.name = name; this.c = []; } getName() { r
     if (typeof a === 'string') { const m = a.match(/^([A-Z])(\d+):[A-Z](\d+)$/); if (!m) return { setNumberFormat() {} }; r = +m[2]; col = m[1].charCodeAt(0) - 64; h = m[3] - m[2] + 1; }
     const o = { getValues: () => Array.from({ length: h }, (_, i) => Array.from({ length: w }, (_, j) => (s.c[r - 1 + i] || [])[col - 1 + j] ?? '')),
       setValues: v => { if (v.length !== h || v.some(x => x.length !== w)) throw new Error('size'); v.forEach((x, i) => x.forEach((y, j) => { (s.c[r - 1 + i] = s.c[r - 1 + i] || [])[col - 1 + j] = y; })); return o; }, setFontWeight: () => o, setFontWeights: () => o }; return o; } }
-const sheets = [new Sheet('באגים')]; let menu = 0;
+const sheets = [new Sheet('באגים')]; let menu = 0, shown = ''; const props = {};
 const ss = { getSheets: () => sheets, getSheetByName: x => sheets.find(s => s.name === x) || null, insertSheet: (x, i) => { const s = new Sheet(x); sheets.splice(i, 0, s); return s; } };
-const G = vm.createContext({ SpreadsheetApp: { getActiveSpreadsheet: () => ss, flush() {}, getUi: () => ({ createMenu: () => ({ addItem() { menu++; return this; }, addToUi() {} }) }) },
+const G = vm.createContext({ SpreadsheetApp: { getActiveSpreadsheet: () => ss, flush() {}, getUi: () => ({ createMenu: () => ({ addItem() { menu++; return this; }, addToUi() {} }), alert: (t, m) => { shown = m; }, ButtonSet: {} }) },
+  PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] ?? null, setProperty: (k, v) => { props[k] = v; } }) }, Utilities: { getUuid: () => crypto.randomUUID() },
   LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) }, ContentService: { MimeType: {}, createTextOutput: t => ({ setMimeType: () => JSON.parse(t) }) } });
 vm.runInContext(readFileSync(new URL('../../integrations/bugs/apps-script.gs', import.meta.url), 'utf8'), G);
 const post = x => G.doPost({ postData: { contents: typeof x === 'string' ? x : JSON.stringify(x) } }).ok;
@@ -56,7 +57,7 @@ post(other('dfffffffff1', 'A', [['2027-01-03', { entries: 1, questions: 2, tok_i
 const rows = sheets[1].c.length;
 ok(!post({ ...other('=evil', 'B', []) }) && post(other('dddddddddd1', 'C', [['2027-01-03', {}]])) && post(other('dddddddddd1', 'A', [['=1+1', {}]])) && sheets[1].c.length === rows && !post('{') && !post({ token: 'no' }), 'junk is refused');
 G.onOpen(); const S = sheets[2], get = x => S.c.find(r => r[0] === x);
-ok(S.name === 'סיכום' && menu === 1 && get('מכשירים שהתחברו').slice(1).join() === '2,2,4' && get('מכשירים שפתחו את אלומה').slice(1).join() === '2,3,5', 'the summary: A, B, together');
+ok(S.name === 'סיכום' && menu === 3 && get('מכשירים שהתחברו').slice(1).join() === '2,2,4' && get('מכשירים שפתחו את אלומה').slice(1).join() === '2,3,5', 'the summary: A, B, together');
 ok(get('חזרו ביום נוסף')[2] === '100%' && get('לחיצות על הכפתורים')[1] === 2 && get('לחיצות על "לא מה ששאלתי"')[1] === 1, 'coming back, buttons, "לא מה ששאלתי"');
 ok(get('שאלות ש-Gemini ענה').slice(1).join() === '1,1,2' && get('שאלות שאלומה ענתה לבד').slice(1).join() === '7,5,12', 'Gemini against Aluma alone');
 ok(get('תלמידים ששאלו 3 שאלות או יותר').slice(1).join() === '2,1,3' && get('תלמידים ששאלו פחות מ-3 שאלות').slice(1).join() === '0,1,1', 'fewer than 3 questions in the whole pilot, not in one day');
@@ -64,5 +65,14 @@ ok(get('שאלות בממוצע לתלמיד (כל מי שהתחבר)')[3] === 3
 ok(get('טוקנים בממוצע לתלמיד (מי ששאל 3 או יותר)')[3] === Math.round((1350 + 10000 + 50) / 3) && get('הכי הרבה טוקנים לתלמיד אחד')[3] === 10000, 'tokens: average per student and the highest');
 ok(get('עלות משוערת (דולר)')[3] === '', 'no price written → no cost shown'); S.c[0][6] = 1; S.c[1][6] = 2; G.updateSummary();
 ok(get('עלות משוערת (דולר)')[2] === 0.0118 && S.c[0][6] === 1, 'with prices: the cost; the prices are kept');
+// the admin page's daily summary
+const read = key => G.doPost({ postData: { contents: JSON.stringify({ token: 'aluma-read-1', key }) } });
+ok(read(undefined).why === 'key' && !read(undefined).all, 'the summary is not given before a code was made'); G.showKey(); const key = shown.match(/^[0-9a-f]{64}/)[0];
+ok(read('x').why === 'key' && read('').why === 'key', 'nor with a wrong code'); const R = read(key), day = x => R.days.find(d => d.day === x).rows, of = (l, x) => l.find(r => r[0] === x);
+ok(JSON.stringify(R.all) === JSON.stringify(S.c.slice(0, R.all.length).map(r => r.slice(0, 4))), 'the whole pilot = exactly the sheet\'s summary');
+ok(of(day('2027-01-03'), 'שאלות').slice(1).join() === '2,5,7' && of(day('2027-01-04'), 'שאלות').slice(1).join() === '1,1,2', 'one day: only that day\'s numbers');
+ok(of(day('2027-01-04'), 'מתוכם: השתמשו גם ביום קודם').slice(1).join() === '1,2,3' && of(day('2027-01-03'), 'מתוכם: השתמשו גם ביום קודם')[3] === 0 && !of(day('2027-01-04'), 'חזרו ביום נוסף'), 'who was here on an earlier day');
+ok(R.days[0].day > R.days.at(-1).day && !/d[a-z]{9,10}1?\b/.test(JSON.stringify(R).replace(/"days"/, '')) && !JSON.stringify(R).includes(P.build().id), 'newest first; no device code leaves the sheet');
+G.newKey(); ok(read(key).why === 'key', 'a new code: the old one stops working'); globalThis.READ = R;
 P.setOn(false); P.question(); ok(!P.isOn() && !store['aluma-pilot'], 'turned off: what was kept is deleted and nothing is counted'); P.setOn(true); ok(P.isOn(), 'and on again');
 console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

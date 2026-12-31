@@ -66,6 +66,9 @@ export const setPassword = password => withToken('/admin/password', { password }
 // test groups: the admin's own groups for checking that Aluma receives WhatsApp messages
 export const waTestList = () => withToken('/admin/wa/test/list');
 export const waTestSet = body => withToken('/admin/wa/test/set', body);
+// the pilot's daily summary, from the team's Google Sheet; the sheet's code goes to the server once and never comes back
+export const pilotSummary = () => withToken('/admin/pilot/summary');
+export const pilotKey = key => withToken('/admin/pilot/key', { key });
 // Aluma's trainer (a PC app): the night's results waiting for approval – the list, and approve / reject / ignore
 export const trainerPending = () => withToken('/admin/trainer/pending');
 export const trainerDecide = body => withToken('/admin/trainer/decide', body);

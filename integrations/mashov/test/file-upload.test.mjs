@@ -10,7 +10,7 @@ test('the admin page works on a PC: its requests reach Aluma\'s server, others d
   const app = await listen(http.createServer(createApp({ auth: null }, { mock: true, geminiProxy: `http://127.0.0.1:${proxy.address().port}` })));
   const post = p => fetch(`http://localhost:${app.address().port}/gemini${p}`, { method: 'POST', body: '{}' }).then(r => r.status);
   try {
-    const want = ['auto', 'command', 'decide', 'pending', 'remote', 'undo'].map(x => `/admin/trainer/${x}`).concat('/admin/password', '/admin/wa/test/list', '/admin/wa/test/set', '/router/trainer/waiting', '/wa/test/report');
+    const want = ['auto', 'command', 'decide', 'pending', 'remote', 'undo'].map(x => `/admin/trainer/${x}`).concat('/admin/pilot/summary', '/admin/pilot/key', '/admin/password', '/admin/wa/test/list', '/admin/wa/test/set', '/router/trainer/waiting', '/wa/test/report');
     for (const p of want) assert.equal(await post(p), 200, p);
     assert.deepEqual(seen, want);
     assert.equal((await fetch(`http://localhost:${app.address().port}/gemini/router/vocab`)).status, 200);   // the learned words: download only

@@ -655,7 +655,21 @@ function sameText(a, b) {                          // constant-time compare
   const x = new TextEncoder().encode(String(a)), y = new TextEncoder().encode(String(b));
   let d = x.length ^ y.length; for (let i = 0; i < Math.max(x.length, y.length); i++) d |= (x[i] || 0) ^ (y[i] || 0); return d === 0;
 }
-const ADMIN_ONLY = new Set(['/admin/set', '/admin/trainer/pair']);
+const ADMIN_ONLY = new Set(['/admin/set', '/admin/trainer/pair', '/admin/pilot/key']);
+// the pilot's daily summary (31.12): asked from the owner's Google Sheet (integrations/bugs/apps-script.gs) with that sheet's code.
+// The code is kept only here (D1 trainer_settings 'pilot_key') and never sent back to a browser. Only sums come – no device codes.
+const SHEET_URL = 'https://script.google.com/macros/s/AKfycbzL5IQs_8IL_uh0A07P_nnlir61WZ_hDOGHu1Evul6PpUboJa21IHkgY0v4DWiqIqd2/exec';   // the same as js/config.js BUG_REPORT_URL
+let pilotCache = null;   // { key, at, data } – one minute
+async function pilotSummary(key) {
+  if (pilotCache && pilotCache.key === key && Date.now() - pilotCache.at < 60e3) return pilotCache.data;
+  let d;
+  try { const r = await fetch(SHEET_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ token: 'aluma-read-1', key }), signal: AbortSignal.timeout(12000) }); d = JSON.parse(await r.text()); }
+  catch { return { error: 'הגיליון לא ענה. נסו שוב בעוד רגע.' }; }
+  if (!d || !d.ok) return d && d.why === 'key' ? { error: 'הקוד לא מתאים לגיליון. מעתיקים אותו שוב מהתפריט אלומה ← קוד לדף הניהול.', bad: true } : { error: 'הסקריפט שבגיליון ישן. צריך להדביק את הגרסה החדשה שלו ולפרסם אותה.' };
+  const rows = l => (Array.isArray(l) ? l : []).slice(0, 80).filter(Array.isArray).map(r => [0, 1, 2, 3].map(i => (typeof r[i] === 'number' ? r[i] : String(r[i] ?? '').slice(0, 80))));
+  const data = { all: rows(d.all), days: (Array.isArray(d.days) ? d.days : []).filter(x => x && /^20\d\d-\d\d-\d\d$/.test(x.day)).slice(0, 60).map(x => ({ day: x.day, rows: rows(x.rows) })) };
+  pilotCache = { key, at: Date.now(), data }; return data;
+}
 async function adminOf(req, env, strict = false) {  // → { by: 'master' | idh, role: 'admin' | 'dev' } or null; strict = admins only
   const t = req.headers.get('X-Aluma-Admin') || '', [exp, by, sig] = t.split('.');
   if (!exp || !by || !sig || +exp < Date.now() || !sameText(sig, await adminSig(env, `${exp}.${by}`))) return null;
@@ -797,6 +811,17 @@ async function rolesRoute(url, req, env, json, who) {
   const adm = await adminOf(req, env);
   if (!adm) return json({ error: { message: 'צריך להיכנס שוב לפאנל הניהול.' } }, 401);
   if (adm.role !== 'admin' && ADMIN_ONLY.has(url.pathname)) return json({ error: { message: 'את זה יכול לעשות רק מנהל.' } }, 403);
+  if (url.pathname === '/admin/pilot/summary') {
+    await trainerReady(env);
+    const k = await env.DB.prepare("SELECT v FROM trainer_settings WHERE k = 'pilot_key'").first();
+    return json(k ? { set: true, ...await pilotSummary(k.v) } : { set: false });
+  }
+  if (url.pathname === '/admin/pilot/key') {   // kept only if the sheet accepts it
+    const key = String(b.key || '').trim(); if (!/^[0-9a-f]{64}$/.test(key)) return json({ error: { message: 'זה לא נראה כמו הקוד מהגיליון (64 תווים).' } }, 400);
+    const d = await pilotSummary(key); if (d.error) return json({ error: { message: d.error } }, 400);
+    await trainerReady(env); await env.DB.prepare("INSERT OR REPLACE INTO trainer_settings (k, v) VALUES ('pilot_key', ?)").bind(key).run();
+    await audit(env, 'admin:' + adm.by, 'pilot_sheet_connected'); return json({ set: true, ...d });
+  }
   // the trainer's key: made here once (a new one replaces the old one), handed to the trainer, kept only as a hash
   if (url.pathname === '/admin/trainer/pair') {
     await trainerReady(env);

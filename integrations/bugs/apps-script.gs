@@ -9,10 +9,13 @@
  * Usage numbers (aluma/js/pilot.js): { token, id, version, platform, days: [{ day, variant, n, topics, model }] } →
  * tab "נתוני שימוש", one row per device per day. A repeated send updates the same row (the highest number stays).
  * Tab "סיכום" is worked out from it when the sheet is opened, or with the menu אלומה → עדכון הסיכום.
+ * The admin page's daily summary (31.12): { token, key } → the same summary, for each day and for all of them. Only sums:
+ * the devices' random codes and the bug reports never leave the sheet. Without the right code: nothing.
  * Text is cut to safe lengths and never starts with = + - @ (so nothing sent can become a formula in the sheet).
  */
 var TOKEN = 'aluma-bugs-1';        // the same as bugs.js – not a secret, it only keeps random posts out
 var USAGE_TOKEN = 'aluma-usage-1'; // the same as pilot.js
+var READ_TOKEN = 'aluma-read-1';   // Aluma's admin page asks for the summary – only with the code of this sheet (menu אלומה → קוד לדף הניהול)
 var USAGE_TAB = 'נתוני שימוש', SUMMARY_TAB = 'סיכום', MAX_ROWS = 20000;
 var REAL_USE = 3;   // really used Aluma = asked at least 3 questions in the whole pilot (the user's choice, 29.12)
 var COLS = [['entries', 'כניסות'], ['questions', 'שאלות'], ['b1', 'כפתור 1: מחר'], ['b2', 'כפתור 2: ציונים'], ['b3', 'כפתור 3: שיעורי בית'],
@@ -25,6 +28,7 @@ var TOPICS = ['ציונים', 'מערכת', 'השבוע', 'שיעורי בית',
 function doPost(e) {
   try {
     var d = JSON.parse(e.postData.contents);
+    if (d && d.token === READ_TOKEN) return reply_(read_(d.key));
     if (!d || (d.token !== TOKEN && d.token !== USAGE_TOKEN)) return reply_({ ok: false });
     var lock = LockService.getScriptLock(); lock.waitLock(20000);
     try {
@@ -72,14 +76,31 @@ function usage_(d) {
 
 // ---------- the summary: version A, version B and together ----------
 function onOpen() {
-  SpreadsheetApp.getUi().createMenu('אלומה').addItem('עדכון הסיכום', 'updateSummary').addToUi();
+  SpreadsheetApp.getUi().createMenu('אלומה').addItem('עדכון הסיכום', 'updateSummary').addItem('קוד לדף הניהול', 'showKey').addItem('החלפת הקוד', 'newKey').addToUi();
   if (SpreadsheetApp.getActiveSpreadsheet().getSheetByName(USAGE_TAB)) updateSummary();
 }
-function summaryRows_(rows, priceIn, priceOut) {
+// ---------- the summary in Aluma's admin page ----------
+function newKey() { PropertiesService.getScriptProperties().setProperty('READ_KEY', (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '')); showKey(); }
+function showKey() {
+  var k = PropertiesService.getScriptProperties().getProperty('READ_KEY'); if (!k) return newKey();
+  SpreadsheetApp.getUi().alert('קוד לדף הניהול של אלומה', k + '\n\nמעתיקים אותו לדף הניהול ← הפיילוט – סיכום יומי. לא לשלוח אותו בצ\'אט.', SpreadsheetApp.getUi().ButtonSet.OK);
+}
+function read_(key) {
+  var k = PropertiesService.getScriptProperties().getProperty('READ_KEY');
+  if (!k || typeof key !== 'string' || key !== k) return { ok: false, why: 'key' };
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), src = ss.getSheetByName(USAGE_TAB), sum = ss.getSheetByName(SUMMARY_TAB), last = src ? src.getLastRow() : 0;
+  var rows = last > 1 ? src.getRange(2, 1, last - 1, header_().length).getValues() : [];
+  var price = sum ? sum.getRange('G1:G2').getValues().map(function (r) { return typeof r[0] === 'number' ? r[0] : ''; }) : ['', ''];
+  var by = {}, first = {}; rows.forEach(function (r) { (by[r[1]] = by[r[1]] || []).push(r); if (Number(r[FIXED.length]) > 0 && (!first[r[2]] || r[1] < first[r[2]])) first[r[2]] = r[1]; });
+  var days = Object.keys(by).sort().reverse().slice(0, 60);         // the last 60 days that have numbers
+  return { ok: true, all: summaryRows_(rows, price[0], price[1]), days: days.map(function (d) { return { day: d, rows: summaryRows_(by[d], price[0], price[1], first) }; }) };
+}
+// first (one day only): the first day each device was used → "were here before" instead of the numbers that need several days
+function summaryRows_(rows, priceIn, priceOut, first) {
   var iN = {}; COLS.forEach(function (c, i) { iN[c[0]] = FIXED.length + i; });
   var pick = [rows.filter(function (r) { return r[3] === 'A'; }), rows.filter(function (r) { return r[3] === 'B'; }), rows];
   var S = pick.map(function (rs) {
-    var by = {}, s = { all: 0, who: 0, days: 0, back: 0, topics: {}, tokAll: [], real: 0, realTok: 0, realQ: 0, few: 0 };
+    var by = {}, s = { all: 0, old: 0, who: 0, days: 0, back: 0, topics: {}, tokAll: [], real: 0, realTok: 0, realQ: 0, few: 0 };
     COLS.forEach(function (c) { s[c[0]] = 0; });
     rs.forEach(function (r) {
       var d = by[r[2]] = by[r[2]] || { days: 0, tok: 0, q: 0 };
@@ -89,7 +110,7 @@ function summaryRows_(rows, priceIn, priceOut) {
       d.tok += (Number(r[iN.tok_in]) || 0) + (Number(r[iN.tok_out]) || 0);
       String(r[FIXED.length + COLS.length] || '').split(', ').forEach(function (x) { var m = x.match(/^(.+): (\d+)$/); if (m) s.topics[m[1]] = (s.topics[m[1]] || 0) + Number(m[2]); });
     });
-    Object.keys(by).forEach(function (id) { var d = by[id]; s.all++; if (d.days) { s.who++; s.days += d.days; s.tokAll.push(d.tok); if (d.days > 1) s.back++;
+    Object.keys(by).forEach(function (id) { var d = by[id]; s.all++; if (d.days) { s.who++; if (first && rs[0] && first[id] < rs[0][1]) s.old++; s.days += d.days; s.tokAll.push(d.tok); if (d.days > 1) s.back++;
       if (d.q >= REAL_USE) { s.real++; s.realTok += d.tok; s.realQ += d.q; } else s.few++; } });
     s.buttons = s.b1 + s.b2 + s.b3 + s.b4; s.tok = s.tok_in + s.tok_out; s.local = Math.max(0, s.questions - s.gemini);
     s.cost = priceIn !== '' && priceOut !== '' ? (s.tok_in * priceIn + s.tok_out * priceOut) / 1e6 : null;
@@ -100,7 +121,8 @@ function summaryRows_(rows, priceIn, priceOut) {
   return [['', 'גרסה א (עם כפתורים)', 'גרסה ב (בלי כפתורים)', 'ביחד'],
     head('שימוש'),
     row('מכשירים שפתחו את אלומה', function (s) { return s.all; }), row('מכשירים שהתחברו', function (s) { return s.who; }),
-    row('חזרו ביום נוסף', function (s) { return pct(s.back, s.who); }), row('ימי שימוש בממוצע', function (s) { return div(s.days, s.who); }),
+    first ? row('מתוכם: השתמשו גם ביום קודם', function (s) { return s.old; }) : row('חזרו ביום נוסף', function (s) { return pct(s.back, s.who); }),
+    first ? null : row('ימי שימוש בממוצע', function (s) { return div(s.days, s.who); }),
     row('כניסות', function (s) { return s.entries; }), row('כניסות בממוצע לתלמיד', function (s) { return div(s.entries, s.who); }),
     row('שאלות', function (s) { return s.questions; }), row('שאלות בממוצע לתלמיד (כל מי שהתחבר)', function (s) { return div(s.questions, s.who); }),
     row('תלמידים ששאלו 3 שאלות או יותר', function (s) { return s.real; }), row('תלמידים ששאלו פחות מ-3 שאלות', function (s) { return s.few; }),
@@ -119,7 +141,7 @@ function summaryRows_(rows, priceIn, priceOut) {
     row('פניות ל-Gemini', function (s) { return s.calls; }), row('טוקנים נכנסים', function (s) { return s.tok_in; }), row('טוקנים יוצאים', function (s) { return s.tok_out; }),
     row('טוקנים בממוצע לתלמיד (מי ששאל 3 או יותר)', function (s) { return s.real ? Math.round(s.realTok / s.real) : ''; }), row('הכי הרבה טוקנים לתלמיד אחד', function (s) { return s.tokAll.length ? Math.max.apply(null, s.tokAll) : ''; }),
     row('עלות משוערת (דולר)', function (s) { return s.cost == null ? '' : Math.round(s.cost * 1e4) / 1e4; }), row('עלות משוערת לתלמיד, כל מי שהתחבר (דולר)', function (s) { return s.cost == null || !s.who ? '' : Math.round(s.cost / s.who * 1e4) / 1e4; }),
-    head('נושאי השאלות (בתשובות של אלומה)')].concat(TOPICS.map(function (t) { return row(t, function (s) { return s.topics[t] || 0; }); }));
+    head('נושאי השאלות (בתשובות של אלומה)')].concat(TOPICS.map(function (t) { return row(t, function (s) { return s.topics[t] || 0; }); })).filter(Boolean);
 }
 function updateSummary() {
   var ss = SpreadsheetApp.getActiveSpreadsheet(), src = ss.getSheetByName(USAGE_TAB); if (!src) return;

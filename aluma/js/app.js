@@ -2685,6 +2685,9 @@ function adminPanelHTML() {
     <div id="rolelist"><p class="hint">טוענת…</p></div>
     <p class="hint">בשרת נשמר רק גיבוב (hash) של המזהה ותווית מוסתרת – לא המייל ולא מספר תעודת הזהות. בחשבון Google השרת בודק את המייל בעצמו. בחשבונות דמו ומשוב התפקיד פותח רק את תצוגת המפתח; לפאנל הזה תמיד צריך סיסמה או קוד אישי.</p>
     </section>
+    <section class="panel admin-panel" id="pilotpanel"><h2>הפיילוט – סיכום יומי</h2>
+    <p class="hint">אותם מספרים שבלשונית "סיכום" בגיליון, לפי ימים. סכומים בלבד: בלי שמות, בלי תוכן של שאלות ובלי קוד מכשיר.</p>
+    <div id="pilotsum" aria-live="polite"><p class="hint">טוענת…</p></div></section>
     <section class="panel admin-panel" id="ttpanel"><h2>בקרת מורים – מערכות לכיתות</h2>
     <p class="hint">מורים (כפי שמשוב מזהה אותם באפליקציה), מפתחים ומנהלים יכולים להעלות מערכת שעות לכיתה בבית הספר שלהם, והיא הופכת לברירת המחדל של כל מי שבכיתה. השרת לא יכול לוודא שמי שהאפליקציה מזהה כמורה באמת מורה, ולכן כאן רואים כל מי שהעלה, ואפשר לחסום מורה ולמחוק מערכת.</p>
     <div id="ttadmin" aria-live="polite"><p class="hint">טוענת…</p></div></section>
@@ -2708,7 +2711,43 @@ function adminPanelHTML() {
         <button class="btn primary">שמירת הסיסמה</button></form><div id="pwmsg" aria-live="polite"></div>`}
     <div class="btns"><button class="btn" id="adminout">יציאה מדף הניהול</button></div></section>`;
 }
+// the pilot's daily summary (31.12, the user): one day at a time, or the whole pilot – the numbers of the sheet's "סיכום" tab
+let pilotDay = '';   // '' = the last day with numbers · 'all'
+async function loadPilotSummary(v, got) {
+  const box = v.querySelector('#pilotsum'); if (!box) return;
+  let d = got;
+  try { d = d || await Roles.pilotSummary(); } catch (e) { box.innerHTML = `<p class="err">${esc(e.status === 404 ? 'הסיכום עוד לא פעיל בשרת.' : e.message)}</p>`; return; }
+  if (!box.isConnected) return;
+  const again = '<div class="btns"><button class="btn" type="button" id="plagain">רענון</button></div>', bindAgain = () => { const a = box.querySelector('#plagain'); if (a) a.onclick = () => { a.disabled = true; loadPilotSummary(v); }; };
+  if (!d.set || d.bad) {
+    box.innerHTML = `${d.error ? `<p class="err">${esc(d.error)}</p>` : ''}${Roles.isAdmin() ? `<p class="hint">חיבור חד-פעמי: בגיליון "אלומה – דיווחי באגים" לוחצים על התפריט <b>אלומה ← קוד לדף הניהול</b>, מעתיקים את הקוד ומדביקים כאן.</p>
+      <form class="admin-add" id="plform"><label>הקוד מהגיליון<input id="plkey" type="password" autocomplete="off" dir="ltr" required></label><button class="btn primary">חיבור</button></form><div id="plmsg" aria-live="polite"></div>` : '<p class="hint">מנהל צריך לחבר כאן את הגיליון פעם אחת.</p>'}`;
+    const f = box.querySelector('#plform'); if (f) f.onsubmit = async e => {
+      e.preventDefault(); const go = f.querySelector('button'), msg = box.querySelector('#plmsg'); go.disabled = true; msg.innerHTML = '<p class="hint">בודקת מול הגיליון…</p>';
+      try { const r = await Roles.pilotKey(f.querySelector('#plkey').value.trim()); toast('הגיליון חובר'); loadPilotSummary(v, r); } catch (err) { msg.innerHTML = `<p class="err">${esc(err.message)}</p>`; go.disabled = false; }
+    };
+    return;
+  }
+  if (d.error) { box.innerHTML = `<p class="err">${esc(d.error)}</p>${again}`; bindAgain(); return; }
+  if (!d.days.length) { box.innerHTML = `<p class="hint">הגיליון מחובר, אבל עוד לא הגיעו אליו נתונים.</p>${again}`; bindAgain(); return; }
+  const name = x => new Date(x + 'T12:00').toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'numeric', year: 'numeric' });
+  const draw = () => {
+    if (pilotDay !== 'all' && !d.days.some(x => x.day === pilotDay)) pilotDay = d.days[0].day;
+    const i = d.days.findIndex(x => x.day === pilotDay), rows = pilotDay === 'all' ? d.all : d.days[i].rows, cell = x => (typeof x === 'number' ? x.toLocaleString('he-IL', { maximumFractionDigits: 4 }) : esc(x) || '–');
+    const head = r => r[1] === '' && r[2] === '' && r[3] === '' && /^(שימוש|כפתורי|איכות|עלויות|נושאי)/.test(r[0]);
+    box.innerHTML = `<div class="pl-pick"><button class="btn" type="button" id="plprev" ${i < 0 || i === d.days.length - 1 ? 'disabled' : ''}>היום הקודם</button>
+      <select id="plday" aria-label="יום"><option value="all" ${i < 0 ? 'selected' : ''}>כל הפיילוט</option>${d.days.map(x => `<option value="${x.day}" ${x.day === pilotDay ? 'selected' : ''}>${esc(name(x.day))}</option>`).join('')}</select>
+      <button class="btn" type="button" id="plnext" ${i <= 0 ? 'disabled' : ''}>היום הבא</button></div>
+      <table class="t pl-t"><thead><tr><th></th><th>א (עם כפתורים)</th><th>ב (בלי כפתורים)</th><th>ביחד</th></tr></thead><tbody>${rows.slice(1).map(r => head(r) ? `<tr><th colspan="4" scope="colgroup">${esc(r[0])}</th></tr>` : `<tr><td>${esc(r[0])}</td><td>${cell(r[1])}</td><td>${cell(r[2])}</td><td><b>${cell(r[3])}</b></td></tr>`).join('')}</tbody></table>
+      ${i < 0 ? '' : '<p class="hint">בסיכום של יום אחד, "3 שאלות או יותר" נספר לפי אותו יום בלבד.</p>'}${again}`;
+    box.querySelector('#plday').onchange = e => { pilotDay = e.target.value; draw(); box.querySelector('#plday').focus(); };
+    box.querySelector('#plprev').onclick = () => { pilotDay = d.days[i + 1].day; draw(); }; box.querySelector('#plnext').onclick = () => { pilotDay = d.days[i - 1].day; draw(); };
+    bindAgain();
+  };
+  draw();
+}
 function bindAdminPanel(v) {
+  loadPilotSummary(v);
   loadTeacherControl(v);
   const kind = v.querySelector('#rkind'), demoSel = v.querySelector('#rdemo'), idIn = v.querySelector('#rid'), msg = v.querySelector('#rolemsg');
   kind.onchange = () => { const d = kind.value === 'd'; demoSel.hidden = !d; idIn.hidden = d; idIn.value = '';

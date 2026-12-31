@@ -1419,3 +1419,5 @@ html.floating .lockscreen { inset: auto 10px 10px; border: 1px solid var(--line)
 @media (max-width: 640px) { .card.sched tr.cur { background: color-mix(in srgb, var(--gold) 16%, transparent); box-shadow: inset 3px 0 0 var(--gold); border-radius: 8px; } .card.sched tr.cur > td { box-shadow: none; } }
 .wadel { width: min(440px, calc(100vw - 24px)); }
 .wadel .chk { margin: 12px 0; }
+.pl-pick { display: flex; gap: 8px; align-items: center; margin: 8px 0 12px; } .pl-pick select { flex: 1; min-width: 0; }
+.pl-t thead th { position: static; } .pl-t tbody th { font-size: 14px; font-weight: 700; color: var(--ink); padding-top: 18px; } .pl-t td:not(:first-child) { white-space: nowrap; font-variant-numeric: tabular-nums; }
