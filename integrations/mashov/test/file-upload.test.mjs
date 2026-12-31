@@ -13,6 +13,8 @@ test('the admin page works on a PC: its requests reach Aluma\'s server, others d
     const want = ['auto', 'command', 'decide', 'pending', 'remote', 'undo'].map(x => `/admin/trainer/${x}`).concat('/admin/password', '/admin/wa/test/list', '/admin/wa/test/set', '/router/trainer/waiting', '/wa/test/report');
     for (const p of want) assert.equal(await post(p), 200, p);
     assert.deepEqual(seen, want);
+    assert.equal((await fetch(`http://localhost:${app.address().port}/gemini/router/vocab`)).status, 200);   // the learned words: download only
+    assert.equal(await post('/router/vocab'), 404); assert.equal(await post('/router/learn'), 404);
     for (const p of ['/admin/trainer/pair', '/router/trainer', '/admin/app/start', '/db/me', '/admin/wa/set']) assert.equal(await post(p), 404, p);
   } finally { app.close(); proxy.close(); }
 });

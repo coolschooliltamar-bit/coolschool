@@ -1,7 +1,8 @@
 // Sync of a real Google account's conversations and memories with Aluma's server (D1).
 // Demo accounts never leave the browser. Failures are silent: the browser copy still works.
 import { GEMINI_PROXY_URL as URL_ } from './config.js';
-// aluma-mashov (real Mashov data on the user's computer): no call to Aluma's server at all
+import * as AI from './gemini.js';
+// aluma-mashov (real Mashov data on the user's computer): nothing is sent from here to Aluma's server (the learned words are only downloaded – routerVocab)
 const GEMINI_PROXY_URL = globalThis.ALUMA_MASHOV ? '' : URL_;
 import * as G from './google.js';
 import { db, save } from './store.js';
@@ -82,7 +83,15 @@ export async function tradeList(courseId) { try { return (await tradeCall(`/game
 // Works for demo visitors too (counted per network); signed-in users are counted per account.
 // What is sent: a topic and a few word stems, e.g. { intent: 'assignments', keys: ['חיבור', '~חבר'] }.
 const authHeader = () => (G.accessToken() ? { Authorization: `Bearer ${G.accessToken()}` } : {});
+// In the Mashov apps (31.12, the user's choice): the approved words are only DOWNLOADED – no account, no question, nothing is sent
+// (routerVote below stays off there). The last list is kept on the device for when there is no internet.
+const VOCAB = 'aluma-vocab';
+export const keptVocab = () => { try { return JSON.parse(localStorage.getItem(VOCAB)); } catch { return null; } };
 export async function routerVocab() {
+  if (globalThis.ALUMA_MASHOV) {
+    try { const d = await AI.serverGet('/router/vocab'), v = d && d.vocab; if (!v || typeof v !== 'object') return null; try { localStorage.setItem(VOCAB, JSON.stringify(v)); } catch { /* full */ } return v; }
+    catch { return null; }
+  }
   if (!GEMINI_PROXY_URL) return null;
   try { const r = await fetch(`${GEMINI_PROXY_URL}/router/vocab`, { headers: authHeader() }); if (!r.ok) return null; return (await r.json()).vocab || null; }
   catch { return null; }

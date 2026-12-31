@@ -50,6 +50,11 @@ export async function serverPost(path, body, headers = {}) {
     : await fetch(url, { method: 'POST', headers: h, body: JSON.stringify(body || {}) });
   return { ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) };
 }
+// a GET from Aluma's server the same way (only the learned words – cloud.js; nothing about the user is sent)
+export async function serverGet(path) {
+  const r = nativeHttp() ? await nativeFetch(PROXY + path, { method: 'GET', headers: { ...APP_HEADERS }, timeoutMs: 15000 }) : await fetch(PROXY + path);
+  return r.ok ? r.json() : null;
+}
 // why a request to Aluma's server failed – in words the user can act on (the technical reason in brackets)
 function netReason(e) {
   const m = String((e && (e.message || e.errorMessage)) || '');

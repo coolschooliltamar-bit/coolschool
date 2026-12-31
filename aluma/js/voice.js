@@ -24,7 +24,8 @@ export const setLang = l => { try { localStorage.setItem(LANG_KEY, l); } catch {
 const ls = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* ignore */ } } };
 
 const MAX_MS = 90000;
-// onText(text, final) · onEnd() · onError(message). Returns stop().
+// onText(text, final) · onEnd() · onError(message). Returns stop(drop).
+// stop(): the last words still come. stop(true) – the message was already sent: no more words, nothing more is transcribed.
 // once (the phone app): one sentence – ends by itself at the first pause (assistant.js)
 export function start({ onText, onEnd, onError, once = false }) {
   if (native()) return viaPhone({ onText, onEnd, onError, once });
@@ -37,10 +38,14 @@ export function start({ onText, onEnd, onError, once = false }) {
 }
 
 // 1. the phone app
+let winding = null;   // a dropped recording Android is still closing: the next one waits for it, so its last words never land there
 function viaPhone({ onText, onEnd, onError, once }) {
   const P = native(), subs = []; let done = false, last = '';
   const finish = () => { if (done) return; done = true; subs.forEach(s => s && s.remove && s.remove()); onEnd(); };
+  const before = winding; let gone = false;
   (async () => {
+    if (before) await before;
+    if (gone) return;
     subs.push(await P.addListener('partial', d => { last = d.text || last; onText(last, false); }));
     subs.push(await P.addListener('final', d => { last = d.text || last; if (last) onText(last, true); }));
     subs.push(await P.addListener('error', d => (d && d.code === 9 ? onError('לאלומה אין הרשאה למיקרופון.', NO_MIC) : onError('זיהוי הדיבור נכשל. נסו שוב.'))));
@@ -48,7 +53,15 @@ function viaPhone({ onText, onEnd, onError, once }) {
     try { await P.start({ lang: lang(), once }); }
     catch (e) { if (/denied/.test(String(e && e.message))) onError('לאלומה אין הרשאה למיקרופון.', NO_MIC); else onError('זיהוי הדיבור לא זמין בטלפון הזה.'); finish(); }
   })();
-  return () => { try { P.stop(); } catch { finish(); } };
+  return drop => {
+    if (!drop) { try { P.stop(); } catch { finish(); } return; }
+    if (done) return;
+    gone = true; onText = onError = () => {};
+    const closed = new Promise(res => { let sub = null; const end = () => { if (sub && sub.remove) sub.remove(); res(); }; setTimeout(end, 1500); Promise.resolve(P.addListener('end', end)).then(s => { sub = s; }, () => {}); });
+    winding = closed; closed.then(() => { if (winding === closed) winding = null; });
+    try { Promise.resolve(P.stop()).catch(() => {}); } catch { /* already closed */ }
+    finish();
+  };
 }
 
 // 2. the browser's own speech recognition
@@ -65,40 +78,51 @@ function viaBrowser({ onText, onEnd, onError }) {
   rec.onend = () => { if (!stopped) { try { rec.start(); return; } catch { /* ended */ } } clearTimeout(timer); if (text) onText(text, true); onEnd(); };   // Chrome stops after a pause – go on until stop
   const timer = setTimeout(() => { stopped = true; rec.stop(); }, MAX_MS);
   try { rec.start(); } catch { onError('זיהוי הדיבור לא זמין כאן.'); onEnd(); }
-  return () => { stopped = true; try { rec.stop(); } catch { /* ignore */ } };
+  return drop => {
+    stopped = true;
+    if (drop) { clearTimeout(timer); rec.onresult = rec.onerror = rec.onend = null; text = ''; }
+    try { if (drop && rec.abort) rec.abort(); else rec.stop(); } catch { /* ignore */ }
+    if (drop) onEnd();
+  };
 }
 
 // 3. recording + Gemini, updated every ~2 seconds while speaking
 const TICK_MS = 2000;
 function viaRecording({ onText, onEnd, onError }) {
-  let rec = null, stream = null, chunks = [], timer = null, tick = null, cancelled = false, busy = false, seq = 0, shown = -1, lastSize = 0, text = '';
+  let rec = null, stream = null, chunks = [], timer = null, tick = null, cancelled = false, dropped = false, busy = false, seq = 0, shown = -1, lastSize = 0, text = '';
   const done = () => { clearTimeout(timer); clearInterval(tick); if (stream) stream.getTracks().forEach(t => t.stop()); };
   const mime = () => (rec && rec.mimeType || 'audio/webm').split(';')[0];
   const update = async final => {
     const blob = new Blob(chunks, { type: mime() });
     if (!blob.size || (!final && (busy || blob.size === lastSize))) return;
     busy = true; lastSize = blob.size; const n = ++seq;
-    try { const t = await transcribe(blob); if (n > shown) { shown = n; text = t || text; onText(text, final); } }
-    catch (e) { if (final) onError(e.message || 'לא הצלחתי לתמלל את ההקלטה.'); }
+    try { const t = await transcribe(blob); if (dropped) return; if (n > shown) { shown = n; text = t || text; onText(text, final); } }
+    catch (e) { if (final && !dropped) onError(e.message || 'לא הצלחתי לתמלל את ההקלטה.'); }
     finally { busy = false; }
   };
   (async () => {
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
     catch { onError('לאלומה אין הרשאה למיקרופון.', NO_MIC); onEnd(); return; }
-    if (cancelled) { done(); onEnd(); return; }
+    if (cancelled) { done(); if (!dropped) onEnd(); return; }
     const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
     rec = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 32000 } : undefined);
     rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
     rec.onstop = async () => {
       done();
+      if (dropped) return;
       while (busy) await new Promise(r => setTimeout(r, 100));
-      onText(text, false, 'writing'); await update(true); onEnd();
+      if (dropped) return;
+      onText(text, false, 'writing'); await update(true); if (!dropped) onEnd();
     };
     rec.start(500);                                                    // a piece every half second
     tick = setInterval(() => update(false), TICK_MS);                  // the words so far, while speaking
     timer = setTimeout(() => { if (rec && rec.state === 'recording') rec.stop(); }, MAX_MS);
   })();
-  return () => { cancelled = true; if (rec && rec.state === 'recording') rec.stop(); else done(); };
+  return drop => {
+    cancelled = true; const first = drop && !dropped; if (drop) dropped = true;
+    if (rec && rec.state === 'recording') rec.stop(); else done();
+    if (first) onEnd();
+  };
 }
 
 async function transcribe(blob) {

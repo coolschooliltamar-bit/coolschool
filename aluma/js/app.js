@@ -800,7 +800,8 @@ let sharedLoaded = false;
 function wireSharedLearning() {
   setLearnSink(p => { if ((db().settings[ctx.userId] || {}).shareLearning !== false) Cloud.routerVote(p); });
   if (sharedLoaded) return; sharedLoaded = true;
-  Cloud.routerVocab().then(v => { if (v) setSharedVocab(v); });
+  if (globalThis.ALUMA_MASHOV) { const v = Cloud.keptVocab(); if (v) setSharedVocab(v); }   // no internet: the words from last time
+  Cloud.routerVocab().then(v => { if (v) setSharedVocab(v); else if (globalThis.ALUMA_MASHOV) setTimeout(() => { sharedLoaded = false; if (ctx) wireSharedLearning(); }, 5 * 60e3); });
 }
 function render() {
   document.body.classList.add('in-app');
@@ -1339,7 +1340,7 @@ function renderChat() {
   }; }
   showAttachment();
   const tx = document.getElementById('toolx'); if (tx) tx.onclick = () => { activeTool = null; document.getElementById('toolchip').innerHTML = ''; document.getElementById('q').placeholder = 'שאלו את אלומה…'; };
-  document.getElementById('ask').onsubmit = e => { e.preventDefault(); if (q.value.trim()) ask(q.value.trim()); q.value = ''; grow(); };
+  document.getElementById('ask').onsubmit = e => { e.preventDefault(); if (q.value.trim()) dropMic(); if (q.value.trim()) ask(q.value.trim()); q.value = ''; grow(); };
   if (tr.length) scrollDown();
 }
 const firstNameOf = n => n.split(' ')[0];
@@ -1419,6 +1420,8 @@ function confetti() {
 }
 // ---------------- the microphone (voice.js) ----------------
 let stopMic = null;
+// 31.12 (the user): sending while recording left the recording on, and the red button then put the sent words back in the box
+const dropMic = () => { if (stopMic) stopMic(true); };
 const VOICE_SEND = /[\s,.\-]*(^|\s)(רות|רוט|רוּת|רוד)[\s,.\-]*(סוף|סופ|סוּף)[\s.!]*$/;   // "…רות סוף" at the end
 function bindMic(q, grow) {
   const mic = document.getElementById('qmic'), vl = document.getElementById('vlang'); if (!mic) return;
@@ -1437,7 +1440,7 @@ function bindMic(q, grow) {
         // easter egg + handy: ending with "רות סוף" (radio talk for "over and out") sends the question right away
         const said = VOICE_SEND.test(t) ? t.replace(VOICE_SEND, '').trim() : null;
         if (said !== null) {
-          over = true; q.value = (before + said).trim(); grow(); if (stopMic) stopMic();
+          over = true; q.value = (before + said).trim(); grow();
           box.innerHTML = ''; live.textContent = 'רות סוף – נשלח';
           if (q.value) document.getElementById('ask').requestSubmit();
           return;

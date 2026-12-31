@@ -70,7 +70,8 @@ export function createApp(state, { mock = false, geminiProxy = GEMINI_PROXY } = 
   // Aluma's Gemini proxy (the API key stays there). Only the two Gemini calls Aluma uses are let through.
   app.use('/gemini', express.raw({ type: '*/*', limit: '21mb' }), async (req, res) => {
     const path = req.path;
-    const ok = (req.method === 'GET' && path === '/v1beta/models') || (req.method === 'POST' && /^\/v1beta\/models\/gemini-[\w.-]+:generateContent$/.test(path))
+    const ok = (req.method === 'GET' && (path === '/v1beta/models' || path === '/router/vocab'))   // the learned words (download only)
+      || (req.method === 'POST' && /^\/v1beta\/models\/gemini-[\w.-]+:generateContent$/.test(path))
       || (req.method === 'POST' && /^\/(roles\/me|admin\/(login|roles|set))$/.test(path))   // developer/admin roles (Aluma's admin panel)
       || (req.method === 'POST' && /^\/(tt\/(get|put|delete)|admin\/tt\/(list|teacher|delete))$/.test(path))   // class timetables + the admin's control of them
       || (req.method === 'POST' && /^\/(admin\/(password|trainer\/(auto|command|decide|pending|remote|undo)|wa\/test\/(list|set)|app\/delete)|router\/trainer\/waiting|wa\/test\/report)$/.test(path));   // 30.12: the rest of the admin page said "not allowed" on a PC (the server itself checks the admin)

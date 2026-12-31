@@ -28,6 +28,12 @@ const OUT = process.argv[2] || '.';
   ok(/grade/i.test(ans), 'an English question is answered in English (by Gemini): ' + ans.slice(0, 50));
   ok(p.gem.length && JSON.stringify(p.gem[0].systemInstruction).includes('אנגלית'), 'Gemini is told to answer in the language of the question');
   ok(await p.locator('.msg.me .bubble').last().getAttribute('dir') === 'auto', 'English text is shown left-to-right');
+  // 31.12 (the user's bug): sent while still recording → the recording ends, the red button is gone and the words never come back
+  await p.fill('#q', ''); const n0 = await p.locator('.msg.me').count(); await p.click('#qmic'); await p.waitForTimeout(250); const again = await p.inputValue('#q');
+  await p.click('#ask .send'); await p.waitForTimeout(100);
+  ok(again && !(await p.locator('#qmic.rec').count()), 'sending ends the recording');
+  await p.waitForTimeout(1500); ok(await p.inputValue('#q') === '' && await p.locator('.msg.me').count() === n0 + 1, 'the sent words do not come back to the box');
+  await p.click('#qmic'); await p.waitForTimeout(250); ok(await p.inputValue('#q') === again, 'and the next recording works'); await p.click('#qmic'); await p.waitForTimeout(200);
   // "רות סוף" at the end sends the question by itself
   await p.fill('#q', ''); await p.click('#vlang'); const before = await p.locator('.msg.me').count();
   await p.evaluate(() => { window.__say = 'מה יש לי מחר רות סוף'; });
