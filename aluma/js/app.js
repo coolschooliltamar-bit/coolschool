@@ -1340,7 +1340,7 @@ function renderChat() {
   }; }
   showAttachment();
   const tx = document.getElementById('toolx'); if (tx) tx.onclick = () => { activeTool = null; document.getElementById('toolchip').innerHTML = ''; document.getElementById('q').placeholder = 'שאלו את אלומה…'; };
-  document.getElementById('ask').onsubmit = e => { e.preventDefault(); if (q.value.trim()) dropMic(); if (q.value.trim()) ask(q.value.trim()); q.value = ''; grow(); };
+  document.getElementById('ask').onsubmit = e => { e.preventDefault(); if (q.value.trim()) dropMic(); if (q.value.trim()) { if (touch()) q.blur(); ask(q.value.trim()); } q.value = ''; grow(); };
   if (tr.length) scrollDown();
 }
 const firstNameOf = n => n.split(' ')[0];
@@ -1421,6 +1421,9 @@ function confetti() {
 // ---------------- the microphone (voice.js) ----------------
 let stopMic = null;
 // 31.12 (the user): sending while recording left the recording on, and the red button then put the sent words back in the box
+// a phone / tablet (31.12, the user: the keyboard opened by itself after sending): focusing the box opens the keyboard over the
+// answer, so there it opens only when the box is tapped. With a mouse the box is still ready for the next question.
+const touch = () => matchMedia('(hover: none) and (pointer: coarse)').matches;
 const dropMic = () => { if (stopMic) stopMic(true); };
 const VOICE_SEND = /[\s,.\-]*(^|\s)(רות|רוט|רוּת|רוד)[\s,.\-]*(סוף|סופ|סוּף)[\s.!]*$/;   // "…רות סוף" at the end
 function bindMic(q, grow) {
@@ -1445,7 +1448,7 @@ function bindMic(q, grow) {
           if (q.value) document.getElementById('ask').requestSubmit();
           return;
         }
-        q.value = before + t; grow(); if (fin) { box.innerHTML = ''; q.focus(); }
+        q.value = before + t; grow(); if (fin) { box.innerHTML = ''; if (!touch()) q.focus(); }
       },
       onEnd: () => { stopMic = null; set(false); if (box.textContent.includes('כותבת')) box.innerHTML = ''; },
       onError: (m, kind) => {
@@ -1673,7 +1676,7 @@ async function ask(text, { full = false, from = '' } = {}) {
   if (ctx.live) Cloud.push(ctx.userId);
   live.textContent = res.text.replace(/\*\*/g, '');
   busy = false; scrollDown();
-  if (!Assist.active()) document.getElementById('q')?.focus();   // a voice conversation: no keyboard
+  if (!Assist.active() && !touch()) document.getElementById('q')?.focus();   // a voice conversation / a phone: no keyboard
 }
 
 // ---------------- cards ----------------
