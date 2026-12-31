@@ -327,8 +327,8 @@ async function androidOfficial({ keep, silent, hint, noLoad = false, staff = fal
   }
   const url = staff ? STAFF_URL : OFFICIAL_URL, r = await nativeLogin().open(hint ? { url, hint } : { url });
   if (!r || !r.ok || !r.userId) return null;
-  const session = { userId: r.userId, csrf: r.csrf, cookie: r.cookie || '', tz: r.tz || '', role: staff ? 'teacher' : 'student' };
-  try { const m = JSON.parse(r.more || '{}'); if (Array.isArray(m.kids)) Object.assign(session, { kids: m.kids, ownId: m.ownId || null, ownName: m.ownName || null }); } catch { /* an older app */ }
+  const session = { userId: r.userId, csrf: r.csrf, cookie: r.cookie || '', tz: r.tz || '', login: null, role: staff ? 'teacher' : 'student' };
+  try { session.login = r.login ? JSON.parse(r.login) : null; } catch { /* without the name */ }
   setTz(r.tz);
   await call('adopt', session);
   try { await call('verify'); } catch { throw new Error('ההתחברות במשוב לא הושלמה. נסו שוב, ובסיום פתחו בדף של משוב את עמוד הציונים.'); }

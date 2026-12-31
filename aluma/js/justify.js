@@ -131,7 +131,7 @@ export function requestText(ctx, card, picks, reason, note, approval = '') {
   const ask = parent ? `אבקש להצדיק ${what} של ${stuFirst}:` : `אבקש להצדיק ${what}:`;
   const why = (reason && reason !== 'אחר' ? `הסיבה: ${reason}.` : '') + (approval && approval !== 'בלי אישור' ? ` יש ${approval}.` : '');
   const extra = String(note || '').trim();
-  const sign = parent ? `תודה,\n${ctx.user.name}${stuFirst ? ` (${g(ctx.user, 'אבא', 'אמא')} של ${stuFirst})` : ''}` : `תודה,\n${firstName(ctx.user.name)}`;
+  const sign = parent ? `תודה,\n${ctx.user.name}${stuFirst ? ` (${g(ctx.user, 'אבא', 'אמא')} של ${stuFirst})` : ''}` : ctx.user.noName ? 'תודה' : `תודה,\n${firstName(ctx.user.name)}`;
   return [greet, ask, ...lines, [why, extra].filter(Boolean).join(' '), sign].filter(Boolean).join('\n');
 }
 
@@ -216,7 +216,7 @@ export function requestBody(ctx, card, { teacherId, date, time, detail }) {
   const t = card.teachers.find(x => x.id === teacherId);
   const subj = t && !/מחנ/.test(t.role) ? t.role.split(',')[0] : '';
   const greet = t ? `שלום ${t.name},` : 'שלום,';
-  const sign = parent ? `תודה,\n${ctx.user.name}${child ? ` (${g(ctx.user, 'אבא', 'אמא')} של ${child})` : ''}` : `תודה,\n${firstName(ctx.user.name)}`;
+  const sign = parent ? `תודה,\n${ctx.user.name}${child ? ` (${g(ctx.user, 'אבא', 'אמא')} של ${child})` : ''}` : ctx.user.noName ? 'תודה' : `תודה,\n${firstName(ctx.user.name)}`;
   return `${greet}\n${K.text(subj, { date, time, detail: String(detail || '').trim() }, { parent, child })}\n${sign}`;
 }
 export function requestDraft(ctx, card, teacherId, body) {

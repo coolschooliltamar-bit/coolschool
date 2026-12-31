@@ -856,7 +856,7 @@ function liveContext(profile) {
 const roleName = () => ROLE_NAMES[ctx.mashovRole || ctx.role];
 function liveContextOf(profile) {
   const id = 'g-' + profile.sub;
-  return Tone.applyGender({ userId: id, role: 'student', live: true, mashov: MashovLive.ON && String(profile.sub).startsWith('mashov-'), mashovId: MashovLive.ON && String(profile.sub).startsWith('mashov-') ? MashovLive.lastId : null, user: { id, name: profile.name, email: profile.email, gender: null }, allowedStudentIds: [id], classIds: [],
+  return Tone.applyGender({ userId: id, role: 'student', live: true, mashov: MashovLive.ON && String(profile.sub).startsWith('mashov-'), mashovId: MashovLive.ON && String(profile.sub).startsWith('mashov-') ? MashovLive.lastId : null, user: { id, name: profile.name, noName: !!profile.noName || profile.name === 'תלמיד/ה במשוב', email: profile.email, gender: null }, allowedStudentIds: [id], classIds: [],
     scopes: { grades: true, assignments: true, schedule: true, attendance: true, messages: true, send: true } });
 }
 function go(v) { if (FLOAT && v !== 'chat') { Assist.enter(); return; } if (ctx && !toolsOn() && TOOL_VIEWS.includes(v)) { toolsSoon(); return; } if (!navBacking && ctx && v !== view) { navStack.push(view); if (navStack.length > 30) navStack.shift(); } if (v === 'settings') setPage = null; view = v; document.body.classList.remove('side-open'); persistSession(); render(); window.scrollTo(0, 0); const m = document.querySelector('.main'); if (m) m.scrollTop = 0; }
@@ -1335,7 +1335,7 @@ function renderChat() {
   const noKids = ctx.role === 'parent' && !activeStudentId;
   const sugs = ctx.mashovRole === 'teacher' ? [['מה יש לי מחר?', 'מערכת השעות שלי', 'calendar'], ['לרשום נוכחות', 'שיעור, סימונים ושיעורי בית', 'task'], ['מה ההודעות?', 'הודעות ממשוב', 'mail'], ['לשלוח הודעה במשוב', 'רק אחרי אישור', 'send']] : ctx.mashov ? [['מה יש לי מחר?', 'מערכת שעות ממשוב', 'calendar'], ['ציונים אחרונים', 'ציונים ממשוב', 'chart'], ['מה שיעורי הבית?', 'שיעורי בית ממשוב', 'task'], ['מה ההודעות?', 'הודעות ממשוב', 'mail']] : ctx.live ? [['מה להגיש השבוע?', 'מטלות מ-Classroom', 'task'], ['יש לי מטלות באיחור?', 'לפי תאריכי ההגשה', 'clock'], ['ציונים אחרונים', 'ציונים שהמורים החזירו', 'chart'],
     G.hasService('calendar') ? ['מה יש לי ביומן מחר?', 'מתוך Google Calendar', 'calendar'] : ['מה ההודעות בכיתות?', 'הודעות מ-Classroom', 'mail']] : SUGGEST[ctx.role];
-  const hello = `${new Date().getHours() < 12 ? 'בוקר טוב' : new Date().getHours() < 18 ? 'צהריים טובים' : 'ערב טוב'}, ${firstNameOf(ctx.user.name)}`;
+  const hello = `${new Date().getHours() < 12 ? 'בוקר טוב' : new Date().getHours() < 18 ? 'צהריים טובים' : 'ערב טוב'}${ctx.user.noName ? '' : ', ' + firstNameOf(ctx.user.name)}`;
   const composer = `<div class="composer"><form id="ask"><label for="q" class="sr-only">שאלה לאלומה</label>
       <div id="attach" class="attach"></div>
       <div id="toolchip" class="toolchip-row">${activeTool && toolById(activeTool) ? `<span class="toolchip">${icon(toolById(activeTool).icon, 15)} ${esc(toolById(activeTool).name)}<button type="button" class="att-x" id="toolx" aria-label="ביטול הכלי">✕</button></span>` : ''}</div>
@@ -1387,7 +1387,11 @@ function renderChat() {
   }; }
   showAttachment();
   const tx = document.getElementById('toolx'); if (tx) tx.onclick = () => { activeTool = null; document.getElementById('toolchip').innerHTML = ''; document.getElementById('q').placeholder = 'שאלו את אלומה…'; };
-  document.getElementById('ask').onsubmit = e => { e.preventDefault(); if (q.value.trim()) dropMic(); if (q.value.trim()) ask(q.value.trim()); q.value = ''; grow(); };
+  document.getElementById('ask').onsubmit = e => {
+    e.preventDefault(); if (q.value.trim()) dropMic();
+    // still answering the last message: the new one stays in the box (31.12 – before, it was deleted and never sent)
+    if (busy) { if (q.value.trim()) toast('עוד רגע, אני מסיימת לענות. ההודעה שלך מחכה בתיבה.'); return; }
+    if (q.value.trim()) { if (touch()) q.blur(); ask(q.value.trim()); } q.value = ''; grow(); };
   if (tr.length) scrollDown();
 }
 const firstNameOf = n => n.split(' ')[0];
@@ -1472,6 +1476,9 @@ function confetti() {
 // ---------------- the microphone (voice.js) ----------------
 let stopMic = null;
 // 31.12 (the user): sending while recording left the recording on, and the red button then put the sent words back in the box
+// a phone / tablet (31.12, the user: the keyboard opened by itself after sending): focusing the box opens the keyboard over the
+// answer, so there it opens only when the box is tapped. With a mouse the box is still ready for the next question.
+const touch = () => matchMedia('(hover: none) and (pointer: coarse)').matches;
 const dropMic = () => { if (stopMic) stopMic(true); };
 const VOICE_SEND = /[\s,.\-]*(^|\s)(רות|רוט|רוּת|רוד)[\s,.\-]*(סוף|סופ|סוּף)[\s.!]*$/;   // "…רות סוף" at the end
 function bindMic(q, grow) {
@@ -1496,7 +1503,7 @@ function bindMic(q, grow) {
           if (q.value) document.getElementById('ask').requestSubmit();
           return;
         }
-        q.value = before + t; grow(); if (fin) { box.innerHTML = ''; q.focus(); }
+        q.value = before + t; grow(); if (fin) { box.innerHTML = ''; if (!touch()) q.focus(); }
       },
       onEnd: () => { stopMic = null; set(false); if (box.textContent.includes('כותבת')) box.innerHTML = ''; },
       onError: (m, kind) => {
@@ -1732,7 +1739,7 @@ async function ask(text, { full = false, from = '' } = {}) {
   if (ctx.live) Cloud.push(ctx.userId);
   live.textContent = res.text.replace(/\*\*/g, '');
   busy = false; scrollDown();
-  if (!Assist.active()) document.getElementById('q')?.focus();   // a voice conversation: no keyboard
+  if (!Assist.active() && !touch()) document.getElementById('q')?.focus();   // a voice conversation / a phone: no keyboard
 }
 
 // ---------------- cards ----------------
@@ -2566,6 +2573,7 @@ function renderSettings() {
   const html = setPage ? `<section class="spage" id="${setPage === 'wa' ? 'waset' : 'sp-' + setPage}"><div class="sp-h"><button class="iconbtn ghost" type="button" id="spback" aria-label="חזרה להגדרות">›</button><h2>${pages[setPage].title}</h2></div>${pages[setPage].html}</section>`
     : `<section class="slist"><h2 class="sl-h">הגדרות</h2>
       <div class="sprof"><span class="avatar big">${esc(ctx.user.name[0])}</span><span><b>${esc(ctx.user.name)}</b><small>${esc(roleName())}${ctx.live ? ' · ' + esc(ctx.user.email || 'Google') : ' · חשבון הדגמה'}</small></span></div>
+      ${ctx.mashov && ctx.user.noName ? '<p class="hint" id="noname">משוב לא מסר בכניסה הזו את השם והכיתה שלך. כדי להשלים אותם: התנתקות, ואז כניסה מחדש. השיחות נשארות.</p>' : ''}
       ${sGroup('חיבורים', rows.conn)}${sGroup('אלומה', rows.me)}${sGroup('התראות', rows.notif)}${sGroup('פרטיות', rows.priv)}${sGroup('עוד', rows.more)}</section>`;
   v.innerHTML = html;
   v.querySelectorAll('[data-spage]').forEach(b => b.onclick = () => { setPage = b.dataset.spage; renderSettings(); window.scrollTo(0, 0); const m = document.querySelector('.main'); if (m) m.scrollTop = 0; });

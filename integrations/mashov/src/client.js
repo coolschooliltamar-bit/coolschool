@@ -83,6 +83,24 @@ export function schoolOptions(a = {}) {
   const s = a.schoolSettings || {};
   return { outgoingMail: has('hasParentsOutgoingMail'), denyJustify: has('denyStudentsJustificationRequests'), topicRequired: s.forceFillLessonTopic === true || s.forceFillLessonDeliveryMethod === true || has('forceFillLessonMethods') === true };
 }
+// who logged in, from Mashov's login answer – the same for a password login and for Mashov's own page (login-hook.js)
+export function whoOf(body, { userId, schoolId } = {}) {
+  const b = body || {}, a = b.accessToken || {}, c = b.credential || {}, kids = Array.isArray(a.children) ? a.children : [];
+  const guid = k => k.childGuid || k.studentGuid, own = kids.length && userId && userId === c.userId && !kids.some(k => guid(k) === userId);
+  const id = (own ? guid(kids[0]) : userId) || (kids[0] && guid(kids[0])) || c.userId || null;   // a parent's own id has no grades: the first child
+  const kid = kids.find(k => guid(k) === id) || kids[0] || {}, mine = c.userId || null, list = kidsOf(kids);
+  const name = kid.childName || [kid.privateName, kid.familyName].filter(Boolean).join(' ') || ownNameOf(a, c);   // best effort: field names are unofficial
+  const parent = mine && list.length && !list.some(k => k.guid === mine);                          // the same test as Mashov's own site (isParent)
+  return { userId: id, children: kids.length, name, cls: classOf(kid, a, c, b), semel: semelOf(a, c, schoolId), ...userKind(c, a, kids, id), role: parent ? 'parent' : 'student', ownId: mine || id, options: schoolOptions(a),
+    ...(parent ? { kids: list, ownName: String(a.displayName || c.displayName || '').trim() || null, student: false } : {}) };
+}
+// a staff login (teacher / principal): there is no student id – the teacher's own one is used
+export function staffOf(body, { userId, schoolId } = {}) {
+  const b = body || {}, a = b.accessToken || {}, c = b.credential || {}, id = c.userId || userId || null;
+  return { userId: id, ownId: id, children: 0, name: ownNameOf(a, c), cls: null, role: 'teacher', semel: semelOf(a, c, schoolId), ...userKind(c, a, [], id), teacher: true, student: false, options: schoolOptions(a) };
+}
+const ownNameOf = (a, c) => a.displayName || c.displayName || [a.privateName || c.privateName, a.familyName || c.familyName].filter(Boolean).join(' ') || null;
+const semelOf = (a, c, schoolId) => String(c.semel ?? a.semel ?? schoolId ?? '').replace(/\D/g, '') || null;
 
 export class MashovClient {
   // fetchImpl: injectable for tests; timeoutMs: per request
@@ -108,47 +126,23 @@ export class MashovClient {
     const body = await res.json().catch(() => ({}));
     const csrf = res.headers.get('x-csrf-token') || '';
     // a student logs in as themself; a parent account lists its children – use MASHOV_STUDENT_ID or the first child
-    const children = (body.accessToken && body.accessToken.children) || [];
-    const own = (body.credential && body.credential.userId) || null;
-    if (app === 'teachers') return this.#staff(res, body, csrf, schoolId);
-    const userId = studentId || (children[0] && (children[0].childGuid || children[0].studentGuid)) || (body.credential && body.credential.userId);
-    if (!userId) throw new MashovError('ההתחברות הצליחה אבל לא התקבל מזהה תלמיד', { status: res.status, endpoint: '/login' });
-    const kid = children[0] || {}, a = body.accessToken || {}, c = body.credential || {};
-    const name = kid.childName || [kid.privateName, kid.familyName].filter(Boolean).join(' ') || a.displayName || c.displayName
-      || [a.privateName || c.privateName, a.familyName || c.familyName].filter(Boolean).join(' ') || null;   // best effort: field names are unofficial
-    this.session = { userId, csrf, cookie: cookieHeader(res, csrf), at: Date.now(), children: children.length, name, cls: classOf(kid, a, c, body),
-      semel: String(c.semel ?? a.semel ?? schoolId ?? '').replace(/\D/g, '') || null, ...userKind(c, a, children, userId),
-      role: 'student', ownId: own || userId, options: schoolOptions(a) };
-    const kids = kidsOf(children);
-    if (own && kids.length && !kids.some(k => k.guid === own)) {   // the same test as Mashov's own site (isParent)
-      Object.assign(this.session, { role: 'parent', kids, ownName: String(a.displayName || c.displayName || '').trim() || null, student: false });
-    }
-    return { userId, children: children.length, name };
+    const teach = app === 'teachers', who = teach ? staffOf(body, { schoolId }) : whoOf(body, { userId: studentId || null, schoolId }), { userId, children, name } = who;
+    if (!userId) throw new MashovError(`ההתחברות הצליחה אבל לא התקבל מזהה ${teach ? 'מורה' : 'תלמיד'}`, { status: res.status, endpoint: '/login' });
+    this.session = { ...who, csrf, cookie: cookieHeader(res, csrf), at: Date.now() };
+    return { userId, children, name };
   }
-  // a staff login (teacher / principal): there is no student id – the teacher's own one is used
-  #staff(res, body, csrf, schoolId) {
-    const a = body.accessToken || {}, c = body.credential || {};
-    if (!c.userId) throw new MashovError('ההתחברות הצליחה אבל לא התקבל מזהה מורה', { status: res.status, endpoint: '/login' });
-    const name = String(a.displayName || c.displayName || [a.privateName || c.privateName, a.familyName || c.familyName].filter(Boolean).join(' ')).trim() || null;
-    this.session = { userId: c.userId, ownId: c.userId, csrf, cookie: cookieHeader(res, csrf), at: Date.now(), children: 0, name, cls: null, role: 'teacher',
-      semel: String(c.semel ?? a.semel ?? schoolId ?? '').replace(/\D/g, '') || null, ...userKind(c, a, [], c.userId), teacher: true, student: false, options: schoolOptions(a) };
-    return { userId: c.userId, children: 0, name };
-  }
-
   logout() { this.session = null; }
 
   // a session made by Mashov's own login page (SMS, the Ministry's unified login or a password typed there):
   // Aluma never sees the password – only the session the page created
-  useSession({ userId, csrf, cookie, name = null, role = 'student', kids = [], ownId = null, ownName = null }) {
+  // login: the few fields login-hook.js took from the login answer (name, class, school, kind of user, children); null = not seen
+  // (kids / ownId / ownName: a session kept by the first "אלומה נסיונות" build)
+  useSession({ userId, csrf, cookie, name = null, login = null, role = 'student', kids = [], ownId = null, ownName = null }) {
     if (!userId || !csrf || !cookie) throw new MashovError('ההתחברות דרך האתר של משוב לא הושלמה', { status: 401 });
-    this.session = { userId, csrf, cookie, at: Date.now(), children: 0, name, external: true, role: role === 'teacher' ? 'teacher' : 'student', ownId: ownId || userId };
-    const list = kidsOf(kids);
-    if (this.session.role === 'student' && ownId && list.length && !list.some(k => k.guid === ownId)) {
-      const first = list.find(k => k.guid === userId) || list[0];
-      Object.assign(this.session, { role: 'parent', kids: list, ownName, userId: first.guid, name: first.name, cls: first.cls, children: list.length, student: false });
-    }
-    if (this.session.role === 'teacher') Object.assign(this.session, { teacher: true, student: false });
-    return { userId, children: 0, name };
+    const from = login || (kids && kids.length ? { credential: { userId: ownId }, accessToken: { displayName: ownName, children: kids } } : null);
+    const who = role === 'teacher' ? staffOf(from, { userId }) : whoOf(from, { userId });
+    this.session = { ...who, csrf, cookie, at: Date.now(), name: who.name || name, external: true };
+    return { userId: who.userId, children: who.children, name: this.session.name };
   }
 
   // the public list of schools that use Mashov (no login): [{ id: school code (סמל מוסד), name, years }]

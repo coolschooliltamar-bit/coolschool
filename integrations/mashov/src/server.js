@@ -48,7 +48,7 @@ export function adoptSession(state, session) {
   auth.adopt(session);
   if (/^\d{5,9}$/.test(String(session.tz || ''))) auth.client.session.tz = String(session.tz);   // the ID number – a username to offer for Shahaf
   const prev = state.auth && state.auth.client.session;
-  if (!prev || prev.userId !== session.userId) { ShahafLink.disconnect(state); state.shahafSite = undefined; }   // another student
+  if (!prev || prev.userId !== auth.client.session.userId) { ShahafLink.disconnect(state); state.shahafSite = undefined; }   // another student
   state.auth = auth; state.other = null;
   return auth;
 }

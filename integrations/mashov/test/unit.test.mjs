@@ -8,6 +8,8 @@ import { MockClient } from '../src/mock.js';
 import { getRecentGrades, getHomework, getRecentMessages, getDailySchedule } from '../src/mashov.js';
 import { anthropicTools, openaiTools, geminiTools, runTool } from '../src/tools.js';
 import { createApp, alumaMashovPage, adoptSession } from '../src/server.js';
+import { whoOf } from '../src/client.js';
+import { details } from '../src/shahaf-link.js';
 import { toLive } from '../src/live.js';
 
 const mockAuth = (opts) => new AuthManager({ mock: true }, { client: new MockClient(opts) });
@@ -230,6 +232,27 @@ test('a session from Mashov\'s own login page: used as is, no password; when it 
   f.expireNext();
   await assert.rejects(() => getHomework(auth), e => e instanceof MashovError && e.status === 401 && /התחברו שוב/.test(e.message));
   assert.throws(() => new MashovClient().useSession({ userId: 'x' }), /לא הושלמה/);
+});
+
+test('SMS / Ministry login: the name, class, school and kind of user come from Mashov\'s login answer, as with a password', async () => {
+  const A = '11111111-2222-3333-4444-555555555555', P = '99999999-2222-3333-4444-555555555555';
+  const login = { credential: { userId: A, semel: 123456, userType: 4 }, accessToken: { displayName: 'דנה בדיקה', children: [{ childGuid: A, childName: 'דנה בדיקה', classCode: 'ט', classNum: 2 }] } };
+  const state = { auth: null }, auth = adoptSession(state, { userId: A, csrf: 'c', cookie: 'k=v', tz: '000000018', login });
+  auth.client.fetch = async () => new Response('[]', { status: 200 });
+  const p = (await toLive(auth)).profile;
+  assert.equal(p.name, 'דנה בדיקה'); assert.equal(p.noName, false); assert.equal(p.cls, 'ט׳2'); assert.equal(p.school, '123456'); assert.equal(p.teacher, false);
+  const d = details(state); assert.equal(d.have.schoolId, '123456'); assert.equal(d.have.cls, 'ט׳2'); assert.equal(d.have.username, '000000018'); assert.deepEqual(d.missing, ['password']);
+  // the same account through a password: the same person, so the same Aluma user
+  const c = new MashovClient({ fetchImpl: async () => new Response(JSON.stringify(login), { status: 200, headers: { 'x-csrf-token': 'c' } }) });
+  await c.login({ schoolId: 123456, year: 2027, username: 'u', password: 'p' });
+  for (const k of ['userId', 'name', 'cls', 'semel', 'teacher', 'student', 'userType', 'children']) assert.deepEqual(c.session[k], auth.client.session[k], k);
+  // a parent: the child, not the parent's own id; the second child when that is the one open
+  const two = { credential: { userId: P }, accessToken: { displayName: 'הורה בדיקה', children: [{ childGuid: A, childName: 'דנה בדיקה' }, { childGuid: '22222222-2222-3333-4444-555555555555', childName: 'יואב בדיקה' }] } };
+  assert.equal(whoOf(two, { userId: P }).userId, A); assert.equal(whoOf(two, { userId: '22222222-2222-3333-4444-555555555555' }).name, 'יואב בדיקה');
+  assert.equal(whoOf({ credential: { userId: P, userType: 'teacher', privateName: 'רינה', familyName: 'בדיקה' } }, { userId: P }).teacher, true);
+  // nothing was seen (a login kept from an older version): no invented name
+  const old = adoptSession(state, { userId: A, csrf: 'c', cookie: 'k=v' }); old.client.fetch = auth.client.fetch;
+  const q = (await toLive(old)).profile; assert.equal(q.noName, true); assert.equal(q.cls, null); assert.ok(!/תלמיד/.test(q.name));
 });
 
 test('client: fetch is called on its own (a browser\'s fetch throws "Illegal invocation" when called as a method)', async () => {

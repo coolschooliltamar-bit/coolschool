@@ -43,8 +43,9 @@ export async function call(path, body = {}) {
     case 'shahaf/disconnect': sh.shahaf = null; return { ok: true };
     case 'adopt': {                       // a session from Mashov's own login page (the native login screen)
       const a = new AuthManager({ external: true }, { client: new MashovClient() });
-      a.adopt({ userId: body.userId, csrf: body.csrf, cookie: body.cookie || '', role: body.role, kids: body.kids || [], ownId: body.ownId || null, ownName: body.ownName || null });
-      if (!sh.auth || !sh.auth.client.session || sh.auth.client.session.userId !== body.userId) { sh.shahaf = null; sh.shahafSite = undefined; }   // another student: not their Shahaf
+      a.adopt({ userId: body.userId, csrf: body.csrf, cookie: body.cookie || '', login: body.login || null, role: body.role, kids: body.kids || [], ownId: body.ownId || null, ownName: body.ownName || null });
+      if (/^\d{5,9}$/.test(String(body.tz || ''))) a.client.session.tz = String(body.tz);   // a username to offer for Shahaf, as in server.js
+      if (!sh.auth || !sh.auth.client.session || sh.auth.client.session.userId !== a.client.session.userId) { sh.shahaf = null; sh.shahafSite = undefined; }   // another student: not their Shahaf
       sh.auth = a; sh.other = null; return { ok: true };
     }
     case 'justify': if (!sh.auth) throw new Error('לא מחוברים למשוב'); return sendJustifications(forStudent(sh.auth, body.student), body);

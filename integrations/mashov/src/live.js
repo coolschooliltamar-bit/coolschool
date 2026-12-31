@@ -127,7 +127,7 @@ async function studentLive(auth, { now = new Date(), days = 14 } = {}) {
   const s = auth.client.session || {};
   // school (סמל מוסד) and class: for the class timetables (aluma/js/timetable-file.js); teacher / userType: who may upload one
   const cls = s.cls && s.cls.code && s.cls.num ? `${s.cls.code}׳${s.cls.num}` : null;
-  return { profile: { sub: `mashov-${String(s.userId || 'user').slice(0, 12)}`, name: s.name || 'תלמיד/ה במשוב', email: '',
+  return { profile: { sub: `mashov-${String(s.userId || 'user').slice(0, 12)}`, name: s.name || 'חשבון משוב', noName: !s.name, email: '',
       school: s.semel || (auth.cfg && auth.cfg.schoolId ? String(auth.cfg.schoolId) : null), cls, teacher: !!s.teacher, userType: s.userType ?? null, schoolUserType: s.schoolUserType ?? null },
     courses: subjects.map((name, i) => ({ id: `ms-${i}`, name, section: '', link: null, role: 'student' })),
     grades: g, assignments: a, announcements: ann, events, attendance, behaviour, justifyReasons: reasons, errors, fetchedAt };

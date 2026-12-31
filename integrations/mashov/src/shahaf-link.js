@@ -23,7 +23,7 @@ export const classGuess = cls => (cls && cls.code && cls.num ? `${cls.code}׳${c
 export function details(state) {
   const a = state.auth, cfg = (a && a.cfg) || {}, s = (a && a.client.session) || {};
   const have = {
-    schoolId: cfg.schoolId ? String(cfg.schoolId) : null,
+    schoolId: cfg.schoolId ? String(cfg.schoolId) : (s.semel || null),   // an SMS / Ministry login: from Mashov's login answer
     username: cfg.username ? String(cfg.username) : (s.tz || null),
     password: !!cfg.password,
     cls: classGuess(s.cls),
