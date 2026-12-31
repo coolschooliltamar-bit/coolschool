@@ -12,6 +12,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   const root = path.join(dir, 'assets/public'), has = f => fs.existsSync(path.join(root, f));
   const index = has('index.html') ? fs.readFileSync(path.join(root, 'index.html'), 'utf8') : '';
   ok(/window\.ALUMA_MASHOV = true/.test(index) && /<base href="aluma\/">/.test(index), "the app's own start page (Mashov on, base aluma/) – not the public site's page");
+  const beta = process.env.ALUMA_BETA === '1'; ok(/window\.ALUMA_BETA = true/.test(index) === beta, `אלומה נסיונות: ${beta}`);
   const want = process.argv[3], own = (index.match(/window\.ALUMA_APP = \{ app: 'android', version: '([\d.]+)' \}/) || [])[1];
   ok(!!own && (!want || own === want), `the page knows the app's version (settings → עדכונים): ${own || 'none'}`);
   for (const f of ['vendor/pdf.min.js', 'vendor/pdf.worker.min.js', 'vendor/mammoth.browser.min.js', 'aluma/js/app.js', 'aluma/ocr/heb.traineddata', 'aluma/ocr/worker.min.js', 'aluma/ocr/tesseract-core-simd-lstm.wasm.js', 'aluma/js/mashov-direct.js', 'integrations/mashov/src/auth.js', 'integrations/mashov/src/client.js', 'integrations/mashov/src/live.js', 'integrations/mashov/src/shahaf-link.js', 'integrations/shahaf/src/client.js', 'integrations/shahaf/src/parse.js', 'integrations/shahaf/src/site.js', 'integrations/shahaf/src/html.js'])

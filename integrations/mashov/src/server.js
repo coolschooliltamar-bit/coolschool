@@ -31,8 +31,8 @@ export function alumaMashovPage(dir = ALUMA_DIR) {
   const html = readFileSync(join(dir, 'index.html'), 'utf8');
   const head = '<meta charset="UTF-8">';
   if (!html.includes(head)) throw new Error('aluma/index.html: <meta charset> not found');
-  return html.replace(head, `${head}\n<base href="/aluma/">\n<script>window.ALUMA_NO_GOOGLE = true; window.ALUMA_MASHOV = true;${appVersion()}${pilotVariant()}</script>`)
-    .replace(/<title>[^<]*<\/title>/, '<title>אלומה · משוב</title>')
+  return html.replace(head, `${head}\n<base href="/aluma/">\n<script>window.ALUMA_NO_GOOGLE = true; window.ALUMA_MASHOV = true;${appVersion()}${pilotVariant()}${process.env.ALUMA_BETA === '1' ? ' window.ALUMA_BETA = true;' : ''}</script>`)
+    .replace(/<title>[^<]*<\/title>/, process.env.ALUMA_BETA === '1' ? '<title>אלומה נסיונות</title>' : '<title>אלומה · משוב</title>')
     .replace("var K = 'aluma-ver';", "var K = 'aluma-ver-mashov';")
     .replace(/<div class="proto-banner">[^<]*<\/div>/, '<div class="proto-banner">אלומה עם משוב · רצה רק על המחשב הזה · הסיסמה לא נשמרת</div>');
 }

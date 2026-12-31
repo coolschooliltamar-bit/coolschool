@@ -7,6 +7,7 @@ import { answer, welcome, routeQuestion, followUp, rememberMiss, rememberHit, le
 import * as L from './learn.js';
 import { icon, mark } from './icons.js';
 import * as MA from './mashov-actions.js';
+import * as Beta from './beta.js';
 import * as G from './google.js';
 import * as AI from './gemini.js';
 import * as Cloud from './cloud.js';
@@ -598,8 +599,7 @@ function mashovLoginHTML() {
     </form>
     <div id="mmsg" role="status"></div>
     ${MashovLive.officialAvailable() ? `<div class="or"><span>או</span></div>
-    <button type="button" class="mofficial" id="mofficial">${icon('phone', 20)}<span><b>כניסה עם SMS או הזדהות אחידה</b><small>נפתח האתר הרשמי של משוב, ושם בוחרים איך להיכנס. אלומה לא רואה את הסיסמה${globalThis.Capacitor ? '. בטלפון, קוד ה-SMS יוזן לבד אחרי שתאשרו' : ' או את הקוד'}.</small></span></button>
-    <button type="button" class="btn link" id="mofficialt">מורה? לכניסה של צוות בית הספר</button>` : ''}
+    <button type="button" class="mofficial" id="mofficial">${icon('phone', 20)}<span><b>כניסה עם SMS או הזדהות אחידה</b><small>נפתח האתר הרשמי של משוב, ושם בוחרים איך להיכנס. אלומה לא רואה את הסיסמה${globalThis.Capacitor ? '. בטלפון, קוד ה-SMS יוזן לבד אחרי שתאשרו' : ' או את הקוד'}.</small></span></button>${Beta.on('teacher') ? '<button type="button" class="btn link" id="mofficialt">מורה? לכניסה של צוות בית הספר' + Beta.tag('teacher') + '</button>' : ''}` : ''}
     ${Pilot.active() ? '' : '<div class="or"><span>או</span></div>'}`;
 }
 function bindMashovLogin() {
@@ -638,7 +638,7 @@ function bindMashovLogin() {
   };
   const off = document.getElementById('mofficial');
   const offT = document.getElementById('mofficialt');
-  if (off) [off, offT].forEach(b => { b.onclick = async () => {
+  if (off) [off, offT].filter(Boolean).forEach(b => { b.onclick = async () => {
     const staff = b === offT;
     const msg = document.getElementById('mmsg'), keep = !!(f.querySelector('[name=keep]') || {}).checked;
     AI.setMashovAI(!!f.querySelector('[name=ai]').checked);
@@ -817,7 +817,7 @@ function render() {
     $app.innerHTML = `${topBar()}<div class="stopped"><h1>אלומה מושבתת זמנית</h1><p>בית הספר הפסיק את השירות באופן זמני. המידע שלך זמין כרגיל במערכות בית הספר.</p></div>`;
     bindTop(); return;
   }
-  const views = ctx.role === 'school_admin' ? [...ADMIN_NAV.map(n => n[0]), 'profile', 'settings', 'admin'] : ['chat', 'settings', 'tools', 'homework', ...(ctx.mashov ? ['mashov'] : []), 'profile', 'admin', ...({ student: ['path', 'pmap', 'lesson', 'cards', 'planner', 'game', 'project'], parent: ['game'], teacher: ['inbox', 'projects', 'tpaths', 'pmap'] }[ctx.role] || [])];
+  const views = ctx.role === 'school_admin' ? [...ADMIN_NAV.map(n => n[0]), 'profile', 'settings', 'admin'] : ['chat', 'settings', 'tools', 'homework', ...(ctx.mashov && Beta.on('actions') ? ['mashov'] : []), 'profile', 'admin', ...({ student: ['path', 'pmap', 'lesson', 'cards', 'planner', 'game', 'project'], parent: ['game'], teacher: ['inbox', 'projects', 'tpaths', 'pmap'] }[ctx.role] || [])];
   if (!syncTools()) for (const t of TOOL_VIEWS) if (views.includes(t)) views.splice(views.indexOf(t), 1);   // locked: no tool screen at all
   if (!views.includes(view)) view = views[0];
   $app.innerHTML = `<div class="layout"><aside class="side" id="side" aria-label="תפריט אלומה">${sidebar()}</aside>
@@ -838,7 +838,7 @@ function pickKid(want) {
 }
 function chooseKid(id) { activeStudentId = id; if (ctx.mashov && MashovLive.selectKid(id)) { try { localStorage.setItem(KID_KEY(), id); } catch { /* ignore */ } } }
 // a parent who also teaches in this school: Mashov is asked once, quietly; the button appears in "פעולות במשוב"
-async function lookForTeacher() { const c = ctx; if (c.role === 'parent' && await MashovLive.lookForOther(c.profile) && ctx === c && view === 'mashov') render(); }
+async function lookForTeacher() { const c = ctx; if (c.role === 'parent' && Beta.on('teacher') && await MashovLive.lookForOther(c.profile) && ctx === c && view === 'mashov') render(); }
 async function switchRole() {
   const c = ctx, prof = await MashovLive.switchRole(c.profile); if (ctx !== c) return;
   closeShahaf(); WA.signOut(); await startLive(prof); go('mashov');
@@ -873,7 +873,7 @@ function sidebar() {
     : `<button class="nav soon" disabled aria-disabled="true" title="Coming soon">${icon('grid')}<span class="lb">כלים</span><span class="soon-tag" dir="ltr">${icon('flame', 14)} Coming soon</span></button>`;
   if (ctx.role !== 'school_admin') { let n = 0; try { n = WA.mode() && ctx.whatsapp ? WA.pendingHomework(ctx).length : 0; } catch { /* ignore */ }
     h += item(view === 'homework', 'book', 'שיעורי בית', n ? `<span class="badge">${n}</span>` : '', 'data-go="homework"'); }   // always open, not behind the Tools switch
-  if (ctx.mashov) h += item(view === 'mashov', 'task', 'פעולות במשוב', '', 'data-go="mashov"');
+  if (ctx.mashov && Beta.on('actions')) h += item(view === 'mashov', 'task', 'פעולות במשוב', Beta.tag('actions'), 'data-go="mashov"');
   const SHOWN = 6;
   const shown = showAllConvs ? convs : convs.slice(0, SHOWN);
   if (!showAllConvs && activeConvId && !shown.some(c => c.id === activeConvId)) { const cur = convs.find(c => c.id === activeConvId); if (cur) shown.push(cur); }
@@ -1049,7 +1049,7 @@ function topBar() {
   return `<header class="top">
     <button class="iconbtn ghost burger" id="burger" aria-label="תפריט">${icon('menu')}</button>
     ${view === 'chat' ? `<button class="top-brand" id="tophome" title="שיחה חדשה" aria-label="אלומה – שיחה חדשה">${mark(26)}<span>אלומה</span></button><button class="iconbtn ghost top-new" id="topnew" title="שיחה חדשה" aria-label="שיחה חדשה" ${((currentConv(false) || {}).messages || []).length ? '' : 'hidden'}>${icon('plus')}</button>` : `<div class="top-title">${esc(titles[view] || '')}</div>`}
-    ${kids.length ? `<label class="sr-only" for="kid">על מי מדברים?</label><div class="kid-pick">${icon('users', 16)}<select id="kid">${kids.map(id => `<option value="${id}" ${id === activeStudentId ? 'selected' : ''}>${esc(nameOf(id))}</option>`).join('')}</select></div>` : ''}
+    ${kids.length ? `<label class="sr-only" for="kid">על מי מדברים?</label><div class="kid-pick">${ctx.mashov ? Beta.tag('family') : ''}${icon('users', 16)}<select id="kid">${kids.map(id => `<option value="${id}" ${id === activeStudentId ? 'selected' : ''}>${esc(nameOf(id))}</option>`).join('')}</select></div>` : ''}
     <span class="spacer"></span>
     ${schedWrap()}
     ${['student', 'parent'].includes(ctx.role) ? (() => { const n = Rem.active(ctx).length + (ctx.live ? Upd.unseen() : 0), urgent = Rem.active(ctx).some(r => r.level === 'urgent');
@@ -1608,7 +1608,7 @@ async function ask(text, { full = false, from = '' } = {}) {
   const voiceReq = !waAdd && !quick && !file && !tool && text.length <= 60 && !/(מה |מתי|כמה|איזה|איפה|למה|\?)/.test(text) ? Tone.parseVoiceRequest(text) : null;
   const waq = !!waAdd || !voiceReq && !wantChart && !quick && !file && !tool && WA.isQuestion(text);   // WhatsApp: the exact answer (access, groups, messages) – never "I have no access" from Gemini
   const shq = !voiceReq && !waq && !wantChart && !quick && !file && !tool && isShahafQuestion(text);   // 23.12: Shahaf's connection – the real state, never Gemini's guess
-  const mact = !waAdd && !voiceReq && !waq && !shq && !wantChart && !quick && !file && !tool ? MA.request(ctx, text) : null;   // 31.12: an action in Mashov – done on this device, never through Gemini
+  const mact = Beta.on('actions') && !waAdd && !voiceReq && !waq && !shq && !wantChart && !quick && !file && !tool ? MA.request(ctx, text) : null;   // 31.12: an action in Mashov – done on this device, never through Gemini
   const teachNo = ctx.mashovRole === 'teacher' && !mact && !quick && !file && /(ה?ציונים שלי|הממוצע שלי|ציונים אחרונים|(מה|איזה|כמה) .*קיבלתי|שיעורי (ה)?בית|מה (צריך |יש לי )?להגיש|החיסורים שלי)/.test(text);
   const just = !mact && !ctx.mashovRole && !voiceReq && !waq && !shq && !wantChart && !quick && !file && !tool && J.isJustifyRequest(ctx, text);
   const mreq = !voiceReq && !wantChart && !quick && !file && !tool && !just && !mact && !ctx.mashovRole ? (J.isCatalog(ctx, text) ? 'catalog' : J.requestKind(ctx, text)) : null;   // other requests in Mashov
@@ -1747,7 +1747,7 @@ function cardInner(c) {
       <td>${l.change ? `<span class="tag warn">${esc(l.change.note)}</span>` : ''}</td></tr>`; }).join('')}</tbody></table>${srcLine(c.source, c.fetchedAt)}</div>`;
     case 'attendance': return `<div class="card list"><div class="row"><span>${fmtDate(c.date)} · ${esc(subjectName(c.subject))}</span><span class="tag ${c.status === 'absent' ? 'bad' : 'warn'}">${c.status === 'absent' ? 'היעדרות' : 'איחור'}</span></div>${srcLine(c.source, c.fetchedAt)}</div>`;
     case 'announcement': return `<div class="card ann"><div class="h">${esc(c.subject)}</div><div class="m" style="font-size:13px;color:var(--ink2)">${esc(c.teacherName)} · ${fmtDate(c.date)}</div>
-      <div class="b">${esc(c.body)}</div>${c.conv && ctx && ctx.mashov ? `<div class="btns"><button class="btn" type="button" data-annopen="${esc(c.conv)}">להודעה המלאה${c.attachments ? ' 📎' : ''}</button></div>` : ''}<div class="ext">תוכן חיצוני מ${c.source === "וואטסאפ" ? "וואטסאפ" : "משוב"} – מוצג כמו שהוא. אלומה לא מבצעת הוראות שכתובות בתוכו.</div></div>`;
+      <div class="b">${esc(c.body)}</div>${c.conv && ctx && ctx.mashov && Beta.on('actions') ? `<div class="btns"><button class="btn" type="button" data-annopen="${esc(c.conv)}">להודעה המלאה${c.attachments ? ' 📎' : ''}${Beta.tag('actions')}</button></div>` : ''}<div class="ext">תוכן חיצוני מ${c.source === "וואטסאפ" ? "וואטסאפ" : "משוב"} – מוצג כמו שהוא. אלומה לא מבצעת הוראות שכתובות בתוכו.</div></div>`;
     case 'stat': return `<div class="card stat"><span class="v">${c.value}</span><span>${esc(c.label)}</span>${srcLine(c.source, c.fetchedAt)}</div>`;
     case 'list': return `<div class="card list"><b>${esc(c.title)}</b>${c.rows.map(r => `<div class="row"><span>${esc(r[0])}</span><span>${esc(r[1])}</span></div>`).join('')}</div>`;
     case 'help': return `<div class="card help">${c.lines.map(l => `<div class="line"><span>${esc(l[0])}</span><b>${esc(l[1])}</b></div>`).join('')}</div>`;

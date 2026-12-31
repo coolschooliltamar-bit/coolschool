@@ -1,8 +1,8 @@
 // 31.12: the actions in Mashov from Aluma's screens – student, parent of two, teacher, and one person with both roles.
-// Invented accounts only (mock.js MOCK_USERS). One fresh server: MASHOV_MOCK=1 MASHOV_MOCK_CHANGES=1 node src/server.js
-// Usage: node test/mashov-actions.e2e.cjs <screenshot dir> [student|file|parent|teacher|both] (PORT = another server, to run the parts together)
+// Invented accounts only (mock.js MOCK_USERS). One fresh server: ALUMA_BETA=1 MASHOV_MOCK=1 MASHOV_MOCK_CHANGES=1 node src/server.js
+// Usage: node test/mashov-actions.e2e.cjs <screenshot dir> [student|file|parent|teacher|both|regular] (PORT = another server, to run the parts together)
 const { chromium } = require('playwright'); const path = require('path'), fs = require('fs'), os = require('os');
-const PORT = process.env.PORT || 8790, ONLY = process.argv[3] || 'all', want = n => ['all', n].includes(ONLY);   // student | file | parent | teacher | both
+const PORT = process.env.PORT || 8790, ONLY = process.argv[3] || 'all', want = n => ['all', n].includes(ONLY);   // student | file | parent | teacher | both; 'regular' = a server WITHOUT ALUMA_BETA
 const URL_ = `http://localhost:${PORT}/aluma-mashov/`, dir = process.argv[2] || os.tmpdir();
 let fails = 0; const ok = (c, m, x = '') => { console.log((c ? 'ok   ' : 'FAIL ') + m + (c ? '' : ' ' + x)); if (!c) fails++; };
 (async () => {
@@ -24,7 +24,7 @@ let fails = 0; const ok = (c, m, x = '') => { console.log((c ? 'ok   ' : 'FAIL '
   let p, a;
   if (want('student')) {
   p = await open('000000018');
-  await page(p); ok((await p.locator('.ma-tab').allInnerTexts()).map(s => s.trim()).join('|') === 'הודעות|בקשות הצדקה|התנהגות ושינויי מערכת', 'student: only a student\'s sections');
+  await page(p); ok((await p.locator('.ma-tab').allInnerTexts()).map(s => s.trim()).join('|') === 'הודעות|בקשות הצדקה|התנהגות ושינויי מערכת', 'student: only a student\'s sections'); ok(await p.locator('.ma-page h2 .beta-tag').count() === 1 && await p.title() === 'אלומה נסיונות', 'marked בטא, in the app אלומה נסיונות');
   await p.locator('.ma-item').first().click(); await p.waitForSelector('.ma-msg');
   ok(/להביא כובע ומים & כריך/.test(await text(p)) && !(await p.evaluate(() => window.__evil)), 'the full message, and nothing in it ran');
   ok(await p.locator('.ma-text a[href="https://example.org/tiyul"]').count() === 1, 'a link in it can be opened');
@@ -92,6 +92,14 @@ let fails = 0; const ok = (c, m, x = '') => { console.log((c ? 'ok   ' : 'FAIL '
   ok(await p.locator('[data-matab=lessons]').count() === 1 && !(await p.locator('#kid').count()), 'parent → teacher'); await shot(p, 'both');
   await p.click('#marole'); await p.waitForSelector('#kid'); ok(await p.locator('[data-matab=activities]').count() === 1, 'and back');
   await p.context().close();
+  }
+  // the regular app: none of it (aluma/js/beta.js) – run with a server that has no ALUMA_BETA
+  if (ONLY === 'regular') {
+    p = await open('222222226'); ok(!(await p.locator('#kid, [data-go=mashov], .beta-tag').count()), 'regular: no actions, no child picker, no mark');
+    a = await ask(p, 'מה ההודעות?'); ok(!(await p.locator('[data-annopen], .mact').count()), 'regular: message cards as before'); a = await ask(p, 'ציונים אחרונים'); ok(/מבחן/.test(a), 'regular: grades as before', a);
+    a = await ask(p, 'תשלחי הודעה למורה'); ok(/לא שולחת הודעות חופשיות/.test(a), 'regular: says what it said before', a);
+    a = await ask(p, 'יש שינויים במערכת?'); ok(!/דורית/.test(a), 'regular: no Mashov changes', a); await p.context().close();
+    const c = await b.newContext(), r = await (await c.newPage()).request.post(`http://localhost:${PORT}/api/mashov/login`, { data: { username: '333333334', password: 'x', app: 'students' } }); ok(!r.ok(), 'regular: the staff login is not tried'); await c.close();
   }
   ok(!outside.some(x => /דמיוני|להביא כובע/.test(x)), 'no message text or student name was sent anywhere else');
   ok(!errors.length, 'no page errors', errors.join(' | ')); await b.close(); console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

@@ -4,8 +4,16 @@
 ; Built by make-exe.sh. Defines: VERSION, PAYLOAD (a .7z of the app folder), OUT, ICON, PLUGINS.
 Unicode true
 !addplugindir "${PLUGINS}"
-Name "אלומה"
-Caption "אלומה"
+; "אלומה נסיונות" (-DBETA): its own folder, name and lock, next to the regular one
+!ifdef BETA
+  !define APPNAME "אלומה נסיונות"
+  !define FOLDER "AlumaBetaApp"
+!else
+  !define APPNAME "אלומה"
+  !define FOLDER "AlumaApp"
+!endif
+Name "${APPNAME}"
+Caption "${APPNAME}"
 OutFile "${OUT}"
 Icon "${ICON}"
 RequestExecutionLevel user
@@ -13,11 +21,11 @@ CRCCheck off
 SetCompress off
 AutoCloseWindow true
 ShowInstDetails nevershow
-BrandingText "אלומה ${VERSION}"
+BrandingText "${APPNAME} ${VERSION}"
 !include LogicLib.nsh
 !include FileFunc.nsh
 !include WinMessages.nsh
-!define ROOT "$LOCALAPPDATA\AlumaApp"
+!define ROOT "$LOCALAPPDATA\${FOLDER}"
 !define DIR "${ROOT}\app-${VERSION}"
 Page instfiles "" onShow
 LoadLanguageFile "${NSISDIR}\Contrib\Language files\Hebrew.nlf"
@@ -41,10 +49,10 @@ Function .onInit
     Quit
   ${EndIf}
   ; another double-click while the first one is still unpacking → only show that window
-  System::Call 'kernel32::CreateMutex(p 0, i 0, t "AlumaUnpack") p .r1 ?e'
+  System::Call 'kernel32::CreateMutex(p 0, i 0, t "${FOLDER}Unpack") p .r1 ?e'
   Pop $0
   ${If} $0 = 183
-    FindWindow $1 "#32770" "אלומה"
+    FindWindow $1 "#32770" "${APPNAME}"
     ${If} $1 <> 0
       ShowWindow $1 ${SW_RESTORE}
       System::Call 'user32::SetForegroundWindow(p r1)'

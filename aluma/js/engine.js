@@ -2,6 +2,7 @@
 // It understands Hebrew questions with simple patterns, calls the SAME permission-checked tools the AI
 // would call, and builds every fact in the answer from tool results (spec 04 "grounding").
 // Behaviour rules follow spec 18.
+import * as Beta from './beta.js';
 import { SUBJECTS, STUDENTS, TEACHERS, CLASSES, subjectName, NOW, dayOffset } from './data.js';
 import * as T from './tools.js';
 import { g, Forbidden } from './auth.js';
@@ -234,8 +235,10 @@ function route(ctx, t, raw, activeStudentId, convo) {
   if (ctx.live) {
     const mashov = Array.isArray(LIVE.attendance);   // a Mashov account has attendance and a timetable
     if (mashov && /(תנסח|תכתוב|תכתבי|תשלח|תשלחי|למורה|למחנ[כך])/.test(t) && !/(הצדק|פטור|הארכה|ערעור|תוספת זמן|יציאה מוקדמת|פגישה|שיחה)/.test(t))
-      return reply('הודעה דרך משוב כותבים ב"פעולות במשוב" ← הודעות (או כותבים לי "תשלחי הודעה למורה"). היא נשלחת רק אחרי שתראו אותה ותאשרו.',
+      if (Beta.on('actions')) return reply('הודעה דרך משוב כותבים ב"פעולות במשוב" ← הודעות (או כותבים לי "תשלחי הודעה למורה"). היא נשלחת רק אחרי שתראו אותה ותאשרו.',
         { chips: ['תשלחי הודעה למורה', 'תבקשי הצדקה על החיסורים', 'לקבוע שיחה עם המחנכת'] });
+      else return reply('מחשבון משוב אני לא שולחת הודעות חופשיות למורים – אותן שולחים ב"הודעות" במשוב. בקשות אני כן מכינה: הצדקה על חיסור (נשלחת למשוב אחרי האישור שלך), פטור, הארכה, ערעור ושיחה עם המחנכת.',
+        { chips: ['תבקשי הצדקה על החיסורים', 'תבקשי הארכה בהגשה', 'לקבוע שיחה עם המחנכת'] });
     if (!mashov && (/(היעדר|נוכחות|איחור)/.test(t) || (!LIVE.events && /(מערכת|מחר|היום|שיעור)/.test(t) && !/(להגיש|מטל|ציון|ממוצע|הודע)/.test(t))))
       return reply('הנוכחות ומערכת השעות מגיעות ממשוב, שעוד לא מחובר. אפשר לחבר את Google Calendar בהגדרות כדי לראות את היומן.', { chips: ['מה להגיש השבוע?', 'ציונים אחרונים', 'מה ההודעות?'] });
     if (/(תנסח|תכתוב|תכתבי|תשלח|תשלחי|למורה|למחנ[כך])/.test(t) && !LIVE.teachers.length)

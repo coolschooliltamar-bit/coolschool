@@ -8,5 +8,5 @@ Z="$(find "$C" -path '*7zip*' -type f \( -name 7zz -o -name 7za \) -path '*linux
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 ( cd "$SRC" && "$Z" a -bd -bso0 -mx=9 -m0=LZMA2 -mf=BCJ -mtc=off -mtm=off -mta=off "$T/app.7z" . )
 rm -f "$OUT"
-NSISDIR="${NSIS%/}" "$NSIS/linux/makensis" -V2 -INPUTCHARSET UTF8 "-DVERSION=$V" "-DPAYLOAD=$T/app.7z" "-DOUT=$OUT" "-DICON=$ICON" "-DPLUGINS=$PLUG" "$HERE/aluma-exe.nsi"
+NSISDIR="${NSIS%/}" "$NSIS/linux/makensis" -V2 -INPUTCHARSET UTF8 ${ALUMA_BETA:+-DBETA} "-DVERSION=$V" "-DPAYLOAD=$T/app.7z" "-DOUT=$OUT" "-DICON=$ICON" "-DPLUGINS=$PLUG" "$HERE/aluma-exe.nsi"
 echo "✓ $OUT ($(du -m "$OUT" | cut -f1) MB)"

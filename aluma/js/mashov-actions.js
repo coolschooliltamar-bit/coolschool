@@ -5,6 +5,7 @@
 //  - texts and names shown here (messages, a class) are never put into the conversation, so they never reach Gemini;
 //  - everything from outside is escaped: it is shown as it is, never run.
 import { icon } from './icons.js';
+import * as Beta from './beta.js';
 import * as M from './mashov-live.js';
 import { LIVE } from './google.js';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -65,7 +66,7 @@ let tab = null;
 export function render(v, ctx, { kid, kidName, onRole } = {}) {
   const keys = sectionsFor(ctx); if (!keys.includes(tab)) tab = keys[0];
   const other = M.otherRole((ctx.userId || '').replace(/^g-/, '')) === 'yes';
-  v.innerHTML = `<section class="panel ma-page"><h2 class="ph">${icon('task', 20)} פעולות במשוב</h2>
+  v.innerHTML = `<section class="panel ma-page"><h2 class="ph">${icon('task', 20)} פעולות במשוב${Beta.tag('actions')}</h2>
     ${other ? `<div class="btns"><button class="btn" id="marole" type="button">${icon('users', 16)} ${roleOf(ctx) === 'teacher' ? 'מעבר לחשבון ההורה' : 'מעבר לחשבון המורה'}</button><span id="marolem"></span></div>` : ''}
     <div class="ma-tabs" role="tablist">${keys.map(k => `<button class="ma-tab ${k === tab ? 'on' : ''}" role="tab" aria-selected="${k === tab}" data-matab="${k}" type="button">${icon(SECTIONS[k].icon, 16)} ${esc(SECTIONS[k].title)}</button>`).join('')}</div>
     ${kidName && tab !== 'messages' ? hint(`על <b>${esc(kidName)}</b>. ילד אחר בוחרים למעלה.`) : ''}<div id="mabody"></div></section>`;
@@ -75,6 +76,8 @@ export function render(v, ctx, { kid, kidName, onRole } = {}) {
 }
 export function mount(el, ctx, section, o = {}) {
   if (M.offline) { el.innerHTML = hint('אין אינטרנט, אז אי אפשר לפנות למשוב עכשיו. אפשר לנסות שוב כשהחיבור יחזור.'); return; }
+  // inside the chat: the mark above the block (it has its own box, so redrawing the block keeps it)
+  if (el.classList.contains('mact') && Beta.tag('actions')) { el.innerHTML = `<div class="ma-beta">${Beta.tag('actions')}</div><div></div>`; el = el.lastElementChild; }
   ({ messages, requests, behaviour, activities, lessons })[section](el, ctx, o);
 }
 const wait = (el, t = 'טוענת ממשוב…') => { el.innerHTML = hint(t); };

@@ -1446,3 +1446,5 @@ html.floating .lockscreen { inset: auto 10px 10px; border: 1px solid var(--line)
 .ma-stu { flex-direction: row; flex-wrap: wrap; align-items: center; } .ma-stu > b { flex: 1 1 120px; } .ma-marks, .ma-extra { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .ma-row .chip.on { background: var(--gold); border-color: var(--gold); color: #14161F; font-weight: 700; }
 .ma-file { position: relative; }
+.beta-tag { display: inline-block; font-size: 11px; font-weight: 700; line-height: 1.5; padding: 0 7px; border-radius: 999px; background: #7C5CFC; color: #fff; vertical-align: middle; white-space: nowrap; }
+.ma-beta { text-align: end; margin-bottom: 4px; }

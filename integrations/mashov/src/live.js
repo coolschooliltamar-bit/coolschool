@@ -92,7 +92,7 @@ async function studentLive(auth, { now = new Date(), days = 14 } = {}) {
   for (const ch of moved.values()) {
     const d = new Date(`${ch.day}T00:00:00`); if (isNaN(d) || d < today || !ch.group || ch.kind === 'cancelled') continue;
     const b = list(bells).find(x => Number(x.lessonNumber ?? x.lesson) === ch.lesson) || {};
-    events.push({ title: ch.group, start: at(d, b.startTime) || d.toISOString(), end: at(d, b.endTime), allDay: !b.startTime, location: '', lesson: ch.lesson, teacher: ch.teacher, mchange: changeOf(ch) });
+    events.push({ title: ch.group, start: at(d, b.startTime) || d.toISOString(), end: at(d, b.endTime), allDay: !b.startTime, location: '', lesson: ch.lesson, teacher: ch.teacher, madded: true, mchange: changeOf(ch) });
   }
   events.sort((p, q) => p.start.localeCompare(q.start));
 

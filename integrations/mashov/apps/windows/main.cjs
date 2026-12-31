@@ -8,7 +8,11 @@ const { pathToFileURL } = require('node:url');
 process.env.ALUMA_VERSION = require('./package.json').version || '';   // shown in settings → עדכונים (server.js writes it into the page)
 process.env.ALUMA_DIR = path.join(__dirname, 'aluma');
 process.env.ALUMA_VARIANT = require('./package.json').alumaVariant || '';   // the pilot: R (drawn on the device), A or B; written by build-apps.sh
-const PORT = 47890;            // fixed, so the app's saved settings (school, theme, chats) stay between launches
+// "אלומה נסיונות" (build-apps.sh, ALUMA_BETA=1): its own data folder, port and lock – it runs next to the regular Aluma and never touches it
+const BETA = require('./package.json').alumaBeta === true; if (BETA) process.env.ALUMA_BETA = '1';
+if (BETA) { app.setName('Aluma Beta'); app.setPath('userData', path.join(app.getPath('appData'), 'Aluma Beta')); }
+const NAME = BETA ? 'אלומה נסיונות' : 'אלומה';
+const PORT = BETA ? 47891 : 47890;            // fixed, so the app's saved settings (school, theme, chats) stay between launches
 
 const FIRST = app.requestSingleInstanceLock();   // Aluma is open already → this start only brings its window forward
 if (!FIRST) app.exit(0);                         // exit, not quit: quit still ran start() here
@@ -122,7 +126,7 @@ const dropParked = slot => { if (SLOT_RX.test(String(slot))) { try { fs.rmSync(p
 const verOf = name => { const m = String(name).match(/^aluma-windows(?:[_ -]v?(\d+(?:\.\d+)*))?(?: ?\(\d+\))?$/i); return m ? (m[1] || '0').split('.').map(Number) : null; };
 const older = (a, b) => { for (let i = 0; i < Math.max(a.length, b.length); i++) { const x = a[i] || 0, y = b[i] || 0; if (x !== y) return x < y; } return false; };
 async function removeOldCopies() {
-  if (!app.isPackaged) return [];
+  if (!app.isPackaged || BETA) return [];
   const appDir = path.dirname(process.execPath), mine = path.dirname(appDir), where = path.dirname(mine);
   const me = app.getVersion().split('.').map(Number), removed = [];
   let names = []; try { names = fs.readdirSync(where); } catch { return removed; }
@@ -138,7 +142,7 @@ async function removeOldCopies() {
 async function start() {
   // the window first (30.12: "I double-click and nothing opens") – then the server and the page; old copies are deleted later, never before the window
   Menu.setApplicationMenu(null);
-  win = new BrowserWindow({ width: 1280, height: 860, minWidth: 380, title: 'אלומה', icon: path.join(__dirname, 'icon.png'), backgroundColor: '#0F1117',
+  win = new BrowserWindow({ width: 1280, height: 860, minWidth: 380, title: NAME, icon: path.join(__dirname, 'icon.png'), backgroundColor: '#0F1117',
     autoHideMenuBar: true, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: path.join(__dirname, 'preload.cjs') } });
   win.on('closed', () => { win = null; });
   setTimeout(() => removeOldCopies().then(r => { if (r.length) console.log('removed older Aluma copies:', r.join(', ')); }).catch(() => {}), 20000);

@@ -5,6 +5,7 @@ const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const [dir, version] = process.argv.slice(2);
 const repo = path.resolve(__dirname, '../../../..'), app = path.join(dir, 'resources', 'app');
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
+const pkg = JSON.parse(fs.readFileSync(path.join(app, 'package.json'), 'utf8')); ok((pkg.alumaBeta === true) === (process.env.ALUMA_BETA === '1'), `אלומה נסיונות: ${pkg.alumaBeta === true}`);
 const hash = f => { try { return crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex'); } catch { return null; } };
 const same = (a, b) => { const x = hash(a); return !!x && x === hash(b); };
 const files = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? files(path.join(d, e.name)).map(f => path.join(e.name, f)) : [e.name]);

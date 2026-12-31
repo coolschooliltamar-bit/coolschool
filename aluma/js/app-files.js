@@ -23,7 +23,7 @@ export const link = v => `${GEMINI_PROXY_URL}/app/file/${encodeURIComponent(v.id
 export const inApp = () => !!(globalThis.Capacitor || globalThis.ALUMA_MASHOV);
 export function installed() {
   const a = globalThis.ALUMA_APP || {};
-  if (!inApp()) return null;
+  if (!inApp() || globalThis.ALUMA_BETA) return null;   // "אלומה נסיונות" is not one of the published versions
   return { app: APPS.includes(a.app) ? a.app : globalThis.Capacitor ? 'android' : 'windows', version: /^\d+(\.\d+)+$/.test(a.version || '') ? a.version : '' };
 }
 const APPS = ['android', 'windows'];

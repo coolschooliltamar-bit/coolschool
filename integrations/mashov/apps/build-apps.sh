@@ -18,6 +18,12 @@ OUT="${ALUMA_OUT:?set ALUMA_OUT}"; mkdir -p "$OUT"
 # the pilot: ALUMA_VARIANT=R → Aluma-pilot.apk, Aluma-Windows-pilot_<version>.zip (A / B = always with / without the buttons → Aluma-A.apk …)
 VAR="${ALUMA_VARIANT:-}"; [[ "$VAR" =~ ^[ABR]?$ ]] || die "ALUMA_VARIANT is R, A, B or empty"
 export ALUMA_VARIANT="$VAR"; S="${VAR:+-$VAR}"; [ "$VAR" != R ] || S="-pilot"
+# "אלומה נסיונות" (31.12): ALUMA_BETA=1 → Aluma-Beta.apk / Aluma-Beta.exe. The same code with aluma/js/beta.js switched on; another
+# app id, name and data folder, so it is installed next to the regular Aluma and never replaces it. Signed with its own key:
+# ALUMA_KEYSTORE=<file> (debug-style: alias androiddebugkey, password android). Use a SEPARATE ALUMA_ANDROID_DIR for it.
+BETA="${ALUMA_BETA:-}"; [[ "$BETA" =~ ^1?$ ]] || die "ALUMA_BETA is 1 or empty"
+[ -z "$BETA" ] || { [ -z "$VAR" ] || die "ALUMA_BETA and ALUMA_VARIANT do not go together"; S="-Beta"; [ "$WHAT" = windows ] || [ -f "${ALUMA_KEYSTORE:-}" ] || die "ALUMA_BETA needs ALUMA_KEYSTORE (the beta app's own key)"; }
+export ALUMA_BETA="$BETA"
 export ANDROID_HOME="${ANDROID_HOME:-/opt/android-sdk}"
 
 # the code that goes in: committed, and stamped (aluma/version.json lists every file with its hash)
@@ -42,6 +48,12 @@ android() {
   cp "$HERE/android/native/"*.java "$A/android/app/src/main/java/il/aluma/app/"
   node "$HERE/android/patch-native.mjs" "$A/android/app" >/dev/null || die "could not add the native entries (manifest / gradle)"
   python3 "$HERE/android/make-icons.py" "$A/android/app/src/main/res" >/dev/null || die "could not make the app icon (python3 + Pillow)"   # Aluma's icon + splash, never Capacitor's default
+  if [ -n "$BETA" ]; then                        # after patch-native: the app id only – the Java package stays il.aluma.app
+    sed -i -E 's/applicationId "il\.aluma\.app[^"]*"/applicationId "il.aluma.app.beta"/' "$G"
+    sed -i -E 's/>אלומה( נסיונות)?</>אלומה נסיונות</' "$A/android/app/src/main/res/values/strings.xml"
+    grep -q 'il.aluma.app.beta' "$G" && [ "$(grep -c 'אלומה נסיונות' "$A/android/app/src/main/res/values/strings.xml")" -ge 2 ] || die "could not make it the beta app"
+    grep -q ALUMA_KEYSTORE "$G" || printf '\nandroid { signingConfigs { debug { storeFile file(System.getenv("ALUMA_KEYSTORE")); storePassword "android"; keyAlias "androiddebugkey"; keyPassword "android" } } }\n' >> "$G"
+  elif grep -q 'il.aluma.app.beta' "$G"; then die "this Android folder is the beta app's – use another ALUMA_ANDROID_DIR"; fi
   ( cd "$A/android" && ./gradlew assembleDebug -q > "$A/gradle.log" 2>&1 ) || { tail -20 "$A/gradle.log"; die "gradle failed (log: $A/gradle.log)"; }
   rm -f "$OUT/Aluma$S.apk"; cp "$A/android/app/build/outputs/apk/debug/app-debug.apk" "$OUT/Aluma$S.apk.check"
   if node "$HERE/android/check-apk.cjs" "$OUT/Aluma$S.apk.check" "$V"; then mv "$OUT/Aluma$S.apk.check" "$OUT/Aluma$S.apk"; echo "✓ $OUT/Aluma$S.apk"
@@ -61,7 +73,7 @@ windows() {
   mkdir -p "$W/app/integrations/shahaf" && cp -r "$REPO/integrations/shahaf/src" "$W/app/integrations/shahaf/"   # server.js imports it (src/shahaf-link.js)
   echo '{ "type": "module", "private": true }' > "$W/app/integrations/shahaf/package.json"
   cp "$HERE/windows/"{main.cjs,preload.cjs,official-preload.cjs} "$W/app/"
-  node -e 'const f=process.argv[1],p=require(f);p.version=process.argv[2];p.alumaVariant=process.argv[3]||"";require("fs").writeFileSync(f,JSON.stringify(p,null,2)+"\n")' "$W/app/package.json" "$V" "$VAR"
+  node -e 'const f=process.argv[1],p=require(f);p.version=process.argv[2];p.alumaVariant=process.argv[3]||"";p.alumaBeta=process.env.ALUMA_BETA==="1";require("fs").writeFileSync(f,JSON.stringify(p,null,2)+"\n")' "$W/app/package.json" "$V" "$VAR"
   ( cd "$W" && rm -rf dist && npx electron-builder --win --x64 > "$W/build.log" 2>&1 ) || { tail -20 "$W/build.log"; die "electron-builder failed (log: $W/build.log)"; }
   rm -rf "$W/dist/Aluma" && cp -r "$W/dist/win-unpacked" "$W/dist/Aluma"
   cp "$HERE/windows/readme-win.txt" "$W/dist/Aluma/קרא-אותי.txt"

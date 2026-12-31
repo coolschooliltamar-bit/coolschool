@@ -5,12 +5,14 @@ import { LIVE } from './google.js';
 import * as TimetableFile from './timetable-file.js';
 import * as Roles from './roles.js';
 import { setLiveKids } from './data.js';
+import * as Beta from './beta.js';
 
 export const ON = globalThis.ALUMA_MASHOV === true;
 
 // in the phone app (ALUMA_DIRECT) there is no local server: the bridge code runs inside the app
 export const DIRECT = globalThis.ALUMA_DIRECT === true;
 async function call(path, body) {
+  if (path === 'login' && body && !Beta.on('teacher')) body = { ...body, app: 'students' };   // the staff's login: only where it is on (js/beta.js)
   if (DIRECT) return (await import('./mashov-direct.js')).call(path, body);
   const ask = async () => { const r = await fetch(`/api/mashov/${path}`, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}); return [r, await r.json().catch(() => ({}))]; };
   // 400 with no reason / marked damaged = the request was broken on its way to the server inside this computer (30.12, the
@@ -132,7 +134,7 @@ export async function useSnap(now = Date.now()) {
   if (!(age >= 0 && age <= SNAP_DAYS * 864e5)) return { stale: true, savedAt: snap.savedAt };
   apply(snap.d); offline = { savedAt: snap.savedAt };
   if (!lastId && /^\d{9}$/.test(snap.id || '')) { lastId = snap.id; keepId(); }   // who this is (for the admin's permissions) – in the encrypted copy only
-  return { profile: snap.d.account || snap.d.profile, savedAt: snap.savedAt };
+  return { profile: whoOf(snap.d), savedAt: snap.savedAt };
 }
 // connect again with what this device kept (the saved login / the kept session): the profile, or null when nothing is kept
 // A hard time limit: in the phone app Mashov's requests go through the native HTTP layer, which ignores the page's
@@ -169,6 +171,9 @@ let lastRaw = null;
 export function reapply() { if (lastRaw) apply(lastRaw); }
 // a parent (31.12): every child has its own data; LIVE is the chosen child's, LIVE.kids has all of them (js/tools.js liveOf)
 let kidNow = null;
+const whoOf = d => (Beta.on('family') && d.account) || d.profile;
+// Mashov's own timetable changes (js/beta.js 'changes'): off → the plain weekly plan
+const eventsOf = list => (Beta.on('changes') || !Array.isArray(list) ? list : list.filter(e => !e.madded).map(e => { if (!e.mchange) return e; const { mchange, ...x } = e; return x; }));
 const childKey = id => `aluma-kid-gender:${id}`;
 export const kidGender = id => { try { const g = localStorage.getItem(childKey(id)); return g === 'm' || g === 'f' ? g : null; } catch { return null; } };
 export function setKidGender(id, g) { try { if (g === 'm' || g === 'f') localStorage.setItem(childKey(id), g); else localStorage.removeItem(childKey(id)); } catch { /* ignore */ } if (lastRaw) apply(lastRaw); }
@@ -178,7 +183,7 @@ export function selectKid(id) { if (!LIVE.kids || !LIVE.kids[id]) return false; 
 function apply(raw) {
   lastRaw = raw; LIVE.kids = null;
   LIVE.account = raw.account || null;
-  if (raw.kids && raw.kids.length) {
+  if (Beta.on('family') && raw.kids && raw.kids.length) {
     const kids = {};
     for (const k of raw.kids) kids[`g-${k.id}`] = { guid: k.guid, name: k.name, cls: k.cls, data: fieldsOf(k.data || raw) };
     LIVE.kids = kids;
@@ -194,7 +199,7 @@ function fieldsOf(raw) {
   return {
     source: 'משוב', calSource: d.calSource || 'משוב (מערכת שעות)', shahaf: d.shahaf || null,
     profile: d.profile, courses: d.courses, grades: d.grades, assignments: d.assignments,
-    announcements: d.announcements, events: d.events, attendance: d.attendance || null, behaviour: d.behaviour || null, justifyReasons: d.justifyReasons || [], teachers: [], errors: d.errors || [], fetchedAt: d.fetchedAt,
+    announcements: d.announcements, events: eventsOf(d.events), attendance: d.attendance || null, behaviour: d.behaviour || null, justifyReasons: d.justifyReasons || [], teachers: [], errors: d.errors || [], fetchedAt: d.fetchedAt,
   };
 }
 // Mashov data in the same shape as Google's live data (google.js LIVE), so every screen of Aluma works with it
@@ -204,7 +209,7 @@ export async function load() {
   apply(d); offline = null; loadedAt = new Date().toISOString();
   classTimetable(d); for (const k of d.kids || []) if (k.data) classTimetable(k.data, d);                                   // the class's timetable from Aluma's server, in the background
   await saveSnap(d);
-  return d.account || d.profile;
+  return whoOf(d);
 }
 
 // the app is open and a refresh found no internet: the data on screen stays, marked as the copy from loadedAt
