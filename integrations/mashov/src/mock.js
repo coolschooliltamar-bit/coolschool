@@ -16,6 +16,7 @@ export function rawFixtures() {
     homework: [
       { lessonId: 11, lessonDate: day(1), lesson: 2, subjectName: 'מתמטיקה', groupName: 'מתמטיקה ט׳2', homework: '<p>דף עבודה 7 – <b>שאלות 1–5</b></p>' },
       { lessonId: 12, lessonDate: day(3), lesson: 4, subjectName: 'אנגלית', homework: 'Read pages 12–14' },
+      { lessonId: 14, lessonDate: day(-2), lesson: 3, subjectName: 'היסטוריה', homework: 'לקרוא עמודים 40–43' },
       { lessonId: 13, lessonDate: day(-20), lesson: 1, subjectName: 'מדעים', homework: 'שיעורי בית ישנים' },
     ],
     timetable: [1, 2, 3, 4, 5].flatMap(d => [

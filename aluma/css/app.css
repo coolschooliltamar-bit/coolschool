@@ -1419,3 +1419,11 @@ html.floating .lockscreen { inset: auto 10px 10px; border: 1px solid var(--line)
 @media (max-width: 640px) { .card.sched tr.cur { background: color-mix(in srgb, var(--gold) 16%, transparent); box-shadow: inset 3px 0 0 var(--gold); border-radius: 8px; } .card.sched tr.cur > td { box-shadow: none; } }
 .wadel { width: min(440px, calc(100vw - 24px)); }
 .wadel .chk { margin: 12px 0; }
+
+/* "חזרתי ממחלה" (js/catchup.js) */
+.card.catchup .cdays { display: flex; flex-wrap: wrap; gap: 6px; }
+.card.catchup .cday { border: 1px solid var(--line); background: var(--card); color: var(--ink2); border-radius: 999px; padding: 6px 12px; font-size: 13.5px; font-family: inherit; min-height: 34px; cursor: pointer; }
+.card.catchup .cday[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: #1d1a12; font-weight: 700; }
+.card.catchup .csec h4 { margin: 4px 0 4px; font-size: 14px; display: flex; align-items: center; gap: 6px; }
+.card.catchup .csec ul { margin: 0; padding-inline-start: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+.card.catchup .csec ul ul { margin-top: 4px; color: var(--ink2); }

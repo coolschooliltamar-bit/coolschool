@@ -24,6 +24,7 @@ import * as Charts from './charts.js';
 import * as Upd from './updates.js';
 import * as Roles from './roles.js';
 import * as J from './justify.js';
+import * as C from './catchup.js';
 import * as WA from './whatsapp-live.js';
 import * as WG from './wa-groups.js';
 import * as WAdd from './wa-add.js';
@@ -1361,6 +1362,7 @@ function aiMsg(res, withChips) {
   d.querySelectorAll('[data-full]').forEach(b => b.onclick = () => { rememberMiss(ctx, res.q); Pilot.count('notit'); ask(res.q, { full: true, from: 'chip' }); });
   d.querySelectorAll('[data-action]').forEach(el => bindAction(el));
   d.querySelectorAll('[data-jcard]').forEach(el => bindJustify(el));
+  d.querySelectorAll('[data-catch]').forEach(el => bindCatchup(el));
   d.querySelectorAll('[data-wacard]').forEach(el => bindWaCard(el, res.cards.find(c => c.id === el.dataset.wacard)));
   d.querySelectorAll('[data-mreq]').forEach(el => bindMreq(el));
   d.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => {
@@ -1570,13 +1572,14 @@ async function ask(text, { full = false, from = '' } = {}) {
   const voiceReq = !waAdd && !quick && !file && !tool && text.length <= 60 && !/(מה |מתי|כמה|איזה|איפה|למה|\?)/.test(text) ? Tone.parseVoiceRequest(text) : null;
   const waq = !!waAdd || !voiceReq && !wantChart && !quick && !file && !tool && WA.isQuestion(text);   // WhatsApp: the exact answer (access, groups, messages) – never "I have no access" from Gemini
   const shq = !voiceReq && !waq && !wantChart && !quick && !file && !tool && isShahafQuestion(text);   // 23.12: Shahaf's connection – the real state, never Gemini's guess
-  const just = !voiceReq && !waq && !shq && !wantChart && !quick && !file && !tool && J.isJustifyRequest(ctx, text);
-  const mreq = !voiceReq && !wantChart && !quick && !file && !tool && !just ? (J.isCatalog(ctx, text) ? 'catalog' : J.requestKind(ctx, text)) : null;   // other requests in Mashov
+  const sick = !voiceReq && !waq && !shq && !wantChart && !quick && !file && !tool && C.isCatchupRequest(ctx, text);   // "חזרתי ממחלה" (js/catchup.js)
+  const just = !sick && !voiceReq && !waq && !shq && !wantChart && !quick && !file && !tool && J.isJustifyRequest(ctx, text);
+  const mreq = !sick && !voiceReq && !wantChart && !quick && !file && !tool && !just ? (J.isCatalog(ctx, text) ? 'catalog' : J.requestKind(ctx, text)) : null;   // other requests in Mashov
   // follow-ups (training 28.12): "ובאנגלית?" after a grade / "ומה הממוצע שם?" → the full question of the same topic (the
   // last fast answer in THIS conversation); the message on screen stays as typed
   const fu = !quick && !file && !tool && !english && !voiceReq && !waq && !shq && lastFast && lastFast.conv === activeConvId ? followUp(lastFast, text) : null;
   const qtext = fu || text;
-  const routed = egg || voiceReq || quick || file || full || waq || shq || just || mreq || (english && AI.enabled()) ? null : routeQuestion(ctx, enHe || qtext);
+  const routed = egg || voiceReq || quick || file || full || waq || shq || sick || just || mreq || (english && AI.enabled()) ? null : routeQuestion(ctx, enHe || qtext);
   const fastIntent = quick ? 'safety' : routed ? routed.intent : null;
   if (wantChart) {
     st.querySelector('.steps').innerHTML = ['מבינה את הבקשה', 'אוספת את הנתונים', 'מציירת גרף'].map(x => `<div class="step run"><span class="dot"></span>${x}</div>`).join('');
@@ -1599,6 +1602,10 @@ async function ask(text, { full = false, from = '' } = {}) {
     res = { ...await waAddAnswer(waAdd), waFrom: 0 };
   } else if (waq) {   // waFrom: from where the text is WhatsApp content – it is never sent to Gemini (also not as chat history)
     res = { ...(WA.available(ctx) && WA.isHomeworkQuestion(text) ? { text: WA.homeworkAnswer(ctx), cards: [], chips: [] } : await WA.answer(ctx, text)), waFrom: 0 };
+  } else if (sick) {
+    const sid = ctx.role === 'parent' ? activeStudentId : ctx.userId;
+    res = C.catchupAnswer(ctx, text, sid, ctx.role === 'parent' && sid ? firstNameOf(nameOf(sid)) : '');
+    lastFast = null;
   } else if (just) {
     res = J.justifyAnswer(ctx, text, ctx.role === 'parent' ? activeStudentId : ctx.userId);
   } else if (mreq) {
@@ -1687,6 +1694,7 @@ function cardInner(c) {
   switch (c.type) {
     case 'chart': return Charts.chartHTML(c);
     case 'justify': return justifyHTML(c);
+    case 'catchup': return catchupHTML(c);
     case 'wagroups': return `<div class="card wa-card" data-wacard="${esc(c.id)}">${c.done ? `<p class="sent">${esc(c.done)}</p>` : ''}</div>`;
     case 'mreq': return mreqHTML(c);
     case 'grade': return `<div class="card grade"><div class="score ${c.missing ? 'miss' : c.score < 60 ? 'low' : ''}" ${c.missing ? 'title="חסר ציון"' : ''}>${c.missing ? '—' : c.score}</div><div><div class="t">${esc(subjectName(c.subject))} · ${esc(c.title)}</div>
@@ -1782,6 +1790,80 @@ async function waShotAnswer(file, asked, onStep) {
 function bindWaCard(el, c) {
   if (!c || c.done || !WA.available(ctx)) return;
   WAdd.mountAdd(el, ctx, { found: c.found, browse: c.browse, onDone: r => { c.done = WAdd.resultText(r); c.found = null; save(); el.innerHTML = `<p class="sent">${esc(c.done)}</p>`; live.textContent = c.done; waOffer(); } });
+}
+// "חזרתי ממחלה" (js/catchup.js): built again from the data each time it is shown – the history keeps only the days
+const catchupData = c => C.build(ctx, c, { alerts: ctx.live && WA.available(ctx) ? G.LIVE.waAlerts || [] : [] });
+function catchupHTML(c) {
+  let b; try { b = catchupData(c); } catch { return ''; }
+  const child = ctx.role === 'parent' ? firstNameOf(nameOf(c.studentId)) : '';
+  const sec = (ic, title, items) => (items.length ? `<div class="csec"><h4>${icon(ic, 15)} ${title}</h4><ul>${items.join('')}</ul></div>` : '');
+  const chips = [...new Set([...C.recentDays(ctx, c.studentId), ...c.days])].sort();
+  const lessons = b.perDay.map(d => `<li><b>יום ${esc(C.shortDay(d.day))}:</b> ${d.lessons.length ? d.lessons.map(l => esc(l.subject)).join(' · ') : 'אין לי מערכת ליום הזה'}${d.notes.length ? `<ul>${d.notes.map(n => `<li><b>${esc(n.subject)}:</b> <span dir="auto">${esc(n.task)}</span></li>`).join('')}</ul>` : ''}</li>`);
+  const item = x => `<li>${x.subject ? `${esc(subjectName(x.subject))} · ` : ''}<span dir="auto">${esc(x.title)}</span> – ${fmtDate(x.date || x.due)}`;
+  return `<div class="card justify catchup" data-catch="${esc(JSON.stringify(c))}">
+    <div class="jhead">${icon('calendar', 16)} <b>${child ? `מה ${esc(child)} החסיר/ה` : 'חזרה ממחלה'}</b></div>
+    <div class="cdays" role="group" aria-label="באילו ימים">${chips.map(d => `<button type="button" class="cday" data-cday="${d}" aria-pressed="${c.days.includes(d)}">${esc(C.shortDay(d))}</button>`).join('')}</div>
+    ${sec('list', 'השיעורים ושיעורי הבית', lessons)}
+    ${sec('alert', 'מבחנים שהיו באותם ימים – לשאול על מועד נוסף', b.missedTests.map(x => `${item(x)}</li>`))}
+    ${sec('task', 'להגשה', b.due.map((a, i) => `${item(a)} <button type="button" class="btn link" data-cext="${i}">לבקש דחייה</button></li>`))}
+    ${sec('calendar', 'מבחנים בשבוע הקרוב', b.upcoming.map(x => `${item(x)}</li>`))}
+    ${sec('bell', 'עדכונים על הימים האלה', b.updates.map(u => `<li>${esc(u)}</li>`))}
+    ${sec('inbox', 'הודעות מאז', b.messages.map(m => `<li>${m.from ? `<b>${esc(m.from)}:</b> ` : ''}<span dir="auto">${esc(m.subject)}</span></li>`))}
+    <div class="btns">${b.absences.length ? `<button type="button" class="btn primary" data-cjust>${icon('shield', 15)} בקשת הצדקה (${b.absences.length === 1 ? 'חיסור אחד' : `${b.absences.length} חיסורים`})</button>` : ''}
+      <button type="button" class="btn" data-cteach>${icon('send', 15)} הודעה למחנך/ת</button>
+      ${child ? '' : `<button type="button" class="btn" data-cfriend>${icon('copy', 15)} לבקש מחבר/ה</button>`}</div>
+    <div class="jmsg" aria-live="polite">${b.absences.length ? '' : '<p class="hint">אין כרגע חיסורים לא מוצדקים לימים האלה. אם עוד לא רשמו אותם, אפשר לחזור לכאן אחר כך.</p>'}</div>
+    <div class="src">${ctx.live ? 'מהמידע שבמשוב ובמכשיר. מערכת של יום שעבר היא לפי המערכת הקבועה' : 'מנתוני הדמו'} · שום דבר לא נשלח בלי אישור שלך</div>
+  </div>`;
+}
+// a new answer of Aluma from a button inside a card
+function sayCard(res) {
+  const conv = currentConv(true), chat = document.getElementById('chat'); if (!chat) return;
+  conv.messages.push({ who: 'ai', res }); save();
+  chat.appendChild(aiMsg(res, true)); if (ctx.live) Cloud.push(ctx.userId);
+  live.textContent = res.text.replace(/\*\*/g, ''); scrollDown();
+}
+function bindCatchup(el) {
+  let c; try { c = JSON.parse(el.dataset.catch); } catch { return; }
+  const msg = el.querySelector('.jmsg'), sid = c.studentId;
+  el.querySelectorAll('[data-cday]').forEach(b => b.onclick = () => {
+    const d = b.dataset.cday, days = c.days.includes(d) ? c.days.filter(x => x !== d) : [...c.days, d].sort();
+    if (!days.length) return;                              // at least one day
+    const next = { ...c, days }, box = document.createElement('div'); box.innerHTML = catchupHTML(next);
+    replaceStoredCard(c, next, 'catchup');
+    const card = box.firstElementChild; el.replaceWith(card); bindCatchup(card);
+    card.querySelector(`[data-cday="${d}"]`)?.focus();
+  });
+  const just = el.querySelector('[data-cjust]'); if (just) just.onclick = () => { just.disabled = true; sayCard(J.justifyAnswer(ctx, C.justifySentence(c.days), sid)); };
+  el.querySelectorAll('[data-cext]').forEach(b => b.onclick = () => {
+    const a = catchupData(c).due[+b.dataset.cext]; if (!a) return;
+    b.disabled = true;
+    const res = J.requestAnswer(ctx, 'extension', `הארכה בהגשה ${subjectName(a.subject)}`, sid);
+    if (res.cards[0]) res.cards[0].detail = `${a.title} – הייתי חולה`.slice(0, 200);
+    sayCard(res);
+  });
+  const copyBox = (title, text, hint) => {
+    msg.innerHTML = `<label class="hint" for="ct">${esc(title)}</label><textarea id="ct" class="jtext" rows="5">${esc(text)}</textarea>
+      <div class="btns"><button type="button" class="btn primary" data-ccopy>${icon('copy', 15)} העתקה</button></div><p class="hint">${esc(hint)}</p>`;
+    msg.querySelector('[data-ccopy]').onclick = e => { try { navigator.clipboard.writeText(msg.querySelector('.jtext').value); } catch { /* ignore */ } e.currentTarget.innerHTML = `${icon('check', 15)} הועתק`; live.textContent = 'הועתק'; };
+    msg.querySelector('.jtext').focus();
+  };
+  el.querySelector('[data-cteach]').onclick = () => {
+    let home = null; try { home = T.listMyTeachers(ctx, { studentId: sid }).find(x => x.homeroom) || null; } catch { /* none */ }
+    const body = C.teacherText(ctx, { teacher: home && home.name, days: c.days, child: firstNameOf(nameOf(sid)) });
+    if (!ctx.live && home) {                               // demo: a draft, sent only after "אישור ושליחה"
+      try {
+        const { actionId, confirmToken } = T.draftMessage(ctx, { studentId: sid, teacherId: home.id, subject: 'חזרה ממחלה', body });
+        const card = { type: 'action', actionId, confirmToken, to: { name: home.name, gender: home.gender, subjects: [], homeroom: true }, subject: 'חזרה ממחלה', body };
+        msg.innerHTML = actionHTML(card);
+        bindAction(msg.querySelector(`[data-action="${actionId}"]`));
+      } catch (e) { msg.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+      return;
+    }
+    copyBox('הודעה למחנך/ת', body, 'אפשר לערוך. שולחים אותה ב"הודעות" במשוב – אלומה לא שולחת בעצמה.');
+  };
+  const friend = el.querySelector('[data-cfriend]');
+  if (friend) friend.onclick = () => copyBox('הודעה לחבר/ה מהכיתה', C.friendText(c.days), 'אפשר לערוך, להעתיק ולשלוח איפה שנוח. אלומה לא שולחת הודעות בוואטסאפ.');
 }
 function justifyHTML(c) {
   const sel = c.reason || '';

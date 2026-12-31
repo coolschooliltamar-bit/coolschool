@@ -39,7 +39,7 @@ export function isJustifyRequest(ctx, text) {
 }
 
 // which days the user mentioned: אתמול / היום / שלשום / יום חמישי / 26.11
-function datesIn(t, future = false) {
+export function datesIn(t, future = false) {
   const out = new Set(), base = new Date(NOW);
   const back = n => { const d = new Date(base); d.setDate(d.getDate() - n); return ymd(d); };
   if (future) {   // a request is about a day to come: מחר / מחרתיים / ביום רביעי / 3.12
@@ -185,7 +185,7 @@ export function requestKind(ctx, text) {
 // "מה אפשר לעשות במשוב?" – the list of requests
 export const isCatalog = (ctx, text) => !!ctx && ['student', 'parent'].includes(ctx.role) && /(פעולות|לעשות|בקשות|לבקש).*(במשוב|דרכך|דרך אלומה|איתך)|מה את יכולה לבקש/.test(String(text || ''));
 export function catalogAnswer(ctx) {
-  const chips = ['תבקשי הצדקה על חיסור', 'אני רוצה לערער על ציון', 'תגישי בקשה לפטור משיעור', 'אישור יציאה מוקדמת', 'תבקשי הארכה בהגשה', 'תבקשי תוספת זמן במבחן', 'לקבוע שיחה עם המחנכת'];
+  const chips = ['חזרתי ממחלה', 'תבקשי הצדקה על חיסור', 'אני רוצה לערער על ציון', 'תגישי בקשה לפטור משיעור', 'אישור יציאה מוקדמת', 'תבקשי הארכה בהגשה', 'תבקשי תוספת זמן במבחן', 'לקבוע שיחה עם המחנכת'];
   if (ctx.role === 'parent') chips.splice(5, 0, 'לאשר את הטיול');
   return { text: 'אלה הבקשות שאני יכולה לנסח בשבילך. בכל אחת אני מנסחת, את/ה בודק/ת, ורק אחרי אישור שלך זה נשלח. בחשבון משוב, בקשות הצדקה נשלחות למשוב ישירות אחרי האישור שלך (ואפשר לבטל); שאר הבקשות מקבלים כנוסח מוכן לשליחה במשוב.', cards: [], chips };
 }

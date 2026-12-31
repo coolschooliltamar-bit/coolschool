@@ -171,7 +171,7 @@ function apply(raw) {
   const d = TimetableFile.applyTo(raw);                // a timetable the student uploaded replaces Mashov's fixed one
   Object.assign(LIVE, {
     source: 'משוב', calSource: d.calSource || 'משוב (מערכת שעות)', shahaf: d.shahaf || null,
-    profile: d.profile, courses: d.courses, grades: d.grades, assignments: d.assignments,
+    profile: d.profile, courses: d.courses, grades: d.grades, assignments: d.assignments, lessonNotes: d.lessonNotes || [],
     announcements: d.announcements, events: d.events, attendance: d.attendance || null, justifyReasons: d.justifyReasons || [], teachers: [], errors: d.errors || [], fetchedAt: d.fetchedAt,
   });
 }

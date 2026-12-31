@@ -66,6 +66,12 @@ export async function toLive(auth, { now = new Date(), days = 14 } = {}) {
     if (Number.isFinite(id) && id > 0 && name && !/הרחקה/.test(name) && !reasons.some(r => r.id === id)) reasons.push({ id, name });
   }
 
+  // what was written in the lessons of the last weeks and today ("חזרתי ממחלה"): by Mashov's own (local) date of the lesson
+  const lessonNotes = list(homework).map(h => {
+    const raw = String(h.lessonDate || ''), h2 = normalizeHomework(h);
+    return { day: /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.slice(0, 10) : h2.date, lesson: h2.lesson ?? null, subject: h2.subject, task: h2.task && h2.task.length > 90 ? h2.task.slice(0, 89) + '…' : h2.task };
+  }).filter(n => n.day && n.subject && n.task && today - new Date(n.day) < 45 * DAY && new Date(n.day) - today < DAY);
+
   const subjects = [...new Set([...g.map(x => x.subject), ...a.map(x => x.subject), ...events.map(x => x.title)].filter(Boolean))];
   const s = auth.client.session || {};
   // school (סמל מוסד) and class: for the class timetables (aluma/js/timetable-file.js); teacher / userType: who may upload one
@@ -73,5 +79,5 @@ export async function toLive(auth, { now = new Date(), days = 14 } = {}) {
   return { profile: { sub: `mashov-${String(s.userId || 'user').slice(0, 12)}`, name: s.name || 'תלמיד/ה במשוב', email: '',
       school: s.semel || (auth.cfg && auth.cfg.schoolId ? String(auth.cfg.schoolId) : null), cls, teacher: !!s.teacher, userType: s.userType ?? null, schoolUserType: s.schoolUserType ?? null },
     courses: subjects.map((name, i) => ({ id: `ms-${i}`, name, section: '', link: null, role: 'student' })),
-    grades: g, assignments: a, announcements: ann, events, attendance, justifyReasons: reasons, errors, fetchedAt };
+    grades: g, assignments: a, lessonNotes, announcements: ann, events, attendance, justifyReasons: reasons, errors, fetchedAt };
 }
