@@ -7,6 +7,7 @@ import { answer, welcome, routeQuestion, followUp, rememberMiss, rememberHit, le
 import * as L from './learn.js';
 import { icon, mark } from './icons.js';
 import * as G from './google.js';
+import * as Careful from './careful.js';
 import * as AI from './gemini.js';
 import * as Cloud from './cloud.js';
 import * as Game from './game.js';
@@ -1665,6 +1666,8 @@ async function ask(text, { full = false, from = '' } = {}) {
   }
   st.remove();
   res = lockRes(res);
+  // 31.12: what may be missing (a source that failed, no internet, tests that never reach Aluma) is said under the answer
+  if (!waq && !quick && !egg && !voiceReq && !shq && !create && !file) { const n = Careful.missingNote(ctx, text, { offline: MashovLive.offline, when: whenHe }); if (n) res = { ...res, note: [res.note, n].filter(Boolean).join(' ') }; }
   // "מה שיעורי הבית?" – the homework written in the WhatsApp groups is added here, on the device, after any Gemini step (never sent to it)
   if (!waq && !wantChart && !quick && !file && !tool && WA.available(ctx) && WA.isHomeworkQuestion(text)) { const w = WA.homeworkAnswer(ctx); if (w) res = { ...res, text: `${res.text}\n\n${w}`, waFrom: res.text.length }; }
   // a day's timetable in the answer ("מה יש לי מחר/מחרתיים?") → what was written about that day in the WhatsApp groups, below it

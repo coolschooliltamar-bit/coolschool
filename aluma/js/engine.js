@@ -1090,6 +1090,7 @@ function examsAnswer(ctx, sid, t, sub) {
   if (sub) list = list.filter(x => x.subject === sub || subjectName(x.subject) === sub);
   const who = ctx.role === 'parent' ? `ל${nameOf(sid)} ` : 'לך ';
   const when = w.when;
+  if (!list.length && ctx.live) return reply(`לא מצאתי ${sub ? `מבחן ב${subjectName(sub)} ` : 'מבחנים '}${when}, אבל זה לא אומר שאין.`);   // 31.12: Mashov itself gives no list of tests
   if (!list.length) return reply(`אין ${who}${sub ? `מבחן ב${subjectName(sub)} ` : 'מבחנים '}${when}.${emoji(ctx, '🙂')}`);
   // round 52: "יש לי שני מבחנים באותו יום?" → yes with the day / no
   if (/(באותו יום|באותו היום|ביום אחד)/.test(t)) {
@@ -1110,6 +1111,7 @@ function weekAnswer(ctx, sid) {
   const tests = T.getUpcomingTests(ctx, { studentId: sid, days: 7 }).data.filter(x => inWeek(x.date));
   const due = T.getAssignments(ctx, { studentId: sid, status: 'pending', dueWithinDays: 7 }).data.filter(a => inWeek(a.due));
   const who = ctx.role === 'parent' ? `ל${nameOf(sid)} ` : 'לך ';
+  if (!tests.length && !due.length && ctx.live) return reply('לא מצאתי מבחנים או הגשות השבוע, אבל זה לא אומר שאין. כדאי לבדוק גם במשוב.');
   if (!tests.length && !due.length) return reply(`השבוע אין ${who}מבחנים או הגשות.${emoji(ctx, '🙂')}`);
   const parts = [tests.length ? (tests.length === 1 ? 'מבחן אחד' : `${tests.length} מבחנים`) : '', due.length ? (due.length === 1 ? 'הגשה אחת' : `${due.length} הגשות`) : ''].filter(Boolean);   // round 46: "מבחן אחד" (was "1 מבחן")
   return reply(`השבוע יש ${who}${parts.join(parts[1] && /^\d/.test(parts[1]) ? ' ו-' : ' ו')}:`, { cards: [{ type: 'list', title: 'השבוע', rows: [
