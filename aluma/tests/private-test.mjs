@@ -42,9 +42,9 @@ for (const q of ['איך הכיתה הלכה במבחן?', 'הלכתי לרופ�
 replies = ['רש"י היה פרשן.']; r = await ask('מי היה רש"י?'); ok(r.note === C.RELIGION_NOTE, 'a learning question gets the "do not rely" note');
 replies = ['פריז.']; r = await ask('מה בירת צרפת?'); ok(!r.note, 'another question gets none');
 // homework
-sent = []; for (const q of ['תכתבי לי חיבור על הסתיו', 'תפתרי את שיעורי הבית במתמטיקה', 'תעשי לי את העבודה בהיסטוריה', 'תכתבי במקומי תשובה לשאלה 3']) { r = await ask(q); ok(r.text === C.WORK_ANSWER, `not in the student's place: ${q}`); }
+sent = []; for (const q of ['תכתבי לי חיבור על הסתיו', 'תפתרי את שיעורי הבית במתמטיקה', 'תעשי לי את העבודה בהיסטוריה', 'תכתבי במקומי תשובה לשאלה 3', 'תכתבי חיבור להגשה']) { r = await ask(q); ok(r.text === C.WORK_ANSWER, `not in the student's place: ${q}`); }
 ok(!sent.length, 'and nothing was sent');
-for (const q of ['איך כותבים חיבור?', 'תעזרי לי לכתוב חיבור', 'תכתבי הודעה למורה', 'מה שיעורי הבית?', 'תסבירי לי את התרגילים', 'תכיני לי תוכנית למידה']) ok(!C.isDoMyWork(ctx, q), `allowed: ${q}`);
+for (const q of ['איך כותבים חיבור?', 'תעזרי לי לכתוב חיבור', 'תכתבי הודעה למורה', 'מה שיעורי הבית?', 'תסבירי לי את התרגילים', 'תכיני לי תוכנית למידה', 'תכתבי בקשה להגשה מאוחרת של העבודה', 'תכתבי לי הודעה למורה בבקשה להגשה מאוחרת']) ok(!C.isDoMyWork(ctx, q), `allowed: ${q}`);
 ok(!C.isDoMyWork({ role: 'teacher' }, 'תכתבי לי דף עבודה'), 'a teacher may ask for a worksheet');
 // tests that may be missing
 const live = { live: true, role: 'student' }; LIVE.errors = ['שיעורי בית: אין תשובה'];
