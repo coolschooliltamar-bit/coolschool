@@ -1,4 +1,5 @@
 // The keyboard on a phone (31.12): after sending, the writing box is not focused by itself; on a PC it is.
+// And a message sent while Aluma is still answering is not lost.
 // Usage: node aluma/tests/e2e-keyboard.cjs   (needs python3 -m http.server 8765 --bind 127.0.0.1)
 const { chromium, devices } = require('playwright');
 (async () => {
@@ -14,6 +15,13 @@ const { chromium, devices } = require('playwright');
       const during = await on(); await p.waitForFunction(k => document.querySelectorAll('.msg.ai .fb').length > k && !document.querySelector('.thinking,.typing'), n, { timeout: 20000 }); await p.waitForTimeout(400);
       ok(want ? await on() : !during && !await on() && await p.evaluate(() => window.__f) === 0, `${name}, sent with ${how}: ${want ? 'the box is ready for the next question' : 'the keyboard closes and stays closed'}`);
     }
+    // sent while she is still answering: the words stay in the box, and can be sent when she is done
+    const me = () => p.locator('.msg.me').count(), done = n => p.waitForFunction(k => document.querySelectorAll('.msg.ai .fb').length > k && !document.querySelector('.thinking,.typing'), n, { timeout: 20000 });
+    const m = await me(), n = await p.locator('.msg.ai .fb').count();
+    await p.fill('#q', 'ציונים אחרונים'); await p.click('#ask .send'); await p.waitForTimeout(100); await p.fill('#q', 'מה יש לי ביום ראשון'); await p.click('#ask .send');
+    ok(await p.inputValue('#q') === 'מה יש לי ביום ראשון' && await me() === m + 1, `${name}: a message sent during an answer stays in the box`);
+    await done(n); ok(await p.inputValue('#q') === 'מה יש לי ביום ראשון', `${name}: it is still there after the answer`);
+    await p.click('#ask .send'); await p.waitForTimeout(100); ok(await p.inputValue('#q') === '' && await me() === m + 2, `${name}: and then it is sent`); await done(n + 1); await p.waitForTimeout(300);
     if (!want) { await p.click('#q'); ok(await on(), 'phone: a tap on the box opens it'); }
   }));
   await b.close(); console.log(fails ? `${fails} FAILED` : 'ALL PASSED'); process.exit(fails ? 1 : 0);

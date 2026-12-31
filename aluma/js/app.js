@@ -1340,7 +1340,11 @@ function renderChat() {
   }; }
   showAttachment();
   const tx = document.getElementById('toolx'); if (tx) tx.onclick = () => { activeTool = null; document.getElementById('toolchip').innerHTML = ''; document.getElementById('q').placeholder = 'שאלו את אלומה…'; };
-  document.getElementById('ask').onsubmit = e => { e.preventDefault(); if (q.value.trim()) dropMic(); if (q.value.trim()) { if (touch()) q.blur(); ask(q.value.trim()); } q.value = ''; grow(); };
+  document.getElementById('ask').onsubmit = e => {
+    e.preventDefault(); if (q.value.trim()) dropMic();
+    // still answering the last message: the new one stays in the box (31.12 – before, it was deleted and never sent)
+    if (busy) { if (q.value.trim()) toast('עוד רגע, אני מסיימת לענות. ההודעה שלך מחכה בתיבה.'); return; }
+    if (q.value.trim()) { if (touch()) q.blur(); ask(q.value.trim()); } q.value = ''; grow(); };
   if (tr.length) scrollDown();
 }
 const firstNameOf = n => n.split(' ')[0];
